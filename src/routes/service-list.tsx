@@ -3,6 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import {
   Select,
@@ -77,25 +78,65 @@ interface ServiceItem {
   y: number;
 }
 
-const serviceData: ServiceItem[] = [
-  { id: "SRV-3001", sl: "01", customer: "Acme Manufacturing", contact: "Rajesh Gupta", phone: "+91 98450 12345", area: "Peenya", product: "HVAC Central Unit", serviceType: "AMC", status: "Pending", priority: "High", scheduledDate: "2026-07-31", technician: "Rahul S.", description: "Annual maintenance check for central AC unit", x: 28, y: 22 },
-  { id: "SRV-3002", sl: "02", customer: "Green Valley Apts", contact: "Sunita Reddy", phone: "+91 98765 43210", area: "Whitefield", product: "RO Water Purifier", serviceType: "Warranty", status: "Scheduled", priority: "Medium", scheduledDate: "2026-07-31", technician: "Priya N.", description: "Filter replacement under warranty", x: 78, y: 35 },
-  { id: "SRV-3003", sl: "03", customer: "Sunrise Hospital", contact: "Dr. Anand Kumar", phone: "+91 99887 65432", area: "Marathahalli", product: "Medical Chiller", serviceType: "AMC", status: "In Progress", priority: "High", scheduledDate: "2026-07-31", technician: "Ahmed K.", description: "Quarterly AMC inspection for medical cooling systems", x: 72, y: 45 },
-  { id: "SRV-3004", sl: "04", customer: "Blue Star Hotels", contact: "Meera Krishnan", phone: "+91 90080 11223", area: "Indiranagar", product: "Split AC x12", serviceType: "Paid", status: "Completed", priority: "Low", scheduledDate: "2026-07-30", technician: "Vikram R.", description: "Paid servicing of all 12 split AC units", x: 62, y: 50 },
-  { id: "SRV-3005", sl: "05", customer: "Metro Residency", contact: "Kiran Patil", phone: "+91 98450 99876", area: "Koramangala", product: "Solar Panel 5kW", serviceType: "Paid", status: "Pending", priority: "Medium", scheduledDate: "2026-08-01", technician: "Sneha I.", description: "Panel cleaning and efficiency check", x: 52, y: 65 },
-  { id: "SRV-3006", sl: "06", customer: "Prakash Industries", contact: "Vikram Mehta", phone: "+91 98765 11122", area: "Rajajinagar", product: "Industrial Compressor", serviceType: "AMC", status: "Scheduled", priority: "High", scheduledDate: "2026-08-01", technician: "Rahul S.", description: "Bi-annual compressor overhaul under AMC", x: 22, y: 42 },
-  { id: "SRV-3007", sl: "07", customer: "Sai Baba Medical", contact: "Dr. Lakshmi", phone: "+91 90080 55443", area: "Jayanagar", product: "Medical Oxygen System", serviceType: "Warranty", status: "Pending", priority: "High", scheduledDate: "2026-08-01", technician: "Ahmed K.", description: "Warranty claim — pressure regulator faulty", x: 42, y: 72 },
-  { id: "SRV-3008", sl: "08", customer: "Coastal Foods Ltd", contact: "Ramesh Naidu", phone: "+91 98450 77889", area: "Electronic City", product: "Cold Storage Unit", serviceType: "AMC", status: "In Progress", priority: "Medium", scheduledDate: "2026-07-31", technician: "Priya N.", description: "Thermostat calibration and coolant refill", x: 55, y: 85 },
-  { id: "SRV-3009", sl: "09", customer: "TechPark Solutions", contact: "Arun Sharma", phone: "+91 98450 22334", area: "ITPL", product: "HVAC Package Unit", serviceType: "Paid", status: "Scheduled", priority: "Low", scheduledDate: "2026-08-02", technician: "Vikram R.", description: "On-demand duct cleaning service", x: 82, y: 28 },
-  { id: "SRV-3010", sl: "10", customer: "Royal Gardens Villa", contact: "Priya Das", phone: "+91 90080 33221", area: "Bannerghatta", product: "Solar Inverter 3kW", serviceType: "Warranty", status: "Pending", priority: "Medium", scheduledDate: "2026-08-02", technician: "Sneha I.", description: "Inverter display malfunction — warranty service", x: 45, y: 90 },
-  { id: "SRV-3011", sl: "11", customer: "Hebbal Milk Dairy", contact: "Ganesh Rao", phone: "+91 98765 88776", area: "Hebbal", product: "Water Purifier Industrial", serviceType: "AMC", status: "Scheduled", priority: "Medium", scheduledDate: "2026-08-03", technician: "Rahul S.", description: "Scheduled filter membrane replacement", x: 38, y: 15 },
-  { id: "SRV-3012", sl: "12", customer: "Malleshwaram Clinic", contact: "Dr. Suresh", phone: "+91 99887 11223", area: "Malleshwaram", product: "Medical Sterilizer", serviceType: "AMC", status: "Pending", priority: "Low", scheduledDate: "2026-08-04", technician: "Ahmed K.", description: "Routine sterilizer chamber inspection", x: 30, y: 38 },
-  { id: "SRV-3013", sl: "13", customer: "KR Puram Warehouse", contact: "Naveen Kumar", phone: "+91 98450 44556", area: "KR Puram", product: "Industrial Exhaust Fan", serviceType: "Paid", status: "Cancelled", priority: "Low", scheduledDate: "2026-08-05", technician: "Vikram R.", description: "Customer cancelled — rescheduled", x: 85, y: 42 },
-  { id: "SRV-3014", sl: "14", customer: "JP Nagar Complex", contact: "Shanthi Bai", phone: "+91 90080 99887", area: "JP Nagar", product: "Solar Panel 10kW", serviceType: "Warranty", status: "Scheduled", priority: "High", scheduledDate: "2026-08-05", technician: "Sneha I.", description: "Panel micro-crack replacement under warranty", x: 40, y: 78 },
-  { id: "SRV-3015", sl: "15", customer: "Yeshwanthpur Mill", contact: "Deepak Jain", phone: "+91 98765 55667", area: "Yeshwanthpur", product: "HVAC Ducting System", serviceType: "AMC", status: "Completed", priority: "Medium", scheduledDate: "2026-07-28", technician: "Rahul S.", description: "Duct leak sealing and airflow balancing", x: 25, y: 28 },
-  { id: "SRV-3016", sl: "16", customer: "Brigade Gateway", contact: "Mohan Rao", phone: "+91 98450 66778", area: "Rajajinagar", product: "VRF System", serviceType: "AMC", status: "Pending", priority: "High", scheduledDate: "2026-08-06", technician: "Priya N.", description: "VRF refrigerant leak check — quarterly AMC", x: 18, y: 55 },
-  { id: "SRV-3017", sl: "17", customer: "Prestige Tech Park", contact: "Sanjay K.", phone: "+91 90080 44332", area: "Marathahalli", product: "Chiller Plant", serviceType: "Paid", status: "Scheduled", priority: "Medium", scheduledDate: "2026-08-07", technician: "Ahmed K.", description: "Chiller condenser cleaning — paid service", x: 75, y: 55 },
-  { id: "SRV-3018", sl: "18", customer: "Sagar Hospital", contact: "Dr. Pooja", phone: "+91 99887 22334", area: "Jayanagar", product: "UPS Medical Grade", serviceType: "Warranty", status: "In Progress", priority: "High", scheduledDate: "2026-07-31", technician: "Vikram R.", description: "UPS battery replacement under warranty", x: 48, y: 70 },
+const initialServiceData: ServiceItem[] = [
+  { id: "SRV-3001", sl: "01", customer: "Acme Manufacturing", contact: "Rajesh Gupta", phone: "+91 98450 12345", area: "Peenya", product: "HVAC Central Unit", serviceType: "AMC", status: "Pending", priority: "High", scheduledDate: "2026-07-31", technician: "Unassigned", description: "Annual maintenance check for central AC unit", x: 28, y: 22 },
+  { id: "SRV-3002", sl: "02", customer: "Green Valley Apts", contact: "Sunita Reddy", phone: "+91 98765 43210", area: "Whitefield", product: "RO Water Purifier", serviceType: "Warranty", status: "Scheduled", priority: "Medium", scheduledDate: "2026-07-31", technician: "Priya Nair", description: "Filter replacement under warranty", x: 78, y: 35 },
+  { id: "SRV-3003", sl: "03", customer: "Sunrise Hospital", contact: "Dr. Anand Kumar", phone: "+91 99887 65432", area: "Marathahalli", product: "Medical Chiller", serviceType: "AMC", status: "In Progress", priority: "High", scheduledDate: "2026-07-31", technician: "Ahmed Khan", description: "Quarterly AMC inspection for medical cooling systems", x: 72, y: 45 },
+  { id: "SRV-3004", sl: "04", customer: "Blue Star Hotels", contact: "Meera Krishnan", phone: "+91 90080 11223", area: "Indiranagar", product: "Split AC x12", serviceType: "Paid", status: "Completed", priority: "Low", scheduledDate: "2026-07-30", technician: "Vikram Rao", description: "Paid servicing of all 12 split AC units", x: 62, y: 50 },
+  { id: "SRV-3005", sl: "05", customer: "Metro Residency", contact: "Kiran Patil", phone: "+91 98450 99876", area: "Koramangala", product: "Solar Panel 5kW", serviceType: "Paid", status: "Pending", priority: "Medium", scheduledDate: "2026-08-01", technician: "Unassigned", description: "Panel cleaning and efficiency check", x: 52, y: 65 },
+  { id: "SRV-3006", sl: "06", customer: "Prakash Industries", contact: "Vikram Mehta", phone: "+91 98765 11122", area: "Rajajinagar", product: "Industrial Compressor", serviceType: "AMC", status: "Scheduled", priority: "High", scheduledDate: "2026-08-01", technician: "Rahul Sharma", description: "Bi-annual compressor overhaul under AMC", x: 22, y: 42 },
+  { id: "SRV-3007", sl: "07", customer: "Sai Baba Medical", contact: "Dr. Lakshmi", phone: "+91 90080 55443", area: "Jayanagar", product: "Medical Oxygen System", serviceType: "Warranty", status: "Pending", priority: "High", scheduledDate: "2026-08-01", technician: "Unassigned", description: "Warranty claim — pressure regulator faulty", x: 42, y: 72 },
+  { id: "SRV-3008", sl: "08", customer: "Coastal Foods Ltd", contact: "Ramesh Naidu", phone: "+91 98450 77889", area: "Electronic City", product: "Cold Storage Unit", serviceType: "AMC", status: "In Progress", priority: "Medium", scheduledDate: "2026-07-31", technician: "Priya Nair", description: "Thermostat calibration and coolant refill", x: 55, y: 85 },
+  { id: "SRV-3009", sl: "09", customer: "TechPark Solutions", contact: "Arun Sharma", phone: "+91 98450 22334", area: "ITPL", product: "HVAC Package Unit", serviceType: "Paid", status: "Scheduled", priority: "Low", scheduledDate: "2026-08-02", technician: "Vikram Rao", description: "On-demand duct cleaning service", x: 82, y: 28 },
+  { id: "SRV-3010", sl: "10", customer: "Royal Gardens Villa", contact: "Priya Das", phone: "+91 90080 33221", area: "Bannerghatta", product: "Solar Inverter 3kW", serviceType: "Warranty", status: "Pending", priority: "Medium", scheduledDate: "2026-08-02", technician: "Unassigned", description: "Inverter display malfunction — warranty service", x: 45, y: 90 },
+  { id: "SRV-3011", sl: "11", customer: "Hebbal Milk Dairy", contact: "Ganesh Rao", phone: "+91 98765 88776", area: "Hebbal", product: "Water Purifier Industrial", serviceType: "AMC", status: "Scheduled", priority: "Medium", scheduledDate: "2026-08-03", technician: "Rahul Sharma", description: "Scheduled filter membrane replacement", x: 38, y: 15 },
+  { id: "SRV-3012", sl: "12", customer: "Malleshwaram Clinic", contact: "Dr. Suresh", phone: "+91 99887 11223", area: "Malleshwaram", product: "Medical Sterilizer", serviceType: "AMC", status: "Pending", priority: "Low", scheduledDate: "2026-08-04", technician: "Unassigned", description: "Routine sterilizer chamber inspection", x: 30, y: 38 },
+  { id: "SRV-3013", sl: "13", customer: "KR Puram Warehouse", contact: "Naveen Kumar", phone: "+91 98450 44556", area: "KR Puram", product: "Industrial Exhaust Fan", serviceType: "Paid", status: "Cancelled", priority: "Low", scheduledDate: "2026-08-05", technician: "Vikram Rao", description: "Customer cancelled — rescheduled", x: 85, y: 42 },
+  { id: "SRV-3014", sl: "14", customer: "JP Nagar Complex", contact: "Shanthi Bai", phone: "+91 90080 99887", area: "JP Nagar", product: "Solar Panel 10kW", serviceType: "Warranty", status: "Scheduled", priority: "High", scheduledDate: "2026-08-05", technician: "Sneha Iyer", description: "Panel micro-crack replacement under warranty", x: 40, y: 78 },
+  { id: "SRV-3015", sl: "15", customer: "Yeshwanthpur Mill", contact: "Deepak Jain", phone: "+91 98765 55667", area: "Yeshwanthpur", product: "HVAC Ducting System", serviceType: "AMC", status: "Completed", priority: "Medium", scheduledDate: "2026-07-28", technician: "Rahul Sharma", description: "Duct leak sealing and airflow balancing", x: 25, y: 28 },
+  { id: "SRV-3016", sl: "16", customer: "Brigade Gateway", contact: "Mohan Rao", phone: "+91 98450 66778", area: "Rajajinagar", product: "VRF System", serviceType: "AMC", status: "Pending", priority: "High", scheduledDate: "2026-08-06", technician: "Unassigned", description: "VRF refrigerant leak check — quarterly AMC", x: 18, y: 55 },
+  { id: "SRV-3017", sl: "17", customer: "Prestige Tech Park", contact: "Sanjay K.", phone: "+91 90080 44332", area: "Marathahalli", product: "Chiller Plant", serviceType: "Paid", status: "Scheduled", priority: "Medium", scheduledDate: "2026-08-07", technician: "Ahmed Khan", description: "Chiller condenser cleaning — paid service", x: 75, y: 55 },
+  { id: "SRV-3018", sl: "18", customer: "Sagar Hospital", contact: "Dr. Pooja", phone: "+91 99887 22334", area: "Jayanagar", product: "UPS Medical Grade", serviceType: "Warranty", status: "In Progress", priority: "High", scheduledDate: "2026-07-31", technician: "Vikram Rao", description: "UPS battery replacement under warranty", x: 48, y: 70 },
+];
+
+const customerOptions = [
+  "Acme Manufacturing",
+  "Green Valley Apts",
+  "Sunrise Hospital",
+  "Blue Star Hotels",
+  "Metro Residency",
+  "Prakash Industries",
+  "Sai Baba Medical",
+  "Coastal Foods Ltd",
+  "TechPark Solutions",
+  "Royal Gardens Villa",
+  "Hebbal Milk Dairy",
+  "Malleshwaram Clinic",
+];
+
+const productOptions = [
+  "HVAC Central Unit",
+  "RO Water Purifier",
+  "Medical Chiller",
+  "Split AC x12",
+  "Solar Panel 5kW",
+  "Industrial Compressor",
+  "Medical Oxygen System",
+  "Cold Storage Unit",
+  "HVAC Package Unit",
+  "Solar Inverter 3kW",
+  "Water Purifier Industrial",
+  "Medical Sterilizer",
+  "VRF System",
+];
+
+const technicianOptions = [
+  { name: "Rahul Sharma", role: "Senior HVAC Specialist", empId: "#TECH-104" },
+  { name: "Priya Nair", role: "Solar & Water Expert", empId: "#TECH-205" },
+  { name: "Ahmed Khan", role: "Electrical Inspector", empId: "#TECH-302" },
+  { name: "Sneha Iyer", role: "Medical Devices Analyst", empId: "#TECH-409" },
+  { name: "Vikram Rao", role: "Industrial Lead Technician", empId: "#TECH-501" },
+  { name: "Anita Desai", role: "Appliances Specialist", empId: "#TECH-612" },
 ];
 
 /* ─────────────────── Tone helpers ─────────────────── */
@@ -149,6 +190,8 @@ type ViewMode = "list" | "card" | "map";
 
 function ServiceListPage() {
   const router = useRouter();
+  const [services, setServices] = useState<ServiceItem[]>(initialServiceData);
+
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -158,9 +201,21 @@ function ServiceListPage() {
   const [pageSize, setPageSize] = useState(10);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
 
-  // Popup state
+  // Popup state (View Details)
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
+
+  // Schedule & Assign Technician Modal State
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [targetService, setTargetService] = useState<ServiceItem | null>(null);
+  const [formCustomer, setFormCustomer] = useState("");
+  const [formProduct, setFormProduct] = useState("");
+  const [formServiceType, setFormServiceType] = useState<"AMC" | "Paid" | "Warranty">("AMC");
+  const [formPriority, setFormPriority] = useState<"High" | "Medium" | "Low">("Medium");
+  const [formTechnician, setFormTechnician] = useState("Rahul Sharma");
+  const [formDate, setFormDate] = useState(new Date().toISOString().split("T")[0]);
+  const [formTimeSlot, setFormTimeSlot] = useState("Morning (09:00 AM - 12:00 PM)");
+  const [formRemarks, setFormRemarks] = useState("");
 
   // Map hover
   const [hoveredPin, setHoveredPin] = useState<string | null>(null);
@@ -170,25 +225,25 @@ function ServiceListPage() {
   }, [q, statusFilter, typeFilter, scheduleFilter, customDate]);
 
   const counts = useMemo(() => ({
-    total: serviceData.length,
-    pending: serviceData.filter(s => s.status === "Pending").length,
-    scheduled: serviceData.filter(s => s.status === "Scheduled").length,
-    inProgress: serviceData.filter(s => s.status === "In Progress").length,
-    completed: serviceData.filter(s => s.status === "Completed").length,
-    amc: serviceData.filter(s => s.serviceType === "AMC").length,
-    paid: serviceData.filter(s => s.serviceType === "Paid").length,
-    warranty: serviceData.filter(s => s.serviceType === "Warranty").length,
-    today: serviceData.filter(s => getDateLabel(s.scheduledDate) === "Today").length,
-    tomorrow: serviceData.filter(s => getDateLabel(s.scheduledDate) === "Tomorrow").length,
-    nextWeek: serviceData.filter(s => getDateLabel(s.scheduledDate) === "Next Week").length,
-    previouslyDue: serviceData.filter(s => {
+    total: services.length,
+    pending: services.filter(s => s.status === "Pending").length,
+    scheduled: services.filter(s => s.status === "Scheduled").length,
+    inProgress: services.filter(s => s.status === "In Progress").length,
+    completed: services.filter(s => s.status === "Completed").length,
+    amc: services.filter(s => s.serviceType === "AMC").length,
+    paid: services.filter(s => s.serviceType === "Paid").length,
+    warranty: services.filter(s => s.serviceType === "Warranty").length,
+    today: services.filter(s => getDateLabel(s.scheduledDate) === "Today").length,
+    tomorrow: services.filter(s => getDateLabel(s.scheduledDate) === "Tomorrow").length,
+    nextWeek: services.filter(s => getDateLabel(s.scheduledDate) === "Next Week").length,
+    previouslyDue: services.filter(s => {
       const d = new Date(s.scheduledDate);
       const today = new Date("2026-07-31");
       return d < today && s.status !== "Completed" && s.status !== "Cancelled";
     }).length,
-  }), []);
+  }), [services]);
 
-  const filtered = serviceData.filter((s) => {
+  const filtered = services.filter((s) => {
     const matchesSearch = !q || s.customer.toLowerCase().includes(q.toLowerCase()) || s.id.toLowerCase().includes(q.toLowerCase()) || s.product.toLowerCase().includes(q.toLowerCase()) || s.technician.toLowerCase().includes(q.toLowerCase());
     const matchesStatus = statusFilter === "all" || (statusFilter === "pending" && s.status === "Pending") || (statusFilter === "scheduled" && s.status === "Scheduled") || (statusFilter === "inprogress" && s.status === "In Progress") || (statusFilter === "completed" && s.status === "Completed") || (statusFilter === "cancelled" && s.status === "Cancelled");
     const matchesType = typeFilter === "all" || (typeFilter === "amc" && s.serviceType === "AMC") || (typeFilter === "paid" && s.serviceType === "Paid") || (typeFilter === "warranty" && s.serviceType === "Warranty");
@@ -217,6 +272,64 @@ function ServiceListPage() {
   const openPopup = (s: ServiceItem) => {
     setSelectedService(s);
     setIsPopupOpen(true);
+  };
+
+  const openScheduleModal = (s: ServiceItem) => {
+    setTargetService(s);
+    setFormCustomer(s.customer);
+    setFormProduct(s.product);
+    setFormServiceType(s.serviceType);
+    setFormPriority(s.priority);
+    setFormTechnician(s.technician === "Unassigned" ? "Rahul Sharma" : s.technician);
+    setFormDate(s.scheduledDate || new Date().toISOString().split("T")[0]);
+    setFormRemarks(s.description || "");
+    setIsScheduleModalOpen(true);
+  };
+
+  const handleAssignAndSchedule = () => {
+    if (!targetService) return;
+
+    setServices((prev) =>
+      prev.map((item) => {
+        if (item.id === targetService.id) {
+          return {
+            ...item,
+            customer: formCustomer,
+            product: formProduct,
+            serviceType: formServiceType,
+            priority: formPriority,
+            status: "Scheduled",
+            technician: formTechnician,
+            scheduledDate: formDate,
+            description: formRemarks || item.description,
+          };
+        }
+        return item;
+      })
+    );
+
+    // Update view popup if open for this item
+    if (selectedService && selectedService.id === targetService.id) {
+      setSelectedService((prev) =>
+        prev
+          ? {
+              ...prev,
+              customer: formCustomer,
+              product: formProduct,
+              serviceType: formServiceType,
+              priority: formPriority,
+              status: "Scheduled",
+              technician: formTechnician,
+              scheduledDate: formDate,
+              description: formRemarks || prev.description,
+            }
+          : null
+      );
+    }
+
+    toast.success(`Service call ${targetService.id} scheduled & assigned to ${formTechnician}`);
+    setIsScheduleModalOpen(false);
+    setIsPopupOpen(false);
   };
 
   return (
@@ -343,6 +456,7 @@ function ServiceListPage() {
               <tbody>
                 {paginatedServices.map((s) => {
                   const dateLabel = getDateLabel(s.scheduledDate);
+                  const isPending = s.status === "Pending";
                   return (
                     <tr key={s.id} className="border-b last:border-0 align-top hover:bg-muted/30">
                       <td className="px-4 py-4 text-muted-foreground">{s.sl}</td>
@@ -363,10 +477,18 @@ function ServiceListPage() {
                         <div className={cn("text-xs font-medium mt-0.5", (dateLabel === "Today" || dateLabel === "Overdue") ? "text-destructive" : dateLabel === "Tomorrow" ? "text-warning-foreground" : "text-muted-foreground")}>{dateLabel}</div>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="flex items-center gap-1.5">
-                          <div className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground text-[10px] font-bold">{s.technician.split(" ").map(n => n[0]).join("")}</div>
-                          <span>{s.technician}</span>
-                        </div>
+                        {isPending ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                            Unassigned
+                          </span>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <div className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground text-[10px] font-bold">
+                              {s.technician.split(" ").map(n => n[0]).join("")}
+                            </div>
+                            <span>{s.technician}</span>
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-4 text-right">
                         <Button variant="outline" size="sm" className="flex items-center gap-1 cursor-pointer" onClick={() => openPopup(s)}>
@@ -411,6 +533,7 @@ function ServiceListPage() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((s) => {
             const dateLabel = getDateLabel(s.scheduledDate);
+            const isPending = s.status === "Pending";
             return (
               <Card key={s.id} className="border-border/70 shadow-[var(--shadow-elegant)] hover:shadow-md transition-shadow cursor-pointer" onClick={() => openPopup(s)}>
                 <CardContent className="p-4 space-y-3">
@@ -430,10 +553,16 @@ function ServiceListPage() {
                     <StatusBadge tone={priorityTone[s.priority]}>{s.priority}</StatusBadge>
                   </div>
                   <div className="flex items-center justify-between border-t border-border/40 pt-2">
-                    <div className="flex items-center gap-1.5">
-                      <div className="grid h-5 w-5 place-items-center rounded-full bg-muted text-muted-foreground text-[9px] font-bold">{s.technician.split(" ").map(n => n[0]).join("")}</div>
-                      <span className="text-xs font-medium">{s.technician}</span>
-                    </div>
+                    {isPending ? (
+                      <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                        Technician Unassigned
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <div className="grid h-5 w-5 place-items-center rounded-full bg-muted text-muted-foreground text-[9px] font-bold">{s.technician.split(" ").map(n => n[0]).join("")}</div>
+                        <span className="text-xs font-medium">{s.technician}</span>
+                      </div>
+                    )}
                     <div className="text-right">
                       <div className="text-xs tabular-nums font-medium">{new Date(s.scheduledDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</div>
                       <div className={cn("text-[10px] font-semibold", (dateLabel === "Today" || dateLabel === "Overdue") ? "text-destructive" : "text-muted-foreground")}>{dateLabel}</div>
@@ -493,7 +622,7 @@ function ServiceListPage() {
                         <div className="flex items-center gap-1 mt-1">
                           <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: pinColor }} />
                           <span className="text-[9px] font-bold" style={{ color: pinColor }}>{s.status}</span>
-                          <span className="text-[9px] text-muted-foreground ml-1">• {s.technician}</span>
+                          <span className="text-[9px] text-muted-foreground ml-1">• {s.status === "Pending" ? "Unassigned" : s.technician}</span>
                         </div>
                       </div>
                     )}
@@ -570,26 +699,36 @@ function ServiceListPage() {
                   <div className="text-xs text-foreground mt-1">{selectedService.description}</div>
                 </div>
 
-                {/* Technician — always shown, highlighted for In Progress */}
-                <div className={cn("rounded-lg border p-3", selectedService.status === "In Progress" ? "border-primary/30 bg-primary/5" : "border-border/60")}>
-                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                    {selectedService.status === "In Progress" ? "Technician Currently Working" : "Assigned Technician"}
-                  </div>
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <div className="grid h-8 w-8 place-items-center rounded-full bg-primary/10 text-primary text-xs font-bold">
-                      {selectedService.technician.split(" ").map(n => n[0]).join("")}
-                    </div>
+                {/* Technician Display */}
+                {selectedService.status === "Pending" ? (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 flex items-center gap-3">
+                    <UserRound className="h-5 w-5 text-amber-600 shrink-0" />
                     <div>
-                      <div className="text-sm font-bold text-foreground">{selectedService.technician}</div>
-                      {selectedService.status === "In Progress" && (
-                        <div className="text-[10px] text-primary font-semibold flex items-center gap-1">
-                          <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
-                          Currently servicing — {selectedService.product}
-                        </div>
-                      )}
+                      <div className="text-xs font-bold text-amber-700 dark:text-amber-400">Technician Not Assigned</div>
+                      <div className="text-[11px] text-amber-600/90 dark:text-amber-300">Assign a technician & select schedule parameters to confirm this service.</div>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className={cn("rounded-lg border p-3", selectedService.status === "In Progress" ? "border-primary/30 bg-primary/5" : "border-border/60")}>
+                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
+                      {selectedService.status === "In Progress" ? "Technician Currently Working" : "Assigned Technician"}
+                    </div>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <div className="grid h-8 w-8 place-items-center rounded-full bg-primary/10 text-primary text-xs font-bold">
+                        {selectedService.technician.split(" ").map(n => n[0]).join("")}
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-foreground">{selectedService.technician}</div>
+                        {selectedService.status === "In Progress" && (
+                          <div className="text-[10px] text-primary font-semibold flex items-center gap-1">
+                            <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+                            Currently servicing — {selectedService.product}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Completed Tag */}
                 {selectedService.status === "Completed" && (
@@ -606,7 +745,7 @@ function ServiceListPage() {
                 <div className="space-y-2 pt-1">
                   {/* Pending — Schedule for Service */}
                   {selectedService.status === "Pending" && (
-                    <Button size="sm" className="w-full h-9 gap-1.5 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm" onClick={() => { toast.success(`Service ${selectedService.id} scheduled for ${selectedService.customer}`); setIsPopupOpen(false); }}>
+                    <Button size="sm" className="w-full h-9 gap-1.5 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm" onClick={() => openScheduleModal(selectedService)}>
                       <CalendarClock className="h-3.5 w-3.5" /> Schedule for Service
                     </Button>
                   )}
@@ -618,7 +757,7 @@ function ServiceListPage() {
                     </Button>
                   )}
 
-                  {/* In Progress — no schedule needed, show customer profile */}
+                  {/* In Progress — open customer profile */}
                   {selectedService.status === "In Progress" && (
                     <Button size="sm" className="w-full h-9 gap-1.5 text-xs font-bold bg-[#1a2744] hover:bg-[#1a2744]/90 text-white cursor-pointer shadow-sm" onClick={() => { setIsPopupOpen(false); router.navigate({ to: "/customers" }); }}>
                       <ExternalLink className="h-3.5 w-3.5" /> Open Customer Profile
@@ -635,6 +774,178 @@ function ServiceListPage() {
               </div>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── SCHEDULE & ASSIGN TECHNICIAN MODAL ── */}
+      <Dialog open={isScheduleModalOpen} onOpenChange={setIsScheduleModalOpen}>
+        <DialogContent className="sm:max-w-lg p-0 overflow-hidden bg-card border-border/70">
+          <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-5 py-4 border-b border-border/60">
+            <DialogHeader>
+              <div className="flex items-center gap-2 text-primary font-bold text-sm">
+                <CalendarClock className="h-4 w-4" />
+                <span>Schedule & Assign Technician</span>
+              </div>
+              <DialogTitle className="text-base font-bold text-foreground mt-1">
+                {targetService?.id} — {formCustomer}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Configure customer details, product, technician assignment and scheduling parameters.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+
+          <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+            {/* Customer Selection Field */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-foreground/80 flex items-center gap-1">
+                <UserRound className="h-3.5 w-3.5 text-primary" /> Customer Name <span className="text-destructive">*</span>
+              </label>
+              <Select value={formCustomer} onValueChange={setFormCustomer}>
+                <SelectTrigger className="h-9 w-full text-xs font-medium">
+                  <SelectValue placeholder="Select Customer" />
+                </SelectTrigger>
+                <SelectContent>
+                  {customerOptions.map((c) => (
+                    <SelectItem key={c} value={c} className="text-xs">
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Product Selection Field */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-foreground/80 flex items-center gap-1">
+                <Wrench className="h-3.5 w-3.5 text-primary" /> Product / System <span className="text-destructive">*</span>
+              </label>
+              <Select value={formProduct} onValueChange={setFormProduct}>
+                <SelectTrigger className="h-9 w-full text-xs font-medium">
+                  <SelectValue placeholder="Select Product" />
+                </SelectTrigger>
+                <SelectContent>
+                  {productOptions.map((p) => (
+                    <SelectItem key={p} value={p} className="text-xs">
+                      {p}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Service Type & Priority */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground/80">Service Type</label>
+                <Select value={formServiceType} onValueChange={(val: any) => setFormServiceType(val)}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="AMC" className="text-xs">AMC Visit</SelectItem>
+                    <SelectItem value="Paid" className="text-xs">Paid Service</SelectItem>
+                    <SelectItem value="Warranty" className="text-xs">Warranty Claim</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground/80">Priority</label>
+                <Select value={formPriority} onValueChange={(val: any) => setFormPriority(val)}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="High" className="text-xs">High Priority</SelectItem>
+                    <SelectItem value="Medium" className="text-xs">Medium Priority</SelectItem>
+                    <SelectItem value="Low" className="text-xs">Low Priority</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Technician Field Selection */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-foreground/80 flex items-center gap-1">
+                <Users className="h-3.5 w-3.5 text-primary" /> Select Technician <span className="text-destructive">*</span>
+              </label>
+              <Select value={formTechnician} onValueChange={setFormTechnician}>
+                <SelectTrigger className="h-10 w-full text-xs font-medium">
+                  <SelectValue placeholder="Select Technician" />
+                </SelectTrigger>
+                <SelectContent>
+                  {technicianOptions.map((t) => (
+                    <SelectItem key={t.name} value={t.name} className="text-xs py-2">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="font-bold text-foreground">{t.name}</span>
+                        <span className="text-[10px] text-muted-foreground">
+                          {t.role} ({t.empId})
+                        </span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Scheduled Date & Time Slot */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground/80">Scheduled Date</label>
+                <Input
+                  type="date"
+                  value={formDate}
+                  onChange={(e) => setFormDate(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground/80">Time Slot</label>
+                <Select value={formTimeSlot} onValueChange={setFormTimeSlot}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Morning (09:00 AM - 12:00 PM)" className="text-xs">Morning (09:00 - 12:00)</SelectItem>
+                    <SelectItem value="Afternoon (12:00 PM - 03:00 PM)" className="text-xs">Afternoon (12:00 - 15:00)</SelectItem>
+                    <SelectItem value="Evening (03:00 PM - 06:00 PM)" className="text-xs">Evening (15:00 - 18:00)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Remarks / Notes */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-foreground/80">Service Notes / Remarks</label>
+              <Textarea
+                rows={3}
+                value={formRemarks}
+                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setFormRemarks(e.target.value)}
+                placeholder="Enter job instructions, customer requirements or special tools needed..."
+                className="text-xs resize-none"
+              />
+            </div>
+          </div>
+
+          <div className="border-t bg-muted/30 px-5 py-3.5 flex items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs font-medium cursor-pointer"
+              onClick={() => setIsScheduleModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="text-xs font-bold bg-primary text-white hover:bg-primary/90 gap-1.5 cursor-pointer shadow-sm"
+              onClick={handleAssignAndSchedule}
+            >
+              <CalendarClock className="h-3.5 w-3.5" /> Assign & Schedule Service
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </AppShell>
