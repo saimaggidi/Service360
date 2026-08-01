@@ -1053,7 +1053,10 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
   useEffect(() => {
     if (open) {
       if (item) {
-        setFormData({ ...item });
+        setFormData({
+          ...item,
+          spares: item.spares || [["", 1, 12]]
+        });
       } else {
         // Initial values for ADD mode
         if (type === "product") {
@@ -1075,6 +1078,7 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
             status: "In Stock",
             image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80",
             specs: [["", ""]],
+            spares: [["", 1, 12]],
             description: "",
             warehouses: [
               { name: "BLR-Main", qty: 0 },
@@ -1109,6 +1113,7 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
             ],
             color: "—",
             specs: [["", ""]],
+            spares: [["", 1, 12]],
             renewalMonths: 6,
             renewalType: "Time-based"
           });
@@ -1343,41 +1348,53 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                 </FormSection>
                 
                 {type === "product" ? (
-                  <FormSection title="Product Warranty">
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="Warranty (months)">
-                        <Input type="number" value={formData.warrantyMonths || 12} onChange={e => setFormData({ ...formData, warrantyMonths: Number(e.target.value) })} />
-                      </Field>
-                      <Field label="Warranty Scope Category">
-                        <Select value={formData.warrantyType || "Manufacturer"} onValueChange={w => setFormData({ ...formData, warrantyType: w })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {["Manufacturer", "Extended", "Comprehensive"].map(w => (
-                              <SelectItem key={w} value={w}>{w}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </Field>
-                    </div>
-                  </FormSection>
+                  <>
+                    <FormSection title="Product Warranty">
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field label="Warranty (months)">
+                          <Input type="number" value={formData.warrantyMonths || 12} onChange={e => setFormData({ ...formData, warrantyMonths: Number(e.target.value) })} />
+                        </Field>
+                        <Field label="Warranty Scope Category">
+                          <Select value={formData.warrantyType || "Manufacturer"} onValueChange={w => setFormData({ ...formData, warrantyType: w })}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {["Manufacturer", "Extended", "Comprehensive"].map(w => (
+                                <SelectItem key={w} value={w}>{w}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </Field>
+                      </div>
+                    </FormSection>
+
+                    <FormSection title="Spare Parts" hint="Configure compatible spare parts, quantities and warranty months">
+                      <SparesManager value={formData.spares || []} onChange={(s) => setFormData({ ...formData, spares: s })} />
+                    </FormSection>
+                  </>
                 ) : (
-                  <FormSection title="Spare Part Renewal">
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="Renewal Period (months)">
-                        <Input type="number" value={formData.renewalMonths || 6} onChange={e => setFormData({ ...formData, renewalMonths: Number(e.target.value) })} />
-                      </Field>
-                      <Field label="Renewal Trigger Type">
-                        <Select value={formData.renewalType || "Time-based"} onValueChange={t => setFormData({ ...formData, renewalType: t })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {["Time-based", "Usage-based", "None"].map(t => (
-                              <SelectItem key={t} value={t}>{t}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </Field>
-                    </div>
-                  </FormSection>
+                  <>
+                    <FormSection title="Spare Part Renewal">
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field label="Renewal Period (months)">
+                          <Input type="number" value={formData.renewalMonths || 6} onChange={e => setFormData({ ...formData, renewalMonths: Number(e.target.value) })} />
+                        </Field>
+                        <Field label="Renewal Trigger Type">
+                          <Select value={formData.renewalType || "Time-based"} onValueChange={t => setFormData({ ...formData, renewalType: t })}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {["Time-based", "Usage-based", "None"].map(t => (
+                                <SelectItem key={t} value={t}>{t}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </Field>
+                      </div>
+                    </FormSection>
+
+                    <FormSection title="Spare Parts" hint="Configure compatible spare parts, quantities and warranty months">
+                      <SparesManager value={formData.spares || []} onChange={(s) => setFormData({ ...formData, spares: s })} />
+                    </FormSection>
+                  </>
                 )}
               </TabsContent>
             </Tabs>
@@ -1753,7 +1770,7 @@ function SpecsManager({ value, onChange }: { value: Array<[string, string]>; onC
       }
       return s;
     });
-    onChange(next);
+    onChange(next as Array<[string, string]>);
   };
   return (
     <div className="space-y-2">
@@ -1761,10 +1778,84 @@ function SpecsManager({ value, onChange }: { value: Array<[string, string]>; onC
         <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] gap-2">
           <Input placeholder="Key (e.g. Capacity)" value={s[0]} onChange={(e) => updateSpec(i, 0, e.target.value)} />
           <Input placeholder="Value (e.g. 8 L)" value={s[1]} onChange={(e) => updateSpec(i, 1, e.target.value)} />
-          <Button variant="ghost" size="icon" onClick={() => onChange(specs.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+          <Button variant="ghost" size="icon" onClick={() => onChange(specs.filter((_, j) => j !== i) as Array<[string, string]>)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
         </div>
       ))}
-      <Button variant="outline" size="sm" onClick={() => onChange([...specs, ["", ""]])}><Plus className="h-4.5 w-4.5 mr-1" />Add Spec</Button>
+      <Button variant="outline" size="sm" onClick={() => onChange([...specs, ["", ""]] as Array<[string, string]>)}><Plus className="h-4.5 w-4.5 mr-1" />Add Spec</Button>
+    </div>
+  );
+}
+
+function SparesManager({ value, onChange }: { value: Array<[string, number, number]>; onChange: (val: Array<[string, number, number]>) => void }) {
+  const spares = value && value.length > 0 ? value : [["", 1, 12]];
+  const updateSpare = (idx: number, colIdx: number, val: any) => {
+    const next = spares.map((s, i) => {
+      if (i === idx) {
+        const item = [...s];
+        item[colIdx] = val;
+        return item as [string, number, number];
+      }
+      return s;
+    });
+    onChange(next as Array<[string, number, number]>);
+  };
+  return (
+    <div className="space-y-3">
+      {spares.map((sp, i) => (
+        <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
+          <Field label="Spare Part">
+            <Select
+              value={(sp[0] as string) || "—"}
+              onValueChange={(val) => updateSpare(i, 0, val)}
+            >
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Select spare part" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="—">Select spare part</SelectItem>
+                {["RO Membrane 75GPD", "Sediment Filter", "Compressor 1.5T", "Battery 12V 7Ah"].map((item) => (
+                  <SelectItem key={item} value={item}>{item}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Quantity">
+            <Input
+              type="number"
+              min="1"
+              placeholder="Qty"
+              value={sp[1]}
+              onChange={(e) => updateSpare(i, 1, Number(e.target.value))}
+              className="h-9 text-xs"
+            />
+          </Field>
+          <Field label="Warranty (Months)">
+            <Input
+              type="number"
+              min="0"
+              placeholder="Warranty (Months)"
+              value={sp[2]}
+              onChange={(e) => updateSpare(i, 2, Number(e.target.value))}
+              className="h-9 text-xs"
+            />
+          </Field>
+          <div className="pb-1.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onChange(spares.filter((_, j) => j !== i) as Array<[string, number, number]>)}
+            >
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          </div>
+        </div>
+      ))}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => onChange([...spares, ["", 1, 12]] as Array<[string, number, number]>)}
+        className="h-8 text-xs font-semibold"
+      >
+        <Plus className="h-4 w-4 mr-1" /> Add spare part
+      </Button>
     </div>
   );
 }
