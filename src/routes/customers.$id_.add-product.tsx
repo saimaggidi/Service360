@@ -87,7 +87,7 @@ function AddProductPage() {
   };
 
   // Page Toggles
-  const [activeTab, setActiveTab] = useState<"register" | "existing font-semibold">(
+  const [activeTab, setActiveTab] = useState<"register" | "existing">(
     getDraftValue("activeTab", "register")
   );
 
@@ -1265,7 +1265,7 @@ function AddProductPage() {
                         <div className="text-xs uppercase font-bold tracking-wider text-muted-foreground">Exchange Product Name</div>
                         <div className="font-bold text-foreground text-sm">{exchangeName}</div>
                         <div className="text-xs text-muted-foreground font-mono">
-                          {selectedProductDetails.sku}-EXCH
+                          {(productDatabase[exchangeName] || { sku: "EXCH-ITEM" }).sku}-EXCH
                         </div>
                       </div>
                     </div>

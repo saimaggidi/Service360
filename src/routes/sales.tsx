@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, FilterBar, DataTable } from "@/components/data-primitives";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,9 +51,11 @@ function SalesPage() {
       title="Sales"
       subtitle="Quote-to-cash pipeline"
       actions={
-        <Button size="sm">
-          <Plus className="h-4 w-4" />
-          New Sales Order
+        <Button size="sm" asChild>
+          <Link to="/sales/new">
+            <Plus className="h-4 w-4 mr-1" />
+            New Sales Order
+          </Link>
         </Button>
       }
     >

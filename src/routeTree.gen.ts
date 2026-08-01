@@ -30,6 +30,7 @@ import { Route as SalesRouteImport } from './routes/sales'
 import { Route as ServiceListRouteImport } from './routes/service-list'
 import { Route as ServicePartsTrackerRouteImport } from './routes/service-parts-tracker'
 import { Route as ServicesRouteImport } from './routes/services'
+import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as TechniciansRouteImport } from './routes/technicians'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as WarrantyRouteImport } from './routes/warranty'
@@ -43,7 +44,10 @@ import { Route as PurchaseDraftRouteImport } from './routes/purchase_.draft'
 import { Route as PurchaseNewRouteImport } from './routes/purchase_.new'
 import { Route as QuotationsIdRouteImport } from './routes/quotations_.$id'
 import { Route as QuotationsNewRouteImport } from './routes/quotations_.new'
+import { Route as SalesNewRouteImport } from './routes/sales_.new'
 import { Route as ServicesNewRouteImport } from './routes/services_.new'
+import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
+import { Route as UsersIdRouteImport } from './routes/users_.$id'
 import { Route as CustomersIdAddProductRouteImport } from './routes/customers.$id_.add-product'
 import { Route as CustomersIdBillingRouteImport } from './routes/customers.$id_.billing'
 import { Route as CustomersIdNewServiceRouteImport } from './routes/customers.$id_.new-service'
@@ -153,6 +157,11 @@ const ServicesRoute = ServicesRouteImport.update({
   path: '/services',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SuppliersRoute = SuppliersRouteImport.update({
+  id: '/suppliers',
+  path: '/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TechniciansRoute = TechniciansRouteImport.update({
   id: '/technicians',
   path: '/technicians',
@@ -218,9 +227,24 @@ const QuotationsNewRoute = QuotationsNewRouteImport.update({
   path: '/quotations/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SalesNewRoute = SalesNewRouteImport.update({
+  id: '/sales_/new',
+  path: '/sales/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ServicesNewRoute = ServicesNewRouteImport.update({
   id: '/services_/new',
   path: '/services/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuppliersIdRoute = SuppliersIdRouteImport.update({
+  id: '/suppliers_/$id',
+  path: '/suppliers/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsersIdRoute = UsersIdRouteImport.update({
+  id: '/users_/$id',
+  path: '/users/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomersIdAddProductRoute = CustomersIdAddProductRouteImport.update({
@@ -261,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
+  '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
@@ -273,7 +298,10 @@ export interface FileRoutesByFullPath {
   '/purchase/new': typeof PurchaseNewRoute
   '/quotations/$id': typeof QuotationsIdRoute
   '/quotations/new': typeof QuotationsNewRoute
+  '/sales/new': typeof SalesNewRoute
   '/services/new': typeof ServicesNewRoute
+  '/suppliers/$id': typeof SuppliersIdRoute
+  '/users/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
@@ -301,6 +329,7 @@ export interface FileRoutesByTo {
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
+  '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
@@ -313,7 +342,10 @@ export interface FileRoutesByTo {
   '/purchase/new': typeof PurchaseNewRoute
   '/quotations/$id': typeof QuotationsIdRoute
   '/quotations/new': typeof QuotationsNewRoute
+  '/sales/new': typeof SalesNewRoute
   '/services/new': typeof ServicesNewRoute
+  '/suppliers/$id': typeof SuppliersIdRoute
+  '/users/$id': typeof UsersIdRoute
   '/customers': typeof CustomersIndexRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
@@ -342,6 +374,7 @@ export interface FileRoutesById {
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
+  '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
@@ -354,7 +387,10 @@ export interface FileRoutesById {
   '/purchase_/new': typeof PurchaseNewRoute
   '/quotations_/$id': typeof QuotationsIdRoute
   '/quotations_/new': typeof QuotationsNewRoute
+  '/sales_/new': typeof SalesNewRoute
   '/services_/new': typeof ServicesNewRoute
+  '/suppliers_/$id': typeof SuppliersIdRoute
+  '/users_/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
   '/customers/$id_/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id_/billing': typeof CustomersIdBillingRoute
@@ -384,6 +420,7 @@ export interface FileRouteTypes {
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
+    | '/suppliers'
     | '/technicians'
     | '/users'
     | '/warranty'
@@ -396,7 +433,10 @@ export interface FileRouteTypes {
     | '/purchase/new'
     | '/quotations/$id'
     | '/quotations/new'
+    | '/sales/new'
     | '/services/new'
+    | '/suppliers/$id'
+    | '/users/$id'
     | '/customers/'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
@@ -424,6 +464,7 @@ export interface FileRouteTypes {
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
+    | '/suppliers'
     | '/technicians'
     | '/users'
     | '/warranty'
@@ -436,7 +477,10 @@ export interface FileRouteTypes {
     | '/purchase/new'
     | '/quotations/$id'
     | '/quotations/new'
+    | '/sales/new'
     | '/services/new'
+    | '/suppliers/$id'
+    | '/users/$id'
     | '/customers'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
@@ -464,6 +508,7 @@ export interface FileRouteTypes {
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
+    | '/suppliers'
     | '/technicians'
     | '/users'
     | '/warranty'
@@ -476,7 +521,10 @@ export interface FileRouteTypes {
     | '/purchase_/new'
     | '/quotations_/$id'
     | '/quotations_/new'
+    | '/sales_/new'
     | '/services_/new'
+    | '/suppliers_/$id'
+    | '/users_/$id'
     | '/customers/'
     | '/customers/$id_/add-product'
     | '/customers/$id_/billing'
@@ -505,6 +553,7 @@ export interface RootRouteChildren {
   ServiceListRoute: typeof ServiceListRoute
   ServicePartsTrackerRoute: typeof ServicePartsTrackerRoute
   ServicesRoute: typeof ServicesRoute
+  SuppliersRoute: typeof SuppliersRoute
   TechniciansRoute: typeof TechniciansRoute
   UsersRoute: typeof UsersRoute
   WarrantyRoute: typeof WarrantyRoute
@@ -517,7 +566,10 @@ export interface RootRouteChildren {
   PurchaseNewRoute: typeof PurchaseNewRoute
   QuotationsIdRoute: typeof QuotationsIdRoute
   QuotationsNewRoute: typeof QuotationsNewRoute
+  SalesNewRoute: typeof SalesNewRoute
   ServicesNewRoute: typeof ServicesNewRoute
+  SuppliersIdRoute: typeof SuppliersIdRoute
+  UsersIdRoute: typeof UsersIdRoute
   CustomersIndexRoute: typeof CustomersIndexRoute
   CustomersIdAddProductRoute: typeof CustomersIdAddProductRoute
   CustomersIdBillingRoute: typeof CustomersIdBillingRoute
@@ -673,6 +725,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServicesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/suppliers': {
+      id: '/suppliers'
+      path: '/suppliers'
+      fullPath: '/suppliers'
+      preLoaderRoute: typeof SuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/technicians': {
       id: '/technicians'
       path: '/technicians'
@@ -764,11 +823,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QuotationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sales_/new': {
+      id: '/sales_/new'
+      path: '/sales/new'
+      fullPath: '/sales/new'
+      preLoaderRoute: typeof SalesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/services_/new': {
       id: '/services_/new'
       path: '/services/new'
       fullPath: '/services/new'
       preLoaderRoute: typeof ServicesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suppliers_/$id': {
+      id: '/suppliers_/$id'
+      path: '/suppliers/$id'
+      fullPath: '/suppliers/$id'
+      preLoaderRoute: typeof SuppliersIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/users_/$id': {
+      id: '/users_/$id'
+      path: '/users/$id'
+      fullPath: '/users/$id'
+      preLoaderRoute: typeof UsersIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customers/$id_/add-product': {
@@ -817,6 +897,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServiceListRoute: ServiceListRoute,
   ServicePartsTrackerRoute: ServicePartsTrackerRoute,
   ServicesRoute: ServicesRoute,
+  SuppliersRoute: SuppliersRoute,
   TechniciansRoute: TechniciansRoute,
   UsersRoute: UsersRoute,
   WarrantyRoute: WarrantyRoute,
@@ -829,7 +910,10 @@ const rootRouteChildren: RootRouteChildren = {
   PurchaseNewRoute: PurchaseNewRoute,
   QuotationsIdRoute: QuotationsIdRoute,
   QuotationsNewRoute: QuotationsNewRoute,
+  SalesNewRoute: SalesNewRoute,
   ServicesNewRoute: ServicesNewRoute,
+  SuppliersIdRoute: SuppliersIdRoute,
+  UsersIdRoute: UsersIdRoute,
   CustomersIndexRoute: CustomersIndexRoute,
   CustomersIdAddProductRoute: CustomersIdAddProductRoute,
   CustomersIdBillingRoute: CustomersIdBillingRoute,

@@ -190,7 +190,7 @@ type ViewMode = "list" | "card" | "map";
 
 function ServiceListPage() {
   const router = useRouter();
-  const [services, setServices] = useState<ServiceItem[]>(initialServiceData);
+  const [services] = useState<ServiceItem[]>(initialServiceData);
 
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -204,18 +204,6 @@ function ServiceListPage() {
   // Popup state (View Details)
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
-
-  // Schedule & Assign Technician Modal State
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
-  const [targetService, setTargetService] = useState<ServiceItem | null>(null);
-  const [formCustomer, setFormCustomer] = useState("");
-  const [formProduct, setFormProduct] = useState("");
-  const [formServiceType, setFormServiceType] = useState<"AMC" | "Paid" | "Warranty">("AMC");
-  const [formPriority, setFormPriority] = useState<"High" | "Medium" | "Low">("Medium");
-  const [formTechnician, setFormTechnician] = useState("Rahul Sharma");
-  const [formDate, setFormDate] = useState(new Date().toISOString().split("T")[0]);
-  const [formTimeSlot, setFormTimeSlot] = useState("Morning (09:00 AM - 12:00 PM)");
-  const [formRemarks, setFormRemarks] = useState("");
 
   // Map hover
   const [hoveredPin, setHoveredPin] = useState<string | null>(null);
@@ -274,66 +262,19 @@ function ServiceListPage() {
     setIsPopupOpen(true);
   };
 
-  const openScheduleModal = (s: ServiceItem) => {
-    setTargetService(s);
-    setFormCustomer(s.customer);
-    setFormProduct(s.product);
-    setFormServiceType(s.serviceType);
-    setFormPriority(s.priority);
-    setFormTechnician(s.technician === "Unassigned" ? "Rahul Sharma" : s.technician);
-    setFormDate(s.scheduledDate || new Date().toISOString().split("T")[0]);
-    setFormRemarks(s.description || "");
-    setIsScheduleModalOpen(true);
-  };
-
-  const handleAssignAndSchedule = () => {
-    if (!targetService) return;
-
-    setServices((prev) =>
-      prev.map((item) => {
-        if (item.id === targetService.id) {
-          return {
-            ...item,
-            customer: formCustomer,
-            product: formProduct,
-            serviceType: formServiceType,
-            priority: formPriority,
-            status: "Scheduled",
-            technician: formTechnician,
-            scheduledDate: formDate,
-            description: formRemarks || item.description,
-          };
-        }
-        return item;
-      })
-    );
-
-    // Update view popup if open for this item
-    if (selectedService && selectedService.id === targetService.id) {
-      setSelectedService((prev) =>
-        prev
-          ? {
-              ...prev,
-              customer: formCustomer,
-              product: formProduct,
-              serviceType: formServiceType,
-              priority: formPriority,
-              status: "Scheduled",
-              technician: formTechnician,
-              scheduledDate: formDate,
-              description: formRemarks || prev.description,
-            }
-          : null
-      );
-    }
-
-    toast.success(`Service call ${targetService.id} scheduled & assigned to ${formTechnician}`);
-    setIsScheduleModalOpen(false);
-    setIsPopupOpen(false);
-  };
-
   return (
-    <AppShell title="Service List">
+    <AppShell 
+      title="Service List"
+      actions={
+        <Button
+          size="sm"
+          className="h-9 gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-sm"
+          onClick={() => router.navigate({ to: "/services/new" })}
+        >
+          <CalendarClock className="h-4 w-4" /> Schedule New Service
+        </Button>
+      }
+    >
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatBlock label="Total Services" value={String(counts.total)} icon={Wrench} />
@@ -743,9 +684,16 @@ function ServiceListPage() {
 
                 {/* Status-based Actions */}
                 <div className="space-y-2 pt-1">
-                  {/* Pending — Schedule for Service */}
+                  {/* Pending — Schedule for Service -> Full Page Navigation */}
                   {selectedService.status === "Pending" && (
-                    <Button size="sm" className="w-full h-9 gap-1.5 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm" onClick={() => openScheduleModal(selectedService)}>
+                    <Button
+                      size="sm"
+                      className="w-full h-9 gap-1.5 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm"
+                      onClick={() => {
+                        setIsPopupOpen(false);
+                        router.navigate({ to: "/services/new" });
+                      }}
+                    >
                       <CalendarClock className="h-3.5 w-3.5" /> Schedule for Service
                     </Button>
                   )}
@@ -774,178 +722,6 @@ function ServiceListPage() {
               </div>
             </>
           )}
-        </DialogContent>
-      </Dialog>
-
-      {/* ── SCHEDULE & ASSIGN TECHNICIAN MODAL ── */}
-      <Dialog open={isScheduleModalOpen} onOpenChange={setIsScheduleModalOpen}>
-        <DialogContent className="sm:max-w-lg p-0 overflow-hidden bg-card border-border/70">
-          <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-5 py-4 border-b border-border/60">
-            <DialogHeader>
-              <div className="flex items-center gap-2 text-primary font-bold text-sm">
-                <CalendarClock className="h-4 w-4" />
-                <span>Schedule & Assign Technician</span>
-              </div>
-              <DialogTitle className="text-base font-bold text-foreground mt-1">
-                {targetService?.id} — {formCustomer}
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground">
-                Configure customer details, product, technician assignment and scheduling parameters.
-              </DialogDescription>
-            </DialogHeader>
-          </div>
-
-          <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-            {/* Customer Selection Field */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground/80 flex items-center gap-1">
-                <UserRound className="h-3.5 w-3.5 text-primary" /> Customer Name <span className="text-destructive">*</span>
-              </label>
-              <Select value={formCustomer} onValueChange={setFormCustomer}>
-                <SelectTrigger className="h-9 w-full text-xs font-medium">
-                  <SelectValue placeholder="Select Customer" />
-                </SelectTrigger>
-                <SelectContent>
-                  {customerOptions.map((c) => (
-                    <SelectItem key={c} value={c} className="text-xs">
-                      {c}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Product Selection Field */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground/80 flex items-center gap-1">
-                <Wrench className="h-3.5 w-3.5 text-primary" /> Product / System <span className="text-destructive">*</span>
-              </label>
-              <Select value={formProduct} onValueChange={setFormProduct}>
-                <SelectTrigger className="h-9 w-full text-xs font-medium">
-                  <SelectValue placeholder="Select Product" />
-                </SelectTrigger>
-                <SelectContent>
-                  {productOptions.map((p) => (
-                    <SelectItem key={p} value={p} className="text-xs">
-                      {p}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Service Type & Priority */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground/80">Service Type</label>
-                <Select value={formServiceType} onValueChange={(val: any) => setFormServiceType(val)}>
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="AMC" className="text-xs">AMC Visit</SelectItem>
-                    <SelectItem value="Paid" className="text-xs">Paid Service</SelectItem>
-                    <SelectItem value="Warranty" className="text-xs">Warranty Claim</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground/80">Priority</label>
-                <Select value={formPriority} onValueChange={(val: any) => setFormPriority(val)}>
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="High" className="text-xs">High Priority</SelectItem>
-                    <SelectItem value="Medium" className="text-xs">Medium Priority</SelectItem>
-                    <SelectItem value="Low" className="text-xs">Low Priority</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Technician Field Selection */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground/80 flex items-center gap-1">
-                <Users className="h-3.5 w-3.5 text-primary" /> Select Technician <span className="text-destructive">*</span>
-              </label>
-              <Select value={formTechnician} onValueChange={setFormTechnician}>
-                <SelectTrigger className="h-10 w-full text-xs font-medium">
-                  <SelectValue placeholder="Select Technician" />
-                </SelectTrigger>
-                <SelectContent>
-                  {technicianOptions.map((t) => (
-                    <SelectItem key={t.name} value={t.name} className="text-xs py-2">
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="font-bold text-foreground">{t.name}</span>
-                        <span className="text-[10px] text-muted-foreground">
-                          {t.role} ({t.empId})
-                        </span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Scheduled Date & Time Slot */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground/80">Scheduled Date</label>
-                <Input
-                  type="date"
-                  value={formDate}
-                  onChange={(e) => setFormDate(e.target.value)}
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground/80">Time Slot</label>
-                <Select value={formTimeSlot} onValueChange={setFormTimeSlot}>
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Morning (09:00 AM - 12:00 PM)" className="text-xs">Morning (09:00 - 12:00)</SelectItem>
-                    <SelectItem value="Afternoon (12:00 PM - 03:00 PM)" className="text-xs">Afternoon (12:00 - 15:00)</SelectItem>
-                    <SelectItem value="Evening (03:00 PM - 06:00 PM)" className="text-xs">Evening (15:00 - 18:00)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Remarks / Notes */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground/80">Service Notes / Remarks</label>
-              <Textarea
-                rows={3}
-                value={formRemarks}
-                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setFormRemarks(e.target.value)}
-                placeholder="Enter job instructions, customer requirements or special tools needed..."
-                className="text-xs resize-none"
-              />
-            </div>
-          </div>
-
-          <div className="border-t bg-muted/30 px-5 py-3.5 flex items-center justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs font-medium cursor-pointer"
-              onClick={() => setIsScheduleModalOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              className="text-xs font-bold bg-primary text-white hover:bg-primary/90 gap-1.5 cursor-pointer shadow-sm"
-              onClick={handleAssignAndSchedule}
-            >
-              <CalendarClock className="h-3.5 w-3.5" /> Assign & Schedule Service
-            </Button>
-          </div>
         </DialogContent>
       </Dialog>
     </AppShell>

@@ -14,7 +14,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -277,6 +277,59 @@ function CustomerProfile() {
 
   const [viewWarranty, setViewWarranty] = useState<any>(null);
   const [isWarrantyDialogOpen, setIsWarrantyDialogOpen] = useState(false);
+
+  // Dynamic Customer Ledger calculations
+  interface LedgerRow {
+    date: string;
+    ref: string;
+    description: string;
+    debit: number;
+    credit: number;
+    runningBalance: number;
+  }
+
+  const ledgerRows = useMemo<LedgerRow[]>(() => {
+    const rows: LedgerRow[] = [];
+
+    invoiceList.forEach((inv: any) => {
+      rows.push({
+        date: inv.date,
+        ref: inv.id,
+        description: inv.itemDetails || `Service Invoice charges`,
+        debit: 0,
+        credit: inv.amount || 0,
+        runningBalance: 0,
+      });
+
+      if (inv.paid && inv.paid > 0) {
+        rows.push({
+          date: inv.date,
+          ref: `${inv.id}-PAY`,
+          description: `Payment received for ${inv.id}`,
+          debit: inv.paid,
+          credit: 0,
+          runningBalance: 0,
+        });
+      }
+    });
+
+    rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    let running = 0;
+    rows.forEach((r) => {
+      running += r.credit - r.debit;
+      r.runningBalance = running;
+    });
+
+    return rows;
+  }, [invoiceList]);
+
+  const ledgerSummary = useMemo(() => {
+    const totalCredit = ledgerRows.reduce((sum: number, r: LedgerRow) => sum + r.credit, 0);
+    const totalDebit = ledgerRows.reduce((sum: number, r: LedgerRow) => sum + r.debit, 0);
+    const balance = totalCredit - totalDebit;
+    return { totalCredit, totalDebit, balance };
+  }, [ledgerRows]);
 
   const handleOpenWarrantyDetails = (w: any) => {
     const phoneMap: Record<string, string> = {
@@ -583,6 +636,7 @@ function CustomerProfile() {
             <TabsTrigger value="complaints">Complaints</TabsTrigger>
             <TabsTrigger value="services">Service History</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
+            <TabsTrigger value="ledger">Ledger</TabsTrigger>
             <TabsTrigger value="notes">Notes</TabsTrigger>
           </TabsList>
 
@@ -1168,6 +1222,80 @@ function CustomerProfile() {
               </TabsContent>
             ),
           )}
+
+          <TabsContent value="ledger" className="mt-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardHeader className="flex flex-row items-center justify-between pb-3">
+                <div>
+                  <CardTitle className="text-base font-bold">Customer Ledger & Account Statement</CardTitle>
+                  <p className="text-xs text-muted-foreground">Chronological log of billed charges (Credits) and payments settled (Debits).</p>
+                </div>
+                <Button variant="outline" size="sm" className="h-8 text-xs font-bold gap-1 cursor-pointer" onClick={() => window.print()}>
+                  <Receipt className="h-3.5 w-3.5" /> Export Statement
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Ledger Summary Stats */}
+                <div className="grid grid-cols-3 gap-4 p-4 rounded-lg bg-muted/20 border text-xs">
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Invoiced (Credits)</span>
+                    <span className="text-base font-bold text-foreground">₹{ledgerSummary.totalCredit.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Cleared (Debits)</span>
+                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">₹{ledgerSummary.totalDebit.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold">Current Balance Due</span>
+                    <span className={`text-base font-bold ${ledgerSummary.balance > 0 ? "text-destructive" : "text-emerald-600"}`}>
+                      ₹{ledgerSummary.balance.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Ledger Table */}
+                <div className="border rounded-lg overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <th className="px-4 py-3">Date</th>
+                        <th className="px-4 py-3">Reference #</th>
+                        <th className="px-4 py-3">Description</th>
+                        <th className="px-4 py-3 text-right text-emerald-600">Debit (Payments)</th>
+                        <th className="px-4 py-3 text-right text-rose-600">Credit (Charges)</th>
+                        <th className="px-4 py-3 text-right">Running Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ledgerRows.map((r: LedgerRow, idx: number) => (
+                        <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/10">
+                          <td className="px-4 py-3 text-xs text-muted-foreground">{r.date}</td>
+                          <td className="px-4 py-3 font-mono text-xs font-bold text-primary">{r.ref}</td>
+                          <td className="px-4 py-3 text-xs text-foreground/80 truncate max-w-[240px]">{r.description}</td>
+                          <td className="px-4 py-3 text-right font-bold text-emerald-600">
+                            {r.debit > 0 ? `₹${r.debit.toLocaleString("en-IN")}` : "—"}
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold text-rose-600">
+                            {r.credit > 0 ? `₹${r.credit.toLocaleString("en-IN")}` : "—"}
+                          </td>
+                          <td className="px-4 py-3 text-right font-extrabold text-foreground">
+                            ₹{r.runningBalance.toLocaleString("en-IN")}
+                          </td>
+                        </tr>
+                      ))}
+                      {ledgerRows.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
+                            No ledger transactions logged for this customer.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
 
           <TabsContent value="notes" className="mt-4">
             <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
