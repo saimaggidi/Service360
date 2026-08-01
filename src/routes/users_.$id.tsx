@@ -11,6 +11,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
   ArrowLeft,
   ChevronLeft,
   Calendar,
@@ -34,6 +42,7 @@ import {
   Package,
   Plus,
   Trash2,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -401,18 +410,38 @@ function StaffProfilePage() {
     toast.success(`Assigned ${assignQty}x ${catalogItem.name} to ${staff.name}`);
   };
 
-  const handleRemovePart = (partId: string) => {
-    const updated = assignedParts.filter(p => p.id !== partId);
+  const [revertingPart, setRevertingPart] = useState<{ id: string; name: string; sku: string; quantity: number } | null>(null);
+  const [revertQty, setRevertQty] = useState<number>(1);
+
+  const handleInitiateRevert = (part: typeof assignedParts[0]) => {
+    setRevertingPart(part);
+    setRevertQty(1);
+  };
+
+  const handleConfirmRevert = () => {
+    if (!revertingPart) return;
+    if (revertQty <= 0 || revertQty > revertingPart.quantity) {
+      toast.error(`Please select a valid quantity between 1 and ${revertingPart.quantity}`);
+      return;
+    }
+
+    const updated = assignedParts.map(p => {
+      if (p.id === revertingPart.id) {
+        return { ...p, quantity: p.quantity - revertQty };
+      }
+      return p;
+    }).filter(p => p.quantity > 0);
+
     setAssignedParts(updated);
     if (typeof window !== "undefined") {
       localStorage.setItem(`staff_parts_${id}`, JSON.stringify(updated));
     }
-    toast.info("Spare part removed from technician handheld inventory.");
+    toast.success(`Successfully returned ${revertQty} units of ${revertingPart.name} to office inventory.`);
+    setRevertingPart(null);
   };
 
   const handleUpdatePartQty = (partId: string, newQty: number) => {
     if (newQty <= 0) {
-      handleRemovePart(partId);
       return;
     }
     const updated = assignedParts.map(p => p.id === partId ? { ...p, quantity: newQty } : p);
@@ -903,9 +932,15 @@ function StaffProfilePage() {
                           </Button>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => handleRemovePart(p.id)}>
-                          <Trash2 className="h-4 w-4" />
+                      <td className="px-4 py-2.5 text-right font-medium">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-primary hover:bg-primary/10 cursor-pointer"
+                          title="Return to office inventory"
+                          onClick={() => handleInitiateRevert(p)}
+                        >
+                          <RotateCcw className="h-4 w-4" />
                         </Button>
                       </td>
                     </tr>
@@ -923,6 +958,47 @@ function StaffProfilePage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Return Spare Part Confirmation Dialog */}
+      <Dialog open={!!revertingPart} onOpenChange={(open) => !open && setRevertingPart(null)}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Return Spare Part to Office Inventory</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to return {revertingPart?.name} back to the main office inventory?
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4 text-sm">
+            <div className="space-y-1.5">
+              <label className="font-bold text-muted-foreground block uppercase text-[10px] tracking-wider font-semibold">
+                Quantity to Return (Max {revertingPart?.quantity || 1})
+              </label>
+              <Input
+                type="number"
+                min={1}
+                max={revertingPart?.quantity || 1}
+                value={revertQty}
+                onChange={(e) => setRevertQty(Math.min(revertingPart?.quantity || 1, Math.max(1, Number(e.target.value))))}
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setRevertingPart(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="bg-primary text-white hover:bg-primary/90 font-bold"
+              onClick={handleConfirmRevert}
+            >
+              Confirm Return
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

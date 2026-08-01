@@ -1584,7 +1584,16 @@ function ProductInventoryForm({ row, master }: { row?: MasterRow; master?: Maste
 
 function ProductSpecsForm({ row }: { row?: MasterRow }) {
   const [specs, setSpecs] = useState<Array<[string, string]>>(row?.meta?.specs ?? [["", ""]]);
-  const [spares, setSpares] = useState<Array<[string, number]>>(row?.meta?.spares ?? [["", 1]]);
+  const [spares, setSpares] = useState<Array<[string, number, number]>>(() => {
+    const raw = row?.meta?.spares;
+    if (!raw || raw.length === 0) return [["", 1, 12]];
+    return raw.map((item: any) => {
+      const name = item[0] || "";
+      const qty = typeof item[1] === "number" ? item[1] : 1;
+      const warranty = typeof item[2] === "number" ? item[2] : 12;
+      return [name, qty, warranty] as [string, number, number];
+    });
+  });
   return (
     <div className="space-y-4">
       <Section title="Specifications" hint="Repeatable key-value pairs shown on quotes and product page">
@@ -1600,40 +1609,55 @@ function ProductSpecsForm({ row }: { row?: MasterRow }) {
         </div>
       </Section>
 
-      <Section title="Spare Parts" hint="Select compatible spare parts and quantities required for this product">
-        <div className="space-y-2">
+      <Section title="Spare Parts" hint="Select compatible spare parts, quantities and warranty coverage for this product">
+        <div className="space-y-3">
           {spares.map((sp, i) => (
-            <div key={i} className="grid grid-cols-[2fr_1fr_auto] gap-2">
-              <Select
-                value={sp[0] || "—"}
-                onValueChange={(val) => setSpares((p) => p.map((x, j) => j === i ? [val, x[1]] : x))}
-              >
-                <SelectTrigger><SelectValue placeholder="Select spare part" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="—">Select spare part</SelectItem>
-                  {["RO Membrane 75GPD", "Sediment Filter", "Compressor 1.5T", "Battery 12V 7Ah"].map((item) => (
-                    <SelectItem key={item} value={item}>{item}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Input
-                type="number"
-                min="1"
-                placeholder="Qty"
-                value={sp[1]}
-                onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], Number(e.target.value)] : x))}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSpares((p) => p.filter((_, j) => j !== i))}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+            <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
+              <Field label="Spare Part">
+                <Select
+                  value={sp[0] || "—"}
+                  onValueChange={(val) => setSpares((p) => p.map((x, j) => j === i ? [val, x[1], x[2]] : x))}
+                >
+                  <SelectTrigger><SelectValue placeholder="Select spare part" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="—">Select spare part</SelectItem>
+                    {["RO Membrane 75GPD", "Sediment Filter", "Compressor 1.5T", "Battery 12V 7Ah"].map((item) => (
+                      <SelectItem key={item} value={item}>{item}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Quantity">
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="Qty"
+                  value={sp[1]}
+                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], Number(e.target.value), x[2]] : x))}
+                />
+              </Field>
+              <Field label="Warranty (Months)">
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder="Warranty (Months)"
+                  value={sp[2]}
+                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], x[1], Number(e.target.value)] : x))}
+                />
+              </Field>
+              <div className="pb-1.5">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSpares((p) => p.filter((_, j) => j !== i))}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => setSpares((p) => [...p, ["", 1]])}>
-            <Plus className="h-4 w-4" /> Add spare part
+          <Button variant="outline" size="sm" onClick={() => setSpares((p) => [...p, ["", 1, 12]])}>
+            <Plus className="h-4 w-4 mr-1" /> Add spare part
           </Button>
         </div>
       </Section>
@@ -2481,6 +2505,16 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
 
 function SparePartSpecsForm({ row }: { row?: MasterRow }) {
   const [specs, setSpecs] = useState<Array<[string, string]>>(row?.meta?.specs ?? [["", ""]]);
+  const [spares, setSpares] = useState<Array<[string, number, number]>>(() => {
+    const raw = row?.meta?.spares;
+    if (!raw || raw.length === 0) return [["", 1, 12]];
+    return raw.map((item: any) => {
+      const name = item[0] || "";
+      const qty = typeof item[1] === "number" ? item[1] : 1;
+      const warranty = typeof item[2] === "number" ? item[2] : 12;
+      return [name, qty, warranty] as [string, number, number];
+    });
+  });
   return (
     <div className="space-y-4">
       <Section title="Specifications" hint="Repeatable key-value pairs shown on quotes and product page">
@@ -2507,6 +2541,59 @@ function SparePartSpecsForm({ row }: { row?: MasterRow }) {
               <SelectContent>{["Time-based","Usage-based","None"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
+        </div>
+      </Section>
+
+      <Section title="Spare Parts" hint="Select compatible spare parts, quantities and warranty coverage for this spare part">
+        <div className="space-y-3">
+          {spares.map((sp, i) => (
+            <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
+              <Field label="Spare Part">
+                <Select
+                  value={sp[0] || "—"}
+                  onValueChange={(val) => setSpares((p) => p.map((x, j) => j === i ? [val, x[1], x[2]] : x))}
+                >
+                  <SelectTrigger><SelectValue placeholder="Select spare part" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="—">Select spare part</SelectItem>
+                    {["RO Membrane 75GPD", "Sediment Filter", "Compressor 1.5T", "Battery 12V 7Ah"].map((item) => (
+                      <SelectItem key={item} value={item}>{item}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Quantity">
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="Qty"
+                  value={sp[1]}
+                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], Number(e.target.value), x[2]] : x))}
+                />
+              </Field>
+              <Field label="Warranty (Months)">
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder="Warranty (Months)"
+                  value={sp[2]}
+                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], x[1], Number(e.target.value)] : x))}
+                />
+              </Field>
+              <div className="pb-1.5">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSpares((p) => p.filter((_, j) => j !== i))}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
+          <Button variant="outline" size="sm" onClick={() => setSpares((p) => [...p, ["", 1, 12]])}>
+            <Plus className="h-4 w-4 mr-1" /> Add spare part
+          </Button>
         </div>
       </Section>
     </div>
