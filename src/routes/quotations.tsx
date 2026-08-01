@@ -85,6 +85,8 @@ function QuotesPage() {
       </div>
       <div className="mt-3">
         <DataTable
+          hideCheckbox={true}
+          showSlNo={true}
           rows={quotationRows}
           onRowClick={(row) => router.navigate({ to: "/quotations/$id", params: { id: row.id } })}
           onView={(row) => router.navigate({ to: "/quotations/$id", params: { id: row.id } })}
