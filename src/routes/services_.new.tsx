@@ -50,6 +50,21 @@ const staticTechnicians = [
   { id: "TCH-06", name: "Anita Desai", city: "Mumbai" },
 ];
 
+const defaultProducts = [
+  "HVAC Central Unit",
+  "RO Water Purifier Pro",
+  "Medical Chiller 500L",
+  "Split AC 2 Ton x12",
+  "Solar Panel 5kW System",
+  "Industrial Air Compressor",
+  "Medical Oxygen Generator",
+  "Cold Storage Refrigeration Unit",
+  "Solar Inverter Pro 3kW",
+  "Water Purifier Industrial RO",
+  "Medical Sterilizer Chamber",
+  "VRF Air Conditioning System",
+];
+
 /* ──────────────── Section Card component ──────────────── */
 function SectionCard({
   icon: Icon,
@@ -110,6 +125,7 @@ function NewServiceCallPage() {
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestCity, setGuestCity] = useState("Bengaluru");
+  const [selectedProduct, setSelectedProduct] = useState("HVAC Central Unit");
   const [serviceType, setServiceType] = useState("AMC Visit");
   const [priority, setPriority] = useState("Medium");
   const [scheduledDate, setScheduledDate] = useState(today);
@@ -138,7 +154,7 @@ function NewServiceCallPage() {
     }
 
     const newSrId = `SR-${Math.floor(10291 + Math.random() * 1000)}`;
-    const selectedTech = staticTechnicians.find(t => t.id === techId)?.name || "—";
+    const selectedTech = staticTechnicians.find(t => t.id === techId)?.name || "Unassigned";
     
     // Formatting scheduled time
     const cleanTime = scheduledTime.includes("Morning") 
@@ -152,9 +168,10 @@ function NewServiceCallPage() {
     const newCall = {
       id: newSrId,
       customer: customerObj.name,
+      product: selectedProduct,
       type: serviceType,
       priority: priority,
-      status: selectedTech !== "—" ? "Assigned" : "Pending",
+      status: selectedTech !== "Unassigned" ? "Scheduled" : "Pending",
       tech: selectedTech,
       scheduled: displayScheduled,
       city: customerObj.city,
@@ -169,7 +186,7 @@ function NewServiceCallPage() {
     }
 
     toast.success(`Service Request ${newSrId} scheduled successfully!`);
-    router.navigate({ to: "/services" });
+    router.navigate({ to: "/service-list" });
   };
 
   return (
@@ -180,14 +197,14 @@ function NewServiceCallPage() {
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: "/services" })}
+            onClick={() => router.navigate({ to: "/service-list" })}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <span className="font-bold tracking-tight">Schedule Service Call</span>
+          <span className="font-bold tracking-tight">Create Service Request & Schedule Call</span>
         </div>
       }
-      subtitle="Schedule field technicians, assign priority SLA, configure time-slot bookings."
+      subtitle="Schedule field technicians, select customer & equipment, assign priority SLA, configure time-slot bookings."
     >
       <div className="max-w-3xl mx-auto space-y-5 pb-28">
 
@@ -258,10 +275,23 @@ function NewServiceCallPage() {
           </div>
         </SectionCard>
 
-        {/* SECTION 2: Service Booking Information */}
-        <SectionCard icon={Wrench} title="2. Service Call Parameters" accentClass="bg-emerald-500/5 text-emerald-700">
+        {/* SECTION 2: Product & Service Parameters */}
+        <SectionCard icon={Wrench} title="2. Product & Service Parameters" accentClass="bg-emerald-500/5 text-emerald-700">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             
+            <div className="sm:col-span-2">
+              <FL label="Select Product / Equipment" required>
+                <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+                  <SelectTrigger><SelectValue placeholder="Select product system…" /></SelectTrigger>
+                  <SelectContent>
+                    {defaultProducts.map((p) => (
+                      <SelectItem key={p} value={p}>{p}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FL>
+            </div>
+
             <FL label="Service Category Type" required>
               <Select value={serviceType} onValueChange={setServiceType}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -335,7 +365,7 @@ function NewServiceCallPage() {
         <div className="flex items-center gap-3 justify-end">
           <Button
             variant="outline"
-            onClick={() => router.navigate({ to: "/services" })}
+            onClick={() => router.navigate({ to: "/service-list" })}
             className="border-border/70 hover:bg-muted font-bold px-6 cursor-pointer"
           >
             Cancel
@@ -353,3 +383,4 @@ function NewServiceCallPage() {
     </AppShell>
   );
 }
+

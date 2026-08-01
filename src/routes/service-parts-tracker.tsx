@@ -35,6 +35,8 @@ import {
   Calendar,
   ShoppingBag,
   UserCheck,
+  User,
+  Users,
   RefreshCw,
   Tag,
   DollarSign,
@@ -43,7 +45,9 @@ import {
   CalendarDays,
   MapPin,
   X,
+  Building2,
 } from "lucide-react";
+import { customers as defaultCustomers } from "@/lib/mock-data";
 
 export const Route = createFileRoute("/service-parts-tracker")({
   head: () => ({
@@ -51,7 +55,7 @@ export const Route = createFileRoute("/service-parts-tracker")({
       { title: "Service Parts Tracker — Service360" },
       {
         name: "description",
-        content: "Track individual spare part sales, customer details, installed parts, and replacement due dates.",
+        content: "Track individual spare part sales for onboarded customers and guest counter sales.",
       },
     ],
   }),
@@ -67,9 +71,12 @@ export type ReplacementStatus =
   | "Follow-up Pending"
   | "Replacement Completed";
 
+export type CustomerCategory = "Onboarded" | "Guest";
+
 export interface PartSaleRecord {
   id: string;
   sl: string;
+  customerCategory: CustomerCategory;
   customerName: string;
   customerPhone: string;
   customerAddress: string;
@@ -83,11 +90,21 @@ export interface PartSaleRecord {
   isIndividualSaleWithoutProfile: boolean;
 }
 
+const onboardedAccounts = [
+  { id: "CUS-1001", name: "Acme Manufacturing", phone: "+91 98450 12345", address: "Peenya Industrial Area, Bengaluru" },
+  { id: "CUS-1002", name: "Green Valley Apartments", phone: "+91 98765 43210", address: "Whitefield Main Road, Bengaluru" },
+  { id: "CUS-1003", name: "Sunrise Hospital", phone: "+91 99887 65432", address: "Marathahalli Ring Road, Bengaluru" },
+  { id: "CUS-1004", name: "Blue Star Hotels", phone: "+91 90080 11223", address: "Indiranagar 100ft Road, Bengaluru" },
+  { id: "CUS-1005", name: "Metro Residency", phone: "+91 98450 99876", address: "Koramangala 5th Block, Bengaluru" },
+  { id: "CUS-1006", name: "Prakash Industries", phone: "+91 98765 11122", address: "Rajajinagar Industrial Town, Bengaluru" },
+];
+
 const initialPartRecords: PartSaleRecord[] = [
   {
     id: "SPT-1001",
     sl: "01",
-    customerName: "Ramesh Sharma (Individual)",
+    customerCategory: "Guest",
+    customerName: "Ramesh Sharma (Guest)",
     customerPhone: "+91 98451 22334",
     customerAddress: "Flat 302, Green Glen Layout, Bellandur, Bengaluru",
     partName: "75 GPD RO Membrane Filter",
@@ -96,72 +113,77 @@ const initialPartRecords: PartSaleRecord[] = [
     saleDate: "2025-08-15",
     replacementDueDate: "2026-08-15",
     status: "Upcoming Due",
-    notes: "Individual counter purchase without full profile creation",
+    notes: "Direct counter purchase without account creation",
     isIndividualSaleWithoutProfile: true,
   },
   {
     id: "SPT-1002",
     sl: "02",
-    customerName: "Savitri Devi",
-    customerPhone: "+91 97411 88990",
-    customerAddress: "H.No 45, 2nd Main, Indiranagar, Bengaluru",
+    customerCategory: "Onboarded",
+    customerName: "Acme Manufacturing",
+    customerPhone: "+91 98450 12345",
+    customerAddress: "Peenya Industrial Area, Bengaluru",
     partName: "24V DC Booster Pump",
     partCategory: "Electrical / Pumps",
     salePrice: 2400,
     saleDate: "2025-02-10",
     replacementDueDate: "2026-07-25",
     status: "Overdue",
-    notes: "Direct spare sale. Replacement overdue by 1 week.",
-    isIndividualSaleWithoutProfile: true,
+    notes: "Spare replacement under active account",
+    isIndividualSaleWithoutProfile: false,
   },
   {
     id: "SPT-1003",
     sl: "03",
-    customerName: "Anand Verma",
-    customerPhone: "+91 99002 33445",
-    customerAddress: "Plot 12, Koramangala 4th Block, Bengaluru",
+    customerCategory: "Guest",
+    customerName: "Savitri Devi (Guest)",
+    customerPhone: "+91 97411 88990",
+    customerAddress: "H.No 45, 2nd Main, Indiranagar, Bengaluru",
     partName: "Carbon Block Cartridge 10-inch",
     partCategory: "Cartridges",
     salePrice: 650,
     saleDate: "2026-01-10",
     replacementDueDate: "2026-08-05",
     status: "Due for Replacement",
-    notes: "Individual sale",
+    notes: "Immediate counter sale",
     isIndividualSaleWithoutProfile: true,
   },
   {
     id: "SPT-1004",
     sl: "04",
-    customerName: "Kavitha Reddy",
-    customerPhone: "+91 98860 11223",
-    customerAddress: "Villa 8, Palm Meadows, Whitefield, Bengaluru",
+    customerCategory: "Onboarded",
+    customerName: "Sunrise Hospital",
+    customerPhone: "+91 99887 65432",
+    customerAddress: "Marathahalli Ring Road, Bengaluru",
     partName: "UV Lamp Assembly 11W",
     partCategory: "UV Sterilization",
     salePrice: 1200,
     saleDate: "2025-07-20",
     replacementDueDate: "2026-07-20",
     status: "Follow-up Pending",
-    notes: "Customer asked to follow up in August first week.",
-    isIndividualSaleWithoutProfile: true,
+    notes: "Onboarded hospital medical cooling unit spare",
+    isIndividualSaleWithoutProfile: false,
   },
   {
     id: "SPT-1005",
     sl: "05",
-    customerName: "Vikram Kumar",
-    customerPhone: "+91 97310 55667",
-    customerAddress: "No 88, Jayanagar 3rd Block, Bengaluru",
+    customerCategory: "Onboarded",
+    customerName: "Green Valley Apartments",
+    customerPhone: "+91 98765 43210",
+    customerAddress: "Whitefield Main Road, Bengaluru",
     partName: "Sediment Filter Pre-housing Set",
     partCategory: "Filters",
     salePrice: 950,
     saleDate: "2026-04-12",
     replacementDueDate: "2026-10-12",
     status: "Installed",
-    notes: "Newly installed individual spare part",
-    isIndividualSaleWithoutProfile: true,
+    notes: "Installed for central filtration unit",
+    isIndividualSaleWithoutProfile: false,
   },
   {
     id: "SPT-1006",
     sl: "06",
+    customerCategory: "Guest",
     customerName: "Sunil Gowda (Walk-in)",
     customerPhone: "+91 96112 44556",
     customerAddress: "Hebbal Main Road, Near Bus Stand, Bengaluru",
@@ -171,7 +193,39 @@ const initialPartRecords: PartSaleRecord[] = [
     saleDate: "2025-07-01",
     replacementDueDate: "2026-07-01",
     status: "Replacement Completed",
-    notes: "Replaced successfully on time.",
+    notes: "Replaced successfully on time for counter customer.",
+    isIndividualSaleWithoutProfile: true,
+  },
+  {
+    id: "SPT-1007",
+    sl: "07",
+    customerCategory: "Onboarded",
+    customerName: "Blue Star Hotels",
+    customerPhone: "+91 90080 11223",
+    customerAddress: "Indiranagar 100ft Road, Bengaluru",
+    partName: "Compressor Capacitor 45uF",
+    partCategory: "Electrical / Pumps",
+    salePrice: 750,
+    saleDate: "2026-05-18",
+    replacementDueDate: "2026-11-18",
+    status: "Installed",
+    notes: "Corporate HVAC maintenance spare part",
+    isIndividualSaleWithoutProfile: false,
+  },
+  {
+    id: "SPT-1008",
+    sl: "08",
+    customerCategory: "Guest",
+    customerName: "Anand Verma (Walk-in)",
+    customerPhone: "+91 99002 33445",
+    customerAddress: "Plot 12, Koramangala 4th Block, Bengaluru",
+    partName: "High Pressure Switch Valve",
+    partCategory: "Fittings / Valves",
+    salePrice: 480,
+    saleDate: "2026-02-14",
+    replacementDueDate: "2026-08-14",
+    status: "Upcoming Due",
+    notes: "Guest purchase with cash receipt",
     isIndividualSaleWithoutProfile: true,
   },
 ];
@@ -195,11 +249,12 @@ function ServicePartsTrackerPage() {
     return saved ? JSON.parse(saved) : initialPartRecords;
   });
 
+  const [customerTypeFilter, setCustomerTypeFilter] = useState<"all" | "onboarded" | "guest">("all");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
 
-  // Customized Date Filters for Upcoming Replacements
+  // Customized Date Filters
   const [dateFilterType, setDateFilterType] = useState("all");
   const [customFromDate, setCustomFromDate] = useState("");
   const [customToDate, setCustomToDate] = useState("");
@@ -211,7 +266,9 @@ function ServicePartsTrackerPage() {
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<PartSaleRecord | null>(null);
 
-  // Form Fields for Individual Spare Part Sale
+  // Form Fields for Spare Part Sale
+  const [formCategoryType, setFormCategoryType] = useState<CustomerCategory>("Guest");
+  const [formSelectedOnboarded, setFormSelectedOnboarded] = useState(onboardedAccounts[0].id);
   const [formCustName, setFormCustName] = useState("");
   const [formCustPhone, setFormCustPhone] = useState("");
   const [formCustAddress, setFormCustAddress] = useState("");
@@ -227,12 +284,25 @@ function ServicePartsTrackerPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [q, statusFilter, dateFilterType, customFromDate, customToDate]);
+  }, [customerTypeFilter, q, statusFilter, dateFilterType, customFromDate, customToDate]);
+
+  // Handle onboarded dropdown selection in drawer
+  const handleSelectOnboardedCustomer = (id: string) => {
+    setFormSelectedOnboarded(id);
+    const found = onboardedAccounts.find((a) => a.id === id);
+    if (found) {
+      setFormCustName(found.name);
+      setFormCustPhone(found.phone);
+      setFormCustAddress(found.address);
+    }
+  };
 
   // Counts
   const counts = useMemo(() => {
     return {
       total: records.length,
+      onboarded: records.filter((r) => r.customerCategory === "Onboarded").length,
+      guest: records.filter((r) => r.customerCategory === "Guest").length,
       installed: records.filter((r) => r.status === "Installed").length,
       due: records.filter((r) => r.status === "Due for Replacement").length,
       upcoming: records.filter((r) => r.status === "Upcoming Due").length,
@@ -281,6 +351,11 @@ function ServicePartsTrackerPage() {
   // Filtered
   const filtered = useMemo(() => {
     return records.filter((r) => {
+      const matchesType =
+        customerTypeFilter === "all" ||
+        (customerTypeFilter === "onboarded" && r.customerCategory === "Onboarded") ||
+        (customerTypeFilter === "guest" && r.customerCategory === "Guest");
+
       const matchesSearch =
         !q ||
         r.customerName.toLowerCase().includes(q.toLowerCase()) ||
@@ -299,9 +374,9 @@ function ServicePartsTrackerPage() {
 
       const matchesDate = matchesDateRange(r.replacementDueDate);
 
-      return matchesSearch && matchesStatus && matchesDate;
+      return matchesType && matchesSearch && matchesStatus && matchesDate;
     });
-  }, [records, q, statusFilter, dateFilterType, customFromDate, customToDate]);
+  }, [records, customerTypeFilter, q, statusFilter, dateFilterType, customFromDate, customToDate]);
 
   const totalItems = filtered.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -310,13 +385,26 @@ function ServicePartsTrackerPage() {
   const endIndex = Math.min(startIndex + pageSize, totalItems);
   const paginatedRecords = filtered.slice(startIndex, endIndex);
 
-  // Save new individual spare part sale record
+  // Save new spare part sale record
   const handleSaveRecord = () => {
-    if (!formCustName.trim()) {
+    let finalCustName = formCustName.trim();
+    let finalCustPhone = formCustPhone.trim();
+    let finalCustAddress = formCustAddress.trim();
+
+    if (formCategoryType === "Onboarded") {
+      const selected = onboardedAccounts.find((a) => a.id === formSelectedOnboarded);
+      if (selected) {
+        finalCustName = selected.name;
+        finalCustPhone = selected.phone;
+        finalCustAddress = selected.address;
+      }
+    }
+
+    if (!finalCustName) {
       toast.error("Customer Name is required");
       return;
     }
-    if (!formCustPhone.trim()) {
+    if (!finalCustPhone) {
       toast.error("Customer Phone Number is required");
       return;
     }
@@ -333,9 +421,10 @@ function ServicePartsTrackerPage() {
     const newRecord: PartSaleRecord = {
       id: newId,
       sl: String(records.length + 1).padStart(2, "0"),
-      customerName: formCustName.trim(),
-      customerPhone: formCustPhone.trim(),
-      customerAddress: formCustAddress.trim(),
+      customerCategory: formCategoryType,
+      customerName: finalCustName,
+      customerPhone: finalCustPhone,
+      customerAddress: finalCustAddress,
       partName: formPartName.trim(),
       partCategory: formPartCategory,
       salePrice: Number(formSalePrice),
@@ -343,7 +432,7 @@ function ServicePartsTrackerPage() {
       replacementDueDate: formDueDate,
       status: formStatus,
       notes: formNotes.trim(),
-      isIndividualSaleWithoutProfile: true,
+      isIndividualSaleWithoutProfile: formCategoryType === "Guest",
     };
 
     const updated = [newRecord, ...records];
@@ -361,43 +450,118 @@ function ServicePartsTrackerPage() {
     setFormNotes("");
     setIsAddDrawerOpen(false);
 
-    toast.success(`Spare part sale recorded for ${newRecord.customerName}`);
+    toast.success(`Spare part sale recorded for ${newRecord.customerName} (${formCategoryType} Sale)`);
   };
 
   return (
     <AppShell
       title="Service Parts Tracker"
-      subtitle="Track individual spare part sales & replacement due schedules"
+      subtitle="Track individual spare part sales, customer types & replacement due schedules"
       actions={
         <AddDrawer
-          title="Sell Spare Part (Individual Sale)"
+          title="Sell Spare Part"
           open={isAddDrawerOpen}
           onOpenChange={setIsAddDrawerOpen}
           onSave={handleSaveRecord}
           onCancel={() => setIsAddDrawerOpen(false)}
           trigger={
-            <Button size="sm" onClick={() => setIsAddDrawerOpen(true)}>
+            <Button size="sm" className="gap-1 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-sm" onClick={() => setIsAddDrawerOpen(true)}>
               <Plus className="h-4 w-4" />
               Sell Spare Part
             </Button>
           }
         >
-          <Field label="Customer Name" required>
-            <Input
-              placeholder="e.g. Ramesh Sharma"
-              value={formCustName}
-              onChange={(e) => setFormCustName(e.target.value)}
-            />
+          {/* Customer Category Picker */}
+          <Field label="Customer Category" required>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setFormCategoryType("Guest");
+                  setFormCustName("");
+                  setFormCustPhone("");
+                  setFormCustAddress("");
+                }}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-lg border p-2.5 text-xs font-bold transition-all cursor-pointer",
+                  formCategoryType === "Guest"
+                    ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-400 shadow-sm"
+                    : "border-border/70 text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <User className="h-4 w-4" /> Guest / Counter Sale
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormCategoryType("Onboarded");
+                  handleSelectOnboardedCustomer(onboardedAccounts[0].id);
+                }}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-lg border p-2.5 text-xs font-bold transition-all cursor-pointer",
+                  formCategoryType === "Onboarded"
+                    ? "border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-400 shadow-sm"
+                    : "border-border/70 text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <UserCheck className="h-4 w-4" /> Onboarded Customer
+              </button>
+            </div>
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Phone Number" required>
+          {/* Customer Selection Fields */}
+          {formCategoryType === "Onboarded" ? (
+            <Field label="Select Onboarded Account" required>
+              <Select value={formSelectedOnboarded} onValueChange={handleSelectOnboardedCustomer}>
+                <SelectTrigger className="h-10 text-xs font-medium">
+                  <SelectValue placeholder="Select account…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {onboardedAccounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id} className="text-xs">
+                      {a.name} ({a.phone})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : (
+            <>
+              <Field label="Guest Customer Name" required>
+                <Input
+                  placeholder="e.g. Ramesh Sharma"
+                  value={formCustName}
+                  onChange={(e) => setFormCustName(e.target.value)}
+                />
+              </Field>
+
+              <Field label="Phone Number" required>
+                <Input
+                  placeholder="+91 98450 00000"
+                  value={formCustPhone}
+                  onChange={(e) => setFormCustPhone(e.target.value)}
+                />
+              </Field>
+
+              <Field label="Customer Address / Location">
+                <Input
+                  placeholder="Door No, Street, Landmark, Area"
+                  value={formCustAddress}
+                  onChange={(e) => setFormCustAddress(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 pt-1 border-t">
+            <Field label="Spare Part Name" required>
               <Input
-                placeholder="+91 98450 00000"
-                value={formCustPhone}
-                onChange={(e) => setFormCustPhone(e.target.value)}
+                placeholder="e.g. 75 GPD RO Membrane"
+                value={formPartName}
+                onChange={(e) => setFormPartName(e.target.value)}
               />
             </Field>
+
             <Field label="Part Category" required>
               <Select value={formPartCategory} onValueChange={setFormPartCategory}>
                 <SelectTrigger>
@@ -414,22 +578,6 @@ function ServicePartsTrackerPage() {
               </Select>
             </Field>
           </div>
-
-          <Field label="Customer Address">
-            <Input
-              placeholder="Door No, Street, Landmark, Area"
-              value={formCustAddress}
-              onChange={(e) => setFormCustAddress(e.target.value)}
-            />
-          </Field>
-
-          <Field label="Spare Part Name" required>
-            <Input
-              placeholder="e.g. 75 GPD RO Membrane Filter"
-              value={formPartName}
-              onChange={(e) => setFormPartName(e.target.value)}
-            />
-          </Field>
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="Sale Price (₹)" required>
@@ -475,7 +623,7 @@ function ServicePartsTrackerPage() {
 
           <Field label="Remarks / Notes">
             <Input
-              placeholder="e.g. Purchased over the counter without full profile"
+              placeholder="e.g. Counter sale receipt #8812"
               value={formNotes}
               onChange={(e) => setFormNotes(e.target.value)}
             />
@@ -483,8 +631,56 @@ function ServicePartsTrackerPage() {
         </AddDrawer>
       }
     >
+      {/* Customer Category Segmented Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-2.5 shadow-[var(--shadow-elegant)]">
+        <div className="flex items-center gap-1.5 rounded-lg border bg-muted/40 p-1">
+          <button
+            onClick={() => setCustomerTypeFilter("all")}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+              customerTypeFilter === "all"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Users className="h-3.5 w-3.5" />
+            All Sales ({counts.total})
+          </button>
+
+          <button
+            onClick={() => setCustomerTypeFilter("onboarded")}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+              customerTypeFilter === "onboarded"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <UserCheck className="h-3.5 w-3.5" />
+            Onboarded Accounts ({counts.onboarded})
+          </button>
+
+          <button
+            onClick={() => setCustomerTypeFilter("guest")}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+              customerTypeFilter === "guest"
+                ? "bg-amber-600 text-white shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <User className="h-3.5 w-3.5" />
+            Guest / Counter Sales ({counts.guest})
+          </button>
+        </div>
+
+        <div className="text-xs text-muted-foreground px-2">
+          Showing <span className="font-bold text-foreground">{filtered.length}</span> spare part sales
+        </div>
+      </div>
+
       {/* Stat Summary Row */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-6">
         <StatBlock label="Purchased / Installed" value={String(counts.installed)} icon={Wrench} />
         <StatBlock label="Upcoming Due" value={String(counts.upcoming)} icon={Clock} />
         <StatBlock label="Due for Replacement" value={String(counts.due)} icon={RefreshCw} />
@@ -611,7 +807,7 @@ function ServicePartsTrackerPage() {
                 <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3">SL.No</th>
                   <th className="px-4 py-3">Record ID</th>
-                  <th className="px-4 py-3">Customer Details (Individual)</th>
+                  <th className="px-4 py-3">Customer Category & Details</th>
                   <th className="px-4 py-3">Purchased Spare Part</th>
                   <th className="px-4 py-3">Price</th>
                   <th className="px-4 py-3">Sale Date</th>
@@ -628,9 +824,18 @@ function ServicePartsTrackerPage() {
                       <span className="font-semibold text-primary">{r.id}</span>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="font-semibold text-foreground flex items-center gap-1.5">
-                        <span>{r.customerName}</span>
+                      <div className="flex items-center gap-1.5 mb-1">
+                        {r.customerCategory === "Onboarded" ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-400">
+                            <UserCheck className="h-3 w-3" /> Onboarded
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                            <User className="h-3 w-3" /> Guest Sale
+                          </span>
+                        )}
                       </div>
+                      <div className="font-semibold text-foreground">{r.customerName}</div>
                       <div className="text-xs text-muted-foreground">{r.customerPhone}</div>
                       <div className="text-xs text-muted-foreground/70 truncate max-w-[220px]">
                         {r.customerAddress || "No address specified"}
@@ -764,6 +969,17 @@ function ServicePartsTrackerPage() {
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-start justify-between">
                   <div>
+                    <div className="flex items-center gap-1 mb-1">
+                      {r.customerCategory === "Onboarded" ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-400">
+                          <UserCheck className="h-3 w-3" /> Onboarded
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                          <User className="h-3 w-3" /> Guest Sale
+                        </span>
+                      )}
+                    </div>
                     <span className="text-xs font-semibold text-primary">{r.id}</span>
                     <div className="font-bold text-foreground mt-0.5">{r.customerName}</div>
                     <div className="text-xs text-muted-foreground">{r.customerPhone}</div>
@@ -812,11 +1028,24 @@ function ServicePartsTrackerPage() {
           {selectedRecord && (
             <div className="space-y-4">
               <DialogHeader>
-                <DialogTitle className="text-base font-bold text-foreground">
-                  Spare Part Sale Record — {selectedRecord.id}
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Individual counter sale record (Without Profile Creation)
+                <div className="flex items-center justify-between">
+                  <DialogTitle className="text-base font-bold text-foreground">
+                    Spare Part Sale — {selectedRecord.id}
+                  </DialogTitle>
+                  {selectedRecord.customerCategory === "Onboarded" ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-400">
+                      <UserCheck className="h-3.5 w-3.5" /> Onboarded Account
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-400">
+                      <User className="h-3.5 w-3.5" /> Guest / Counter Sale
+                    </span>
+                  )}
+                </div>
+                <DialogDescription className="text-xs text-muted-foreground mt-1">
+                  {selectedRecord.customerCategory === "Onboarded"
+                    ? "Spare part sold to registered onboarded customer account"
+                    : "Individual counter purchase without full account profile"}
                 </DialogDescription>
               </DialogHeader>
 
@@ -916,3 +1145,4 @@ function StatBlock({ label, value, icon: Icon }: { label: string; value: string;
     </Card>
   );
 }
+
