@@ -278,6 +278,11 @@ function CustomerProfile() {
   const [viewWarranty, setViewWarranty] = useState<any>(null);
   const [isWarrantyDialogOpen, setIsWarrantyDialogOpen] = useState(false);
 
+  // Controlled ledger duration states
+  const [ledgerDuration, setLedgerDuration] = useState("all");
+  const [ledgerStartDate, setLedgerStartDate] = useState("");
+  const [ledgerEndDate, setLedgerEndDate] = useState("");
+
   // Dynamic Customer Ledger calculations
   interface LedgerRow {
     date: string;
@@ -324,12 +329,53 @@ function CustomerProfile() {
     return rows;
   }, [invoiceList]);
 
+  const filteredLedgerRows = useMemo(() => {
+    let result = [...ledgerRows];
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (ledgerDuration === "this-month") {
+      const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+      result = result.filter((r) => {
+        const d = new Date(r.date);
+        return d >= startOfMonth && d <= today;
+      });
+    } else if (ledgerDuration === "last-30") {
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(today.getDate() - 30);
+      result = result.filter((r) => {
+        const d = new Date(r.date);
+        return d >= thirtyDaysAgo && d <= today;
+      });
+    } else if (ledgerDuration === "last-90") {
+      const ninetyDaysAgo = new Date();
+      ninetyDaysAgo.setDate(today.getDate() - 90);
+      result = result.filter((r) => {
+        const d = new Date(r.date);
+        return d >= ninetyDaysAgo && d <= today;
+      });
+    } else if (ledgerDuration === "custom") {
+      if (ledgerStartDate) {
+        const start = new Date(ledgerStartDate);
+        result = result.filter((r) => new Date(r.date) >= start);
+      }
+      if (ledgerEndDate) {
+        const end = new Date(ledgerEndDate);
+        end.setHours(23, 59, 59, 999);
+        result = result.filter((r) => new Date(r.date) <= end);
+      }
+    }
+
+    return result;
+  }, [ledgerRows, ledgerDuration, ledgerStartDate, ledgerEndDate]);
+
   const ledgerSummary = useMemo(() => {
-    const totalCredit = ledgerRows.reduce((sum: number, r: LedgerRow) => sum + r.credit, 0);
-    const totalDebit = ledgerRows.reduce((sum: number, r: LedgerRow) => sum + r.debit, 0);
+    const totalCredit = filteredLedgerRows.reduce((sum: number, r: LedgerRow) => sum + r.credit, 0);
+    const totalDebit = filteredLedgerRows.reduce((sum: number, r: LedgerRow) => sum + r.debit, 0);
     const balance = totalCredit - totalDebit;
     return { totalCredit, totalDebit, balance };
-  }, [ledgerRows]);
+  }, [filteredLedgerRows]);
 
   const handleOpenWarrantyDetails = (w: any) => {
     const phoneMap: Record<string, string> = {
@@ -522,7 +568,7 @@ function CustomerProfile() {
       {/* Profile header */}
       <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
         <CardContent className="p-5">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 sm:flex sm:flex-wrap sm:items-center">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
               <Avatar className="h-16 w-16 shrink-0">
                 <AvatarFallback className="bg-primary text-primary-foreground text-lg font-bold">
@@ -540,8 +586,12 @@ function CustomerProfile() {
                     {customer.status}
                   </StatusBadge>
                 </div>
-                <div className="mt-1 text-sm text-muted-foreground">
-                  {customer.id} · {customer.type} · {customer.industry}
+                <div className="mt-1 text-sm text-muted-foreground flex flex-wrap items-center gap-1.5">
+                  <span>{customer.id}</span>
+                  <span>·</span>
+                  <span>{customer.type}</span>
+                  <span>·</span>
+                  <span>{customer.industry}</span>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
@@ -626,7 +676,7 @@ function CustomerProfile() {
 
       <div className="mt-4">
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="w-full justify-start overflow-x-auto">
+          <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="invoices">Invoices</TabsTrigger>
@@ -1235,6 +1285,65 @@ function CustomerProfile() {
                 </Button>
               </CardHeader>
               <CardContent className="space-y-4">
+                {/* Ledger Duration / Date Filters */}
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-muted/30 border border-border/80 rounded-lg text-xs no-print">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-muted-foreground">Select Duration:</span>
+                      <Select value={ledgerDuration} onValueChange={setLedgerDuration}>
+                        <SelectTrigger className="h-8 w-[150px] bg-background border-border">
+                          <SelectValue placeholder="All Time" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Time</SelectItem>
+                          <SelectItem value="this-month">This Month</SelectItem>
+                          <SelectItem value="last-30">Last 30 Days</SelectItem>
+                          <SelectItem value="last-90">Last 90 Days</SelectItem>
+                          <SelectItem value="custom">Custom Date Range</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {ledgerDuration === "custom" && (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-muted-foreground font-semibold">Start:</span>
+                          <Input
+                            type="date"
+                            value={ledgerStartDate}
+                            onChange={(e) => setLedgerStartDate(e.target.value)}
+                            className="h-8 py-1 bg-background border-border w-[130px] text-xs font-semibold"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-muted-foreground font-semibold">End:</span>
+                          <Input
+                            type="date"
+                            value={ledgerEndDate}
+                            onChange={(e) => setLedgerEndDate(e.target.value)}
+                            className="h-8 py-1 bg-background border-border w-[130px] text-xs font-semibold"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {ledgerDuration !== "all" && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-8 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer px-2"
+                      onClick={() => {
+                        setLedgerDuration("all");
+                        setLedgerStartDate("");
+                        setLedgerEndDate("");
+                      }}
+                    >
+                      Clear Filter
+                    </Button>
+                  )}
+                </div>
+
                 {/* Ledger Summary Stats */}
                 <div className="grid grid-cols-3 gap-4 p-4 rounded-lg bg-muted/20 border text-xs">
                   <div>
@@ -1254,8 +1363,8 @@ function CustomerProfile() {
                 </div>
 
                 {/* Ledger Table */}
-                <div className="border rounded-lg overflow-hidden">
-                  <table className="w-full text-sm">
+                <div className="border rounded-lg overflow-x-auto">
+                  <table className="w-full text-sm min-w-[700px]">
                     <thead>
                       <tr className="border-b bg-muted/40 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         <th className="px-4 py-3">Date</th>
@@ -1267,7 +1376,7 @@ function CustomerProfile() {
                       </tr>
                     </thead>
                     <tbody>
-                      {ledgerRows.map((r: LedgerRow, idx: number) => (
+                      {filteredLedgerRows.map((r: LedgerRow, idx: number) => (
                         <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/10">
                           <td className="px-4 py-3 text-xs text-muted-foreground">{r.date}</td>
                           <td className="px-4 py-3 font-mono text-xs font-bold text-primary">{r.ref}</td>
@@ -1283,10 +1392,10 @@ function CustomerProfile() {
                           </td>
                         </tr>
                       ))}
-                      {ledgerRows.length === 0 && (
+                      {filteredLedgerRows.length === 0 && (
                         <tr>
                           <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
-                            No ledger transactions logged for this customer.
+                            No ledger transactions logged for the selected period.
                           </td>
                         </tr>
                       )}

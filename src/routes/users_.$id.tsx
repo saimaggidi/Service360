@@ -491,7 +491,7 @@ function StaffProfilePage() {
                     <MapPin className="h-3.5 w-3.5 text-primary" /> Branch: {staff.branch}
                   </span>
                 </div>
-                <div className="text-xs text-muted-foreground/80 mt-1 flex items-center gap-3">
+                <div className="text-xs text-muted-foreground/80 mt-1 flex flex-wrap items-center gap-3">
                   <span>Joined: <span className="font-semibold text-foreground">{staff.joinedDate}</span></span>
                   <span>Contact: <span className="font-semibold text-foreground">+91 {staff.phone}</span></span>
                   <span>Email: <span className="font-semibold text-foreground">{staff.email}</span></span>
@@ -536,7 +536,7 @@ function StaffProfilePage() {
 
       {/* Tab Panels */}
       <Tabs defaultValue="permissions" className="mt-4">
-        <TabsList className="w-full sm:w-auto bg-muted/40 border border-border/60">
+        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 border border-border/60">
           <TabsTrigger value="permissions" className="gap-2 text-xs font-semibold px-3">
             <Shield className="h-4 w-4" />
             Security & Access Permissions

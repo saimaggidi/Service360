@@ -144,6 +144,8 @@ function SalesPage() {
           <TabsContent value="quotes" className="mt-3 space-y-3">
             <FilterBar placeholder="Search quotations…" />
             <DataTable
+              hideCheckbox={true}
+              showSlNo={true}
               rows={quotations}
               columns={[
                 {
@@ -175,6 +177,8 @@ function SalesPage() {
           <TabsContent value="orders" className="mt-3 space-y-3">
             <FilterBar placeholder="Search sales orders…" />
             <DataTable
+              hideCheckbox={true}
+              showSlNo={true}
               rows={quotations.map((q) => ({ ...q, id: q.id.replace("QT", "SO") }))}
               columns={[
                 {
@@ -203,6 +207,8 @@ function SalesPage() {
           <TabsContent value="invoices" className="mt-3 space-y-3">
             <FilterBar placeholder="Search invoices…" />
             <DataTable
+              hideCheckbox={true}
+              showSlNo={true}
               rows={invoices}
               columns={[
                 {

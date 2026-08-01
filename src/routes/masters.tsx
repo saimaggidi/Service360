@@ -1060,7 +1060,7 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
 
           {/* Tabs */}
           <Tabs defaultValue="details" className="mt-6">
-            <TabsList>
+            <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
               <TabsTrigger value="details">Details</TabsTrigger>
               {isProductish && <TabsTrigger value="media">Media</TabsTrigger>}
               {master.kind === "product" && <TabsTrigger value="specs">Specifications</TabsTrigger>}
@@ -1289,7 +1289,7 @@ function MasterFormSheet({ open, master, row, onClose }: {
         <div className="px-6 py-5">
           {isProductish ? (
             <Tabs defaultValue="basics">
-              <TabsList>
+              <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
                 <TabsTrigger value="basics">Basics</TabsTrigger>
                 <TabsTrigger value="media">Images</TabsTrigger>
                 {master.kind === "product" && <TabsTrigger value="pricing">Pricing & Tax</TabsTrigger>}

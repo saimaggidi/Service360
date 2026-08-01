@@ -79,6 +79,8 @@ function BillingPage() {
       </div>
       <div className="mt-3">
         <DataTable
+          hideCheckbox={true}
+          showSlNo={true}
           rows={invoices}
           columns={[
             {

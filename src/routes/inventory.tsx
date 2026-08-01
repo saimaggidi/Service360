@@ -683,7 +683,7 @@ function InventoryPage() {
 
       <div className="mt-4">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList>
+          <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="spare">Spare Parts</TabsTrigger>
             <TabsTrigger value="pricing">Service & Pricing</TabsTrigger>
@@ -1168,7 +1168,7 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
         <div className="px-6 py-5">
           {isProductish ? (
             <Tabs defaultValue="basics">
-              <TabsList>
+              <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
                 <TabsTrigger value="basics">Basics</TabsTrigger>
                 <TabsTrigger value="media">Images</TabsTrigger>
                 <TabsTrigger value="pricing">{type === "product" ? "Pricing & Tax" : "Pricing & Stock"}</TabsTrigger>
@@ -1518,7 +1518,7 @@ function InventoryViewSheet({ open, type, item, onClose, onEdit, onDuplicate }: 
           </div>
 
           <Tabs defaultValue="details" className="w-full mt-6">
-            <TabsList>
+            <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
               <TabsTrigger value="details">Details</TabsTrigger>
               {isProductish && <TabsTrigger value="media">Media Gallery</TabsTrigger>}
               {isProductish && <TabsTrigger value="specs">Specifications</TabsTrigger>}

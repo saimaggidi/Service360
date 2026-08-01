@@ -409,8 +409,8 @@ function NewSalesOrderPage() {
                     </FL>
                   </div>
 
-                  <div className="grid gap-3 grid-cols-4">
-                    <div className="col-span-2">
+                  <div className="grid gap-3 grid-cols-1 sm:grid-cols-4">
+                    <div className="sm:col-span-2">
                       <FL label="Custom Description">
                         <Input
                           placeholder="Product description"
