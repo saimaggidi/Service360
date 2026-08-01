@@ -1,0 +1,6 @@
+{
+  "name": "Synergy Sales & Service",
+  "description": "Sales, customer complaints, service calls, AMC contracts, billing, quotations, and route planning management platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,657 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { AppShell } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { StatusBadge, AddDrawer, Field, type StatusTone } from "@/components/data-primitives";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown } from "lucide-react";
+import { useState, useEffect } from "react";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/leads")({
+  head: () => ({
+    meta: [
+      { title: "Leads Management — Service360" },
+      {
+        name: "description",
+        content:
+          "Track leads, quotations shared and lead-to-customer conversion with follow-up scheduling.",
+      },
+      { property: "og:title", content: "Leads Management — Service360" },
+      { property: "og:description", content: "Enterprise leads pipeline with follow-up tracking." },
+    ],
+  }),
+  component: LeadsPage,
+});
+
+type LeadRow = {
+  id: string;
+  sl: string;
+  customer: string;
+  phone: string;
+  address: string;
+  product: string;
+  followUp: string;
+  status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
+};
+
+const leadRows: LeadRow[] = [
+  {
+    id: "L1",
+    sl: "01",
+    customer: "Krishna",
+    phone: "9182029042",
+    address:
+      "F-NO: 101, SAI SHAKTI TOWERS, GOWTHAM NAGAR, GOWTHAM NAGAR, NIZAMABAD, 503165 Gowtham Nagar",
+    product: "Aqua Peral Copper RO+CAA",
+    followUp: "01/01/2026",
+    status: "Interested",
+  },
+  {
+    id: "L2",
+    sl: "02",
+    customer: "Ramesh Kumar",
+    phone: "9848012345",
+    address: "H-NO: 4-2-88, HANUMAN NAGAR, KHAMMAM, 507002 Hanuman Nagar",
+    product: "Aqua Grand+ RO UV UF",
+    followUp: "05/01/2026",
+    status: "Quotation Shared",
+  },
+  {
+    id: "L3",
+    sl: "03",
+    customer: "Suresh Reddy",
+    phone: "9701234567",
+    address: "PLOT 12, JUBILEE HILLS, ROAD NO 5, HYDERABAD, 500033 Jubilee Hills",
+    product: "Aqua Peral Copper RO+CAA",
+    followUp: "08/01/2026",
+    status: "Follow-up",
+  },
+  {
+    id: "L4",
+    sl: "04",
+    customer: "Lakshmi Devi",
+    phone: "9963321100",
+    address: "D.NO 22-15, GANDHI STREET, WARANGAL, 506002 Gandhi Nagar",
+    product: "Aqua Bliss RO+UV",
+    followUp: "10/01/2026",
+    status: "Converted",
+  },
+  {
+    id: "L5",
+    sl: "05",
+    customer: "Ravi Teja",
+    phone: "9885544332",
+    address: "H.NO 5-6-77, SR NAGAR, KARIMNAGAR, 505001 SR Nagar",
+    product: "Aqua Peral Copper RO+CAA",
+    followUp: "12/01/2026",
+    status: "Interested",
+  },
+  {
+    id: "L6",
+    sl: "06",
+    customer: "Anitha Rao",
+    phone: "9440011223",
+    address: "FLAT 202, PRASHANTH RESIDENCY, NIZAMABAD, 503001 Khaleelwadi",
+    product: "Aqua Grand+ RO UV UF",
+    followUp: "15/01/2026",
+    status: "Not Interested",
+  },
+  {
+    id: "L7",
+    sl: "07",
+    customer: "Prakash M.",
+    phone: "9391122334",
+    address: "PLOT 45, INDUSTRIAL AREA, MEDAK, 502110 IDA Medak",
+    product: "Aqua Peral Copper RO+CAA",
+    followUp: "18/01/2026",
+    status: "Quotation Shared",
+  },
+  {
+    id: "L8",
+    sl: "08",
+    customer: "Sridevi",
+    phone: "9866778899",
+    address: "H.NO 12-3-45, MAIN ROAD, ADILABAD, 504001 Main Road",
+    product: "Aqua Bliss RO+UV",
+    followUp: "20/01/2026",
+    status: "Follow-up",
+  },
+];
+
+const statusTone: Record<LeadRow["status"], StatusTone> = {
+  Interested: "info",
+  "Quotation Shared": "warning",
+  Converted: "success",
+  "Not Interested": "destructive",
+  "Follow-up": "primary",
+};
+
+function StatBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm text-muted-foreground">{label}</div>
+            <div className="mt-2 text-3xl font-bold tracking-tight">{value}</div>
+          </div>
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+            <UserPlus className="h-4 w-4" />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+const productOptions = [
+  "Aqua Peral Copper RO+CAA",
+  "Aqua Grand+ RO UV UF",
+  "Aqua Bliss RO+UV",
+  "Aqua Active Copper RO+UV",
+  "Aqua Fresh EP RO+UV"
+];
+
+function MultiSelectProducts({
+  selected,
+  onChange,
+  options,
+}: {
+  selected: string[];
+  onChange: (val: string[]) => void;
+  options: string[];
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const toggleOption = (option: string) => {
+    if (selected.includes(option)) {
+      onChange(selected.filter((item) => item !== option));
+    } else {
+      onChange([...selected, option]);
+    }
+  };
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-left cursor-pointer"
+      >
+        <span className="truncate">
+          {selected.length === 0
+            ? "Select Products"
+            : selected.length <= 2
+            ? selected.join(", ")
+            : `${selected.length} Products Selected`}
+        </span>
+        <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+      </button>
+
+      {isOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-30"
+            onClick={() => setIsOpen(false)}
+          />
+          <div className="absolute z-40 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md animate-in fade-in-50 slide-in-from-top-1 duration-100">
+            {options.map((option) => {
+              const isChecked = selected.includes(option);
+              return (
+                <div
+                  key={option}
+                  onClick={() => toggleOption(option)}
+                  className="relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+                >
+                  <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      readOnly
+                      className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                    />
+                  </span>
+                  <span className="font-medium text-foreground">{option}</span>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const parseDate = (dStr: string) => {
+  if (!dStr) return null;
+  if (dStr.includes("-")) {
+    return new Date(dStr);
+  }
+  if (dStr.includes("/")) {
+    const parts = dStr.split("/");
+    if (parts.length === 3) {
+      const day = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const year = parseInt(parts[2], 10);
+      return new Date(year, month, day);
+    }
+  }
+  return new Date(dStr);
+};
+
+function LeadsPage() {
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Leads list loaded from local storage
+  const [rows, setRows] = useState<LeadRow[]>(() => {
+    if (typeof window === "undefined") return leadRows.filter((x: any) => x.status !== "Converted");
+    const saved = localStorage.getItem("leads_list");
+    const parsed = saved ? JSON.parse(saved) : leadRows;
+    return parsed.filter((x: any) => x.status !== "Converted");
+  });
+
+  // Drawer Form States
+  const [isOpen, setIsOpen] = useState(false);
+  const [formName, setFormName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formAddress, setFormAddress] = useState("");
+  const [formProducts, setFormProducts] = useState<string[]>(["Aqua Peral Copper RO+CAA"]);
+  const [formFollowUp, setFormFollowUp] = useState(new Date().toISOString().split("T")[0]);
+  const [formStatus, setFormStatus] = useState<LeadRow["status"]>("Interested");
+  const [formSource, setFormSource] = useState("WhatsApp");
+  const [formRefName, setFormRefName] = useState("");
+  const [formRefPhone, setFormRefPhone] = useState("");
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [q, statusFilter]);
+
+  const filtered = rows.filter((r) => {
+    const matchesSearch =
+      !q ||
+      r.customer.toLowerCase().includes(q.toLowerCase()) ||
+      r.phone.includes(q) ||
+      r.product.toLowerCase().includes(q.toLowerCase());
+
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "interested" && r.status === "Interested") ||
+      (statusFilter === "quotation" && r.status === "Quotation Shared") ||
+      (statusFilter === "followup" && r.status === "Follow-up") ||
+      (statusFilter === "converted" && r.status === "Converted") ||
+      (statusFilter === "not" && r.status === "Not Interested");
+
+    return matchesSearch && matchesStatus;
+  });
+
+  const totalItems = filtered.length;
+  const totalPages = Math.ceil(totalItems / pageSize) || 1;
+  const activePage = Math.min(currentPage, totalPages);
+
+  const startIndex = (activePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalItems);
+  const paginatedLeads = filtered.slice(startIndex, endIndex);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const missedCount = rows.filter((r) => {
+    if (r.status === "Converted" || r.status === "Not Interested") return false;
+    const fDate = parseDate(r.followUp);
+    return fDate ? fDate < today : false;
+  }).length;
+
+  // Form Submitter
+  const handleSaveLead = () => {
+    if (!formName.trim()) {
+      toast.error("Customer Name is required");
+      return;
+    }
+    if (!formPhone.trim()) {
+      toast.error("Phone number is required");
+      return;
+    }
+    if (formProducts.length === 0) {
+      toast.error("Please select at least one Product Interest");
+      return;
+    }
+    if (formSource === "Reference Person" && (!formRefName.trim() || !formRefPhone.trim())) {
+      toast.error("Referrer Name and Phone are required when Source is Reference Person");
+      return;
+    }
+    if (!formAddress.trim()) {
+      toast.error("Address is required");
+      return;
+    }
+
+    const newId = `L${Date.now()}`;
+    const productsString = formProducts.join(", ");
+    const newLeadItem: LeadRow = {
+      id: newId,
+      sl: String(rows.length + 1).padStart(2, "0"),
+      customer: formName.trim(),
+      phone: formPhone.trim(),
+      address: formAddress.trim(),
+      product: productsString,
+      followUp: formFollowUp,
+      status: formStatus,
+    };
+
+    const newLeadDetail = {
+      id: newId,
+      customer: formName.trim(),
+      phone: formPhone.trim(),
+      address: formAddress.trim(),
+      product: productsString,
+      followUp: formFollowUp,
+      status: formStatus,
+      source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
+      dealValue: formSource === "Reference Person" ? 25000 : 20000,
+      createdDate: new Date().toISOString().split("T")[0],
+      notes: [{ id: 1, type: "system", content: `Lead created via ${formSource}. Interested in: ${productsString}`, date: new Date().toLocaleString() }],
+      quotations: [],
+      tasks: [],
+    };
+
+    // Save to list & individual storage
+    const updatedRows = [...rows, newLeadItem];
+    setRows(updatedRows);
+    localStorage.setItem("leads_list", JSON.stringify(updatedRows));
+    localStorage.setItem(`lead_${newId}`, JSON.stringify(newLeadDetail));
+
+    // Reset Form
+    setFormName("");
+    setFormPhone("");
+    setFormAddress("");
+    setFormProducts(["Aqua Peral Copper RO+CAA"]);
+    setFormFollowUp(new Date().toISOString().split("T")[0]);
+    setFormStatus("Interested");
+    setFormSource("WhatsApp");
+    setFormRefName("");
+    setFormRefPhone("");
+    setIsOpen(false);
+
+    toast.success("Lead created successfully!");
+  };
+
+  const handleCancelLead = () => {
+    setIsOpen(false);
+  };
+
+  return (
+    <AppShell
+      title="Leads Management"
+      actions={
+        <AddDrawer
+          title="Add New Lead"
+          open={isOpen}
+          onOpenChange={setIsOpen}
+          onSave={handleSaveLead}
+          onCancel={handleCancelLead}
+          trigger={
+            <Button size="sm" onClick={() => setIsOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Add Lead
+            </Button>
+          }
+        >
+          <Field label="Customer Name" required>
+            <Input 
+              placeholder="Full name" 
+              value={formName} 
+              onChange={(e) => setFormName(e.target.value)} 
+            />
+          </Field>
+          
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Phone" required>
+              <Input 
+                placeholder="+91" 
+                value={formPhone} 
+                onChange={(e) => setFormPhone(e.target.value)} 
+              />
+            </Field>
+            
+            <Field label="Lead Source" required>
+              <Select value={formSource} onValueChange={setFormSource}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select Source" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="WhatsApp">WhatsApp</SelectItem>
+                  <SelectItem value="LinkedIn">LinkedIn</SelectItem>
+                  <SelectItem value="Instagram">Instagram</SelectItem>
+                  <SelectItem value="Reference Person">Reference Person</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+
+          {/* Conditional Person Inputs */}
+          {formSource === "Reference Person" && (
+            <div className="grid grid-cols-2 gap-3 border p-3 rounded-lg bg-muted/40 animate-in fade-in slide-in-from-top-2 duration-200">
+              <Field label="Referrer Name" required>
+                <Input 
+                  placeholder="Enter Name" 
+                  value={formRefName} 
+                  onChange={(e) => setFormRefName(e.target.value)} 
+                />
+              </Field>
+              <Field label="Referrer Phone" required>
+                <Input 
+                  placeholder="Enter Phone" 
+                  value={formRefPhone} 
+                  onChange={(e) => setFormRefPhone(e.target.value)} 
+                />
+              </Field>
+            </div>
+          )}
+
+          <Field label="Address" required>
+            <Input 
+              placeholder="Door no, street, city, pincode" 
+              value={formAddress} 
+              onChange={(e) => setFormAddress(e.target.value)} 
+            />
+          </Field>
+          
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Product Interest" required>
+              <MultiSelectProducts
+                selected={formProducts}
+                onChange={setFormProducts}
+                options={productOptions}
+              />
+            </Field>
+            
+            <Field label="Next Follow-up">
+              <Input 
+                type="date" 
+                value={formFollowUp} 
+                onChange={(e) => setFormFollowUp(e.target.value)} 
+              />
+            </Field>
+          </div>
+          
+          <Field label="Status">
+            <Select value={formStatus} onValueChange={(val) => setFormStatus(val as any)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Interested" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Interested">Interested</SelectItem>
+                <SelectItem value="Quotation Shared">Quotation Shared</SelectItem>
+                <SelectItem value="Follow-up">Follow-up</SelectItem>
+                <SelectItem value="Not Interested">Not Interested</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        </AddDrawer>
+      }
+    >
+      {/* Stat cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatBlock label="Total Leads" value={String(rows.length)} />
+        <StatBlock label="Quotation Shared" value={String(rows.filter(r => r.status === "Quotation Shared").length)} />
+        <StatBlock label="Missed Follow-ups" value={String(missedCount)} />
+      </div>
+
+      {/* Search + Status filter */}
+      <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)]">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search customer, phone, or serial no…"
+              className="h-10 rounded-full border-border/70 pl-9"
+            />
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-10 w-full rounded-md sm:w-40">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="interested">Interested</SelectItem>
+              <SelectItem value="quotation">Quotation Shared</SelectItem>
+              <SelectItem value="followup">Follow-up</SelectItem>
+              <SelectItem value="not">Not Interested</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Table */}
+      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <th className="px-4 py-3">SL.No</th>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">Address</th>
+                <th className="px-4 py-3">Product Info</th>
+                <th className="px-4 py-3">Next Follow-up</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedLeads.map((r) => (
+                <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30">
+                  <td className="px-4 py-4 text-muted-foreground">{r.sl}</td>
+                  <td className="px-4 py-4">
+                    <div className="font-semibold">{r.customer}</div>
+                    <div className="text-xs text-muted-foreground">{r.phone}</div>
+                  </td>
+                  <td className="px-4 py-4 max-w-[280px] text-muted-foreground">{r.address}</td>
+                  <td className="px-4 py-4">{r.product}</td>
+                  <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.followUp}</td>
+                  <td className="px-4 py-4">
+                    <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
+                  </td>
+                  <td className="px-4 py-4 text-right">
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to="/leads/$id" params={{ id: r.id }} className="flex items-center gap-1">
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Link>
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+              {paginatedLeads.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="p-10 text-center text-muted-foreground">
+                    No leads found
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {/* Pagination */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
+          <div className="flex items-center gap-2">
+            <span>Show</span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(val) => {
+                setPageSize(Number(val));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                <SelectValue placeholder={String(pageSize)} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="5">5</SelectItem>
+                <SelectItem value="10">10</SelectItem>
+                <SelectItem value="25">25</SelectItem>
+                <SelectItem value="50">50</SelectItem>
+              </SelectContent>
+            </Select>
+            <span>entries</span>
+          </div>
+
+          <span>
+            Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+          </span>
+
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={activePage === 1}
+              className="h-8 px-2"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Prev
+            </Button>
+
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              <Button
+                key={p}
+                variant={p === activePage ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setCurrentPage(p)}
+                className={cn(
+                  "h-8 w-8 p-0",
+                  p === activePage && "bg-primary text-primary-foreground",
+                )}
+              >
+                {p}
+              </Button>
+            ))}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={activePage === totalPages}
+              className="h-8 px-2"
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </AppShell>
+  );
+}
