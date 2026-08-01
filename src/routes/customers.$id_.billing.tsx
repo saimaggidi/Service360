@@ -115,6 +115,7 @@ function CreateBillPage() {
 
   // Due prompt states
   const [isDuePromptOpen, setIsDuePromptOpen] = useState(false);
+  const [generatedInvoiceId, setGeneratedInvoiceId] = useState("");
   const [dueDateValue, setDueDateValue] = useState(
     new Date(new Date().setDate(new Date().getDate() + 15)).toISOString().split("T")[0]
   );
@@ -244,6 +245,7 @@ function CreateBillPage() {
   const executeInvoiceGeneration = (finalDueDate: string) => {
     // Generate simulated invoice id
     const newInvoiceId = `INV-${Math.floor(9000 + Math.random() * 999)}`;
+    setGeneratedInvoiceId(newInvoiceId);
 
     // Save invoices list to localStorage
     const savedInvoices = localStorage.getItem(`invoices_${customer.id}`);
@@ -388,7 +390,7 @@ function CreateBillPage() {
 
         {/* STEP 1: Billing Form */}
         {activeStep === 1 && (
-          <form onSubmit={handleProceedToProcess} className="space-y-6 no-print">
+          <form onSubmit={(e) => { e.preventDefault(); handleMoveToInvoice(); }} className="space-y-6 no-print">
             {/* Line Items Container */}
             <div className="space-y-4">
               {lineItems.map((item, index) => (
@@ -828,7 +830,7 @@ function CreateBillPage() {
                   <span className="text-xs uppercase font-extrabold tracking-widest text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded">
                     TAX INVOICE
                   </span>
-                  <h2 className="text-3xl font-black text-slate-900 leading-tight pt-1">{newInvoiceId}</h2>
+                  <h2 className="text-3xl font-black text-slate-900 leading-tight pt-1">{generatedInvoiceId}</h2>
                   
                   <div className="text-xs text-slate-500 space-y-1">
                     <p><span className="font-semibold text-slate-700">Invoice Date:</span> {new Date().toISOString().split("T")[0]}</p>
@@ -845,7 +847,7 @@ function CreateBillPage() {
                   <h4 className="text-base font-bold text-slate-900">{customer.name}</h4>
                   <div className="text-xs text-slate-500 space-y-0.5 mt-1">
                     <p><span className="font-semibold text-slate-700">Phone:</span> {customer.phone || "—"}</p>
-                    <p><span className="font-semibold text-slate-700">Address:</span> {customer.address || "—"}</p>
+                    <p><span className="font-semibold text-slate-700">Address:</span> {customer.city ? `${customer.city}, India` : "—"}</p>
                     <p>Status: Registered Member</p>
                   </div>
                 </div>

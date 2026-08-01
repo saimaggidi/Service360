@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AddDrawer, Field, StatusBadge, StatCard, DataTable, FilterBar } from "@/components/data-primitives";
@@ -190,6 +190,7 @@ const permissionMeta = {
 };
 
 function UsersAndRolesPage() {
+  const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>(() => {
     if (typeof window === "undefined") return initialUsers;
     const saved = localStorage.getItem("service360_users");
@@ -617,8 +618,8 @@ function UsersAndRolesPage() {
                 )
               }
             ]}
-            onRowClick={(row: UserRow) => handleStartEditUser(row)}
-            onView={(row: UserRow) => handleStartEditUser(row)}
+            onRowClick={(row: UserRow) => router.navigate({ to: `/users/${row.id}` })}
+            onView={(row: UserRow) => router.navigate({ to: `/users/${row.id}` })}
             onEdit={(row: UserRow) => handleStartEditUser(row)}
             onDuplicate={(row: UserRow) => handleOpenResetPassword(row)} // Maps duplicate button for reset password action
             onDelete={(row: UserRow) => handleDeleteUser(row)}

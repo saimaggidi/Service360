@@ -32,6 +32,7 @@ import {
   ClipboardList,
   FileCheck,
   AlertCircle,
+  Warehouse,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -66,7 +67,19 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-const nav = [
+interface NavItem {
+  title: string;
+  url: string;
+  icon: any;
+  permission?: PermissionKey;
+}
+
+interface NavSection {
+  label: string;
+  items: NavItem[];
+}
+
+const nav: NavSection[] = [
   {
     label: "Overview",
     items: [{ title: "Dashboard", url: "/", icon: LayoutDashboard }],
@@ -108,6 +121,7 @@ const nav = [
       { title: "EMI", url: "/emi", icon: Banknote, permission: "view_ledger" },
       { title: "Expenses", url: "/expenses", icon: Wallet, permission: "approve_expenses" },
       { title: "Purchase", url: "/purchase", icon: ShoppingCart, permission: "view_stock" },
+      { title: "Suppliers", url: "/suppliers", icon: Warehouse, permission: "view_stock" },
       { title: "Request Order", url: "/request-order", icon: FileCheck, permission: "view_stock" },
     ],
   },

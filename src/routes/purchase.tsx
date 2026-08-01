@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AddDrawer, Field, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
@@ -211,13 +211,10 @@ export function PurchasePage() {
   }, [purchaseOrders]);
 
   // Tab & search states
-  const [activeTab, setActiveTab] = useState("pos");
   const [searchQuery, setSearchQuery] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [selectedSupplierProfileId, setSelectedSupplierProfileId] = useState<string | null>(null);
   const [poView, setPoView] = useState<"table" | "card">("table");
-  const [supplierView, setSupplierView] = useState<"card" | "table">("card");
 
   // Pagination state for PO table
   const [poPage, setPoPage] = useState(1);
@@ -524,19 +521,6 @@ export function PurchasePage() {
     Paid: "success",
   };
 
-  if (selectedSupplierProfileId) {
-    return (
-      <SupplierProfileView
-        supplierId={selectedSupplierProfileId}
-        onBack={() => setSelectedSupplierProfileId(null)}
-        purchaseOrders={purchaseOrders}
-        suppliers={suppliers}
-        setSuppliers={setSuppliers}
-        router={router}
-      />
-    );
-  }
-
   return (
     <AppShell
       title="Purchase & Procurement"
@@ -588,21 +572,8 @@ export function PurchasePage() {
         />
       </div>
 
-      {/* Primary Workspace Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
-        <TabsList className="w-full sm:w-auto bg-muted/30 border border-border/60">
-          <TabsTrigger value="pos" className="gap-2 text-xs font-semibold px-4">
-            <FileText className="h-4 w-4" />
-            Purchase Orders
-          </TabsTrigger>
-          <TabsTrigger value="suppliers" className="gap-2 text-xs font-semibold px-4">
-            <Warehouse className="h-4 w-4" />
-            Suppliers Directory
-          </TabsTrigger>
-        </TabsList>
-
-        {/* Tab 1: Purchase Orders Listing */}
-        <TabsContent value="pos" className="space-y-0">
+      {/* Purchase Orders Listing */}
+      <div className="space-y-0">
           {/* Filter section — matching expenses exactly */}
           <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -855,181 +826,7 @@ export function PurchasePage() {
               </div>
             </div>
           </Card>
-        </TabsContent>
-
-        {/* Tab 2: Suppliers Directory */}
-        <TabsContent value="suppliers" className="space-y-0">
-          {/* Supplier search — same filter card style */}
-          <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative w-full sm:max-w-md">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search vendor name, contact person or city..."
-                  className="h-10 rounded-full border-border/70 pl-9"
-                />
-              </div>
-
-              <div className="flex items-center gap-1 border rounded-lg p-0.5 bg-muted shrink-0 shadow-sm self-end sm:self-auto">
-                <Button
-                  variant={supplierView === "table" ? "secondary" : "ghost"}
-                  size="icon"
-                  className="h-8 w-8 rounded-md"
-                  onClick={() => setSupplierView("table")}
-                >
-                  <List className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant={supplierView === "card" ? "secondary" : "ghost"}
-                  size="icon"
-                  className="h-8 w-8 rounded-md"
-                  onClick={() => setSupplierView("card")}
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {supplierView === "table" ? (
-            <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      <th className="px-4 py-3">Supplier Name</th>
-                      <th className="px-4 py-3">Contact Person</th>
-                      <th className="px-4 py-3">Location City</th>
-                      <th className="px-4 py-3">Phone</th>
-                      <th className="px-4 py-3">Email</th>
-                      <th className="px-4 py-3 text-center">Active Orders</th>
-                      <th className="px-4 py-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredSuppliers.map((sup) => (
-                      <tr 
-                        key={sup.id} 
-                        className="border-b last:border-0 align-middle hover:bg-muted/30 transition-colors cursor-pointer"
-                        onClick={() => setSelectedSupplierProfileId(sup.id)}
-                      >
-                        <td className="px-4 py-3 font-semibold text-foreground/80 flex items-center gap-3">
-                          <Avatar className="h-8 w-8">
-                            <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
-                              {sup.name.substring(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div>
-                            <div className="font-semibold text-foreground/90">{sup.name}</div>
-                            <div className="text-[10px] text-muted-foreground tracking-wider font-mono uppercase">{sup.id}</div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{sup.contact}</td>
-                        <td className="px-4 py-3 text-muted-foreground">
-                          <div className="flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                            {sup.city}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">+91 {sup.phone}</td>
-                        <td className="px-4 py-3 text-muted-foreground truncate max-w-[150px]">{sup.email}</td>
-                        <td className="px-4 py-3 text-center">
-                          {sup.activeOrders > 0 ? (
-                            <Badge variant="secondary" className="bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold text-[10px] py-0.5">
-                              {sup.activeOrders} Active
-                            </Badge>
-                          ) : (
-                            <span className="text-muted-foreground text-xs">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedSupplierProfileId(sup.id);
-                            }}
-                            className="flex items-center gap-1 cursor-pointer ml-auto"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Profile
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                    {filteredSuppliers.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
-                          No suppliers found.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          ) : (
-            <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredSuppliers.map((sup) => (
-                <Card 
-                  key={sup.id} 
-                  className="overflow-hidden border border-border/60 hover:border-primary/30 transition shadow-sm hover:shadow-md cursor-pointer bg-card"
-                  onClick={() => setSelectedSupplierProfileId(sup.id)}
-                >
-                  <CardHeader className="bg-muted/40 p-4 border-b border-border/50">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <Avatar className="h-10 w-10">
-                          <AvatarFallback className="bg-primary/10 text-primary font-bold text-sm">
-                            {sup.name.substring(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <CardTitle className="text-sm font-bold text-foreground/90">{sup.name}</CardTitle>
-                          <CardDescription className="text-[10px] font-semibold tracking-wider text-primary uppercase mt-0.5">{sup.id}</CardDescription>
-                        </div>
-                      </div>
-                      {sup.activeOrders > 0 && (
-                        <Badge variant="secondary" className="text-[9px] bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold px-2 py-0.5">
-                          {sup.activeOrders} Pending PO
-                        </Badge>
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-4 space-y-3">
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Contact Person</span>
-                        <span className="font-semibold text-foreground/80">{sup.contact}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Location City</span>
-                        <span className="font-semibold text-foreground/80 flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                          {sup.city}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="pt-2 border-t border-border/50 space-y-1.5 text-xs text-muted-foreground">
-                      <div className="flex items-center gap-2">
-                        <Phone className="h-3.5 w-3.5" />
-                        <span>+91 {sup.phone}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Mail className="h-3.5 w-3.5" />
-                        <span className="truncate">{sup.email}</span>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
+      </div>
 
       {/* Sheet 1: Create Purchase Order Drawer */}
       <AddDrawer
