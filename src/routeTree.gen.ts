@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AmcRouteImport } from './routes/amc'
 import { Route as AssignedCallsRouteImport } from './routes/assigned-calls'
+import { Route as AuditRouteImport } from './routes/audit'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ComplaintsRouteImport } from './routes/complaints'
@@ -25,6 +26,7 @@ import { Route as MastersRouteImport } from './routes/masters'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as PurchaseRouteImport } from './routes/purchase'
 import { Route as QuotationsRouteImport } from './routes/quotations'
+import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestOrderRouteImport } from './routes/request-order'
 import { Route as RoutePlanningRouteImport } from './routes/route-planning'
 import { Route as SalesRouteImport } from './routes/sales'
@@ -32,6 +34,7 @@ import { Route as ServiceListRouteImport } from './routes/service-list'
 import { Route as ServicePartsTrackerRouteImport } from './routes/service-parts-tracker'
 import { Route as ServicesRouteImport } from './routes/services'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SummaryRouteImport } from './routes/summary'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as TechniciansRouteImport } from './routes/technicians'
 import { Route as UsersRouteImport } from './routes/users'
@@ -67,6 +70,11 @@ const AmcRoute = AmcRouteImport.update({
 const AssignedCallsRoute = AssignedCallsRouteImport.update({
   id: '/assigned-calls',
   path: '/assigned-calls',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuditRoute = AuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BillingRoute = BillingRouteImport.update({
@@ -134,6 +142,11 @@ const QuotationsRoute = QuotationsRouteImport.update({
   path: '/quotations',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RequestOrderRoute = RequestOrderRouteImport.update({
   id: '/request-order',
   path: '/request-order',
@@ -167,6 +180,11 @@ const ServicesRoute = ServicesRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SummaryRoute = SummaryRouteImport.update({
+  id: '/summary',
+  path: '/summary',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SuppliersRoute = SuppliersRouteImport.update({
@@ -279,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/amc': typeof AmcRoute
   '/assigned-calls': typeof AssignedCallsRoute
+  '/audit': typeof AuditRoute
   '/billing': typeof BillingRoute
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
@@ -292,6 +311,7 @@ export interface FileRoutesByFullPath {
   '/payments': typeof PaymentsRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
+  '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
@@ -299,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
+  '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
@@ -325,6 +346,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/amc': typeof AmcRoute
   '/assigned-calls': typeof AssignedCallsRoute
+  '/audit': typeof AuditRoute
   '/billing': typeof BillingRoute
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
@@ -338,6 +360,7 @@ export interface FileRoutesByTo {
   '/payments': typeof PaymentsRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
+  '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
@@ -345,6 +368,7 @@ export interface FileRoutesByTo {
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
+  '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
@@ -372,6 +396,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/amc': typeof AmcRoute
   '/assigned-calls': typeof AssignedCallsRoute
+  '/audit': typeof AuditRoute
   '/billing': typeof BillingRoute
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
@@ -385,6 +410,7 @@ export interface FileRoutesById {
   '/payments': typeof PaymentsRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
+  '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
@@ -392,6 +418,7 @@ export interface FileRoutesById {
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
+  '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
@@ -420,6 +447,7 @@ export interface FileRouteTypes {
     | '/'
     | '/amc'
     | '/assigned-calls'
+    | '/audit'
     | '/billing'
     | '/calendar'
     | '/complaints'
@@ -433,6 +461,7 @@ export interface FileRouteTypes {
     | '/payments'
     | '/purchase'
     | '/quotations'
+    | '/reports'
     | '/request-order'
     | '/route-planning'
     | '/sales'
@@ -440,6 +469,7 @@ export interface FileRouteTypes {
     | '/service-parts-tracker'
     | '/services'
     | '/settings'
+    | '/summary'
     | '/suppliers'
     | '/technicians'
     | '/users'
@@ -466,6 +496,7 @@ export interface FileRouteTypes {
     | '/'
     | '/amc'
     | '/assigned-calls'
+    | '/audit'
     | '/billing'
     | '/calendar'
     | '/complaints'
@@ -479,6 +510,7 @@ export interface FileRouteTypes {
     | '/payments'
     | '/purchase'
     | '/quotations'
+    | '/reports'
     | '/request-order'
     | '/route-planning'
     | '/sales'
@@ -486,6 +518,7 @@ export interface FileRouteTypes {
     | '/service-parts-tracker'
     | '/services'
     | '/settings'
+    | '/summary'
     | '/suppliers'
     | '/technicians'
     | '/users'
@@ -512,6 +545,7 @@ export interface FileRouteTypes {
     | '/'
     | '/amc'
     | '/assigned-calls'
+    | '/audit'
     | '/billing'
     | '/calendar'
     | '/complaints'
@@ -525,6 +559,7 @@ export interface FileRouteTypes {
     | '/payments'
     | '/purchase'
     | '/quotations'
+    | '/reports'
     | '/request-order'
     | '/route-planning'
     | '/sales'
@@ -532,6 +567,7 @@ export interface FileRouteTypes {
     | '/service-parts-tracker'
     | '/services'
     | '/settings'
+    | '/summary'
     | '/suppliers'
     | '/technicians'
     | '/users'
@@ -559,6 +595,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AmcRoute: typeof AmcRoute
   AssignedCallsRoute: typeof AssignedCallsRoute
+  AuditRoute: typeof AuditRoute
   BillingRoute: typeof BillingRoute
   CalendarRoute: typeof CalendarRoute
   ComplaintsRoute: typeof ComplaintsRoute
@@ -572,6 +609,7 @@ export interface RootRouteChildren {
   PaymentsRoute: typeof PaymentsRoute
   PurchaseRoute: typeof PurchaseRoute
   QuotationsRoute: typeof QuotationsRoute
+  ReportsRoute: typeof ReportsRoute
   RequestOrderRoute: typeof RequestOrderRoute
   RoutePlanningRoute: typeof RoutePlanningRoute
   SalesRoute: typeof SalesRoute
@@ -579,6 +617,7 @@ export interface RootRouteChildren {
   ServicePartsTrackerRoute: typeof ServicePartsTrackerRoute
   ServicesRoute: typeof ServicesRoute
   SettingsRoute: typeof SettingsRoute
+  SummaryRoute: typeof SummaryRoute
   SuppliersRoute: typeof SuppliersRoute
   TechniciansRoute: typeof TechniciansRoute
   UsersRoute: typeof UsersRoute
@@ -623,6 +662,13 @@ declare module '@tanstack/react-router' {
       path: '/assigned-calls'
       fullPath: '/assigned-calls'
       preLoaderRoute: typeof AssignedCallsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/audit': {
+      id: '/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AuditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/billing': {
@@ -716,6 +762,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QuotationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/request-order': {
       id: '/request-order'
       path: '/request-order'
@@ -763,6 +816,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/summary': {
+      id: '/summary'
+      path: '/summary'
+      fullPath: '/summary'
+      preLoaderRoute: typeof SummaryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/suppliers': {
@@ -919,6 +979,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AmcRoute: AmcRoute,
   AssignedCallsRoute: AssignedCallsRoute,
+  AuditRoute: AuditRoute,
   BillingRoute: BillingRoute,
   CalendarRoute: CalendarRoute,
   ComplaintsRoute: ComplaintsRoute,
@@ -932,6 +993,7 @@ const rootRouteChildren: RootRouteChildren = {
   PaymentsRoute: PaymentsRoute,
   PurchaseRoute: PurchaseRoute,
   QuotationsRoute: QuotationsRoute,
+  ReportsRoute: ReportsRoute,
   RequestOrderRoute: RequestOrderRoute,
   RoutePlanningRoute: RoutePlanningRoute,
   SalesRoute: SalesRoute,
@@ -939,6 +1001,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServicePartsTrackerRoute: ServicePartsTrackerRoute,
   ServicesRoute: ServicesRoute,
   SettingsRoute: SettingsRoute,
+  SummaryRoute: SummaryRoute,
   SuppliersRoute: SuppliersRoute,
   TechniciansRoute: TechniciansRoute,
   UsersRoute: UsersRoute,
