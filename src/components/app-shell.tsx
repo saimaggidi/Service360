@@ -82,7 +82,10 @@ interface NavSection {
 const nav: NavSection[] = [
   {
     label: "Overview",
-    items: [{ title: "Dashboard", url: "/", icon: LayoutDashboard }],
+    items: [
+      { title: "Dashboard", url: "/", icon: LayoutDashboard },
+      { title: "Summary", url: "/summary", icon: TrendingUp }
+    ],
   },
   {
     label: "Sales & CRM",
