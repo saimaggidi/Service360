@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState, useRouter } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   Users,
@@ -234,7 +234,18 @@ export function AppShell({
   subtitle?: string;
   actions?: React.ReactNode;
 }) {
+  const router = useRouter();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
+  const [isAuthChecking, setIsAuthChecking] = useState(true);
+
+  useEffect(() => {
+    const isLoggedIn = localStorage.getItem("service360_is_logged_in") === "true";
+    if (!isLoggedIn) {
+      router.navigate({ to: "/login" });
+    } else {
+      setIsAuthChecking(false);
+    }
+  }, [router]);
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -247,6 +258,14 @@ export function AppShell({
       window.removeEventListener("rbac-user-changed", handleUpdate);
     };
   }, []);
+
+  if (isAuthChecking) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-background">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
@@ -328,6 +347,18 @@ export function AppShell({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     onClick={() => {
+                      localStorage.setItem("service360_is_logged_in", "false");
+                      toast.info("Logged out successfully");
+                      router.navigate({ to: "/login" });
+                    }}
+                    className="text-destructive font-semibold text-xs cursor-pointer justify-center"
+                  >
+                    Log Out
+                  </DropdownMenuItem>
+                  
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem 
+                    onClick={() => {
                       setActiveUser({
                         id: "USR-001",
                         name: "Anand Krishnan",
@@ -337,7 +368,7 @@ export function AppShell({
                       });
                       toast.info("Emulation context reset to default system Administrator.");
                     }}
-                    className="text-destructive font-medium text-xs cursor-pointer justify-center"
+                    className="text-muted-foreground font-medium text-[10px] cursor-pointer justify-center"
                   >
                     Reset to Administrator
                   </DropdownMenuItem>

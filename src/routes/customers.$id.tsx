@@ -1,6 +1,6 @@
 import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { StatusBadge, StatCard } from "@/components/data-primitives";
+import { StatusBadge, StatCard, AddDrawer, Field } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
 import {
   customers,
@@ -12,9 +12,9 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -60,6 +60,7 @@ import {
   Eye,
   Calendar,
   User,
+  X,
 } from "lucide-react";
 
 export const Route = createFileRoute("/customers/$id")({
@@ -172,6 +173,8 @@ export interface ExtendedCustomer {
     zone?: string;
     referenceSource?: string;
   };
+  profileImage?: string;
+  documents?: Array<{ name: string; type: string; size: string; data?: string }>;
 }
 
 const formatDate = (dateString: string) => {
@@ -195,7 +198,17 @@ const getWarrantyEndDate = (purchaseDateStr: string, warranty: string) => {
 
 function CustomerProfile() {
   const { customer: baseCustomer } = Route.useLoaderData();
-  const customer = baseCustomer as ExtendedCustomer;
+  const [customer, setCustomer] = useState<ExtendedCustomer>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("customers_list");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const found = parsed.find((x: any) => x.id === baseCustomer.id);
+        if (found) return found;
+      }
+    }
+    return baseCustomer as ExtendedCustomer;
+  });
 
   // Local states
   const [timelineList, setTimelineList] = useState(() => {
@@ -277,6 +290,143 @@ function CustomerProfile() {
 
   const [viewWarranty, setViewWarranty] = useState<any>(null);
   const [isWarrantyDialogOpen, setIsWarrantyDialogOpen] = useState(false);
+  const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
+
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editName, setEditName] = useState(customer.name);
+  const [editType, setEditType] = useState(customer.type);
+  const [editContact, setEditContact] = useState(customer.contact);
+  const [editPhone, setEditPhone] = useState(customer.phone);
+  const [editWhatsapp, setEditWhatsapp] = useState(customer.whatsapp || "");
+  const [editEmail, setEditEmail] = useState(customer.email || "");
+  const [editNote, setEditNote] = useState(customer.note || "");
+  const [editGstId, setEditGstId] = useState(customer.gstId || "");
+  const [editRegDate, setEditRegDate] = useState(customer.registrationDate || "");
+  const [editHouseNumber, setEditHouseNumber] = useState(customer.addressDetails?.houseNumber || "");
+  const [editBuildingName, setEditBuildingName] = useState(customer.addressDetails?.buildingName || "");
+  const [editLandmark, setEditLandmark] = useState(customer.addressDetails?.landmark || "");
+  const [editMainArea, setEditMainArea] = useState(customer.addressDetails?.mainArea || "");
+  const [editPincode, setEditPincode] = useState(customer.addressDetails?.pincode || "");
+  const [editCity, setEditCity] = useState(customer.city || "");
+  const [editMapLink, setEditMapLink] = useState(customer.addressDetails?.mapLink || "");
+  const [editZone, setEditZone] = useState(customer.operationalDetails?.zone || "South");
+  const [editRefSource, setEditRefSource] = useState(customer.operationalDetails?.referenceSource || "Referral");
+  const [editProfileImage, setEditProfileImage] = useState<string | null>(customer.profileImage || null);
+  const [editUploadedDocs, setEditUploadedDocs] = useState<any[]>(customer.documents || []);
+
+  const handleEditPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setEditProfileImage(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleEditDocumentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files) {
+      Array.from(files).forEach((file) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setEditUploadedDocs((prev) => [
+            ...prev,
+            {
+              name: file.name,
+              type: file.type,
+              size: (file.size / 1024).toFixed(1) + " KB",
+              data: reader.result as string,
+            },
+          ]);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+  };
+
+  // Sync edits if base customer changes
+  useEffect(() => {
+    setEditName(customer.name);
+    setEditType(customer.type);
+    setEditContact(customer.contact);
+    setEditPhone(customer.phone);
+    setEditWhatsapp(customer.whatsapp || "");
+    setEditEmail(customer.email || "");
+    setEditNote(customer.note || "");
+    setEditGstId(customer.gstId || "");
+    setEditRegDate(customer.registrationDate || "");
+    setEditHouseNumber(customer.addressDetails?.houseNumber || "");
+    setEditBuildingName(customer.addressDetails?.buildingName || "");
+    setEditLandmark(customer.addressDetails?.landmark || "");
+    setEditMainArea(customer.addressDetails?.mainArea || "");
+    setEditPincode(customer.addressDetails?.pincode || "");
+    setEditCity(customer.city || "");
+    setEditMapLink(customer.addressDetails?.mapLink || "");
+    setEditZone(customer.operationalDetails?.zone || "South");
+    setEditRefSource(customer.operationalDetails?.referenceSource || "Referral");
+    setEditProfileImage(customer.profileImage || null);
+    setEditUploadedDocs(customer.documents || []);
+  }, [customer]);
+
+  const handleSaveEdit = () => {
+    if (!editName.trim()) {
+      toast.error("Customer name is required");
+      return;
+    }
+    if (!editPhone.trim()) {
+      toast.error("Phone number is required");
+      return;
+    }
+
+    const updatedCustomer: ExtendedCustomer = {
+      ...customer,
+      name: editName.trim(),
+      type: editType,
+      contact: editContact.trim() || editName.trim(),
+      phone: editPhone.trim(),
+      whatsapp: editWhatsapp.trim() || editPhone.trim(),
+      email: editEmail.trim(),
+      note: editNote.trim(),
+      gstId: editGstId.trim(),
+      registrationDate: editRegDate,
+      city: editCity.trim(),
+      addressDetails: {
+        houseNumber: editHouseNumber.trim(),
+        buildingName: editBuildingName.trim(),
+        landmark: editLandmark.trim(),
+        mainArea: editMainArea.trim(),
+        pincode: editPincode.trim(),
+        mapLink: editMapLink.trim(),
+      },
+      operationalDetails: {
+        zone: editZone,
+        referenceSource: editRefSource,
+      },
+      profileImage: editProfileImage || undefined,
+      documents: editUploadedDocs,
+    };
+
+    setCustomer(updatedCustomer);
+
+    // Save to local storage list
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("customers_list");
+      let list = saved ? JSON.parse(saved) : [];
+      
+      const idx = list.findIndex((x: any) => x.id === customer.id);
+      if (idx !== -1) {
+        list[idx] = updatedCustomer;
+      } else {
+        list.push(updatedCustomer);
+      }
+      localStorage.setItem("customers_list", JSON.stringify(list));
+    }
+
+    setIsEditOpen(false);
+    toast.success("Customer profile updated successfully!");
+  };
 
   // Controlled ledger duration states
   const [ledgerDuration, setLedgerDuration] = useState("all");
@@ -570,14 +720,22 @@ function CustomerProfile() {
         <CardContent className="p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
-              <Avatar className="h-16 w-16 shrink-0">
-                <AvatarFallback className="bg-primary text-primary-foreground text-lg font-bold">
-                  {customer.name
-                    .split(" ")
-                    .map((w: string) => w[0])
-                    .slice(0, 2)
-                    .join("")}
-                </AvatarFallback>
+              <Avatar 
+                className="h-16 w-16 shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                onClick={() => setIsPhotoPreviewOpen(true)}
+                title="Click to view full-size profile photo"
+              >
+                {customer.profileImage ? (
+                  <AvatarImage src={customer.profileImage} alt={customer.name} className="object-cover" />
+                ) : (
+                  <AvatarFallback className="bg-primary text-primary-foreground text-lg font-bold">
+                    {customer.name
+                      .split(" ")
+                      .map((w: string) => w[0])
+                      .slice(0, 2)
+                      .join("")}
+                  </AvatarFallback>
+                )}
               </Avatar>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -634,10 +792,240 @@ function CustomerProfile() {
                 <MessageSquare className="h-4 w-4" />
                 Message
               </Button>
-              <Button size="sm">
-                <Edit className="h-4 w-4" />
-                Edit
-              </Button>
+              <AddDrawer
+                title="Edit Customer Profile"
+                open={isEditOpen}
+                onOpenChange={setIsEditOpen}
+                onSave={handleSaveEdit}
+                onCancel={() => setIsEditOpen(false)}
+                trigger={
+                  <Button size="sm" onClick={() => setIsEditOpen(true)}>
+                    <Edit className="mr-1.5 h-4 w-4" />
+                    Edit
+                  </Button>
+                }
+              >
+                <Field label="Customer / Company Name" required>
+                  <Input
+                    placeholder="Enter company name or individual name"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                  />
+                </Field>
+
+                <Field label="Customer Type" required>
+                  <Select value={editType} onValueChange={(val) => setEditType(val)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Corporate">Corporate</SelectItem>
+                      <SelectItem value="Individual">Individual</SelectItem>
+                      <SelectItem value="Housing">Housing Society</SelectItem>
+                      <SelectItem value="Government">Government</SelectItem>
+                      <SelectItem value="Healthcare">Healthcare</SelectItem>
+                      <SelectItem value="Hospitality">Hospitality</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+
+                <Field label="Contact Person" required>
+                  <Input
+                    placeholder="Primary contact person"
+                    value={editContact}
+                    onChange={(e) => setEditContact(e.target.value)}
+                  />
+                </Field>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Phone Number" required>
+                    <Input
+                      placeholder="Primary phone number"
+                      type="tel"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                    />
+                  </Field>
+
+                  <Field label="WhatsApp Number">
+                    <Input
+                      placeholder="WhatsApp number"
+                      type="tel"
+                      value={editWhatsapp}
+                      onChange={(e) => setEditWhatsapp(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <Field label="Email ID">
+                  <Input
+                    placeholder="email@example.com"
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                  />
+                </Field>
+
+                <Field label="GST ID (GSTIN)">
+                  <Input
+                    placeholder="15-character GSTIN"
+                    maxLength={15}
+                    value={editGstId}
+                    onChange={(e) => setEditGstId(e.target.value.toUpperCase())}
+                  />
+                </Field>
+
+                <Field label="Registration Date">
+                  <Input type="date" value={editRegDate} onChange={(e) => setEditRegDate(e.target.value)} />
+                </Field>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Select Zone" required>
+                    <Select value={editZone} onValueChange={(val) => setEditZone(val)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select Zone" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="North">North Zone</SelectItem>
+                        <SelectItem value="South">South Zone</SelectItem>
+                        <SelectItem value="East">East Zone</SelectItem>
+                        <SelectItem value="West">West Zone</SelectItem>
+                        <SelectItem value="Central">Central Zone</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+
+                  <Field label="Reference Source">
+                    <Select value={editRefSource} onValueChange={(val) => setEditRefSource(val)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select source" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Referral">Customer Referral</SelectItem>
+                        <SelectItem value="Website">Website Form</SelectItem>
+                        <SelectItem value="Cold Call">Cold Outreach</SelectItem>
+                        <SelectItem value="Event">Trade Event</SelectItem>
+                        <SelectItem value="Social Media">Social Media</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+
+                {/* Address Section */}
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="House Number">
+                    <Input
+                      placeholder="e.g. F-No 101"
+                      value={editHouseNumber}
+                      onChange={(e) => setEditHouseNumber(e.target.value)}
+                    />
+                  </Field>
+
+                  <Field label="Building Name">
+                    <Input
+                      placeholder="e.g. Towers"
+                      value={editBuildingName}
+                      onChange={(e) => setEditBuildingName(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Landmark">
+                    <Input
+                      placeholder="Nearby landmark"
+                      value={editLandmark}
+                      onChange={(e) => setEditLandmark(e.target.value)}
+                    />
+                  </Field>
+
+                  <Field label="Main Area">
+                    <Input
+                      placeholder="Main Area / Locality"
+                      value={editMainArea}
+                      onChange={(e) => setEditMainArea(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Pincode">
+                    <Input
+                      placeholder="6-digit pincode"
+                      maxLength={6}
+                      value={editPincode}
+                      onChange={(e) => setEditPincode(e.target.value.replace(/\D/g, ""))}
+                    />
+                  </Field>
+
+                  <Field label="City" required>
+                    <Input
+                      placeholder="e.g. Nizamabad"
+                      value={editCity}
+                      onChange={(e) => setEditCity(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <Field label="Google Map Link">
+                  <Input
+                    placeholder="https://maps.google.com/?q=..."
+                    type="url"
+                    value={editMapLink}
+                    onChange={(e) => setEditMapLink(e.target.value)}
+                  />
+                </Field>
+
+                {/* Attachments Section */}
+                <Field label="Update Customer Photo">
+                  <div className="flex items-center gap-4 border p-2 rounded bg-muted/10">
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleEditPhotoChange}
+                      className="h-10 cursor-pointer pt-1.5 flex-1"
+                    />
+                    {editProfileImage && (
+                      <img
+                        src={editProfileImage}
+                        alt="Preview"
+                        className="h-12 w-12 rounded-full object-cover border shrink-0"
+                      />
+                    )}
+                  </div>
+                </Field>
+
+                <Field label="Add Identity Documents">
+                  <div className="space-y-2">
+                    <Input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      multiple
+                      onChange={handleEditDocumentChange}
+                      className="h-10 cursor-pointer pt-1.5 flex-1"
+                    />
+                    {editUploadedDocs.length > 0 && (
+                      <div className="text-xs space-y-1 bg-muted/30 p-2 rounded border border-border/40">
+                        {editUploadedDocs.map((doc, idx) => (
+                          <div key={idx} className="flex justify-between items-center bg-background px-2 py-1 rounded border border-border/60">
+                            <span className="truncate max-w-[200px] font-mono text-[10px]">{doc.name}</span>
+                            <span className="text-[10px] text-muted-foreground shrink-0">{doc.size}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Field>
+
+                <Field label="Additional Note">
+                  <Textarea
+                    placeholder="Add special instructions, client background info, or internal notes..."
+                    rows={3}
+                    value={editNote}
+                    onChange={(e) => setEditNote(e.target.value)}
+                  />
+                </Field>
+              </AddDrawer>
             </div>
           </div>
         </CardContent>
@@ -1975,6 +2363,37 @@ function CustomerProfile() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Profile Photo Full Size Preview Dialog */}
+      <Dialog open={isPhotoPreviewOpen} onOpenChange={setIsPhotoPreviewOpen}>
+        <DialogContent className="max-w-lg p-1 bg-black border-none overflow-hidden rounded-xl">
+          <DialogTitle className="sr-only">Customer Profile Photo</DialogTitle>
+          <div className="relative flex items-center justify-center bg-zinc-950 min-h-[300px] rounded-xl">
+            {customer.profileImage ? (
+              <img
+                src={customer.profileImage}
+                alt={customer.name}
+                className="max-h-[80vh] w-auto max-w-full object-contain mx-auto rounded-xl"
+              />
+            ) : (
+              <div className="h-48 w-48 rounded-full bg-primary text-primary-foreground text-5xl font-bold flex items-center justify-center">
+                {customer.name
+                  .split(" ")
+                  .map((w: string) => w[0])
+                  .slice(0, 2)
+                  .join("")}
+              </div>
+            )}
+            <button
+              onClick={() => setIsPhotoPreviewOpen(false)}
+              className="absolute top-3 right-3 text-white/80 hover:text-white bg-black/40 hover:bg-black/60 p-1.5 rounded-full cursor-pointer transition-colors border border-white/10"
+              title="Close Preview"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
 
