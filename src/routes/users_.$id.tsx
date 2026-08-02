@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { StatusBadge, type StatusTone, AddDrawer, Field } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -43,6 +44,7 @@ import {
   Plus,
   Trash2,
   RotateCcw,
+  Edit3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -269,8 +271,26 @@ function StaffProfilePage() {
   const { id } = Route.useParams();
   const router = useRouter();
 
-  // Load target staff info
-  const staff = useMemo(() => {
+  // Load target staff info with localStorage persistence
+  const [staff, setStaff] = useState<UserRecord>(() => {
+    if (typeof window === "undefined") {
+      return staffDatabase[id] || {
+        id: id,
+        name: "Staff Employee",
+        email: "N/A",
+        role: "Support Agent",
+        branch: "BLR-Main",
+        status: "Active" as const,
+        joinedDate: "2024-03-01",
+        designation: "ERP Support Assistant",
+        phone: "90000 12345",
+        salary: { base: 24000, tada: 1500, fuelLiters: 30, fuelRate: 102 },
+        attendance: { present: 22, leavesTaken: 1, leavesPending: 10, medicalLeaves: 1 },
+        stats: { completedServices: 0, transactions: 0, pendingBills: 0, pendingCash: 0 }
+      };
+    }
+    const saved = localStorage.getItem(`staff_profile_${id}`);
+    if (saved) return JSON.parse(saved);
     return staffDatabase[id] || {
       id: id,
       name: "Staff Employee",
@@ -285,7 +305,93 @@ function StaffProfilePage() {
       attendance: { present: 22, leavesTaken: 1, leavesPending: 10, medicalLeaves: 1 },
       stats: { completedServices: 0, transactions: 0, pendingBills: 0, pendingCash: 0 }
     };
-  }, [id]);
+  });
+
+  const [isEditDrawerOpen, setIsEditDrawerOpen] = useState(false);
+  const [formName, setFormName] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formPassword, setFormPassword] = useState("P@ssword123");
+  const [formRole, setFormRole] = useState("");
+  const [formBranch, setFormBranch] = useState("");
+  const [formStatus, setFormStatus] = useState<UserRecord["status"]>("Active");
+  const [formDesignation, setFormDesignation] = useState("");
+  const [formJoinedDate, setFormJoinedDate] = useState("");
+  const [formSalaryBase, setFormSalaryBase] = useState(0);
+  const [formSalaryTada, setFormSalaryTada] = useState(0);
+  const [formSalaryFuelLiters, setFormSalaryFuelLiters] = useState(0);
+  const [formSalaryFuelRate, setFormSalaryFuelRate] = useState(0);
+
+  const handleStartEdit = () => {
+    setFormName(staff.name);
+    setFormEmail(staff.email);
+    setFormPhone(staff.phone);
+    setFormPassword("P@ssword123");
+    setFormRole(staff.role);
+    setFormBranch(staff.branch);
+    setFormStatus(staff.status);
+    setFormDesignation(staff.designation);
+    setFormJoinedDate(staff.joinedDate);
+    setFormSalaryBase(staff.salary.base);
+    setFormSalaryTada(staff.salary.tada);
+    setFormSalaryFuelLiters(staff.salary.fuelLiters);
+    setFormSalaryFuelRate(staff.salary.fuelRate);
+    setIsEditDrawerOpen(true);
+  };
+
+  const handleSaveProfile = () => {
+    if (!formName.trim() || !formEmail.trim() || !formPhone.trim()) {
+      toast.error("Name, Email, and Phone are required.");
+      return;
+    }
+
+    const updatedStaff: UserRecord = {
+      ...staff,
+      name: formName.trim(),
+      email: formEmail.trim(),
+      phone: formPhone.trim(),
+      role: formRole,
+      branch: formBranch,
+      status: formStatus,
+      designation: formDesignation.trim(),
+      joinedDate: formJoinedDate,
+      salary: {
+        base: Number(formSalaryBase) || 0,
+        tada: Number(formSalaryTada) || 0,
+        fuelLiters: Number(formSalaryFuelLiters) || 0,
+        fuelRate: Number(formSalaryFuelRate) || 0,
+      }
+    };
+
+    setStaff(updatedStaff);
+    localStorage.setItem(`staff_profile_${id}`, JSON.stringify(updatedStaff));
+
+    const savedUsersStr = localStorage.getItem("service360_users");
+    if (savedUsersStr) {
+      try {
+        const usersList: any[] = JSON.parse(savedUsersStr);
+        const updatedUsersList = usersList.map((u) => {
+          if (u.id === id) {
+            return {
+              ...u,
+              name: formName.trim(),
+              email: formEmail.trim(),
+              role: formRole,
+              branch: formBranch,
+              status: formStatus,
+            };
+          }
+          return u;
+        });
+        localStorage.setItem("service360_users", JSON.stringify(updatedUsersList));
+      } catch (err) {
+        console.error("Error updating service360_users", err);
+      }
+    }
+
+    setIsEditDrawerOpen(false);
+    toast.success("Staff profile updated successfully!");
+  };
   
   // Load tasks list from localStorage
   const [tasks, setTasks] = useState<ServiceTask[]>(() => {
@@ -336,9 +442,39 @@ function StaffProfilePage() {
     return { completedCount, pendingCashTotal };
   }, [tasks]);
 
-  const permissions = useMemo(() => {
-    return rolePermissions[staff.role] || ["View Leads & Accounts"];
-  }, [staff.role]);
+  // Load custom permissions from localStorage, falling back to role template
+  const [permissions, setPermissions] = useState<string[]>(() => {
+    if (typeof window === "undefined") return rolePermissions[staff.role] || [];
+    const saved = localStorage.getItem(`staff_permissions_${id}`);
+    if (saved) return JSON.parse(saved);
+    return rolePermissions[staff.role] || [];
+  });
+
+  // Keep permissions synced if the role changes during profile edit
+  useEffect(() => {
+    const saved = localStorage.getItem(`staff_permissions_${id}`);
+    if (!saved) {
+      setPermissions(rolePermissions[staff.role] || []);
+    }
+  }, [staff.role, id]);
+
+  const handleTogglePermission = (perm: string) => {
+    setPermissions(prev => {
+      const updated = prev.includes(perm)
+        ? prev.filter(p => p !== perm)
+        : [...prev, perm];
+      localStorage.setItem(`staff_permissions_${id}`, JSON.stringify(updated));
+      return updated;
+    });
+    toast.success(`Permission updated.`);
+  };
+
+  const handleRestoreDefaultPermissions = () => {
+    const defaults = rolePermissions[staff.role] || [];
+    setPermissions(defaults);
+    localStorage.setItem(`staff_permissions_${id}`, JSON.stringify(defaults));
+    toast.info(`Restored default permissions for the ${staff.role} role template.`);
+  };
 
   const fuelTotal = staff.salary.fuelLiters * staff.salary.fuelRate;
   const earningsTotal = staff.salary.base + staff.salary.tada + fuelTotal;
@@ -456,6 +592,12 @@ function StaffProfilePage() {
     <AppShell
       title={`Staff Profile — ${staff.name}`}
       subtitle={`Employee ID: ${staff.id} | System Role: ${staff.role}`}
+      actions={
+        <Button size="sm" onClick={handleStartEdit} className="cursor-pointer gap-1">
+          <Edit3 className="h-4 w-4" />
+          Edit Profile
+        </Button>
+      }
     >
       <Link
         to="/users"
@@ -562,17 +704,114 @@ function StaffProfilePage() {
         {/* TAB 1: SECURITY PERMISSIONS */}
         <TabsContent value="permissions" className="space-y-0 mt-4">
           <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card p-5 space-y-4">
-            <div>
-              <h3 className="font-bold text-sm text-foreground">Role-Based System Access (RBAC)</h3>
-              <p className="text-xs text-muted-foreground">List of ERP system accesses authorized for this user based on the {staff.role} template.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3.5">
+              <div>
+                <h3 className="font-bold text-sm text-foreground">Role-Based System Access (RBAC)</h3>
+                <p className="text-xs text-muted-foreground">List of ERP system accesses authorized for this user. Toggles save automatically.</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRestoreDefaultPermissions}
+                className="text-xs font-bold gap-1 cursor-pointer"
+              >
+                Reset to {staff.role} Defaults
+              </Button>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
-              {permissions.map((perm, idx) => (
-                <div key={idx} className="flex items-center gap-2 p-2.5 rounded-lg border bg-muted/10">
-                  <UserCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                  <span className="text-xs font-semibold text-foreground/90">{perm}</span>
+
+            <div className="grid gap-6 md:grid-cols-2">
+              {/* Category 1: CRM & Sales */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold text-primary uppercase tracking-wider">CRM & Sales</h4>
+                <div className="space-y-2">
+                  {[
+                    "View Leads & Accounts",
+                    "Create & Edit CRM Leads",
+                    "Convert Leads to Accounts",
+                    "Approve Quotation Discounts"
+                  ].map((perm) => (
+                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
+                      <div className="space-y-0.5 pr-2">
+                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
+                      </div>
+                      <Switch
+                        checked={permissions.includes(perm)}
+                        onCheckedChange={() => handleTogglePermission(perm)}
+                      />
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
+
+              {/* Category 2: Operations & Inventory */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Operations & Inventory</h4>
+                <div className="space-y-2">
+                  {[
+                    "View Inventory & Stock Levels",
+                    "Adjust Inventory Quantities",
+                    "Schedule Dispatch Calls",
+                    "Configure Warehouses",
+                    "Check Parts Availability"
+                  ].map((perm) => (
+                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
+                      <div className="space-y-0.5 pr-2">
+                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
+                      </div>
+                      <Switch
+                        checked={permissions.includes(perm)}
+                        onCheckedChange={() => handleTogglePermission(perm)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Category 3: Finance & Claims */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">Finance & Claims</h4>
+                <div className="space-y-2">
+                  {[
+                    "View Payments & ledger",
+                    "Approve Staff Claims",
+                    "Generate Tax Invoices",
+                    "Issue Payments Refunds"
+                  ].map((perm) => (
+                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
+                      <div className="space-y-0.5 pr-2">
+                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
+                      </div>
+                      <Switch
+                        checked={permissions.includes(perm)}
+                        onCheckedChange={() => handleTogglePermission(perm)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Category 4: System Administration */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider">System Administration</h4>
+                <div className="space-y-2">
+                  {[
+                    "Manage User Access",
+                    "Manage System Masters",
+                    "Inspect Audit Trail Logs",
+                    "Modify ERP Settings"
+                  ].map((perm) => (
+                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
+                      <div className="space-y-0.5 pr-2">
+                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
+                      </div>
+                      <Switch
+                        checked={permissions.includes(perm)}
+                        onCheckedChange={() => handleTogglePermission(perm)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </Card>
         </TabsContent>
@@ -999,6 +1238,106 @@ function StaffProfilePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Drawer: Edit Staff Profile Details */}
+      <AddDrawer
+        title="Edit Staff Member Profile"
+        description="Modify staff profile details, branch allocation, system role, and salary parameters."
+        open={isEditDrawerOpen}
+        onOpenChange={setIsEditDrawerOpen}
+        onSave={handleSaveProfile}
+        onCancel={() => setIsEditDrawerOpen(false)}
+        submitLabel="Save Changes"
+      >
+        <Field label="Staff Member Name" required>
+          <Input value={formName} onChange={e => setFormName(e.target.value)} />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Email Address" required>
+            <Input value={formEmail} onChange={e => setFormEmail(e.target.value)} />
+          </Field>
+          <Field label="Password">
+            <Input type="password" value={formPassword} onChange={e => setFormPassword(e.target.value)} />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Phone Number" required>
+            <Input value={formPhone} onChange={e => setFormPhone(e.target.value)} />
+          </Field>
+          <Field label="Designation Title">
+            <Input value={formDesignation} onChange={e => setFormDesignation(e.target.value)} />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="System Role" required>
+            <Select value={formRole} onValueChange={setFormRole}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select Role" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Administrator">Administrator</SelectItem>
+                <SelectItem value="Branch Manager">Branch Manager</SelectItem>
+                <SelectItem value="Sales Executive">Sales Executive</SelectItem>
+                <SelectItem value="Service Technician">Service Technician</SelectItem>
+                <SelectItem value="Accounts">Accounts</SelectItem>
+                <SelectItem value="Support Agent">Support Agent</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Branch / Zone" required>
+            <Select value={formBranch} onValueChange={setFormBranch}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select Branch" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="BLR-Main">BLR-Main</SelectItem>
+                <SelectItem value="HYD-Regional">HYD-Regional</SelectItem>
+                <SelectItem value="CHN-Regional">CHN-Regional</SelectItem>
+                <SelectItem value="Van-01">Van-01</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Joined Date" required>
+            <Input type="date" value={formJoinedDate} onChange={e => setFormJoinedDate(e.target.value)} />
+          </Field>
+          <Field label="Account Status" required>
+            <Select value={formStatus} onValueChange={(v: any) => setFormStatus(v)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Active">Active</SelectItem>
+                <SelectItem value="Pending">Pending</SelectItem>
+                <SelectItem value="Suspended">Suspended</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Basic Salary (₹)" required>
+            <Input type="number" value={formSalaryBase} onChange={e => setFormSalaryBase(Number(e.target.value))} />
+          </Field>
+          <Field label="TA/DA Allowance (₹)" required>
+            <Input type="number" value={formSalaryTada} onChange={e => setFormSalaryTada(Number(e.target.value))} />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Fuel Allowance (Liters)" required>
+            <Input type="number" value={formSalaryFuelLiters} onChange={e => setFormSalaryFuelLiters(Number(e.target.value))} />
+          </Field>
+          <Field label="Fuel Rate (₹/Liter)" required>
+            <Input type="number" value={formSalaryFuelRate} onChange={e => setFormSalaryFuelRate(Number(e.target.value))} />
+          </Field>
+        </div>
+      </AddDrawer>
     </AppShell>
   );
 }

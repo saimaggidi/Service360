@@ -20,6 +20,7 @@ import { Route as EmiRouteImport } from './routes/emi'
 import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as LeadsRouteImport } from './routes/leads'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as MastersRouteImport } from './routes/masters'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as PurchaseRouteImport } from './routes/purchase'
@@ -30,6 +31,7 @@ import { Route as SalesRouteImport } from './routes/sales'
 import { Route as ServiceListRouteImport } from './routes/service-list'
 import { Route as ServicePartsTrackerRouteImport } from './routes/service-parts-tracker'
 import { Route as ServicesRouteImport } from './routes/services'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as TechniciansRouteImport } from './routes/technicians'
 import { Route as UsersRouteImport } from './routes/users'
@@ -107,6 +109,11 @@ const LeadsRoute = LeadsRouteImport.update({
   path: '/leads',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MastersRoute = MastersRouteImport.update({
   id: '/masters',
   path: '/masters',
@@ -155,6 +162,11 @@ const ServicePartsTrackerRoute = ServicePartsTrackerRouteImport.update({
 const ServicesRoute = ServicesRouteImport.update({
   id: '/services',
   path: '/services',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SuppliersRoute = SuppliersRouteImport.update({
@@ -275,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/expenses': typeof ExpensesRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
+  '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/purchase': typeof PurchaseRoute
@@ -285,6 +298,7 @@ export interface FileRoutesByFullPath {
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
+  '/settings': typeof SettingsRoute
   '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
@@ -319,6 +333,7 @@ export interface FileRoutesByTo {
   '/expenses': typeof ExpensesRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
+  '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/purchase': typeof PurchaseRoute
@@ -329,6 +344,7 @@ export interface FileRoutesByTo {
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
+  '/settings': typeof SettingsRoute
   '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
@@ -364,6 +380,7 @@ export interface FileRoutesById {
   '/expenses': typeof ExpensesRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
+  '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/purchase': typeof PurchaseRoute
@@ -374,6 +391,7 @@ export interface FileRoutesById {
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
+  '/settings': typeof SettingsRoute
   '/suppliers': typeof SuppliersRoute
   '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
@@ -410,6 +428,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/inventory'
     | '/leads'
+    | '/login'
     | '/masters'
     | '/payments'
     | '/purchase'
@@ -420,6 +439,7 @@ export interface FileRouteTypes {
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
+    | '/settings'
     | '/suppliers'
     | '/technicians'
     | '/users'
@@ -454,6 +474,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/inventory'
     | '/leads'
+    | '/login'
     | '/masters'
     | '/payments'
     | '/purchase'
@@ -464,6 +485,7 @@ export interface FileRouteTypes {
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
+    | '/settings'
     | '/suppliers'
     | '/technicians'
     | '/users'
@@ -498,6 +520,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/inventory'
     | '/leads'
+    | '/login'
     | '/masters'
     | '/payments'
     | '/purchase'
@@ -508,6 +531,7 @@ export interface FileRouteTypes {
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
+    | '/settings'
     | '/suppliers'
     | '/technicians'
     | '/users'
@@ -543,6 +567,7 @@ export interface RootRouteChildren {
   ExpensesRoute: typeof ExpensesRoute
   InventoryRoute: typeof InventoryRoute
   LeadsRoute: typeof LeadsRoute
+  LoginRoute: typeof LoginRoute
   MastersRoute: typeof MastersRoute
   PaymentsRoute: typeof PaymentsRoute
   PurchaseRoute: typeof PurchaseRoute
@@ -553,6 +578,7 @@ export interface RootRouteChildren {
   ServiceListRoute: typeof ServiceListRoute
   ServicePartsTrackerRoute: typeof ServicePartsTrackerRoute
   ServicesRoute: typeof ServicesRoute
+  SettingsRoute: typeof SettingsRoute
   SuppliersRoute: typeof SuppliersRoute
   TechniciansRoute: typeof TechniciansRoute
   UsersRoute: typeof UsersRoute
@@ -655,6 +681,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LeadsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/masters': {
       id: '/masters'
       path: '/masters'
@@ -723,6 +756,13 @@ declare module '@tanstack/react-router' {
       path: '/services'
       fullPath: '/services'
       preLoaderRoute: typeof ServicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/suppliers': {
@@ -887,6 +927,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExpensesRoute: ExpensesRoute,
   InventoryRoute: InventoryRoute,
   LeadsRoute: LeadsRoute,
+  LoginRoute: LoginRoute,
   MastersRoute: MastersRoute,
   PaymentsRoute: PaymentsRoute,
   PurchaseRoute: PurchaseRoute,
@@ -897,6 +938,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServiceListRoute: ServiceListRoute,
   ServicePartsTrackerRoute: ServicePartsTrackerRoute,
   ServicesRoute: ServicesRoute,
+  SettingsRoute: SettingsRoute,
   SuppliersRoute: SuppliersRoute,
   TechniciansRoute: TechniciansRoute,
   UsersRoute: UsersRoute,

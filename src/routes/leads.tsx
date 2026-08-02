@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown } from "lucide-react";
+import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 
@@ -251,6 +251,10 @@ const parseDate = (dStr: string) => {
 function LeadsPage() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"table" | "grid">("table");
+  const [datePreset, setDatePreset] = useState("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -276,7 +280,7 @@ function LeadsPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [q, statusFilter]);
+  }, [q, statusFilter, datePreset, startDate, endDate]);
 
   const filtered = rows.filter((r) => {
     const matchesSearch =
@@ -293,7 +297,57 @@ function LeadsPage() {
       (statusFilter === "converted" && r.status === "Converted") ||
       (statusFilter === "not" && r.status === "Not Interested");
 
-    return matchesSearch && matchesStatus;
+    let matchesDate = true;
+    if (datePreset !== "all") {
+      const fDate = parseDate(r.followUp);
+      if (fDate) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        if (datePreset === "today") {
+          const compDate = new Date(fDate);
+          compDate.setHours(0, 0, 0, 0);
+          if (compDate.getTime() !== today.getTime()) {
+            matchesDate = false;
+          }
+        } else if (datePreset === "yesterday") {
+          const yesterday = new Date(today);
+          yesterday.setDate(yesterday.getDate() - 1);
+          const compDate = new Date(fDate);
+          compDate.setHours(0, 0, 0, 0);
+          if (compDate.getTime() !== yesterday.getTime()) {
+            matchesDate = false;
+          }
+        } else if (datePreset === "last_7") {
+          const lastWeek = new Date(today);
+          lastWeek.setDate(lastWeek.getDate() - 7);
+          const compDate = new Date(fDate);
+          compDate.setHours(0, 0, 0, 0);
+          if (compDate.getTime() < lastWeek.getTime() || compDate.getTime() > today.getTime()) {
+            matchesDate = false;
+          }
+        } else if (datePreset === "custom") {
+          if (startDate) {
+            const sD = new Date(startDate);
+            sD.setHours(0, 0, 0, 0);
+            if (fDate.getTime() < sD.getTime()) {
+              matchesDate = false;
+            }
+          }
+          if (endDate) {
+            const eD = new Date(endDate);
+            eD.setHours(23, 59, 59, 999);
+            if (fDate.getTime() > eD.getTime()) {
+              matchesDate = false;
+            }
+          }
+        }
+      } else {
+        matchesDate = false;
+      }
+    }
+
+    return matchesSearch && matchesStatus && matchesDate;
   });
 
   const totalItems = filtered.length;
@@ -303,6 +357,34 @@ function LeadsPage() {
   const startIndex = (activePage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalItems);
   const paginatedLeads = filtered.slice(startIndex, endIndex);
+
+  const handleExportCSV = () => {
+    const headers = ["SL.No", "Lead ID", "Customer Name", "Phone", "Location Address", "Product Interest", "Next Follow-up", "Status"];
+    const csvRows = [
+      headers.join(","),
+      ...filtered.map((r) => [
+        `"${r.sl}"`,
+        `"${r.id}"`,
+        `"${r.customer.replace(/"/g, '""')}"`,
+        `"${r.phone}"`,
+        `"${r.address.replace(/"/g, '""')}"`,
+        `"${r.product.replace(/"/g, '""')}"`,
+        `"${r.followUp}"`,
+        `"${r.status}"`
+      ].join(","))
+    ];
+
+    const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `leads_export_${new Date().toISOString().split("T")[0]}.csv`);
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Leads exported successfully as CSV!");
+  };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -509,81 +591,212 @@ function LeadsPage() {
       </div>
 
       {/* Search + Status filter */}
-      <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)]">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:max-w-md">
+      <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-xs shrink-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search customer, phone, or serial no…"
+              placeholder="Search customer, phone..."
               className="h-10 rounded-full border-border/70 pl-9"
             />
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-10 w-full rounded-md sm:w-40">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All</SelectItem>
-              <SelectItem value="interested">Interested</SelectItem>
-              <SelectItem value="quotation">Quotation Shared</SelectItem>
-              <SelectItem value="followup">Follow-up</SelectItem>
-              <SelectItem value="not">Not Interested</SelectItem>
-            </SelectContent>
-          </Select>
+
+          <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+            {/* Date Preset Selector */}
+            <Select value={datePreset} onValueChange={(val) => {
+              setDatePreset(val);
+              if (val !== "custom") {
+                setStartDate("");
+                setEndDate("");
+              }
+            }}>
+              <SelectTrigger className="h-10 w-full sm:w-44 bg-background">
+                <SelectValue placeholder="Follow-up Date" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Follow-up Dates</SelectItem>
+                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
+                <SelectItem value="last_7">Last 7 Days (Week)</SelectItem>
+                <SelectItem value="custom">Custom Date Range</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {/* Custom Date Range Picker inputs - shown only when preset is 'custom' */}
+            {datePreset === "custom" && (
+              <div className="flex items-center gap-1.5 w-full sm:w-auto animate-in fade-in duration-200">
+                <Input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="h-10 w-full sm:w-32 bg-background border border-input rounded-md text-xs text-foreground px-2"
+                  title="Start Date"
+                />
+                <span className="text-xs text-muted-foreground font-semibold px-1 shrink-0">to</span>
+                <Input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="h-10 w-full sm:w-32 bg-background border border-input rounded-md text-xs text-foreground px-2"
+                  title="End Date"
+                />
+              </div>
+            )}
+
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="h-10 w-full sm:w-36 bg-background">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="interested">Interested</SelectItem>
+                <SelectItem value="quotation">Quotation Shared</SelectItem>
+                <SelectItem value="followup">Follow-up</SelectItem>
+                <SelectItem value="not">Not Interested</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {/* Export Button */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              className="h-10 bg-background flex items-center gap-1.5 cursor-pointer text-xs shrink-0"
+              title="Export filtered leads to CSV"
+            >
+              <Download className="h-4 w-4" />
+              <span>Export</span>
+            </Button>
+
+            {/* Grid & Table View Switcher */}
+            <div className="flex items-center gap-0.5 rounded-lg border bg-muted/45 p-0.5 shrink-0">
+              <Button
+                variant={viewMode === "table" ? "secondary" : "ghost"}
+                size="icon"
+                className="h-8 w-8 cursor-pointer p-0"
+                onClick={() => setViewMode("table")}
+                title="Table View"
+              >
+                <List className="h-4 w-4" />
+              </Button>
+              <Button
+                variant={viewMode === "grid" ? "secondary" : "ghost"}
+                size="icon"
+                className="h-8 w-8 cursor-pointer p-0"
+                onClick={() => setViewMode("grid")}
+                title="Grid View"
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Table */}
-      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-3">SL.No</th>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Address</th>
-                <th className="px-4 py-3">Product Info</th>
-                <th className="px-4 py-3">Next Follow-up</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+      {/* List Container (Table or Grid) */}
+      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+        {viewMode === "table" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3">SL.No</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Address</th>
+                  <th className="px-4 py-3">Product Info</th>
+                  <th className="px-4 py-3">Next Follow-up</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedLeads.map((r) => (
+                  <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30">
+                    <td className="px-4 py-4 text-muted-foreground">{r.sl}</td>
+                    <td className="px-4 py-4">
+                      <div className="font-semibold">{r.customer}</div>
+                      <div className="text-xs text-muted-foreground">{r.phone}</div>
+                    </td>
+                    <td className="px-4 py-4 max-w-[280px] text-muted-foreground">{r.address}</td>
+                    <td className="px-4 py-4">{r.product}</td>
+                    <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.followUp}</td>
+                    <td className="px-4 py-4">
+                      <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
+                    </td>
+                    <td className="px-4 py-4 text-right">
+                      <Button variant="outline" size="sm" asChild>
+                        <Link to="/leads/$id" params={{ id: r.id }} className="flex items-center gap-1">
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </Link>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+                {paginatedLeads.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-10 text-center text-muted-foreground">
+                      No leads found
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-4 bg-muted/5">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {paginatedLeads.map((r) => (
-                <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30">
-                  <td className="px-4 py-4 text-muted-foreground">{r.sl}</td>
-                  <td className="px-4 py-4">
-                    <div className="font-semibold">{r.customer}</div>
-                    <div className="text-xs text-muted-foreground">{r.phone}</div>
-                  </td>
-                  <td className="px-4 py-4 max-w-[280px] text-muted-foreground">{r.address}</td>
-                  <td className="px-4 py-4">{r.product}</td>
-                  <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.followUp}</td>
-                  <td className="px-4 py-4">
-                    <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
-                  </td>
-                  <td className="px-4 py-4 text-right">
-                    <Button variant="outline" size="sm" asChild>
-                      <Link to="/leads/$id" params={{ id: r.id }} className="flex items-center gap-1">
+                <Card key={r.id} className="border border-border/60 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between h-full bg-card">
+                  <div className="p-4 space-y-3">
+                    {/* Top bar info */}
+                    <div className="flex items-start justify-between gap-2 border-b pb-2 border-slate-100 dark:border-slate-800">
+                      <div>
+                        <span className="text-[10px] font-mono text-muted-foreground">SL. {r.sl} | ID: {r.id}</span>
+                        <h4 className="font-bold text-sm text-foreground mt-0.5">{r.customer}</h4>
+                        <p className="text-xs text-muted-foreground">{r.phone}</p>
+                      </div>
+                      <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
+                    </div>
+
+                    {/* Product & Followup info */}
+                    <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                      <div>
+                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Product Interest</span>
+                        <span className="font-medium text-slate-850 dark:text-slate-200">{r.product}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Next Follow-up</span>
+                        <span className="font-semibold text-primary">{r.followUp}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Location Address</span>
+                        <p className="line-clamp-2 leading-relaxed text-[11px] text-muted-foreground">{r.address}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions footer of Card */}
+                  <div className="px-4 py-3 bg-muted/20 border-t flex justify-end">
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto hover:bg-primary/10 hover:text-primary cursor-pointer" asChild>
+                      <Link to="/leads/$id" params={{ id: r.id }} className="flex items-center justify-center gap-1">
                         <Eye className="h-3.5 w-3.5" />
-                        View
+                        View Details
                       </Link>
                     </Button>
-                  </td>
-                </tr>
+                  </div>
+                </Card>
               ))}
               {paginatedLeads.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="p-10 text-center text-muted-foreground">
-                    No leads found
-                  </td>
-                </tr>
+                <div className="col-span-full py-12 text-center text-muted-foreground italic">
+                  No matching leads found for current filters.
+                </div>
               )}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+        )}
         {/* Pagination */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
           <div className="flex items-center gap-2">

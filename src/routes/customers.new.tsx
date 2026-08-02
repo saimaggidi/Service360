@@ -15,7 +15,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/data-primitives";
 import { customers } from "@/lib/mock-data";
-import { ChevronLeft, Save, X, User, ShieldCheck, MapPin, Settings, ArrowLeft } from "lucide-react";
+import { ChevronLeft, Save, X, User, ShieldCheck, MapPin, Settings, ArrowLeft, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 type CustomerNewSearch = {
@@ -80,6 +80,41 @@ function AddCustomerPage() {
   const [zone, setZone] = useState("South");
   const [refSource, setRefSource] = useState(search.source || "Referral");
 
+  const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [uploadedDocs, setUploadedDocs] = useState<any[]>([]);
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setProfileImage(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleDocumentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files) {
+      Array.from(files).forEach((file) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setUploadedDocs((prev) => [
+            ...prev,
+            {
+              name: file.name,
+              type: file.type,
+              size: (file.size / 1024).toFixed(1) + " KB",
+              data: reader.result as string,
+            },
+          ]);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+  };
+
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -128,6 +163,8 @@ function AddCustomerPage() {
         zone,
         referenceSource: refSource,
       },
+      profileImage,
+      documents: uploadedDocs,
     };
 
     // Push new customer to global reference array
@@ -404,6 +441,58 @@ function AddCustomerPage() {
                   />
                 </Field>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* SECTION 5: Optional Uploads */}
+          <Card className="border-border/70 shadow-[var(--shadow-elegant)] md:col-span-2">
+            <CardHeader className="flex flex-row items-center gap-2 pb-3 border-b">
+              <Upload className="h-5 w-5 text-primary" />
+              <CardTitle className="text-lg">Optional Attachments & Photos</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-4 grid gap-4 sm:grid-cols-2">
+              <Field label="Upload Customer Photo (JPEG, PNG)">
+                <div className="flex items-center gap-4 border p-3 rounded-lg bg-muted/20">
+                  <Input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoChange}
+                    className="h-10 cursor-pointer pt-1.5 flex-1"
+                  />
+                  {profileImage && (
+                    <img
+                      src={profileImage}
+                      alt="Preview"
+                      className="h-12 w-12 rounded-full object-cover border shrink-0"
+                    />
+                  )}
+                </div>
+              </Field>
+
+              <Field label="Upload Identity Documents (Aadhaar, PAN, etc.)">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      multiple
+                      onChange={handleDocumentChange}
+                      className="h-10 cursor-pointer pt-1.5 flex-1"
+                    />
+                  </div>
+                  {uploadedDocs.length > 0 && (
+                    <div className="text-xs space-y-1 bg-muted/40 p-2 rounded border border-border/40">
+                      <p className="font-semibold text-muted-foreground mb-1">Uploaded Files:</p>
+                      {uploadedDocs.map((doc, idx) => (
+                        <div key={idx} className="flex justify-between items-center bg-background px-2 py-1 rounded border border-border/60">
+                          <span className="truncate max-w-[200px] font-mono text-[10px]">{doc.name}</span>
+                          <span className="text-[10px] text-muted-foreground shrink-0">{doc.size}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </Field>
             </CardContent>
           </Card>
         </div>
