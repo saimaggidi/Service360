@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download } from "lucide-react";
+import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download, Upload, FileSpreadsheet } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 
@@ -386,6 +386,136 @@ function LeadsPage() {
     toast.success("Leads exported successfully as CSV!");
   };
 
+  const handleDownloadTemplate = () => {
+    const headers = ["Customer Name", "Phone", "Address", "Product", "Follow-up Date", "Status"];
+    const row = ["John Doe", "9876543210", "123 Main St, Hyderabad", "Aqua Peral Copper RO+CAA", "2026-08-10", "Interested"];
+    const csvContent = [headers.join(","), row.join(",")].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "leads_bulk_upload_template.csv");
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Bulk Upload CSV template downloaded!");
+  };
+
+  const handleBulkUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target?.result as string;
+      if (!text) {
+        toast.error("Failed to read the file");
+        return;
+      }
+
+      const lines = text.split("\n").map(line => line.trim()).filter(line => line.length > 0);
+      if (lines.length <= 1) {
+        toast.error("CSV file is empty or only contains headers");
+        return;
+      }
+
+      const headers = lines[0].split(",").map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
+      
+      const customerIdx = headers.findIndex(h => h.includes("customer") || h.includes("name"));
+      const phoneIdx = headers.findIndex(h => h.includes("phone") || h.includes("mobile"));
+      const addressIdx = headers.findIndex(h => h.includes("address") || h.includes("location"));
+      const productIdx = headers.findIndex(h => h.includes("product") || h.includes("interest"));
+      const statusIdx = headers.findIndex(h => h.includes("status"));
+      const followUpIdx = headers.findIndex(h => h.includes("follow") || h.includes("date"));
+
+      if (customerIdx === -1 || phoneIdx === -1) {
+        toast.error("Invalid CSV format. CSV must contain at least 'Customer Name' and 'Phone' columns.");
+        return;
+      }
+
+      const parsedLeads: LeadRow[] = [];
+      const newLeadDetails: any[] = [];
+      const baseLength = rows.length;
+
+      for (let i = 1; i < lines.length; i++) {
+        const rowData = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(",");
+        const cleanRow = rowData.map(v => v.trim().replace(/^["']|["']$/g, ''));
+
+        const name = cleanRow[customerIdx] || "";
+        const phone = cleanRow[phoneIdx] || "";
+        if (!name || !phone) continue;
+
+        const address = addressIdx !== -1 ? cleanRow[addressIdx] || "Not provided" : "Not provided";
+        const product = productIdx !== -1 ? cleanRow[productIdx] || "Aqua Peral Copper RO+CAA" : "Aqua Peral Copper RO+CAA";
+        
+        let status: LeadRow["status"] = "Interested";
+        if (statusIdx !== -1 && cleanRow[statusIdx]) {
+          const rawStatus = cleanRow[statusIdx].toLowerCase();
+          if (rawStatus.includes("share") || rawStatus.includes("quotation")) status = "Quotation Shared";
+          else if (rawStatus.includes("follow")) status = "Follow-up";
+          else if (rawStatus.includes("convert")) status = "Converted";
+          else if (rawStatus.includes("not")) status = "Not Interested";
+        }
+
+        const followUp = followUpIdx !== -1 ? cleanRow[followUpIdx] || new Date().toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
+
+        const newId = `L_BULK_${Date.now()}_${i}`;
+        const newLeadItem: LeadRow = {
+          id: newId,
+          sl: String(baseLength + parsedLeads.length + 1).padStart(2, "0"),
+          customer: name,
+          phone: phone,
+          address: address,
+          product: product,
+          followUp: followUp,
+          status: status
+        };
+
+        const newLeadDetail = {
+          id: newId,
+          customer: name,
+          phone: phone,
+          address: address,
+          product: product,
+          followUp: followUp,
+          status: status,
+          source: "Bulk CSV Upload",
+          dealValue: 20000,
+          createdDate: new Date().toISOString().split("T")[0],
+          notes: [{ id: 1, type: "system", content: `Lead uploaded in bulk via CSV. Product: ${product}`, date: new Date().toLocaleString() }],
+          quotations: [],
+          tasks: [],
+        };
+
+        parsedLeads.push(newLeadItem);
+        newLeadDetails.push(newLeadDetail);
+      }
+
+      if (parsedLeads.length === 0) {
+        toast.error("No valid leads found to import.");
+        return;
+      }
+
+      const updatedRows = [...rows, ...parsedLeads];
+      setRows(updatedRows);
+      localStorage.setItem("leads_list", JSON.stringify(updatedRows));
+      
+      newLeadDetails.forEach(detail => {
+        localStorage.setItem(`lead_${detail.id}`, JSON.stringify(detail));
+      });
+
+      event.target.value = "";
+      toast.success(`Successfully uploaded and imported ${parsedLeads.length} leads in bulk!`);
+    };
+
+    reader.onerror = () => {
+      toast.error("Error reading CSV file.");
+    };
+
+    reader.readAsText(file);
+  };
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -663,11 +793,41 @@ function LeadsPage() {
               variant="outline"
               size="sm"
               onClick={handleExportCSV}
-              className="h-10 bg-background flex items-center gap-1.5 cursor-pointer text-xs shrink-0"
+              className="h-10 bg-background flex items-center gap-1.5 cursor-pointer text-xs shrink-0 font-bold"
               title="Export filtered leads to CSV"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4 text-muted-foreground" />
               <span>Export</span>
+            </Button>
+
+            {/* Bulk Upload Buttons */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("leads-bulk-upload-input")?.click()}
+              className="h-10 bg-background flex items-center gap-1.5 cursor-pointer text-xs shrink-0 font-bold"
+              title="Upload leads in bulk from a CSV file"
+            >
+              <Upload className="h-4 w-4 text-primary" />
+              <span>Bulk Upload</span>
+            </Button>
+            <input
+              id="leads-bulk-upload-input"
+              type="file"
+              accept=".csv"
+              onChange={handleBulkUpload}
+              className="hidden"
+            />
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleDownloadTemplate}
+              className="h-10 text-muted-foreground hover:text-foreground flex items-center gap-1.5 cursor-pointer text-[11px] shrink-0 font-medium"
+              title="Download sample CSV template for bulk upload"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>Download Template</span>
             </Button>
 
             {/* Grid & Table View Switcher */}

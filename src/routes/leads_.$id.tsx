@@ -515,10 +515,24 @@ function LeadProfilePage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setIsQtFormOpen(true)}
-              className="h-8 text-xs font-semibold border-warning/30 hover:bg-warning/10 text-warning-foreground"
+              asChild
+              className="h-8 text-xs font-semibold border-warning/30 hover:bg-warning/10 text-warning-foreground cursor-pointer"
             >
-              Share Quotation
+              <Link
+                to="/quotations/new"
+                search={{
+                  leadId: lead.id,
+                  name: lead.customer,
+                  phone: lead.phone,
+                  address: lead.address,
+                  source: lead.source,
+                  referrerName: lead.referrerName || "",
+                  referrerPhone: lead.referrerPhone || "",
+                  product: lead.product || "",
+                }}
+              >
+                Share Quotation
+              </Link>
             </Button>
             <Button
               variant="outline"
