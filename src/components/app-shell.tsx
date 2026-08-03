@@ -33,6 +33,8 @@ import {
   FileCheck,
   AlertCircle,
   Warehouse,
+  Gift,
+  Target,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -43,9 +45,9 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
+  SidebarMenuItem,
   SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
   SidebarInset,
@@ -95,6 +97,7 @@ const nav: NavSection[] = [
       { title: "Sales", url: "/sales", icon: BarChart3, permission: "view_leads" },
       { title: "Quotations", url: "/quotations", icon: FileText, permission: "view_leads" },
       { title: "Billing", url: "/billing", icon: Receipt, permission: "generate_invoices" },
+      { title: "Referrals", url: "/referrals", icon: Gift, permission: "view_leads" },
     ],
   },
   {
@@ -135,6 +138,7 @@ const nav: NavSection[] = [
       { title: "Users & Roles", url: "/users", icon: UserCog, permission: "manage_users" },
       { title: "Masters", url: "/masters", icon: Database, permission: "edit_masters" },
       { title: "Reports", url: "/reports", icon: BarChart3, permission: "view_audit_trail" },
+      { title: "Staff Performance", url: "/performance", icon: Target, permission: "view_audit_trail" },
       { title: "Audit Trail", url: "/audit", icon: History, permission: "view_audit_trail" },
       { title: "Settings", url: "/settings", icon: Settings, permission: "erp_config" },
     ],
