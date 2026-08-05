@@ -14,7 +14,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { serviceCalls as initialServiceCalls } from "@/lib/mock-data";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { serviceCalls as initialServiceCalls, customers } from "@/lib/mock-data";
 import {
   Wrench,
   Clock,
@@ -31,6 +40,10 @@ import {
   Calendar as CalIcon,
   Map,
   Users,
+  CheckCircle2,
+  UserRound,
+  CalendarClock,
+  ExternalLink,
 } from "lucide-react";
 
 export const Route = createFileRoute("/services")({
@@ -77,6 +90,80 @@ function ServicesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+
+  // Popup Detail State
+  const [isPopupOpen, setIsPopupOpen] = useState(false);
+  const [selectedCall, setSelectedCall] = useState<any>(null);
+
+  // Popup Action States (Reschedule, Reassign, Cancel)
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const [isChangingTech, setIsChangingTech] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [tempScheduleVal, setTempScheduleVal] = useState("");
+  const [tempTechVal, setTempTechVal] = useState("");
+
+  useEffect(() => {
+    if (!isPopupOpen) {
+      setIsRescheduling(false);
+      setIsChangingTech(false);
+      setIsCancelling(false);
+      setTempScheduleVal("");
+      setTempTechVal("");
+    }
+  }, [isPopupOpen]);
+
+  const handleSaveReschedule = () => {
+    if (!tempScheduleVal.trim()) {
+      toast.error("Please enter a valid schedule date/time");
+      return;
+    }
+    setCalls((prev) => {
+      const updated = prev.map((c) => {
+        if (c.id !== selectedCall.id) return c;
+        return { ...c, scheduled: tempScheduleVal.trim() };
+      });
+      localStorage.setItem("service_calls_list", JSON.stringify(updated));
+      setSelectedCall((prevCall: any) => prevCall ? { ...prevCall, scheduled: tempScheduleVal.trim() } : null);
+      return updated;
+    });
+    toast.success("Service call rescheduled successfully");
+    setIsRescheduling(false);
+  };
+
+  const handleSaveTechChange = () => {
+    setCalls((prev) => {
+      const updated = prev.map((c) => {
+        if (c.id !== selectedCall.id) return c;
+        const newTech = tempTechVal || "—";
+        const newStatus = newTech === "—" ? "Pending" : "Assigned";
+        return { ...c, tech: newTech, status: newStatus };
+      });
+      localStorage.setItem("service_calls_list", JSON.stringify(updated));
+      setSelectedCall((prevCall: any) => {
+        if (!prevCall) return null;
+        const newTech = tempTechVal || "—";
+        const newStatus = newTech === "—" ? "Pending" : "Assigned";
+        return { ...prevCall, tech: newTech, status: newStatus };
+      });
+      return updated;
+    });
+    toast.success("Service technician updated successfully");
+    setIsChangingTech(false);
+  };
+
+  const handleConfirmCancellation = () => {
+    setCalls((prev) => {
+      const updated = prev.map((c) => {
+        if (c.id !== selectedCall.id) return c;
+        return { ...c, status: "Cancelled" };
+      });
+      localStorage.setItem("service_calls_list", JSON.stringify(updated));
+      setSelectedCall((prevCall: any) => prevCall ? { ...prevCall, status: "Cancelled" } : null);
+      return updated;
+    });
+    toast.success("Service call has been cancelled");
+    setIsCancelling(false);
+  };
 
   // Load from localStorage statefully
   useEffect(() => {
@@ -290,7 +377,14 @@ function ServicesPage() {
                         <Button size="icon" variant="ghost" className="h-7 w-7">
                           <Phone className="h-3.5 w-3.5" />
                         </Button>
-                        <Button size="sm" className="h-7 text-xs">
+                        <Button
+                          size="sm"
+                          className="h-7 text-xs cursor-pointer"
+                          onClick={() => {
+                            setSelectedCall(s);
+                            setIsPopupOpen(true);
+                          }}
+                        >
                           Open SR
                         </Button>
                       </div>
@@ -352,9 +446,16 @@ function ServicesPage() {
                           <Button size="icon" variant="ghost" className="h-7 w-7">
                             <Phone className="h-3.5 w-3.5" />
                           </Button>
-                          <Button size="sm" className="h-7 text-xs">
+                          <Button
+                            size="sm"
+                            className="h-7 text-xs cursor-pointer"
+                            onClick={() => {
+                              setSelectedCall(s);
+                              setIsPopupOpen(true);
+                            }}
+                          >
                             Open
-                      </Button>
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -474,7 +575,14 @@ function ServicesPage() {
                     <div className="space-y-2">
                       {techCalls.length > 0 ? (
                         techCalls.map((c) => (
-                          <div key={c.id} className="rounded-lg border bg-background/50 p-2.5 text-xs hover:border-primary/45 transition-colors">
+                          <div
+                            key={c.id}
+                            className="rounded-lg border bg-background/50 p-2.5 text-xs hover:border-primary/45 hover:shadow-sm transition-all cursor-pointer"
+                            onClick={() => {
+                              setSelectedCall(c);
+                              setIsPopupOpen(true);
+                            }}
+                          >
                             <div className="flex items-center justify-between gap-1 mb-1">
                               <span className="font-mono text-primary font-bold">{c.id}</span>
                               <StatusBadge tone={priorityTone(c.priority)}>{c.priority}</StatusBadge>
@@ -499,6 +607,281 @@ function ServicesPage() {
           </div>
         </TabsContent>
       </Tabs>
+      {/* ── SERVICE DETAIL POPUP ── */}
+      <Dialog open={isPopupOpen} onOpenChange={setIsPopupOpen}>
+        <DialogContent className="sm:max-w-md p-0 overflow-hidden bg-card border-border/70">
+          {selectedCall && (() => {
+            const customerRecord = customers.find(c => c.name === selectedCall.customer);
+            const contactName = customerRecord?.contact || "Contact Person";
+            const contactPhone = customerRecord?.phone || "+91 98450 12345";
+            const statusPinColor: Record<string, string> = {
+              "Completed": "#10b981",
+              "In Progress": "#3b82f6",
+              "Pending": "#6b7280",
+              "Assigned": "#f59e0b"
+            };
+            const currentPinColor = statusPinColor[selectedCall.status] || "#6b7280";
+
+            return (
+              <>
+                {/* Header with status color bar */}
+                <div className="px-5 pt-5 pb-4" style={{ borderBottom: `3px solid ${currentPinColor}` }}>
+                  <DialogHeader>
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <DialogTitle className="text-base font-bold text-foreground leading-snug">
+                          {selectedCall.customer}
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                          <MapPin className="h-3 w-3" />{selectedCall.city} • {selectedCall.id}
+                        </DialogDescription>
+                      </div>
+                      <StatusBadge tone={statusTone(selectedCall.status)}>{selectedCall.status}</StatusBadge>
+                    </div>
+                  </DialogHeader>
+                </div>
+
+                <div className="px-5 py-4 space-y-4">
+                  {/* Contact */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-foreground">{contactName}</div>
+                      <div className="text-[11px] text-muted-foreground">{contactPhone}</div>
+                    </div>
+                    <Button size="sm" variant="outline" className="h-8 gap-1 text-xs font-bold text-green-600 border-green-200 hover:bg-green-50 cursor-pointer" onClick={() => toast.success(`Calling ${contactPhone}...`)}>
+                      <Phone className="h-3.5 w-3.5" /> Call
+                    </Button>
+                  </div>
+
+                  {/* Product & Service Details */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div><div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Product Interest</div><div className="text-xs font-semibold text-foreground mt-0.5">{customerRecord?.industry || "HVAC"}</div></div>
+                    <div><div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Service Type</div><div className="mt-0.5"><StatusBadge tone="info">{selectedCall.type}</StatusBadge></div></div>
+                    <div><div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Priority</div><div className="mt-0.5"><StatusBadge tone={priorityTone(selectedCall.priority)}>{selectedCall.priority}</StatusBadge></div></div>
+                    <div><div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Scheduled</div><div className="text-xs font-semibold text-foreground mt-0.5">{selectedCall.scheduled}</div></div>
+                  </div>
+
+                  {/* Description */}
+                  <div className="rounded-lg border border-border/60 p-3">
+                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Description</div>
+                    <div className="text-xs text-foreground mt-1">
+                      Scheduled field service dispatch for {selectedCall.type} at customer site in {selectedCall.city}.
+                    </div>
+                  </div>
+
+                  {/* Technician Display */}
+                  {selectedCall.status === "Pending" ? (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 flex items-center gap-3">
+                      <UserRound className="h-5 w-5 text-amber-600 shrink-0" />
+                      <div>
+                        <div className="text-xs font-bold text-amber-700 dark:text-amber-400">Technician Not Assigned</div>
+                        <div className="text-[11px] text-amber-600/90 dark:text-amber-300">Assign a technician & select schedule parameters to confirm this service.</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={cn("rounded-lg border p-3", selectedCall.status === "In Progress" ? "border-primary/30 bg-primary/5" : "border-border/60")}>
+                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
+                        {selectedCall.status === "In Progress" ? "Technician Currently Working" : "Assigned Technician"}
+                      </div>
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <div className="grid h-8 w-8 place-items-center rounded-full bg-primary/10 text-primary text-xs font-bold">
+                          {selectedCall.tech.split(" ").map((n: string) => n[0]).join("")}
+                        </div>
+                        <div>
+                          <div className="text-sm font-bold text-foreground">{selectedCall.tech}</div>
+                          {selectedCall.status === "In Progress" && (
+                            <div className="text-[10px] text-primary font-semibold flex items-center gap-1">
+                              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+                              Currently servicing — {selectedCall.type}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Completed Tag */}
+                  {selectedCall.status === "Completed" && (
+                    <div className="rounded-lg border border-success/30 bg-success/5 p-3 flex items-center gap-2">
+                      <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
+                      <div>
+                        <div className="text-xs font-bold text-success">Service Completed</div>
+                        <div className="text-[10px] text-muted-foreground mt-0.5">Completed as per schedule: {selectedCall.scheduled}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Operations (Reschedule, Change Tech, Cancel) */}
+                  {selectedCall.status !== "Completed" && selectedCall.status !== "Cancelled" && (
+                    <div className="space-y-3 border-t pt-3 mt-1">
+                      {/* Trigger Buttons Row */}
+                      {!isRescheduling && !isChangingTech && !isCancelling && (
+                        <div className="grid grid-cols-3 gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
+                            onClick={() => {
+                              setIsRescheduling(true);
+                              setTempScheduleVal(selectedCall.scheduled);
+                            }}
+                          >
+                            Reschedule
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
+                            onClick={() => {
+                              setIsChangingTech(true);
+                              setTempTechVal(selectedCall.tech !== "—" ? selectedCall.tech : "");
+                            }}
+                          >
+                            Change Tech
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs font-bold border-destructive text-destructive hover:bg-destructive/10 cursor-pointer"
+                            onClick={() => setIsCancelling(true)}
+                          >
+                            Cancel Call
+                          </Button>
+                        </div>
+                      )}
+
+                      {/* Rescheduling Form */}
+                      {isRescheduling && (
+                        <div className="space-y-2 p-2.5 rounded-lg border bg-muted/20">
+                          <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Reschedule Date & Time</div>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={tempScheduleVal}
+                              onChange={(e) => setTempScheduleVal(e.target.value)}
+                              placeholder="e.g. Tomorrow 10:30, 2026-08-10 14:00"
+                              className="flex-1 rounded border border-border/70 bg-background px-2.5 py-1 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                            />
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={handleSaveReschedule}
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={() => setIsRescheduling(false)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Changing Tech Form */}
+                      {isChangingTech && (
+                        <div className="space-y-2 p-2.5 rounded-lg border bg-muted/20">
+                          <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Assign / Reassign Technician</div>
+                          <div className="flex gap-2">
+                            <select
+                              value={tempTechVal}
+                              onChange={(e) => setTempTechVal(e.target.value)}
+                              className="flex-1 rounded border border-border/70 bg-background px-2 py-1 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                            >
+                              <option value="">— Unassign —</option>
+                              <option value="Rahul Sharma">Rahul Sharma</option>
+                              <option value="Priya Nair">Priya Nair</option>
+                              <option value="Sneha Iyer">Sneha Iyer</option>
+                              <option value="Ahmed Khan">Ahmed Khan</option>
+                              <option value="Vikram Rao">Vikram Rao</option>
+                              <option value="Anita Desai">Anita Desai</option>
+                            </select>
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={handleSaveTechChange}
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={() => setIsChangingTech(false)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Cancelling Confirmation Form */}
+                      {isCancelling && (
+                        <div className="space-y-2 p-3 rounded-lg border border-destructive/20 bg-destructive/5">
+                          <div className="text-xs font-bold text-destructive">Cancel Service Request?</div>
+                          <div className="text-[11px] text-muted-foreground">Are you sure you want to cancel this service call? This action is permanent.</div>
+                          <div className="flex gap-2 mt-1">
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={handleConfirmCancellation}
+                            >
+                              Confirm Cancellation
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold cursor-pointer border-border"
+                              onClick={() => setIsCancelling(false)}
+                            >
+                              Keep Active
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Status-based Actions */}
+                  <div className="space-y-2 pt-1">
+                    {/* Pending — Schedule for Service -> Full Page Navigation */}
+                    {selectedCall.status === "Pending" && (
+                      <Button
+                        size="sm"
+                        className="w-full h-9 gap-1.5 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm"
+                        onClick={() => {
+                          setIsPopupOpen(false);
+                          router.navigate({ to: "/services/new" });
+                        }}
+                      >
+                        <CalendarClock className="h-3.5 w-3.5" /> Schedule for Service
+                      </Button>
+                    )}
+
+                    {/* All non-pending — View Customer Profile */}
+                    {selectedCall.status !== "Pending" && (
+                      <Button
+                        size="sm"
+                        className="w-full h-9 gap-1.5 text-xs font-bold bg-[#1a2744] hover:bg-[#1a2744]/90 text-white cursor-pointer shadow-sm"
+                        onClick={() => {
+                          setIsPopupOpen(false);
+                          router.navigate({ to: "/customers" });
+                        }}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> View Customer Profile
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
