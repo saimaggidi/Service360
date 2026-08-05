@@ -507,7 +507,7 @@ function QuotationDetailPage() {
             </Button>
             {quote.leadId && (
               <Link
-                to="/leads_/$id"
+                to="/leads/$id"
                 params={{ id: quote.leadId }}
               >
                 <Button variant="outline" size="sm" className="gap-1.5 bg-blue-500/10 border-blue-500/20 text-blue-600 hover:bg-blue-500/20 cursor-pointer">
