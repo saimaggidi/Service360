@@ -21,6 +21,7 @@ import {
 import { useState, useMemo, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Search,
   Users,
@@ -40,6 +41,11 @@ import {
   Receipt,
   Layers,
   Sparkles,
+  Pencil,
+  Check,
+  X,
+  Plus,
+  FileText,
 } from "lucide-react";
 
 export const Route = createFileRoute("/due-payments")({
@@ -66,6 +72,13 @@ export interface DueInvoice {
   status: "Overdue" | "Partially Paid" | "Pending Clearance";
 }
 
+export interface FeedbackNote {
+  id: string;
+  content: string;
+  date: string;
+  author: string;
+}
+
 export interface CustomerDueRecord {
   id: string;
   sl: string;
@@ -78,6 +91,7 @@ export interface CustomerDueRecord {
   totalDueAmount: number;
   earliestExpectedClearanceDate: string;
   invoices: DueInvoice[];
+  notes?: FeedbackNote[];
 }
 
 const initialDueCustomers: CustomerDueRecord[] = [
@@ -246,8 +260,11 @@ function DuePaymentsPage() {
   });
 
   const [q, setQ] = useState("");
+  const [filterType, setFilterType] = useState<"all" | "overdue">("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const todayStr = "2026-08-04";
 
   // Full page view state
   const [selectedCustId, setSelectedCustId] = useState<string | null>(null);
@@ -256,6 +273,13 @@ function DuePaymentsPage() {
   const [clearingInvoice, setClearingInvoice] = useState<{ custId: string; invoiceNo: string; currentDue: number } | null>(null);
   const [clearAmountInput, setClearAmountInput] = useState("");
   const [clearMethod, setClearMethod] = useState("UPI");
+
+  // Inline Expected Clearance Date Edit State
+  const [editingInvoiceDate, setEditingInvoiceDate] = useState<{ invoiceNo: string; date: string } | null>(null);
+  const [tempDateValue, setTempDateValue] = useState("");
+
+  // New Note Feedback State
+  const [newNoteText, setNewNoteText] = useState("");
 
   // Global "Irrespective Invoices" Pop-up State
   const [isGlobalPopupOpen, setIsGlobalPopupOpen] = useState(false);
@@ -267,34 +291,55 @@ function DuePaymentsPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [q]);
+  }, [q, filterType]);
 
   // Overall Stats
   const stats = useMemo(() => {
     const totalDueCustomersCount = customers.filter((c) => c.totalDueAmount > 0).length;
     const totalDueValue = customers.reduce((acc, curr) => acc + curr.totalDueAmount, 0);
-    const totalActiveDueInvoices = customers.reduce((acc, curr) => acc + curr.activeDueInvoicesCount, 0);
+
+    const totalOverdueAmountValue = customers.reduce((acc, curr) => {
+      const overdueInvoicesSum = curr.invoices
+        .filter((inv) => inv.expectedClearanceDate < todayStr)
+        .reduce((sum, inv) => sum + inv.dueAmount, 0);
+      return acc + overdueInvoicesSum;
+    }, 0);
 
     return {
       totalDueCustomersCount,
       totalDueValue,
-      totalActiveDueInvoices,
+      totalOverdueAmountValue,
     };
   }, [customers]);
 
-  // Filtered List
+  // Filtered & Sorted List (overdue profiles display on top)
   const filteredCustomers = useMemo(() => {
-    return customers.filter((c) => {
+    const matches = customers.filter((c) => {
       if (c.totalDueAmount <= 0) return false;
-      return (
+
+      const matchesQuery =
         !q ||
         c.customerName.toLowerCase().includes(q.toLowerCase()) ||
         c.phone.includes(q) ||
         c.id.toLowerCase().includes(q.toLowerCase()) ||
-        c.city.toLowerCase().includes(q.toLowerCase())
-      );
+        c.city.toLowerCase().includes(q.toLowerCase());
+
+      if (!matchesQuery) return false;
+
+      if (filterType === "overdue") {
+        return c.earliestExpectedClearanceDate < todayStr;
+      }
+      return true;
     });
-  }, [customers, q]);
+
+    return matches.sort((a, b) => {
+      const aOverdue = a.earliestExpectedClearanceDate < todayStr;
+      const bOverdue = b.earliestExpectedClearanceDate < todayStr;
+      if (aOverdue && !bOverdue) return -1;
+      if (!aOverdue && bOverdue) return 1;
+      return a.earliestExpectedClearanceDate.localeCompare(b.earliestExpectedClearanceDate);
+    });
+  }, [customers, q, filterType]);
 
   // Pagination
   const totalItems = filteredCustomers.length;
@@ -408,6 +453,75 @@ function DuePaymentsPage() {
     setGlobalClearAmount("");
   };
 
+  /* ────────────── Action: Save Updated Invoice expectedClearanceDate ────────────── */
+  const handleSaveInvoiceDate = (invoiceNo: string) => {
+    if (!tempDateValue) {
+      toast.error("Please select a valid date");
+      return;
+    }
+
+    setCustomers((prev) => {
+      const updated = prev.map((cust) => {
+        if (cust.id !== selectedCustId) return cust;
+
+        const updatedInvoices = cust.invoices.map((inv) => {
+          if (inv.invoiceNo !== invoiceNo) return inv;
+          return {
+            ...inv,
+            expectedClearanceDate: tempDateValue,
+          };
+        });
+
+        const dates = updatedInvoices.map((i) => i.expectedClearanceDate).filter(Boolean);
+        const earliest = dates.length ? dates.reduce((min, d) => (d < min ? d : min), dates[0]) : cust.earliestExpectedClearanceDate;
+
+        return {
+          ...cust,
+          earliestExpectedClearanceDate: earliest,
+          invoices: updatedInvoices,
+        };
+      });
+
+      localStorage.setItem("due_payments_customers_list", JSON.stringify(updated));
+      return updated;
+    });
+
+    toast.success(`Clearance date updated for Invoice ${invoiceNo}`);
+    setEditingInvoiceDate(null);
+  };
+
+  /* ────────────── Action: Add Customer Feedback Note ────────────── */
+  const handleAddNote = () => {
+    if (!newNoteText.trim()) {
+      toast.error("Please enter note text");
+      return;
+    }
+
+    const newNoteObj = {
+      id: "NTE-" + Date.now(),
+      content: newNoteText.trim(),
+      date: new Date().toISOString().split("T")[0] + " " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      author: "ERP Agent",
+    };
+
+    setCustomers((prev) => {
+      const updated = prev.map((cust) => {
+        if (cust.id !== selectedCustId) return cust;
+        const existingNotes = cust.notes || [];
+        return {
+          ...cust,
+          notes: [newNoteObj, ...existingNotes],
+        };
+      });
+
+      localStorage.setItem("due_payments_customers_list", JSON.stringify(updated));
+      return updated;
+    });
+
+    toast.success("Feedback note saved successfully");
+    setNewNoteText("");
+  };
+
   return (
     <AppShell
       title="Due Payments"
@@ -491,69 +605,163 @@ function DuePaymentsPage() {
             </Card>
           </div>
 
-          {/* Active Due Invoices List Table */}
-          <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
-            <div className="p-4 border-b bg-muted/40 font-bold text-sm text-foreground flex items-center gap-2">
-              <Receipt className="h-4 w-4 text-primary" /> Active Due Invoices Breakdown
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b bg-muted/20 text-left font-semibold text-muted-foreground uppercase">
-                    <th className="p-3">Invoice #</th>
-                    <th className="p-3">Invoice Date</th>
-                    <th className="p-3 text-right">Total Amount</th>
-                    <th className="p-3 text-right">Paid Amount</th>
-                    <th className="p-3 text-right font-bold">Due Amount</th>
-                    <th className="p-3">Expected Clearance</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedCustomerRecord.invoices.map((inv) => (
-                    <tr key={inv.invoiceNo} className="border-b last:border-0 hover:bg-muted/30">
-                      <td className="p-3 font-mono font-bold text-primary">{inv.invoiceNo}</td>
-                      <td className="p-3 text-muted-foreground">{inv.invoiceDate}</td>
-                      <td className="p-3 text-right font-medium">₹{inv.totalAmount.toLocaleString("en-IN")}</td>
-                      <td className="p-3 text-right text-success font-medium">₹{inv.paidAmount.toLocaleString("en-IN")}</td>
-                      <td className="p-3 text-right font-bold text-destructive text-sm">
-                        ₹{inv.dueAmount.toLocaleString("en-IN")}
-                      </td>
-                      <td className="p-3 font-semibold text-foreground">{inv.expectedClearanceDate}</td>
-                      <td className="p-3">
-                        <StatusBadge tone={getInvoiceStatusTone(inv.status)}>{inv.status}</StatusBadge>
-                      </td>
-                      <td className="p-3 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 text-xs font-bold gap-1 cursor-pointer border-primary text-primary hover:bg-primary/10"
-                          onClick={() => {
-                            setClearingInvoice({
-                              custId: selectedCustomerRecord.id,
-                              invoiceNo: inv.invoiceNo,
-                              currentDue: inv.dueAmount,
-                            });
-                            setClearAmountInput(String(inv.dueAmount));
-                          }}
-                        >
-                          <CreditCard className="h-3.5 w-3.5" /> Clear Due Payment
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                  {selectedCustomerRecord.invoices.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="p-8 text-center text-muted-foreground">
-                        All due payments cleared for this customer!
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          {/* Profile Tabs */}
+          <Tabs defaultValue="invoices" className="space-y-4">
+            <TabsList>
+              <TabsTrigger value="invoices">Active Due Invoices ({selectedCustomerRecord.invoices.length})</TabsTrigger>
+              <TabsTrigger value="notes">Notes & Feedback ({selectedCustomerRecord.notes?.length || 0})</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="invoices">
+              {/* Active Due Invoices List Table */}
+              <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
+                <div className="p-4 border-b bg-muted/40 font-bold text-sm text-foreground flex items-center gap-2">
+                  <Receipt className="h-4 w-4 text-primary" /> Active Due Invoices Breakdown
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b bg-muted/20 text-left font-semibold text-muted-foreground uppercase">
+                        <th className="p-3">Invoice #</th>
+                        <th className="p-3">Invoice Date</th>
+                        <th className="p-3 text-right">Total Amount</th>
+                        <th className="p-3 text-right">Paid Amount</th>
+                        <th className="p-3 text-right font-bold">Due Amount</th>
+                        <th className="p-3">Expected Clearance</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedCustomerRecord.invoices.map((inv) => (
+                        <tr key={inv.invoiceNo} className="border-b last:border-0 hover:bg-muted/30">
+                          <td className="p-3 font-mono font-bold text-primary">{inv.invoiceNo}</td>
+                          <td className="p-3 text-muted-foreground">{inv.invoiceDate}</td>
+                          <td className="p-3 text-right font-medium">₹{inv.totalAmount.toLocaleString("en-IN")}</td>
+                          <td className="p-3 text-right text-success font-medium">₹{inv.paidAmount.toLocaleString("en-IN")}</td>
+                          <td className="p-3 text-right font-bold text-destructive text-sm">
+                            ₹{inv.dueAmount.toLocaleString("en-IN")}
+                          </td>
+                          <td className="p-3 font-semibold text-foreground">
+                            {editingInvoiceDate?.invoiceNo === inv.invoiceNo ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="date"
+                                  value={tempDateValue}
+                                  onChange={(e) => setTempDateValue(e.target.value)}
+                                  className="rounded border border-border/70 bg-background px-2 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                />
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-7 w-7 text-success hover:text-success hover:bg-success/10 cursor-pointer"
+                                  onClick={() => handleSaveInvoiceDate(inv.invoiceNo)}
+                                >
+                                  <Check className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                                  onClick={() => setEditingInvoiceDate(null)}
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <span>{inv.expectedClearanceDate}</span>
+                                <button
+                                  onClick={() => {
+                                    setEditingInvoiceDate({ invoiceNo: inv.invoiceNo, date: inv.expectedClearanceDate });
+                                    setTempDateValue(inv.expectedClearanceDate);
+                                  }}
+                                  className="text-muted-foreground hover:text-primary p-1 rounded hover:bg-muted/50 transition-colors cursor-pointer"
+                                  title="Edit Expected Clearance Date"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <StatusBadge tone={getInvoiceStatusTone(inv.status)}>{inv.status}</StatusBadge>
+                          </td>
+                          <td className="p-3 text-right">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold gap-1 cursor-pointer border-primary text-primary hover:bg-primary/10"
+                              onClick={() => {
+                                setClearingInvoice({
+                                  custId: selectedCustomerRecord.id,
+                                  invoiceNo: inv.invoiceNo,
+                                  currentDue: inv.dueAmount,
+                                });
+                                setClearAmountInput(String(inv.dueAmount));
+                              }}
+                            >
+                              <CreditCard className="h-3.5 w-3.5" /> Clear Due Payment
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                      {selectedCustomerRecord.invoices.length === 0 && (
+                        <tr>
+                          <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                            All due payments cleared for this customer!
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="notes">
+              {/* Notes & Feedback Card */}
+              <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+                <div className="p-4 border-b bg-muted/40 font-bold text-sm text-foreground flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-primary" /> Notes & Feedback History
+                </div>
+                <CardContent className="p-5 space-y-4">
+                  {/* Notes List */}
+                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                    {(selectedCustomerRecord.notes || []).length > 0 ? (
+                      (selectedCustomerRecord.notes || []).map((note) => (
+                        <div key={note.id} className="rounded-lg border bg-muted/30 p-3 space-y-1">
+                          <div className="flex justify-between items-center text-xs text-muted-foreground">
+                            <span className="font-semibold text-foreground">{note.author || "Agent"}</span>
+                            <span>{note.date}</span>
+                          </div>
+                          <p className="text-sm text-foreground">{note.content}</p>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-center py-6 text-muted-foreground text-xs">
+                        No feedback notes recorded for this customer yet.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Add Note Form */}
+                  <div className="space-y-2 border-t pt-4">
+                    <div className="text-xs font-bold text-muted-foreground uppercase">Add Customer Request Feedback / Note</div>
+                    <textarea
+                      value={newNoteText}
+                      onChange={(e) => setNewNoteText(e.target.value)}
+                      placeholder="Enter customer feedback, request details or settlement notes..."
+                      className="w-full min-h-[80px] rounded-lg border border-border/70 bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                    <Button onClick={handleAddNote} size="sm" className="font-semibold gap-1.5 cursor-pointer">
+                      <Plus className="h-4 w-4" /> Save Note
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
         </div>
       ) : (
         /* ────────────────── MAIN DUE PAYMENTS CUSTOMERS LIST ────────────────── */
@@ -589,154 +797,179 @@ function DuePaymentsPage() {
             <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-muted-foreground font-semibold">Total Active Due Invoices</div>
-                  <div className="text-3xl font-black text-foreground mt-1">{stats.totalActiveDueInvoices}</div>
+                  <div className="text-xs text-muted-foreground font-semibold">Total Overdue Amount Value</div>
+                  <div className="text-3xl font-black text-destructive mt-1">
+                    ₹{stats.totalOverdueAmountValue.toLocaleString("en-IN")}
+                  </div>
                 </div>
-                <div className="grid h-10 w-10 place-items-center rounded-full bg-amber-500/10 text-amber-600">
-                  <Receipt className="h-5 w-5" />
+                <div className="grid h-10 w-10 place-items-center rounded-full bg-destructive/10 text-destructive">
+                  <Clock className="h-5 w-5" />
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          {/* Search Bar */}
-          <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)]">
-            <div className="relative w-full sm:max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search due customer name, phone, or city…"
-                className="h-10 rounded-full border-border/70 pl-9 text-xs"
-              />
-            </div>
-          </div>
-
-          {/* Customers Table */}
-          <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3">SL.No</th>
-                    <th className="px-4 py-3">Customer Name</th>
-                    <th className="px-4 py-3">Contact Number</th>
-                    <th className="px-4 py-3">Location</th>
-                    <th className="px-4 py-3 text-center">Active Due Invoices</th>
-                    <th className="px-4 py-3 text-right">Total Due Amount</th>
-                    <th className="px-4 py-3">Expected Clearance Date</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedCustomers.map((c) => (
-                    <tr key={c.id} className="border-b last:border-0 align-top hover:bg-muted/30">
-                      <td className="px-4 py-4 text-muted-foreground">{c.sl}</td>
-                      <td className="px-4 py-4 font-bold text-foreground">
-                        {c.customerName}
-                        <div className="text-xs text-muted-foreground font-normal">{c.id}</div>
-                      </td>
-                      <td className="px-4 py-4 text-muted-foreground">{c.phone}</td>
-                      <td className="px-4 py-4 text-muted-foreground">{c.city}</td>
-                      <td className="px-4 py-4 text-center">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
-                          {c.activeDueInvoicesCount} Due Invoices
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 text-right font-black text-destructive text-base">
-                        ₹{c.totalDueAmount.toLocaleString("en-IN")}
-                      </td>
-                      <td className="px-4 py-4 font-semibold text-foreground">
-                        {c.earliestExpectedClearanceDate}
-                      </td>
-                      <td className="px-4 py-4 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs font-bold gap-1 cursor-pointer"
-                          onClick={() => setSelectedCustId(c.id)}
-                        >
-                          <Eye className="h-3.5 w-3.5" /> View Full Details
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                  {paginatedCustomers.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="p-10 text-center text-muted-foreground">
-                        No due payment customers found.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
+          {/* Search & Filter Section */}
+          <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-md">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Search due customer name, phone, or city…"
+                  className="h-10 rounded-full border-border/70 pl-9 text-xs"
+                />
+              </div>
               <div className="flex items-center gap-2">
-                <span>Show</span>
                 <Select
-                  value={String(pageSize)}
+                  value={filterType}
                   onValueChange={(val) => {
-                    setPageSize(Number(val));
+                    setFilterType(val as "all" | "overdue");
                     setCurrentPage(1);
                   }}
                 >
-                  <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-                    <SelectValue placeholder={String(pageSize)} />
+                  <SelectTrigger className="h-10 w-44 bg-background">
+                    <SelectValue placeholder="Filter Payment Status" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="5">5</SelectItem>
-                    <SelectItem value="10">10</SelectItem>
-                    <SelectItem value="25">25</SelectItem>
+                    <SelectItem value="all">All Due Payments</SelectItem>
+                    <SelectItem value="overdue">Overdue Only</SelectItem>
                   </SelectContent>
                 </Select>
-                <span>entries</span>
-              </div>
-
-              <span>
-                Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
-              </span>
-
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={activePage === 1}
-                  className="h-8 px-2 cursor-pointer"
-                >
-                  <ChevronLeft className="h-4 w-4" /> Prev
-                </Button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                  <Button
-                    key={p}
-                    variant={p === activePage ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => setCurrentPage(p)}
-                    className={cn(
-                      "h-8 w-8 p-0 cursor-pointer",
-                      p === activePage && "bg-primary text-primary-foreground"
-                    )}
-                  >
-                    {p}
-                  </Button>
-                ))}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={activePage === totalPages}
-                  className="h-8 px-2 cursor-pointer"
-                >
-                  Next <ChevronRight className="h-4 w-4" />
-                </Button>
               </div>
             </div>
-          </Card>
-        </div>
-      )}
+          </div>
+            {/* Customers Table */}
+            <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      <th className="px-4 py-3">SL.No</th>
+                      <th className="px-4 py-3">Customer Name</th>
+                      <th className="px-4 py-3">Contact Number</th>
+                      <th className="px-4 py-3 text-center">Active Due Invoices</th>
+                      <th className="px-4 py-3 text-right">Total Due Amount</th>
+                      <th className="px-4 py-3">Expected Clearance Date</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedCustomers.map((c) => (
+                      <tr key={c.id} className="border-b last:border-0 align-top hover:bg-muted/30">
+                        <td className="px-4 py-4 text-muted-foreground">{c.sl}</td>
+                        <td className="px-4 py-4 font-bold text-foreground">
+                          {c.customerName}
+                          <div className="text-xs text-muted-foreground font-normal">{c.id}</div>
+                        </td>
+                        <td className="px-4 py-4 text-muted-foreground">{c.phone}</td>
+                        <td className="px-4 py-4 text-center">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                            {c.activeDueInvoicesCount} Due Invoices
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 text-right font-black text-destructive text-base">
+                          ₹{c.totalDueAmount.toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-4 py-4 font-semibold text-foreground">
+                          <div className="flex items-center gap-1.5">
+                            <span>{c.earliestExpectedClearanceDate}</span>
+                            {c.earliestExpectedClearanceDate < todayStr && (
+                              <span className="px-1.5 py-0.5 rounded bg-destructive/10 text-destructive text-[9px] font-black uppercase tracking-wider">
+                                Overdue
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs font-bold gap-1 cursor-pointer"
+                            onClick={() => setSelectedCustId(c.id)}
+                          >
+                            <Eye className="h-3.5 w-3.5" /> View Full Details
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                    {paginatedCustomers.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="p-10 text-center text-muted-foreground">
+                          No due payment customers found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
+                <div className="flex items-center gap-2">
+                  <span>Show</span>
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(val) => {
+                      setPageSize(Number(val));
+                      setCurrentPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                      <SelectValue placeholder={String(pageSize)} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="5">5</SelectItem>
+                      <SelectItem value="10">10</SelectItem>
+                      <SelectItem value="25">25</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <span>entries</span>
+                </div>
+
+                <span>
+                  Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+                </span>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={activePage === 1}
+                    className="h-8 px-2 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-4 w-4" /> Prev
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                    <Button
+                      key={p}
+                      variant={p === activePage ? "default" : "ghost"}
+                      size="sm"
+                      onClick={() => setCurrentPage(p)}
+                      className={cn(
+                        "h-8 w-8 p-0 cursor-pointer",
+                        p === activePage && "bg-primary text-primary-foreground"
+                      )}
+                    >
+                      {p}
+                    </Button>
+                  ))}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={activePage === totalPages}
+                    className="h-8 px-2 cursor-pointer"
+                  >
+                    Next <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </div>
+        )}
 
       {/* ────────────────── DIALOG 1: CLEAR SINGLE INVOICE DUE ────────────────── */}
       <Dialog open={!!clearingInvoice} onOpenChange={(open) => !open && setClearingInvoice(null)}>

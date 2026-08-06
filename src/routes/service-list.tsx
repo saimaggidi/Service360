@@ -190,7 +190,12 @@ type ViewMode = "list" | "card" | "map";
 
 function ServiceListPage() {
   const router = useRouter();
-  const [services] = useState<ServiceItem[]>(initialServiceData);
+  
+  const [services, setServices] = useState<ServiceItem[]>(() => {
+    if (typeof window === "undefined") return initialServiceData;
+    const saved = localStorage.getItem("service_list_data");
+    return saved ? JSON.parse(saved) : initialServiceData;
+  });
 
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -207,6 +212,76 @@ function ServiceListPage() {
 
   // Map hover
   const [hoveredPin, setHoveredPin] = useState<string | null>(null);
+
+  // Popup Action States (Reschedule, Reassign, Cancel)
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const [isChangingTech, setIsChangingTech] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [tempScheduleVal, setTempScheduleVal] = useState("");
+  const [tempTechVal, setTempTechVal] = useState("");
+
+  useEffect(() => {
+    if (!isPopupOpen) {
+      setIsRescheduling(false);
+      setIsChangingTech(false);
+      setIsCancelling(false);
+      setTempScheduleVal("");
+      setTempTechVal("");
+    }
+  }, [isPopupOpen]);
+
+  const handleSaveReschedule = () => {
+    if (!tempScheduleVal.trim()) {
+      toast.error("Please enter a valid schedule date");
+      return;
+    }
+    setServices((prev) => {
+      const updated = prev.map((s) => {
+        if (s.id !== selectedService?.id) return s;
+        return { ...s, scheduledDate: tempScheduleVal.trim() };
+      });
+      localStorage.setItem("service_list_data", JSON.stringify(updated));
+      setSelectedService((prevSrv: any) => prevSrv ? { ...prevSrv, scheduledDate: tempScheduleVal.trim() } : null);
+      return updated;
+    });
+    toast.success("Service rescheduled successfully");
+    setIsRescheduling(false);
+  };
+
+  const handleSaveTechChange = () => {
+    setServices((prev) => {
+      const updated = prev.map((s) => {
+        if (s.id !== selectedService?.id) return s;
+        const newTech = tempTechVal || "Unassigned";
+        const newStatus = newTech === "Unassigned" ? ("Pending" as const) : ("Scheduled" as const);
+        return { ...s, technician: newTech, status: newStatus };
+      });
+      localStorage.setItem("service_list_data", JSON.stringify(updated));
+      setSelectedService((prevSrv: any) => {
+        if (!prevSrv) return null;
+        const newTech = tempTechVal || "Unassigned";
+        const newStatus = newTech === "Unassigned" ? ("Pending" as const) : ("Scheduled" as const);
+        return { ...prevSrv, technician: newTech, status: newStatus };
+      });
+      return updated;
+    });
+    toast.success("Technician assignment updated");
+    setIsChangingTech(false);
+  };
+
+  const handleConfirmCancellation = () => {
+    setServices((prev) => {
+      const updated = prev.map((s) => {
+        if (s.id !== selectedService?.id) return s;
+        return { ...s, status: "Cancelled" as const };
+      });
+      localStorage.setItem("service_list_data", JSON.stringify(updated));
+      setSelectedService((prevSrv: any) => prevSrv ? { ...prevSrv, status: "Cancelled" as const } : null);
+      return updated;
+    });
+    toast.success("Service request has been cancelled");
+    setIsCancelling(false);
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -682,8 +757,141 @@ function ServiceListPage() {
                   </div>
                 )}
 
-                {/* Status-based Actions */}
-                <div className="space-y-2 pt-1">
+                  {/* Operations (Reschedule, Change Tech, Cancel) */}
+                  {selectedService.status !== "Completed" && selectedService.status !== "Cancelled" && (
+                    <div className="space-y-3 border-t pt-3 mt-1">
+                      {/* Trigger Buttons Row */}
+                      {!isRescheduling && !isChangingTech && !isCancelling && (
+                        <div className="grid grid-cols-3 gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
+                            onClick={() => {
+                              setIsRescheduling(true);
+                              setTempScheduleVal(selectedService.scheduledDate);
+                            }}
+                          >
+                            Reschedule
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
+                            onClick={() => {
+                              setIsChangingTech(true);
+                              setTempTechVal(selectedService.technician !== "Unassigned" ? selectedService.technician : "");
+                            }}
+                          >
+                            Change Tech
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs font-bold border-destructive text-destructive hover:bg-destructive/10 cursor-pointer"
+                            onClick={() => setIsCancelling(true)}
+                          >
+                            Cancel Call
+                          </Button>
+                        </div>
+                      )}
+
+                      {/* Rescheduling Form */}
+                      {isRescheduling && (
+                        <div className="space-y-2 p-2.5 rounded-lg border bg-muted/20">
+                          <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Reschedule Date</div>
+                          <div className="flex gap-2">
+                            <input
+                              type="date"
+                              value={tempScheduleVal}
+                              onChange={(e) => setTempScheduleVal(e.target.value)}
+                              className="flex-1 rounded border border-border/70 bg-background px-2.5 py-1 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                            />
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={handleSaveReschedule}
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={() => setIsRescheduling(false)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Changing Tech Form */}
+                      {isChangingTech && (
+                        <div className="space-y-2 p-2.5 rounded-lg border bg-muted/20">
+                          <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">Assign / Reassign Technician</div>
+                          <div className="flex gap-2">
+                            <select
+                              value={tempTechVal}
+                              onChange={(e) => setTempTechVal(e.target.value)}
+                              className="flex-1 rounded border border-border/70 bg-background px-2 py-1 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                            >
+                              <option value="">— Unassign —</option>
+                              <option value="Priya Nair">Priya Nair</option>
+                              <option value="Ahmed Khan">Ahmed Khan</option>
+                              <option value="Vikram Rao">Vikram Rao</option>
+                              <option value="Rahul Sharma">Rahul Sharma</option>
+                              <option value="Sneha Iyer">Sneha Iyer</option>
+                            </select>
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={handleSaveTechChange}
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={() => setIsChangingTech(false)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Cancelling Confirmation Form */}
+                      {isCancelling && (
+                        <div className="space-y-2 p-3 rounded-lg border border-destructive/20 bg-destructive/5">
+                          <div className="text-xs font-bold text-destructive">Cancel Service Request?</div>
+                          <div className="text-[11px] text-muted-foreground">Are you sure you want to cancel this service request? This action is permanent.</div>
+                          <div className="flex gap-2 mt-1">
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="h-8 text-xs font-bold cursor-pointer"
+                              onClick={handleConfirmCancellation}
+                            >
+                              Confirm Cancellation
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold cursor-pointer border-border"
+                              onClick={() => setIsCancelling(false)}
+                            >
+                              Keep Active
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Status-based Actions */}
+                  <div className="space-y-2 pt-1">
                   {/* Pending — Schedule for Service -> Full Page Navigation */}
                   {selectedService.status === "Pending" && (
                     <Button
