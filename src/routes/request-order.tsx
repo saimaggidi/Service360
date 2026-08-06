@@ -252,7 +252,7 @@ function RequestOrderPage() {
     }
 
     toast.success(`Redirecting to Raise Purchase Order with ${req.items.length} items...`);
-    router.navigate({ to: "/purchase_/new" });
+    router.navigate({ to: "/purchase/new" });
   };
 
   // Filtered Requests List

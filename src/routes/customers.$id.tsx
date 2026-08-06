@@ -41,7 +41,6 @@ import {
   Building2,
   Building,
   Edit,
-  MessageSquare,
   Plus,
   FileText,
   Receipt,
@@ -57,6 +56,7 @@ import {
   Coins,
   Crown,
   Check,
+  CheckCircle2,
   Eye,
   Calendar,
   User,
@@ -762,7 +762,7 @@ function CustomerProfile() {
                   </span>
                   {customer.whatsapp && (
                     <span className="inline-flex items-center gap-1 text-success font-medium">
-                      <MessageSquare className="h-3.5 w-3.5 text-success shrink-0" />
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#25D366] shrink-0 fill-current" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></svg>
                       {customer.whatsapp}
                     </span>
                   )}
@@ -780,17 +780,23 @@ function CustomerProfile() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm">
-                <Phone className="h-4 w-4" />
-                Call
-              </Button>
-              <Button variant="outline" size="sm">
-                <Mail className="h-4 w-4" />
-                Email
-              </Button>
-              <Button variant="outline" size="sm">
-                <MessageSquare className="h-4 w-4" />
-                Message
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2 border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/10 hover:border-[#25D366]"
+                onClick={() => {
+                  const phone = (customer.phone || "").replace(/\D/g, "");
+                  window.open(`https://wa.me/${phone}`, "_blank");
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4 fill-current"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z" />
+                </svg>
+                WhatsApp
               </Button>
               <AddDrawer
                 title="Edit Customer Profile"
@@ -1430,6 +1436,162 @@ function CustomerProfile() {
                 </table>
               </div>
             </Card>
+          </TabsContent>
+
+          {/* Payments Tab */}
+          <TabsContent value="payments" className="mt-4">
+            {(() => {
+              const pendingInvoices = invoiceList.filter((inv: any) => inv.status !== "Paid");
+              const totalPending = invoiceList.reduce((sum: number, inv: any) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)), 0);
+              const totalPaid = invoiceList.reduce((sum: number, inv: any) => sum + (inv.paid || 0), 0);
+              const totalBilled = invoiceList.reduce((sum: number, inv: any) => sum + (inv.amount || 0), 0);
+
+              const handleClearPayment = (invId: string) => {
+                const updated = invoiceList.map((inv: any) =>
+                  inv.id === invId ? { ...inv, paid: inv.amount, status: "Paid" } : inv
+                );
+                setInvoiceList(updated);
+                if (typeof window !== "undefined") {
+                  localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(updated));
+                }
+                toast.success(`Invoice ${invId} marked as cleared!`);
+              };
+
+              return (
+                <div className="space-y-5">
+                  {/* Summary Cards */}
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <div className="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-elegant)]">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Total Billed</div>
+                      <div className="mt-1 text-xl font-bold text-foreground">₹{totalBilled.toLocaleString("en-IN")}</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{invoiceList.length} invoice(s)</div>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-elegant)]">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Amount Received</div>
+                      <div className="mt-1 text-xl font-bold text-emerald-600">₹{totalPaid.toLocaleString("en-IN")}</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{invoiceList.filter((i: any) => i.status === "Paid").length} fully paid</div>
+                    </div>
+                    <div className="col-span-2 md:col-span-1 rounded-xl border border-destructive/30 bg-destructive/5 p-4 shadow-[var(--shadow-elegant)]">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-destructive/70">Pending Balance</div>
+                      <div className="mt-1 text-xl font-bold text-destructive">₹{totalPending.toLocaleString("en-IN")}</div>
+                      <div className="text-[11px] text-destructive/70 mt-0.5">{pendingInvoices.length} pending invoice(s)</div>
+                    </div>
+                  </div>
+
+                  {/* Pending Invoices Table */}
+                  <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+                    <div className="flex items-center justify-between px-5 py-3.5 border-b bg-muted/20">
+                      <div className="flex items-center gap-2">
+                        <Receipt className="h-4.5 w-4.5 text-primary" />
+                        <h3 className="font-bold text-sm">Payment Ledger</h3>
+                      </div>
+                      {totalPending > 0 && (
+                        <Button
+                          size="sm"
+                          className="text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                          onClick={() => {
+                            pendingInvoices.forEach((inv: any) => handleClearPayment(inv.id));
+                          }}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Clear All Pending
+                        </Button>
+                      )}
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b bg-muted/30 text-left text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                            <th className="px-5 py-3">Invoice #</th>
+                            <th className="px-5 py-3">Date</th>
+                            <th className="px-5 py-3">Due Date</th>
+                            <th className="px-5 py-3 text-right">Billed</th>
+                            <th className="px-5 py-3 text-right">Received</th>
+                            <th className="px-5 py-3 text-right">Balance</th>
+                            <th className="px-5 py-3">Status</th>
+                            <th className="px-5 py-3 text-center">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {invoiceList.length === 0 ? (
+                            <tr>
+                              <td colSpan={8} className="px-5 py-10 text-center text-muted-foreground text-xs">
+                                No invoices found for this customer.
+                              </td>
+                            </tr>
+                          ) : (
+                            invoiceList.map((inv: any) => {
+                              const balance = Math.max(0, (inv.amount || 0) - (inv.paid || 0));
+                              const isPending = inv.status !== "Paid";
+                              return (
+                                <tr
+                                  key={inv.id}
+                                  className={cn(
+                                    "border-b last:border-0 transition-colors",
+                                    isPending ? "hover:bg-destructive/5" : "hover:bg-muted/10"
+                                  )}
+                                >
+                                  <td className="px-5 py-3 font-mono font-semibold text-primary text-xs">{inv.id}</td>
+                                  <td className="px-5 py-3 text-muted-foreground text-xs">{inv.date}</td>
+                                  <td className="px-5 py-3 text-muted-foreground text-xs">{inv.due || "—"}</td>
+                                  <td className="px-5 py-3 text-right font-semibold">₹{(inv.amount || 0).toLocaleString("en-IN")}</td>
+                                  <td className="px-5 py-3 text-right text-emerald-600 font-semibold">₹{(inv.paid || 0).toLocaleString("en-IN")}</td>
+                                  <td className="px-5 py-3 text-right">
+                                    <span className={cn("font-bold", balance > 0 ? "text-destructive" : "text-muted-foreground")}>
+                                      {balance > 0 ? `₹${balance.toLocaleString("en-IN")}` : "—"}
+                                    </span>
+                                  </td>
+                                  <td className="px-5 py-3">
+                                    <StatusBadge
+                                      tone={
+                                        inv.status === "Paid" ? "success"
+                                          : inv.status === "Partial" ? "warning"
+                                          : inv.status === "Overdue" ? "destructive"
+                                          : "info"
+                                      }
+                                    >
+                                      {inv.status}
+                                    </StatusBadge>
+                                  </td>
+                                  <td className="px-5 py-3 text-center">
+                                    {isPending ? (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 text-[11px] gap-1 border-emerald-500/40 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 cursor-pointer"
+                                        onClick={() => handleClearPayment(inv.id)}
+                                      >
+                                        <CheckCircle2 className="h-3 w-3" />
+                                        Clear
+                                      </Button>
+                                    ) : (
+                                      <span className="text-[11px] text-muted-foreground font-medium">Cleared</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                        {invoiceList.length > 0 && (
+                          <tfoot>
+                            <tr className="border-t bg-muted/20 font-bold text-sm">
+                              <td colSpan={3} className="px-5 py-3 text-muted-foreground text-xs uppercase tracking-wide">Total</td>
+                              <td className="px-5 py-3 text-right">₹{totalBilled.toLocaleString("en-IN")}</td>
+                              <td className="px-5 py-3 text-right text-emerald-600">₹{totalPaid.toLocaleString("en-IN")}</td>
+                              <td className="px-5 py-3 text-right text-destructive">
+                                {totalPending > 0 ? `₹${totalPending.toLocaleString("en-IN")}` : "—"}
+                              </td>
+                              <td colSpan={2} />
+                            </tr>
+                          </tfoot>
+                        )}
+                      </table>
+                    </div>
+                  </Card>
+                </div>
+              );
+            })()}
           </TabsContent>
 
           {/* Service History Tab */}
