@@ -16,6 +16,7 @@ import { Route as AuditRouteImport } from './routes/audit'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ComplaintsRouteImport } from './routes/complaints'
+import { Route as CreditNotesRouteImport } from './routes/credit-notes'
 import { Route as DuePaymentsRouteImport } from './routes/due-payments'
 import { Route as EmiRouteImport } from './routes/emi'
 import { Route as ExpensesRouteImport } from './routes/expenses'
@@ -46,12 +47,13 @@ import { Route as BillingNewRouteImport } from './routes/billing_.new'
 import { Route as CustomersIndexRouteImport } from './routes/customers.index'
 import { Route as CustomersIdRouteImport } from './routes/customers.$id'
 import { Route as CustomersNewRouteImport } from './routes/customers.new'
+import { Route as GuestsPhoneRouteImport } from './routes/guests.$phone'
 import { Route as LeadsIdRouteImport } from './routes/leads_.$id'
 import { Route as PurchaseDraftRouteImport } from './routes/purchase_.draft'
 import { Route as PurchaseNewRouteImport } from './routes/purchase_.new'
 import { Route as QuotationsIdRouteImport } from './routes/quotations_.$id'
 import { Route as QuotationsNewRouteImport } from './routes/quotations_.new'
-import { Route as ReferralsIdRouteImport } from './routes/referrals.$id'
+import { Route as ReferralsIdRouteImport } from './routes/referrals_.$id'
 import { Route as SalesNewRouteImport } from './routes/sales_.new'
 import { Route as ServicesNewRouteImport } from './routes/services_.new'
 import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
@@ -93,6 +95,11 @@ const CalendarRoute = CalendarRouteImport.update({
 const ComplaintsRoute = ComplaintsRouteImport.update({
   id: '/complaints',
   path: '/complaints',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreditNotesRoute = CreditNotesRouteImport.update({
+  id: '/credit-notes',
+  path: '/credit-notes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DuePaymentsRoute = DuePaymentsRouteImport.update({
@@ -245,6 +252,11 @@ const CustomersNewRoute = CustomersNewRouteImport.update({
   path: '/customers/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuestsPhoneRoute = GuestsPhoneRouteImport.update({
+  id: '/guests/$phone',
+  path: '/guests/$phone',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LeadsIdRoute = LeadsIdRouteImport.update({
   id: '/leads_/$id',
   path: '/leads/$id',
@@ -271,9 +283,9 @@ const QuotationsNewRoute = QuotationsNewRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReferralsIdRoute = ReferralsIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => ReferralsRoute,
+  id: '/referrals_/$id',
+  path: '/referrals/$id',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const SalesNewRoute = SalesNewRouteImport.update({
   id: '/sales_/new',
@@ -319,6 +331,7 @@ export interface FileRoutesByFullPath {
   '/billing': typeof BillingRoute
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
+  '/credit-notes': typeof CreditNotesRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
@@ -330,7 +343,7 @@ export interface FileRoutesByFullPath {
   '/performance': typeof PerformanceRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
-  '/referrals': typeof ReferralsRouteWithChildren
+  '/referrals': typeof ReferralsRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -348,6 +361,7 @@ export interface FileRoutesByFullPath {
   '/billing/new': typeof BillingNewRoute
   '/customers/$id': typeof CustomersIdRoute
   '/customers/new': typeof CustomersNewRoute
+  '/guests/$phone': typeof GuestsPhoneRoute
   '/leads/$id': typeof LeadsIdRoute
   '/purchase/draft': typeof PurchaseDraftRoute
   '/purchase/new': typeof PurchaseNewRoute
@@ -371,6 +385,7 @@ export interface FileRoutesByTo {
   '/billing': typeof BillingRoute
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
+  '/credit-notes': typeof CreditNotesRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
@@ -382,7 +397,7 @@ export interface FileRoutesByTo {
   '/performance': typeof PerformanceRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
-  '/referrals': typeof ReferralsRouteWithChildren
+  '/referrals': typeof ReferralsRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -400,6 +415,7 @@ export interface FileRoutesByTo {
   '/billing/new': typeof BillingNewRoute
   '/customers/$id': typeof CustomersIdRoute
   '/customers/new': typeof CustomersNewRoute
+  '/guests/$phone': typeof GuestsPhoneRoute
   '/leads/$id': typeof LeadsIdRoute
   '/purchase/draft': typeof PurchaseDraftRoute
   '/purchase/new': typeof PurchaseNewRoute
@@ -424,6 +440,7 @@ export interface FileRoutesById {
   '/billing': typeof BillingRoute
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
+  '/credit-notes': typeof CreditNotesRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
@@ -435,7 +452,7 @@ export interface FileRoutesById {
   '/performance': typeof PerformanceRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
-  '/referrals': typeof ReferralsRouteWithChildren
+  '/referrals': typeof ReferralsRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -453,12 +470,13 @@ export interface FileRoutesById {
   '/billing_/new': typeof BillingNewRoute
   '/customers/$id': typeof CustomersIdRoute
   '/customers/new': typeof CustomersNewRoute
+  '/guests/$phone': typeof GuestsPhoneRoute
   '/leads_/$id': typeof LeadsIdRoute
   '/purchase_/draft': typeof PurchaseDraftRoute
   '/purchase_/new': typeof PurchaseNewRoute
   '/quotations_/$id': typeof QuotationsIdRoute
   '/quotations_/new': typeof QuotationsNewRoute
-  '/referrals/$id': typeof ReferralsIdRoute
+  '/referrals_/$id': typeof ReferralsIdRoute
   '/sales_/new': typeof SalesNewRoute
   '/services_/new': typeof ServicesNewRoute
   '/suppliers_/$id': typeof SuppliersIdRoute
@@ -478,6 +496,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/calendar'
     | '/complaints'
+    | '/credit-notes'
     | '/due-payments'
     | '/emi'
     | '/expenses'
@@ -507,6 +526,7 @@ export interface FileRouteTypes {
     | '/billing/new'
     | '/customers/$id'
     | '/customers/new'
+    | '/guests/$phone'
     | '/leads/$id'
     | '/purchase/draft'
     | '/purchase/new'
@@ -530,6 +550,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/calendar'
     | '/complaints'
+    | '/credit-notes'
     | '/due-payments'
     | '/emi'
     | '/expenses'
@@ -559,6 +580,7 @@ export interface FileRouteTypes {
     | '/billing/new'
     | '/customers/$id'
     | '/customers/new'
+    | '/guests/$phone'
     | '/leads/$id'
     | '/purchase/draft'
     | '/purchase/new'
@@ -582,6 +604,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/calendar'
     | '/complaints'
+    | '/credit-notes'
     | '/due-payments'
     | '/emi'
     | '/expenses'
@@ -611,12 +634,13 @@ export interface FileRouteTypes {
     | '/billing_/new'
     | '/customers/$id'
     | '/customers/new'
+    | '/guests/$phone'
     | '/leads_/$id'
     | '/purchase_/draft'
     | '/purchase_/new'
     | '/quotations_/$id'
     | '/quotations_/new'
-    | '/referrals/$id'
+    | '/referrals_/$id'
     | '/sales_/new'
     | '/services_/new'
     | '/suppliers_/$id'
@@ -635,6 +659,7 @@ export interface RootRouteChildren {
   BillingRoute: typeof BillingRoute
   CalendarRoute: typeof CalendarRoute
   ComplaintsRoute: typeof ComplaintsRoute
+  CreditNotesRoute: typeof CreditNotesRoute
   DuePaymentsRoute: typeof DuePaymentsRoute
   EmiRoute: typeof EmiRoute
   ExpensesRoute: typeof ExpensesRoute
@@ -646,7 +671,7 @@ export interface RootRouteChildren {
   PerformanceRoute: typeof PerformanceRoute
   PurchaseRoute: typeof PurchaseRoute
   QuotationsRoute: typeof QuotationsRoute
-  ReferralsRoute: typeof ReferralsRouteWithChildren
+  ReferralsRoute: typeof ReferralsRoute
   ReportsRoute: typeof ReportsRoute
   RequestOrderRoute: typeof RequestOrderRoute
   RoutePlanningRoute: typeof RoutePlanningRoute
@@ -664,11 +689,13 @@ export interface RootRouteChildren {
   BillingNewRoute: typeof BillingNewRoute
   CustomersIdRoute: typeof CustomersIdRoute
   CustomersNewRoute: typeof CustomersNewRoute
+  GuestsPhoneRoute: typeof GuestsPhoneRoute
   LeadsIdRoute: typeof LeadsIdRoute
   PurchaseDraftRoute: typeof PurchaseDraftRoute
   PurchaseNewRoute: typeof PurchaseNewRoute
   QuotationsIdRoute: typeof QuotationsIdRoute
   QuotationsNewRoute: typeof QuotationsNewRoute
+  ReferralsIdRoute: typeof ReferralsIdRoute
   SalesNewRoute: typeof SalesNewRoute
   ServicesNewRoute: typeof ServicesNewRoute
   SuppliersIdRoute: typeof SuppliersIdRoute
@@ -728,6 +755,13 @@ declare module '@tanstack/react-router' {
       path: '/complaints'
       fullPath: '/complaints'
       preLoaderRoute: typeof ComplaintsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/credit-notes': {
+      id: '/credit-notes'
+      path: '/credit-notes'
+      fullPath: '/credit-notes'
+      preLoaderRoute: typeof CreditNotesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/due-payments': {
@@ -940,6 +974,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomersNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guests/$phone': {
+      id: '/guests/$phone'
+      path: '/guests/$phone'
+      fullPath: '/guests/$phone'
+      preLoaderRoute: typeof GuestsPhoneRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/leads_/$id': {
       id: '/leads_/$id'
       path: '/leads/$id'
@@ -975,12 +1016,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QuotationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/referrals/$id': {
-      id: '/referrals/$id'
-      path: '/$id'
+    '/referrals_/$id': {
+      id: '/referrals_/$id'
+      path: '/referrals/$id'
       fullPath: '/referrals/$id'
       preLoaderRoute: typeof ReferralsIdRouteImport
-      parentRoute: typeof ReferralsRoute
+      parentRoute: typeof rootRouteImport
     }
     '/sales_/new': {
       id: '/sales_/new'
@@ -1034,18 +1075,6 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface ReferralsRouteChildren {
-  ReferralsIdRoute: typeof ReferralsIdRoute
-}
-
-const ReferralsRouteChildren: ReferralsRouteChildren = {
-  ReferralsIdRoute: ReferralsIdRoute,
-}
-
-const ReferralsRouteWithChildren = ReferralsRoute._addFileChildren(
-  ReferralsRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AmcRoute: AmcRoute,
@@ -1054,6 +1083,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingRoute: BillingRoute,
   CalendarRoute: CalendarRoute,
   ComplaintsRoute: ComplaintsRoute,
+  CreditNotesRoute: CreditNotesRoute,
   DuePaymentsRoute: DuePaymentsRoute,
   EmiRoute: EmiRoute,
   ExpensesRoute: ExpensesRoute,
@@ -1065,7 +1095,7 @@ const rootRouteChildren: RootRouteChildren = {
   PerformanceRoute: PerformanceRoute,
   PurchaseRoute: PurchaseRoute,
   QuotationsRoute: QuotationsRoute,
-  ReferralsRoute: ReferralsRouteWithChildren,
+  ReferralsRoute: ReferralsRoute,
   ReportsRoute: ReportsRoute,
   RequestOrderRoute: RequestOrderRoute,
   RoutePlanningRoute: RoutePlanningRoute,
@@ -1083,11 +1113,13 @@ const rootRouteChildren: RootRouteChildren = {
   BillingNewRoute: BillingNewRoute,
   CustomersIdRoute: CustomersIdRoute,
   CustomersNewRoute: CustomersNewRoute,
+  GuestsPhoneRoute: GuestsPhoneRoute,
   LeadsIdRoute: LeadsIdRoute,
   PurchaseDraftRoute: PurchaseDraftRoute,
   PurchaseNewRoute: PurchaseNewRoute,
   QuotationsIdRoute: QuotationsIdRoute,
   QuotationsNewRoute: QuotationsNewRoute,
+  ReferralsIdRoute: ReferralsIdRoute,
   SalesNewRoute: SalesNewRoute,
   ServicesNewRoute: ServicesNewRoute,
   SuppliersIdRoute: SuppliersIdRoute,

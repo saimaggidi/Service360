@@ -50,7 +50,11 @@ import {
   Wrench,
   Package,
   ChevronLeft,
+  ChevronRight,
   Circle,
+  Clock,
+  CreditCard,
+  Sparkles,
   IndianRupee,
   CalendarClock,
   Coins,
@@ -241,6 +245,333 @@ function CustomerProfile() {
     return saved ? JSON.parse(saved) : mockInvoices.filter((inv) => inv.customer.toLowerCase() === customer.name.toLowerCase());
   });
 
+  // Clearance popup states
+  const [clearingInvoice, setClearingInvoice] = useState<{ id: string; amount: number; currentDue: number } | null>(null);
+  const [clearAmountInput, setClearAmountInput] = useState("");
+  const [clearMethod, setClearMethod] = useState("UPI");
+
+  const [isGlobalPopupOpen, setIsGlobalPopupOpen] = useState(false);
+  const [globalClearAmount, setGlobalClearAmount] = useState("");
+  const [globalNextPaymentDate, setGlobalNextPaymentDate] = useState("");
+  const [globalPaymentMethod, setGlobalPaymentMethod] = useState("Bank Transfer");
+
+  // Sync profile-level invoice changes with global due_payments_customers_list in localStorage
+  const syncWithDuePaymentsList = (updatedInvoices: any[]) => {
+    if (typeof window === "undefined") return;
+    const savedDueCustomers = localStorage.getItem("due_payments_customers_list");
+    if (!savedDueCustomers) return;
+
+    try {
+      const parsedDueCustomers = JSON.parse(savedDueCustomers);
+      const updatedDueCustomers = parsedDueCustomers.map((cust: any) => {
+        if (cust.id !== customer.id) return cust;
+
+        // Map updated invoices to the invoices list in due customer record
+        const updatedCustInvoices = cust.invoices.map((dueInv: any) => {
+          const matchingProfileInv = updatedInvoices.find((i) => i.id === dueInv.invoiceNo);
+          if (!matchingProfileInv) return dueInv;
+
+          const newDue = matchingProfileInv.amount - matchingProfileInv.paid;
+          return {
+            ...dueInv,
+            paidAmount: matchingProfileInv.paid,
+            dueAmount: newDue,
+            expectedClearanceDate: matchingProfileInv.due || dueInv.expectedClearanceDate,
+            status: newDue === 0 ? "Pending Clearance" : "Partially Paid"
+          };
+        }).filter((dueInv: any) => dueInv.dueAmount > 0);
+
+        const newTotalDue = updatedCustInvoices.reduce((sum: number, i: any) => sum + i.dueAmount, 0);
+
+        return {
+          ...cust,
+          totalDueAmount: newTotalDue,
+          activeDueInvoicesCount: updatedCustInvoices.length,
+          invoices: updatedCustInvoices
+        };
+      });
+
+      localStorage.setItem("due_payments_customers_list", JSON.stringify(updatedDueCustomers));
+    } catch (e) {
+      console.error("Error syncing with due payments:", e);
+    }
+  };
+
+  /* ────────────── Action: Clear Specific Invoice Due ────────────── */
+  const handleClearSpecificInvoice = () => {
+    if (!clearingInvoice) return;
+    const amt = Number(clearAmountInput);
+    if (isNaN(amt) || amt <= 0) {
+      toast.error("Please enter a valid payment clearance amount");
+      return;
+    }
+    if (amt > clearingInvoice.currentDue) {
+      toast.error(`Clearance amount cannot exceed current invoice due amount (₹${clearingInvoice.currentDue.toLocaleString("en-IN")})`);
+      return;
+    }
+
+    const updated = invoiceList.map((inv: any) => {
+      if (inv.id !== clearingInvoice.id) return inv;
+      const newPaid = (inv.paid || 0) + amt;
+      const newDue = (inv.amount || 0) - newPaid;
+      return {
+        ...inv,
+        paid: newPaid,
+        status: newDue === 0 ? "Paid" : "Partial",
+      };
+    });
+
+    setInvoiceList(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(updated));
+    }
+    syncWithDuePaymentsList(updated);
+    toast.success(`Cleared ₹${amt.toLocaleString("en-IN")} for Invoice ${clearingInvoice.id}`);
+    setClearingInvoice(null);
+    setClearAmountInput("");
+  };
+
+  /* ────────────── Action: Global Irrespective Invoices Payment ────────────── */
+  const handleGlobalPaymentClearance = () => {
+    const totalPending = invoiceList.reduce((sum: number, inv: any) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)), 0);
+    const amt = Number(globalClearAmount);
+    if (isNaN(amt) || amt <= 0) {
+      toast.error("Please enter a valid payment clearance amount");
+      return;
+    }
+    if (amt > totalPending) {
+      toast.error(`Clearance amount cannot exceed total pending balance (₹${totalPending.toLocaleString("en-IN")})`);
+      return;
+    }
+
+    let remainingPaymentToDistribute = amt;
+
+    const updated = invoiceList.map((inv: any) => {
+      if (inv.status === "Paid") return inv;
+      const currentDue = Math.max(0, (inv.amount || 0) - (inv.paid || 0));
+      if (remainingPaymentToDistribute <= 0) return inv;
+
+      const payForThisInv = Math.min(currentDue, remainingPaymentToDistribute);
+      remainingPaymentToDistribute -= payForThisInv;
+
+      const newPaid = (inv.paid || 0) + payForThisInv;
+      const newDue = (inv.amount || 0) - newPaid;
+
+      return {
+        ...inv,
+        paid: newPaid,
+        due: globalNextPaymentDate || inv.due,
+        status: newDue === 0 ? "Paid" : "Partial",
+      };
+    });
+
+    setInvoiceList(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(updated));
+    }
+    syncWithDuePaymentsList(updated);
+    toast.success(`Cleared ₹${amt.toLocaleString("en-IN")} across invoices. Next payment date set to ${globalNextPaymentDate}`);
+    setIsGlobalPopupOpen(false);
+    setGlobalClearAmount("");
+    setGlobalNextPaymentDate("");
+  };
+
+  // Documents & Notes States
+  interface DocumentRecord {
+    id: string;
+    name: string;
+    type: string;
+    uploadDate: string;
+    fileSize: string;
+    fileUrl: string;
+  }
+
+  const [documentsList, setDocumentsList] = useState<DocumentRecord[]>(() => {
+    const defaultDocs: DocumentRecord[] = [
+      { id: "DOC-9901", name: "Warranty_Certificate.pdf", type: "Warranty Certificate", uploadDate: "2026-08-01", fileSize: "1.2 MB", fileUrl: "#" },
+      { id: "DOC-9902", name: "Installation_Receipt.pdf", type: "Purchase Invoice", uploadDate: "2026-08-01", fileSize: "450 KB", fileUrl: "#" }
+    ];
+    if (typeof window === "undefined") return defaultDocs;
+    const saved = localStorage.getItem(`documents_${customer.id}`);
+    return saved ? JSON.parse(saved) : defaultDocs;
+  });
+
+  const [isUploadDocOpen, setIsUploadDocOpen] = useState(false);
+  const [uploadDocName, setUploadDocName] = useState("");
+  const [uploadDocType, setUploadDocType] = useState("Warranty Certificate");
+  const [selectedViewDoc, setSelectedViewDoc] = useState<DocumentRecord | null>(null);
+
+  const [notesList, setNotesList] = useState<string[]>(() => {
+    const initialNotes = customer.note ? [customer.note] : [];
+    if (typeof window === "undefined") return initialNotes;
+    const saved = localStorage.getItem(`notes_${customer.id}`);
+    return saved ? JSON.parse(saved) : initialNotes;
+  });
+  const [newNoteText, setNewNoteText] = useState("");
+
+  const handleUploadDocument = () => {
+    if (!uploadDocName.trim()) {
+      toast.error("Please enter a document name");
+      return;
+    }
+    const cleanName = uploadDocName.trim().endsWith(".pdf") ? uploadDocName.trim() : `${uploadDocName.trim()}.pdf`;
+    const newDoc: DocumentRecord = {
+      id: `DOC-${Math.floor(1000 + Math.random() * 9000)}`,
+      name: cleanName,
+      type: uploadDocType,
+      uploadDate: new Date().toISOString().split("T")[0],
+      fileSize: "750 KB",
+      fileUrl: "#"
+    };
+
+    const updated = [newDoc, ...documentsList];
+    setDocumentsList(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`documents_${customer.id}`, JSON.stringify(updated));
+    }
+    toast.success(`Document "${cleanName}" uploaded successfully!`);
+    setUploadDocName("");
+    setIsUploadDocOpen(false);
+  };
+
+  const handleAddNote = () => {
+    if (!newNoteText.trim()) {
+      toast.error("Please write some note content first");
+      return;
+    }
+    const timestamp = new Date().toLocaleString("en-IN", { hour12: true });
+    const formattedNote = `${newNoteText.trim()} \n— Added on ${timestamp}`;
+    const updated = [formattedNote, ...notesList];
+    setNotesList(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`notes_${customer.id}`, JSON.stringify(updated));
+    }
+    setNewNoteText("");
+    toast.success("Note logged successfully!");
+  };
+
+  // Complaints states
+  interface ComplaintHistoryLog {
+    status: string;
+    note: string;
+    date: string;
+  }
+
+  interface ComplaintRecord {
+    id: string;
+    complaintText: string;
+    createdDate: string;
+    status: "Open" | "Assigned" | "In Progress" | "Resolved";
+    assignedTech?: string;
+    assignedDate?: string;
+    assignedTime?: string;
+    history: ComplaintHistoryLog[];
+  }
+
+  const [complaintList, setComplaintList] = useState<ComplaintRecord[]>(() => {
+    const defaultComplaints: ComplaintRecord[] = [
+      {
+        id: "CMP-7701",
+        complaintText: "Water taste is metallic and TDS seems high.",
+        createdDate: "2026-08-01",
+        status: "Assigned",
+        assignedTech: "Rahul Sharma",
+        assignedDate: "2026-08-03",
+        assignedTime: "10:30",
+        history: [
+          { status: "Open", note: "Complaint registered by customer", date: "2026-08-01 10:00" },
+          { status: "Assigned", note: "Assigned to Rahul Sharma for visit on 2026-08-03", date: "2026-08-01 14:30" }
+        ]
+      }
+    ];
+    if (typeof window === "undefined") return defaultComplaints;
+    const saved = localStorage.getItem(`complaints_${customer.id}`);
+    return saved ? JSON.parse(saved) : defaultComplaints;
+  });
+
+  const [newComplaintText, setNewComplaintText] = useState("");
+  const [complaintStep, setComplaintStep] = useState(0); // 0 = details, 1 = assignment
+  const [assignTech, setAssignTech] = useState("Rahul Sharma");
+  const [assignDate, setAssignDate] = useState(new Date().toISOString().split("T")[0]);
+  const [assignTime, setAssignTime] = useState("10:00");
+  const [selectedComplaintId, setSelectedComplaintId] = useState<string | null>("CMP-7701");
+  const [statusUpdateVal, setStatusUpdateVal] = useState<"Open" | "Assigned" | "In Progress" | "Resolved">("In Progress");
+  const [statusUpdateNote, setStatusUpdateNote] = useState("");
+
+  const handleCreateComplaint = () => {
+    if (!newComplaintText.trim()) {
+      toast.error("Please enter complaint details first");
+      return;
+    }
+    const newId = `CMP-${Math.floor(1000 + Math.random() * 9000)}`;
+    const nowStr = new Date().toISOString().split("T")[0] + " " + new Date().toTimeString().split(" ")[0].slice(0, 5);
+    
+    const newComplaint: ComplaintRecord = {
+      id: newId,
+      complaintText: newComplaintText.trim(),
+      createdDate: new Date().toISOString().split("T")[0],
+      status: "Assigned",
+      assignedTech: assignTech,
+      assignedDate: assignDate,
+      assignedTime: assignTime,
+      history: [
+        { status: "Open", note: "Complaint registered by customer", date: nowStr },
+        { status: "Assigned", note: `Assigned to ${assignTech} for visit on ${assignDate} at ${assignTime}`, date: nowStr }
+      ]
+    };
+
+    const updated = [newComplaint, ...complaintList];
+    setComplaintList(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`complaints_${customer.id}`, JSON.stringify(updated));
+    }
+
+    // Append to timeline of the customer profile
+    const newTimelineItem = {
+      iconName: "MessageSquareWarning",
+      tone: "destructive" as const,
+      title: `Complaint registered — ${newId}`,
+      desc: newComplaintText.trim() + ` (Assigned to ${assignTech})`,
+      time: "Just now",
+    };
+    const updatedTimeline = [newTimelineItem, ...timelineList];
+    setTimelineList(updatedTimeline.map(item => ({ ...item, icon: item.iconName === "Receipt" ? Receipt : item.iconName === "MessageSquareWarning" ? MessageSquareWarning : item.iconName === "FileText" ? FileText : item.iconName === "ShieldCheck" ? ShieldCheck : item.iconName === "Package" ? Package : Wrench })));
+    localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(updatedTimeline));
+
+    toast.success(`Complaint ticket ${newId} has been created and assigned successfully!`);
+    setNewComplaintText("");
+    setComplaintStep(0);
+    setSelectedComplaintId(newId);
+  };
+
+  const handleLogStatusUpdate = () => {
+    if (!selectedComplaintId) return;
+    const nowStr = new Date().toISOString().split("T")[0] + " " + new Date().toTimeString().split(" ")[0].slice(0, 5);
+
+    const updated = complaintList.map((cmp) => {
+      if (cmp.id !== selectedComplaintId) return cmp;
+      return {
+        ...cmp,
+        status: statusUpdateVal,
+        history: [
+          ...cmp.history,
+          {
+            status: statusUpdateVal,
+            note: statusUpdateNote.trim() || `Status updated to ${statusUpdateVal}`,
+            date: nowStr
+          }
+        ]
+      };
+    });
+
+    setComplaintList(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`complaints_${customer.id}`, JSON.stringify(updated));
+    }
+    toast.success(`Status updated to ${statusUpdateVal} for complaint ${selectedComplaintId}`);
+    setStatusUpdateNote("");
+  };
+
   const [serviceList, setServiceList] = useState(() => {
     if (typeof window === "undefined") return mockServiceCalls.filter((s) => s.customer.toLowerCase() === customer.name.toLowerCase());
     const saved = localStorage.getItem(`services_${customer.id}`);
@@ -261,6 +592,7 @@ function CustomerProfile() {
   // Controlled invoice dialog states
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
+  const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<any>(null);
 
   const [customerAmcList] = useState<any[]>(() => {
     let allPlans = [...amcPlans];
@@ -1074,7 +1406,7 @@ function CustomerProfile() {
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="invoices">Invoices</TabsTrigger>
-            <TabsTrigger value="payments">Payments</TabsTrigger>
+            <TabsTrigger value="payments">Due Payments</TabsTrigger>
             <TabsTrigger value="amc">AMC</TabsTrigger>
             <TabsTrigger value="warranty">Warranty</TabsTrigger>
             <TabsTrigger value="complaints">Complaints</TabsTrigger>
@@ -1393,7 +1725,32 @@ function CustomerProfile() {
                         <td className="px-4 py-3 text-destructive font-medium">
                           ₹{(inv.amount - inv.paid).toLocaleString("en-IN")}
                         </td>
-                        <td className="px-4 py-3">{inv.due}</td>
+                        <td className="px-4 py-3 text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-muted-foreground">{inv.due || "—"}</span>
+                            {(() => {
+                              if (!inv.due || inv.due === "—" || inv.status === "Paid") return null;
+                              if (inv.status === "Overdue") {
+                                return (
+                                  <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                    Overdue
+                                  </span>
+                                );
+                              }
+                              const dueDate = new Date(inv.due);
+                              const today = new Date();
+                              today.setHours(0, 0, 0, 0);
+                              if (dueDate < today) {
+                                return (
+                                  <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                    Overdue
+                                  </span>
+                                );
+                              }
+                              return null;
+                            })()}
+                          </div>
+                        </td>
                         <td className="px-4 py-3">
                           <StatusBadge
                             tone={
@@ -1488,12 +1845,13 @@ function CustomerProfile() {
                       {totalPending > 0 && (
                         <Button
                           size="sm"
-                          className="text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                          className="text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm font-bold animate-pulse"
                           onClick={() => {
-                            pendingInvoices.forEach((inv: any) => handleClearPayment(inv.id));
+                            setGlobalClearAmount(String(totalPending));
+                            setIsGlobalPopupOpen(true);
                           }}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <Sparkles className="h-3.5 w-3.5" />
                           Clear All Pending
                         </Button>
                       )}
@@ -1533,7 +1891,32 @@ function CustomerProfile() {
                                 >
                                   <td className="px-5 py-3 font-mono font-semibold text-primary text-xs">{inv.id}</td>
                                   <td className="px-5 py-3 text-muted-foreground text-xs">{inv.date}</td>
-                                  <td className="px-5 py-3 text-muted-foreground text-xs">{inv.due || "—"}</td>
+                                  <td className="px-5 py-3 text-xs">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-muted-foreground">{inv.due || "—"}</span>
+                                      {(() => {
+                                        if (!inv.due || inv.due === "—" || inv.status === "Paid") return null;
+                                        if (inv.status === "Overdue") {
+                                          return (
+                                            <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                              Overdue
+                                            </span>
+                                          );
+                                        }
+                                        const dueDate = new Date(inv.due);
+                                        const today = new Date();
+                                        today.setHours(0, 0, 0, 0);
+                                        if (dueDate < today) {
+                                          return (
+                                            <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                              Overdue
+                                            </span>
+                                          );
+                                        }
+                                        return null;
+                                      })()}
+                                    </div>
+                                  </td>
                                   <td className="px-5 py-3 text-right font-semibold">₹{(inv.amount || 0).toLocaleString("en-IN")}</td>
                                   <td className="px-5 py-3 text-right text-emerald-600 font-semibold">₹{(inv.paid || 0).toLocaleString("en-IN")}</td>
                                   <td className="px-5 py-3 text-right">
@@ -1553,19 +1936,38 @@ function CustomerProfile() {
                                       {inv.status}
                                     </StatusBadge>
                                   </td>
-                                  <td className="px-5 py-3 text-center">
+                                  <td className="px-5 py-3 text-center flex items-center justify-center gap-1.5">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        setSelectedInvoice(inv);
+                                        setIsInvoiceOpen(true);
+                                      }}
+                                      className="h-7 w-7 p-0 hover:bg-muted rounded-full cursor-pointer shrink-0"
+                                      title="Open Invoice PDF"
+                                    >
+                                      <Receipt className="h-3.5 w-3.5 text-emerald-600" />
+                                    </Button>
                                     {isPending ? (
                                       <Button
                                         size="sm"
                                         variant="outline"
-                                        className="h-7 text-[11px] gap-1 border-emerald-500/40 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 cursor-pointer"
-                                        onClick={() => handleClearPayment(inv.id)}
+                                        className="h-7 text-[11px] gap-1 border-emerald-500/40 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 cursor-pointer font-bold shrink-0"
+                                        onClick={() => {
+                                          setClearingInvoice({
+                                            id: inv.id,
+                                            amount: inv.amount,
+                                            currentDue: balance,
+                                          });
+                                          setClearAmountInput(String(balance));
+                                        }}
                                       >
-                                        <CheckCircle2 className="h-3 w-3" />
+                                        <CreditCard className="h-3 w-3" />
                                         Clear
                                       </Button>
                                     ) : (
-                                      <span className="text-[11px] text-muted-foreground font-medium">Cleared</span>
+                                      <span className="text-[11px] text-muted-foreground font-medium shrink-0">Cleared</span>
                                     )}
                                   </td>
                                 </tr>
@@ -1589,6 +1991,180 @@ function CustomerProfile() {
                       </table>
                     </div>
                   </Card>
+
+                  {/* Single Invoice Clearance Dialog */}
+                  <Dialog open={!!clearingInvoice} onOpenChange={(open) => !open && setClearingInvoice(null)}>
+                    <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                      {clearingInvoice && (
+                        <div className="space-y-4">
+                          <DialogHeader>
+                            <DialogTitle className="text-base font-bold text-foreground">
+                              Clear Due Payment — {clearingInvoice.id}
+                            </DialogTitle>
+                            <DialogDescription className="text-xs text-muted-foreground">
+                              Enter clearance amount for this specific invoice
+                            </DialogDescription>
+                          </DialogHeader>
+
+                          <div className="rounded-lg border bg-muted/30 p-3 space-y-1.5 text-xs">
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground font-medium">Invoice Number:</span>
+                              <span className="font-mono font-bold text-primary">{clearingInvoice.id}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground font-medium">Current Active Due:</span>
+                              <span className="font-bold text-destructive text-sm">
+                                ₹{clearingInvoice.currentDue.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="space-y-3">
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-semibold text-foreground/70">Payment Clearance Amount (₹)</label>
+                              <Input
+                                type="number"
+                                value={clearAmountInput}
+                                onChange={(e) => setClearAmountInput(e.target.value)}
+                                className="h-9 text-xs font-bold"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-semibold text-foreground/70">Payment Method</label>
+                              <Select value={clearMethod} onValueChange={setClearMethod}>
+                                <SelectTrigger className="h-9 text-xs">
+                                  <SelectValue placeholder="Payment Method" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="UPI">UPI</SelectItem>
+                                  <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                                  <SelectItem value="Cash">Cash</SelectItem>
+                                  <SelectItem value="Cheque">Cheque</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </div>
+
+                          <div className="flex justify-end gap-2 pt-2 border-t">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setClearingInvoice(null)}
+                              className="h-9 px-4 text-xs font-bold cursor-pointer"
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={handleClearSpecificInvoice}
+                              className="h-9 px-5 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm"
+                            >
+                              Confirm Payment Clearance
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </DialogContent>
+                  </Dialog>
+
+                  {/* Global Irrespective Invoices Dialog */}
+                  <Dialog open={isGlobalPopupOpen} onOpenChange={setIsGlobalPopupOpen}>
+                    <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                      <div className="space-y-4">
+                        <DialogHeader>
+                          <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
+                            <Sparkles className="h-5 w-5 text-primary" /> Irrespective Invoices Payment
+                          </DialogTitle>
+                          <DialogDescription className="text-xs text-muted-foreground">
+                            Lump sum payment clearance for {customer.name}. Automatically settles oldest active due invoices.
+                          </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="rounded-lg border bg-destructive/5 border-destructive/20 p-3 space-y-1.5 text-xs">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground font-medium">Customer Total Due:</span>
+                            <span className="font-black text-destructive text-sm">
+                              ₹{totalPending.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground font-medium">Active Invoices:</span>
+                            <span className="font-bold text-foreground">{pendingInvoices.length}</span>
+                          </div>
+                        </div>
+
+                        <div className="space-y-3">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-semibold text-foreground/70">
+                                Due Amount to Receive <span className="text-destructive">*</span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setGlobalClearAmount(String(totalPending))}
+                                className="text-[10px] text-primary hover:underline font-bold cursor-pointer"
+                              >
+                                Receive Full Due (₹{totalPending.toLocaleString("en-IN")})
+                              </button>
+                            </div>
+                            <Input
+                              type="number"
+                              placeholder="Enter amount to clear"
+                              value={globalClearAmount}
+                              onChange={(e) => setGlobalClearAmount(e.target.value)}
+                              className="h-9 text-xs font-bold"
+                            />
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">
+                              Remaining Payment Expected Date (When he wants to pay remaining)
+                            </label>
+                            <Input
+                              type="date"
+                              value={globalNextPaymentDate}
+                              onChange={(e) => setGlobalNextPaymentDate(e.target.value)}
+                              className="h-9 text-xs"
+                            />
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">Payment Channel</label>
+                            <Select value={globalPaymentMethod} onValueChange={setGlobalPaymentMethod}>
+                              <SelectTrigger className="h-9 text-xs">
+                                <SelectValue placeholder="Bank Transfer" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                                <SelectItem value="UPI">UPI</SelectItem>
+                                <SelectItem value="Cash">Cash</SelectItem>
+                                <SelectItem value="Cheque">Cheque</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-2 border-t">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsGlobalPopupOpen(false)}
+                            className="h-9 px-4 text-xs font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={handleGlobalPaymentClearance}
+                            className="h-9 px-5 text-xs font-bold bg-[#1a2744] text-white hover:bg-[#1a2744]/90 cursor-pointer shadow-sm"
+                          >
+                            Clear Payment & Schedule Next
+                          </Button>
+                        </div>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               );
             })()}
@@ -1607,6 +2183,7 @@ function CustomerProfile() {
                       <th className="px-4 py-2.5 font-medium">Scheduled</th>
                       <th className="px-4 py-2.5 font-medium">Technician</th>
                       <th className="px-4 py-2.5 font-medium">Status</th>
+                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1646,11 +2223,24 @@ function CustomerProfile() {
                             {s.status}
                           </StatusBadge>
                         </td>
+                        <td className="px-4 py-3 text-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedServiceDetailsPopup(s);
+                            }}
+                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                            title="View Service Performance Details"
+                          >
+                            <Eye className="h-4 w-4 text-primary" />
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                     {serviceList.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="p-10 text-center text-muted-foreground">
+                        <td colSpan={7} className="p-10 text-center text-muted-foreground">
                           No service records for this customer.
                         </td>
                       </tr>
@@ -1659,6 +2249,243 @@ function CustomerProfile() {
                 </table>
               </div>
             </Card>
+
+            {/* Service History Details Dialog */}
+            <Dialog 
+              open={!!selectedServiceDetailsPopup} 
+              onOpenChange={(open) => !open && setSelectedServiceDetailsPopup(null)}
+            >
+              <DialogContent className="sm:max-w-lg p-5 bg-card border-border max-h-[85vh] overflow-y-auto">
+                {selectedServiceDetailsPopup && (() => {
+                  const s = selectedServiceDetailsPopup;
+                  const isCompleted = s.status === "Completed";
+                  
+                  // Generate mock values based on service call details
+                  const baseDate = s.scheduled ? s.scheduled.split(" ")[0] : "2026-08-03";
+                  const startWorkTime = `${baseDate} 09:15`;
+                  const endWorkTime = `${baseDate} 11:45`;
+                  const workHours = "2.5 hours";
+                  const linkedInvoice = `INV-${s.id.split("-")[1] || "9912"}`;
+                  
+                  // Billed details
+                  const isAmcOrWarranty = s.type.includes("AMC") || s.type.includes("Warranty");
+                  const billedParts = isAmcOrWarranty ? "None (Covered under AMC)" : "RO Membrane + Carbon Filter";
+                  const billedAmount = isAmcOrWarranty ? 0 : 2500;
+                  const amountCollected = billedAmount;
+                  const collectionMethod = isAmcOrWarranty ? "N/A" : "UPI";
+                  const officeSubmitTime = isAmcOrWarranty ? "N/A" : `${baseDate} 16:30`;
+
+                  return (
+                    <div className="space-y-4">
+                      <DialogHeader>
+                        <div className="flex justify-between items-start">
+                          <DialogTitle className="text-base font-bold text-foreground">
+                            Service Call Details — {s.id}
+                          </DialogTitle>
+                          <StatusBadge tone={s.status === "Completed" ? "success" : "info"}>
+                            {s.status}
+                          </StatusBadge>
+                        </div>
+                        <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                          Performance, tracking and billing report for the service ticket.
+                        </DialogDescription>
+                      </DialogHeader>
+
+                      {/* Service Profile Summary */}
+                      <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20 text-xs">
+                        <div>
+                          <span className="text-muted-foreground font-medium block">Service Type</span>
+                          <span className="font-bold text-foreground">{s.type}</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground font-medium block">Technician</span>
+                          <span className="font-bold text-foreground">{s.tech}</span>
+                        </div>
+                        <div className="col-span-2 border-t pt-2 mt-1">
+                          <span className="text-muted-foreground font-medium block">Scheduled Date / Time</span>
+                          <span className="font-semibold text-foreground">{s.scheduled}</span>
+                        </div>
+                      </div>
+
+                      {/* Working Hours & Timeline section */}
+                      <div className="rounded-lg border p-3.5 space-y-3">
+                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                          <Wrench className="h-3.5 w-3.5 text-primary" /> Performance & Time Tracking
+                        </h4>
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <span className="text-muted-foreground font-medium block">Work Commenced</span>
+                            <span className="font-semibold text-foreground">{startWorkTime}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground font-medium block">Work Completed</span>
+                            <span className="font-semibold text-foreground">{isCompleted ? endWorkTime : "—"}</span>
+                          </div>
+                          <div className="col-span-2 border-t pt-2 mt-1 flex justify-between items-center">
+                            <span className="text-muted-foreground font-medium">Total Working Duration:</span>
+                            <span className="font-bold text-foreground bg-primary/10 px-2 py-0.5 rounded text-[11px]">
+                              {isCompleted ? workHours : "In Progress"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Service Completed Location */}
+                      <div className="rounded-lg border p-3.5 space-y-3">
+                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-primary" /> Service Completed Location
+                        </h4>
+                        <div className="text-xs space-y-2">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <span className="text-muted-foreground font-medium block">Coordinates</span>
+                              <span className="font-mono text-foreground font-semibold">12.9716° N, 77.5946° E</span>
+                            </div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-[10px] gap-1 cursor-pointer font-bold border-primary/30 text-primary hover:bg-primary/5 shrink-0"
+                              onClick={() => window.open("https://www.google.com/maps/search/?api=1&query=12.9716,77.5946", "_blank")}
+                            >
+                              <MapPin className="h-3 w-3" /> View on Google Maps
+                            </Button>
+                          </div>
+                          <div className="border-t pt-2">
+                            <span className="text-muted-foreground font-medium block">Verified Completed Address</span>
+                            <span className="text-foreground leading-relaxed">Flat 302, Green Glen Layout, Bellandur, Bengaluru, Karnataka 560103</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Billing & Cash Collection Section */}
+                      <div className="rounded-lg border p-3.5 space-y-3">
+                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                          <Receipt className="h-3.5 w-3.5 text-primary" /> Billing & Cash Operations
+                        </h4>
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <span className="text-muted-foreground font-medium block">Billed Invoice</span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="font-mono font-bold text-primary">{linkedInvoice}</span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  // Find invoice or construct fallback
+                                  const matchingInv = invoiceList.find((i: any) => i.id === linkedInvoice) || invoiceList[0] || {
+                                    id: linkedInvoice,
+                                    customer: customer.name,
+                                    date: baseDate,
+                                    amount: billedAmount,
+                                    paid: billedAmount,
+                                    status: "Paid",
+                                    due: "—"
+                                  };
+                                  setSelectedServiceDetailsPopup(null);
+                                  setSelectedInvoice(matchingInv);
+                                  setIsInvoiceOpen(true);
+                                }}
+                                className="h-5 w-5 p-0 hover:bg-muted rounded-full cursor-pointer text-emerald-600 shrink-0"
+                                title="Open Invoice PDF"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground font-medium block">Billed Itemized Charges</span>
+                            <span className="font-medium text-foreground">{billedParts}</span>
+                          </div>
+                          <div className="border-t pt-2 mt-1">
+                            <span className="text-muted-foreground font-medium block">Amount Collected On-site</span>
+                            <span className="font-bold text-emerald-600">₹{amountCollected.toLocaleString("en-IN")}</span>
+                          </div>
+                          <div className="border-t pt-2 mt-1">
+                            <span className="text-muted-foreground font-medium block">Collection Channel</span>
+                            <span className="font-semibold text-foreground">{collectionMethod}</span>
+                          </div>
+                          <div className="col-span-2 border-t pt-2 mt-1">
+                            <span className="text-muted-foreground font-medium block">Handover Date to Office (Cash/Receipt Submitted)</span>
+                            <span className="font-semibold text-foreground">{isCompleted ? officeSubmitTime : "Pending Handover"}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Warranty / AMC QR Scan Verification */}
+                      {isAmcOrWarranty && (
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/20 p-3.5 space-y-2.5">
+                          <h4 className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                            <ShieldCheck className="h-4 w-4 text-emerald-600 animate-pulse" /> Warranty / AMC SLA Verification
+                          </h4>
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div>
+                              <span className="text-muted-foreground font-medium block">QR Code Status</span>
+                              <span className="font-bold text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded text-[10px]">Verified & Authenticated</span>
+                            </div>
+                            <div>
+                              <span className="text-muted-foreground font-medium block">QR SLA ID</span>
+                              <span className="font-mono font-semibold text-foreground">QR-SLA-48821</span>
+                            </div>
+                            <div className="col-span-2 border-t border-emerald-100/50 pt-2 mt-0.5 text-muted-foreground leading-relaxed text-[11px]">
+                              Approved via automated on-site hardware scan by <span className="font-semibold text-foreground">Suresh Nair (Service Lead)</span> at 09:18 AM.
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Technical Checklists & Quality Metrics */}
+                      {isCompleted && (
+                        <div className="rounded-lg border p-3.5 space-y-2 text-xs">
+                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 animate-pulse" /> Quality Checklist & Remarks
+                          </h4>
+                          <div className="grid grid-cols-2 gap-1.5 text-muted-foreground">
+                            <div className="flex items-center gap-1">✅ TDS Metering Checked</div>
+                            <div className="flex items-center gap-1">✅ Sediment Prefilter Cleaned</div>
+                            <div className="flex items-center gap-1">✅ Output TDS Verified</div>
+                            <div className="flex items-center gap-1">✅ Pressure Pump Checked</div>
+                          </div>
+                          <div className="border-t pt-2 mt-2 space-y-1">
+                            <span className="text-muted-foreground font-medium block">Client Feedback Note</span>
+                            <p className="italic text-muted-foreground bg-muted/30 p-2 rounded">
+                              "Technician Rahul arrived on time. The booster pump noise was fixed and RO output taste is perfect now. Highly recommended!"
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Before-Start Product Image */}
+                      <div className="rounded-lg border p-3.5 space-y-2.5">
+                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                          <Package className="h-3.5 w-3.5 text-primary" /> Before-Start Product Image
+                        </h4>
+                        <div className="space-y-1.5">
+                          <span className="text-muted-foreground text-xs block">Technician upload check (captured on job start):</span>
+                          <img 
+                            src="/ro_filter_before_service.png" 
+                            className="w-full h-40 object-cover rounded-lg border shadow-xs" 
+                            alt="Before Start Product Photo" 
+                          />
+                          <span className="text-[10px] text-muted-foreground block text-right font-mono italic">
+                            Uploaded by {s.tech} at {baseDate} 09:16
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end pt-2 border-t">
+                        <Button
+                          size="sm"
+                          onClick={() => setSelectedServiceDetailsPopup(null)}
+                          className="h-9 px-5 text-xs font-bold cursor-pointer bg-primary text-white hover:bg-primary/90"
+                        >
+                          Close Details
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </DialogContent>
+            </Dialog>
           </TabsContent>
 
           {/* AMC Contracts Tab */}
@@ -1809,19 +2636,552 @@ function CustomerProfile() {
             </Card>
           </TabsContent>
 
-          {/* Other Mock Tabs */}
-          {["payments", "complaints", "documents"].map(
-            (t) => (
-              <TabsContent key={t} value={t} className="mt-4">
-                <Card className="border-border/70">
-                  <CardContent className="p-10 text-center text-muted-foreground">
-                    <Circle className="mx-auto mb-2 h-8 w-8 opacity-30" />
-                    Detailed {t} records for {customer.name} appear here.
+          {/* Complaints Tab Content */}
+          <TabsContent value="complaints" className="mt-4">
+            <div className="space-y-6">
+              {/* Top Section: Complaint Registration & Assignment (Same Card/Section) */}
+              <div className="grid gap-6 md:grid-cols-3">
+                <Card className="md:col-span-2 border-border/70 shadow-sm">
+                  <CardHeader className="pb-3 border-b bg-muted/20">
+                    <CardTitle className="text-base font-bold flex items-center gap-2">
+                      <MessageSquareWarning className="h-5 w-5 text-destructive" />
+                      Register & Assign New Complaint
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-5">
+                    {complaintStep === 0 ? (
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <label className="text-xs font-semibold text-foreground/70">
+                            Describe Customer Complaint / Issue <span className="text-destructive">*</span>
+                          </label>
+                          <Textarea
+                            placeholder="Enter the specific details of the complaint (e.g. RO water leakage, compressor noise, bad taste)..."
+                            value={newComplaintText}
+                            onChange={(e) => setNewComplaintText(e.target.value)}
+                            rows={4}
+                            className="text-xs resize-none"
+                          />
+                        </div>
+                        <div className="flex justify-end pt-2">
+                          <Button
+                            size="sm"
+                            className="bg-primary text-white hover:bg-primary/90 font-bold text-xs gap-1.5 cursor-pointer"
+                            onClick={() => {
+                              if (!newComplaintText.trim()) {
+                                toast.error("Please enter the complaint text first");
+                                return;
+                              }
+                              setComplaintStep(1);
+                            }}
+                          >
+                            Continue to Assignment <ChevronRight className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        {/* Summary of Complaint */}
+                        <div className="p-3 rounded-lg bg-muted/40 border text-xs space-y-1.5">
+                          <div className="font-bold text-foreground">Complaint Details Preview:</div>
+                          <p className="text-muted-foreground italic leading-relaxed">"{newComplaintText}"</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">Assign Service Technician</label>
+                            <Select value={assignTech} onValueChange={setAssignTech}>
+                              <SelectTrigger className="h-9 text-xs">
+                                <SelectValue placeholder="Select Technician" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
+                                <SelectItem value="Amit Patel">Amit Patel</SelectItem>
+                                <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
+                                <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">Scheduled Visit Date</label>
+                            <Input
+                              type="date"
+                              value={assignDate}
+                              onChange={(e) => setAssignDate(e.target.value)}
+                              className="h-9 text-xs"
+                            />
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">Visit Scheduled Time</label>
+                            <Input
+                              type="time"
+                              value={assignTime}
+                              onChange={(e) => setAssignTime(e.target.value)}
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-between items-center pt-3 border-t">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                            onClick={() => setComplaintStep(0)}
+                          >
+                            <ChevronLeft className="h-4 w-4 mr-1" /> Edit Complaint Details
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm"
+                            onClick={handleCreateComplaint}
+                          >
+                            <Check className="h-4 w-4" /> Submit & Assign Complaint
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
-              </TabsContent>
-            ),
-          )}
+
+                {/* Left Side: Summary Card */}
+                <Card className="border-border/70 shadow-sm md:col-span-1">
+                  <CardHeader className="pb-2 border-b bg-muted/20">
+                    <CardTitle className="text-sm font-bold text-foreground">Complaints Summary</CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-4 space-y-3.5 text-xs">
+                    <div className="flex justify-between items-center border-b pb-2">
+                      <span className="text-muted-foreground font-medium">Total Complaints:</span>
+                      <span className="font-bold text-foreground">{complaintList.length}</span>
+                    </div>
+                    <div className="flex justify-between items-center border-b pb-2">
+                      <span className="text-muted-foreground font-medium">Open / Assigned:</span>
+                      <span className="font-bold text-amber-600">
+                        {complaintList.filter(c => c.status === "Open" || c.status === "Assigned").length}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center border-b pb-2">
+                      <span className="text-muted-foreground font-medium">In Progress:</span>
+                      <span className="font-bold text-blue-600">
+                        {complaintList.filter(c => c.status === "In Progress").length}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-muted-foreground font-medium">Resolved:</span>
+                      <span className="font-bold text-emerald-600">
+                        {complaintList.filter(c => c.status === "Resolved").length}
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Middle Section: Registered Complaints Table List */}
+              <Card className="border-border/70 shadow-sm">
+                <CardHeader className="pb-3 border-b bg-muted/20">
+                  <CardTitle className="text-base font-bold">Registered Complaint Ledger</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {complaintList.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-muted-foreground">
+                      No complaints registered for this customer.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left border-collapse">
+                        <thead>
+                          <tr className="border-b bg-muted/30 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
+                            <th className="p-3">Complaint ID</th>
+                            <th className="p-3">Registration Date</th>
+                            <th className="p-3">Complaint Description</th>
+                            <th className="p-3">Assigned Tech</th>
+                            <th className="p-3">Schedule Date / Time</th>
+                            <th className="p-3">Status</th>
+                            <th className="p-3 text-center">Track</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {complaintList.map((cmp) => {
+                            const isSelected = selectedComplaintId === cmp.id;
+                            return (
+                              <tr
+                                key={cmp.id}
+                                className={cn(
+                                  "hover:bg-muted/10 transition-colors cursor-pointer",
+                                  isSelected ? "bg-primary/5 hover:bg-primary/10 border-l-4 border-l-primary" : ""
+                                )}
+                                onClick={() => setSelectedComplaintId(cmp.id)}
+                              >
+                                <td className="p-3 font-mono font-bold text-primary">{cmp.id}</td>
+                                <td className="p-3 text-muted-foreground">{cmp.createdDate}</td>
+                                <td className="p-3 font-medium text-foreground max-w-[250px] truncate" title={cmp.complaintText}>
+                                  {cmp.complaintText}
+                                </td>
+                                <td className="p-3 text-foreground font-medium">{cmp.assignedTech || "—"}</td>
+                                <td className="p-3 text-muted-foreground">
+                                  {cmp.assignedDate && cmp.assignedTime ? `${cmp.assignedDate} @ ${cmp.assignedTime}` : "—"}
+                                </td>
+                                <td className="p-3">
+                                  <StatusBadge
+                                    tone={
+                                      cmp.status === "Resolved" ? "success"
+                                        : cmp.status === "In Progress" ? "primary"
+                                        : cmp.status === "Assigned" ? "warning"
+                                        : "info"
+                                    }
+                                  >
+                                    {cmp.status}
+                                  </StatusBadge>
+                                </td>
+                                <td className="p-3 text-center">
+                                  <Button
+                                    size="sm"
+                                    variant={isSelected ? "default" : "outline"}
+                                    className="h-7 text-[10px] py-1 px-2.5 font-bold cursor-pointer shrink-0"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedComplaintId(cmp.id);
+                                    }}
+                                  >
+                                    <Clock className="h-3 w-3 mr-1" />
+                                    {isSelected ? "Tracking Active" : "Track Ticket"}
+                                  </Button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Bottom Section: Dynamic Tracking Timeline & Status Updation */}
+              {selectedComplaintId && (() => {
+                const activeCmp = complaintList.find(c => c.id === selectedComplaintId);
+                if (!activeCmp) return null;
+
+                return (
+                  <div className="grid gap-6 md:grid-cols-3">
+                    {/* Status Updation Form */}
+                    <Card className="border-border/70 shadow-sm md:col-span-1 h-fit">
+                      <CardHeader className="pb-3 border-b bg-muted/20">
+                        <CardTitle className="text-sm font-bold text-foreground">
+                          Log Status Update — {activeCmp.id}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-4 space-y-4 text-xs">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-foreground/70">Change Status To</label>
+                          <Select
+                            value={statusUpdateVal}
+                            onValueChange={(val: any) => setStatusUpdateVal(val)}
+                          >
+                            <SelectTrigger className="h-9 text-xs">
+                              <SelectValue placeholder="Select Status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Assigned">Assigned</SelectItem>
+                              <SelectItem value="In Progress">In Progress</SelectItem>
+                              <SelectItem value="Resolved">Resolved</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-foreground/70">Status Update Note</label>
+                          <Textarea
+                            placeholder="Describe visit notes, parts replaced, or diagnostic details..."
+                            value={statusUpdateNote}
+                            onChange={(e) => setStatusUpdateNote(e.target.value)}
+                            rows={3}
+                            className="text-xs resize-none"
+                          />
+                        </div>
+
+                        <Button
+                          size="sm"
+                          className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm mt-1"
+                          onClick={handleLogStatusUpdate}
+                        >
+                          <Check className="h-4 w-4" /> Save Status & Update Timeline
+                        </Button>
+                      </CardContent>
+                    </Card>
+
+                    {/* Interactive Tracking Timeline */}
+                    <Card className="border-border/70 shadow-sm md:col-span-2">
+                      <CardHeader className="pb-3 border-b bg-muted/20">
+                        <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                          <Clock className="h-4 w-4 text-muted-foreground" />
+                          Complaint Tracking Timeline — {activeCmp.id}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-5">
+                        <div className="relative ml-3 space-y-4 border-l pl-6">
+                          {activeCmp.history.map((h, index) => {
+                            const isLast = index === activeCmp.history.length - 1;
+                            return (
+                              <div key={index} className="relative">
+                                <div
+                                  className={cn(
+                                    "absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background text-white shadow-sm font-bold text-[9px]",
+                                    h.status === "Resolved" ? "bg-emerald-500"
+                                      : h.status === "In Progress" ? "bg-blue-500"
+                                      : h.status === "Assigned" ? "bg-amber-500"
+                                      : "bg-info"
+                                  )}
+                                >
+                                  {h.status === "Resolved" ? <Check className="h-3 w-3" />
+                                    : h.status === "In Progress" ? <Clock className="h-3 w-3" />
+                                    : h.status === "Assigned" ? <User className="h-3 w-3" />
+                                    : <Receipt className="h-3 w-3" />}
+                                </div>
+                                <div className={cn("rounded-lg border bg-card p-3 shadow-xs", isLast ? "border-primary/45 bg-primary/2" : "")}>
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="font-bold text-xs text-foreground">
+                                      Status: {h.status}
+                                    </div>
+                                    <span className="text-[10px] text-muted-foreground font-mono">{h.date}</span>
+                                  </div>
+                                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{h.note}</p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                );
+              })()}
+            </div>
+          </TabsContent>
+
+          {/* Documents Tab Content */}
+          <TabsContent value="documents" className="mt-4">
+            <div className="space-y-6">
+              <Card className="border-border/70 shadow-xs">
+                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                  <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                    <FileText className="h-4.5 w-4.5 text-primary" />
+                    Customer Administrative Documents
+                  </h3>
+                  <Button 
+                    size="sm" 
+                    onClick={() => setIsUploadDocOpen(true)}
+                    className="cursor-pointer gap-1.5 text-xs font-bold bg-primary text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Upload Document
+                  </Button>
+                </div>
+                <CardContent className="p-0">
+                  {documentsList.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-muted-foreground">
+                      No documents uploaded for this customer.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left border-collapse">
+                        <thead>
+                          <tr className="border-b bg-muted/30 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
+                            <th className="p-3">Doc ID</th>
+                            <th className="p-3">Document Name</th>
+                            <th className="p-3">Type</th>
+                            <th className="p-3">Upload Date</th>
+                            <th className="p-3">File Size</th>
+                            <th className="p-3 text-center">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {documentsList.map((doc) => (
+                            <tr key={doc.id} className="hover:bg-muted/10 transition-colors">
+                              <td className="p-3 font-mono font-bold text-primary">{doc.id}</td>
+                              <td className="p-3 font-medium text-foreground">{doc.name}</td>
+                              <td className="p-3 text-foreground">{doc.type}</td>
+                              <td className="p-3 text-muted-foreground">{doc.uploadDate}</td>
+                              <td className="p-3 text-muted-foreground font-mono">{doc.fileSize}</td>
+                              <td className="p-3 text-center">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setSelectedViewDoc(doc)}
+                                  className="h-7 text-[10px] font-bold cursor-pointer hover:bg-primary hover:text-white"
+                                >
+                                  <Eye className="h-3 w-3 mr-1" /> View / Open
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Upload Document Modal */}
+            <Dialog open={isUploadDocOpen} onOpenChange={setIsUploadDocOpen}>
+              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                <DialogHeader>
+                  <DialogTitle className="text-base font-bold text-foreground">Upload New Document</DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                    Select a document type and enter name to simulate document storage.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4 py-2">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70">Document File Name</label>
+                    <Input
+                      placeholder="e.g. RO_Annual_Maintenance_Agreement"
+                      value={uploadDocName}
+                      onChange={(e) => setUploadDocName(e.target.value)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70">Document Category / Type</label>
+                    <Select value={uploadDocType} onValueChange={setUploadDocType}>
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue placeholder="Select Category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Warranty Certificate">Warranty Certificate</SelectItem>
+                        <SelectItem value="Purchase Invoice">Purchase Invoice</SelectItem>
+                        <SelectItem value="AMC Contract Agreement">AMC Contract Agreement</SelectItem>
+                        <SelectItem value="Service Report">Service Report</SelectItem>
+                        <SelectItem value="Other">Other Category</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsUploadDocOpen(false)}
+                    className="text-xs font-semibold hover:bg-muted cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleUploadDocument}
+                    className="bg-primary text-white hover:bg-primary/90 text-xs font-bold cursor-pointer"
+                  >
+                    Upload Document
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            {/* Document Viewer Modal */}
+            <Dialog open={!!selectedViewDoc} onOpenChange={(open) => !open && setSelectedViewDoc(null)}>
+              <DialogContent className="sm:max-w-2xl p-0 overflow-hidden bg-card border-border">
+                {selectedViewDoc && (
+                  <div className="flex flex-col h-[75vh]">
+                    <div className="p-4 border-b shrink-0 flex justify-between items-center bg-muted/20">
+                      <div>
+                        <DialogTitle className="text-sm font-bold text-foreground">
+                          Document Viewer — {selectedViewDoc.name}
+                        </DialogTitle>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          ID: {selectedViewDoc.id} | Size: {selectedViewDoc.fileSize}
+                        </span>
+                      </div>
+                      <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-0 text-[10px]">
+                        {selectedViewDoc.type}
+                      </Badge>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-8 bg-muted/30 flex justify-center items-center">
+                      {/* Simulated Document Sheet */}
+                      <div className="w-full max-w-md bg-white border border-border shadow-md rounded-lg p-6 font-serif text-slate-800 space-y-6 relative overflow-hidden select-none">
+                        {/* Decorative watermark / stamp */}
+                        <div className="absolute right-4 top-4 border-4 border-emerald-500/20 text-emerald-500/20 rounded-full font-sans uppercase font-black text-xs p-2 transform rotate-12 tracking-widest text-center select-none leading-none">
+                          SERVICE 360<br />VERIFIED
+                        </div>
+
+                        <div className="text-center border-b pb-4">
+                          <h2 className="text-xl font-bold uppercase tracking-wider text-slate-900">SERVICE360 OFFICIAL ARCHIVE</h2>
+                          <p className="text-[9px] font-sans text-slate-500 uppercase tracking-widest mt-1">Digital Document Repository Statement</p>
+                        </div>
+
+                        <div className="space-y-3 font-sans text-[11px] leading-relaxed">
+                          <div className="grid grid-cols-2 gap-2 border-b pb-2">
+                            <div>
+                              <span className="text-slate-400 font-medium block">CUSTOMER NAME</span>
+                              <span className="font-bold text-slate-900 uppercase">{customer.name}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400 font-medium block">REGISTRATION ID</span>
+                              <span className="font-mono font-bold text-slate-900">{customer.id}</span>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 border-b pb-2">
+                            <div>
+                              <span className="text-slate-400 font-medium block">DOCUMENT CLASSIFICATION</span>
+                              <span className="font-bold text-slate-800">{selectedViewDoc.type}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400 font-medium block">UPLOADED TIMESTAMP</span>
+                              <span className="font-semibold text-slate-800">{selectedViewDoc.uploadDate}</span>
+                            </div>
+                          </div>
+
+                          <div className="py-2">
+                            <span className="text-slate-400 font-medium block mb-1">SYSTEM STATEMENT & VERIFICATION NOTES</span>
+                            <p className="text-slate-600 bg-slate-50 p-2.5 rounded border leading-relaxed italic text-[10px]">
+                              "This digital record validates the associated service parameters, hardware contracts, and warranty covenants registered on our platform. Handled and verified securely by the service agent console under transaction hash 360-TXT-{selectedViewDoc.id.split("-")[1]}."
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-between items-end border-t pt-4 text-[10px] font-sans text-slate-500">
+                          <div>
+                            <span>Generated: {new Date().toISOString().split("T")[0]}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="block border-b pb-1 font-semibold text-slate-900 italic font-serif">Secure Platform Console</span>
+                            <span className="text-[8px] uppercase tracking-wider">AUTHORIZED E-SIGNATURE</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-3 border-t shrink-0 flex justify-end gap-2 bg-muted/10">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSelectedViewDoc(null)}
+                        className="text-xs font-bold cursor-pointer"
+                      >
+                        Close Preview
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          toast.success(`Started downloading ${selectedViewDoc.name}...`);
+                        }}
+                        className="bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold cursor-pointer gap-1"
+                      >
+                        Download PDF
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </DialogContent>
+            </Dialog>
+          </TabsContent>
 
           <TabsContent value="ledger" className="mt-4">
             <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
@@ -1957,23 +3317,58 @@ function CustomerProfile() {
           </TabsContent>
 
           <TabsContent value="notes" className="mt-4">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardHeader>
-                <CardTitle className="text-base">Additional Notes</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm">
-                {customer.note ? (
-                  <p className="whitespace-pre-wrap leading-relaxed text-foreground bg-muted/20 p-4 rounded-lg border border-border">
-                    {customer.note}
-                  </p>
-                ) : (
-                  <div className="p-10 text-center text-muted-foreground">
-                    <Circle className="mx-auto mb-2 h-8 w-8 opacity-30" />
-                    No additional notes recorded for this customer.
+            <div className="grid gap-6 md:grid-cols-3">
+              {/* Note Logging Form Card (1/3 width) */}
+              <Card className="border-border/70 shadow-sm md:col-span-1 h-fit">
+                <CardHeader className="pb-3 border-b bg-muted/20">
+                  <CardTitle className="text-sm font-bold text-foreground">Log New Note</CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 space-y-4 text-xs">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70">Note Description / Content</label>
+                    <Textarea
+                      placeholder="Write administrative details, client preference remarks, or internal logs..."
+                      value={newNoteText}
+                      onChange={(e) => setNewNoteText(e.target.value)}
+                      rows={6}
+                      className="text-xs resize-none"
+                    />
                   </div>
-                )}
-              </CardContent>
-            </Card>
+                  <Button
+                    size="sm"
+                    className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm"
+                    onClick={handleAddNote}
+                  >
+                    <Plus className="h-4 w-4" /> Save Customer Note
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* Note Feed Card (2/3 width) */}
+              <Card className="border-border/70 shadow-sm md:col-span-2">
+                <CardHeader className="pb-3 border-b bg-muted/20">
+                  <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                    <FileText className="h-4 w-4 text-muted-foreground" />
+                    Customer Administrative Logs
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-5">
+                  {notesList.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-muted-foreground">
+                      No administrative notes logged for this customer.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {notesList.map((noteText, index) => (
+                        <div key={index} className="rounded-lg border bg-card p-4 shadow-xs leading-relaxed text-xs">
+                          <p className="text-foreground whitespace-pre-wrap">{noteText}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
         </Tabs>
       </div>

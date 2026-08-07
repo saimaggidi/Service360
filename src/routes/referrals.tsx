@@ -1,5 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState, useMemo, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,10 +7,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
 import {
   DataTable, StatCard, StatusBadge, AddDrawer, Field, type Column, type StatusTone,
 } from "@/components/data-primitives";
-import { Gift, Users, IndianRupee, TrendingUp, Plus, Trophy, Search } from "lucide-react";
+import { Gift, Users, IndianRupee, TrendingUp, Plus, Trophy, Search, Eye, Download } from "lucide-react";
+import { customers as mockCustomers, technicians as mockEmployees, products as mockProducts } from "@/lib/mock-data";
 
 export const Route = createFileRoute("/referrals")({
   head: () => ({
@@ -74,18 +78,236 @@ const payoutTone: Record<string, StatusTone> = {
   Paid: "success", Pending: "warning", Processing: "info",
 };
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const inr = (n: number | undefined | null) => {
+  if (n === undefined || n === null || isNaN(Number(n))) return "₹0";
+  return `₹${Number(n).toLocaleString("en-IN")}`;
+};
 
 function ReferralPage() {
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [selectedPayoutInvoice, setSelectedPayoutInvoice] = useState<any | null>(null);
 
-  const rows = referralsData.filter((r) => {
+  // Initialize with static layout default references (safely loaded during SSR)
+  const [referrals, setReferrals] = useState<Referral[]>(referralsData);
+  const [partners, setPartners] = useState<any[]>(partnersData);
+
+  // Defer localStorage updates to post-mount useEffect to prevent hydration mismatch crashes
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("referrals_list");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setReferrals(parsed);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+
+    try {
+      const saved = localStorage.getItem("partners_list");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setPartners(parsed);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, []);
+
+  // Add Referral Drawer form states
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [referrerType, setReferrerType] = useState("Customer");
+  
+  const [customerSearchQuery, setCustomerSearchQuery] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  
+  const [employeeSearchQuery, setEmployeeSearchQuery] = useState("");
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
+  
+  const [referredBy, setReferredBy] = useState("");
+  const [referredByPhone, setReferredByPhone] = useState("");
+  const [leadName, setLeadName] = useState("");
+  const [leadPhone, setLeadPhone] = useState("");
+  const [leadCity, setLeadCity] = useState("");
+  
+  const [productSearchQuery, setProductSearchQuery] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState("");
+  const [dealValue, setDealValue] = useState("");
+  const [rewardRate, setRewardRate] = useState("5");
+  const [notes, setNotes] = useState("");
+
+  // Search based search query filters
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearchQuery.trim().toLowerCase();
+    const list = mockCustomers || [];
+    return list.filter(c => 
+      c && c.name && (
+        !q || 
+        c.name.toLowerCase().includes(q) || 
+        (c.phone && c.phone.includes(q))
+      )
+    );
+  }, [customerSearchQuery]);
+
+  const filteredEmployees = useMemo(() => {
+    const q = employeeSearchQuery.trim().toLowerCase();
+    const list = mockEmployees || [];
+    return list.filter(t => 
+      t && t.name && (
+        !q || 
+        t.name.toLowerCase().includes(q) || 
+        (t.phone && t.phone.includes(q))
+      )
+    );
+  }, [employeeSearchQuery]);
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearchQuery.trim().toLowerCase();
+    const list = mockProducts || [];
+    return list.filter(p => 
+      p && p.name && (
+        !q || 
+        p.name.toLowerCase().includes(q)
+      )
+    );
+  }, [productSearchQuery]);
+
+  // Main Referral filtering rows
+  const rows = referrals.filter((r) => {
+    if (!r) return false;
     const q = query.trim().toLowerCase();
-    const okQ = !q || [r.referrer, r.lead, r.phone, r.city, r.id].some((v) => v.toLowerCase().includes(q));
+    const okQ = !q || [r.referrer, r.lead, r.phone, r.city, r.id].some((v) => v && typeof v === "string" && v.toLowerCase().includes(q));
     const okS = status === "all" || r.status === status;
     return okQ && okS;
   });
+
+  const handleAddReferral = () => {
+    if (!referredBy.trim()) {
+      toast.error("Please enter or select a referrer name");
+      return;
+    }
+    if (!leadName.trim() || !leadPhone.trim()) {
+      toast.error("Referred lead name and phone number are required");
+      return;
+    }
+
+    const refId = `REF-${Math.floor(3200 + Math.random() * 1000)}`;
+    const val = parseFloat(dealValue) || 0;
+    const rate = parseFloat(rewardRate) || 5;
+    const rewardAmt = Math.round(val * (rate / 100));
+
+    // 1. Replicate/Create for referrals profile page
+    const newReferral: Referral = {
+      id: refId,
+      referrer: referredBy.trim(),
+      referrerType: referrerType,
+      lead: leadName.trim(),
+      phone: leadPhone.trim(),
+      city: leadCity.trim() || "N/A",
+      product: selectedProduct || "Custom Product",
+      date: new Date().toISOString().split("T")[0],
+      value: val,
+      reward: rewardAmt,
+      status: "New"
+    };
+
+    const updatedReferrals = [newReferral, ...referrals];
+    setReferrals(updatedReferrals);
+    localStorage.setItem("referrals_list", JSON.stringify(updatedReferrals));
+
+    // 2. Replicate/update advocates lists
+    let partnerExists = partners.find(p => p.name.toLowerCase() === referredBy.trim().toLowerCase());
+    let updatedPartners = [...partners];
+    if (partnerExists) {
+      updatedPartners = partners.map(p => {
+        if (p.name.toLowerCase() !== referredBy.trim().toLowerCase()) return p;
+        return {
+          ...p,
+          refs: p.refs + 1,
+          earned: p.earned + rewardAmt
+        };
+      });
+    } else {
+      updatedPartners.push({
+        id: `PRT-0${partners.length + 1}`,
+        name: referredBy.trim(),
+        type: referrerType,
+        refs: 1,
+        converted: 0,
+        earned: rewardAmt,
+        tier: "Bronze"
+      });
+    }
+    setPartners(updatedPartners);
+    localStorage.setItem("partners_list", JSON.stringify(updatedPartners));
+
+    // 3. Generate one lead in leads table
+    const getLeadsFromStorage = (): any[] => {
+      const saved = localStorage.getItem("leads_list");
+      const defaults = typeof window !== "undefined" ? [] : []; // leads rows fallback
+      return saved ? JSON.parse(saved) : defaults;
+    };
+    const currentLeads = getLeadsFromStorage();
+    const newLeadId = `L${currentLeads.length + 101}`;
+    
+    const newLeadItem = {
+      id: newLeadId,
+      sl: String(currentLeads.length + 1).padStart(2, "0"),
+      customer: leadName.trim(),
+      phone: leadPhone.trim(),
+      address: leadCity.trim() || "N/A",
+      product: selectedProduct || "Custom Product",
+      followUp: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB"),
+      status: "Interested" as const
+    };
+
+    const newLeadDetail = {
+      id: newLeadId,
+      customer: leadName.trim(),
+      phone: leadPhone.trim(),
+      address: leadCity.trim() || "N/A",
+      product: selectedProduct || "Custom Product",
+      followUp: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB"),
+      status: "Interested",
+      source: `Referral (${referredBy.trim()})`,
+      dealValue: val,
+      createdDate: new Date().toISOString().split("T")[0],
+      notes: [{ 
+        id: 1, 
+        type: "system", 
+        content: `Lead created via Referral by ${referredBy.trim()} (${referrerType}). Notes: ${notes}`, 
+        date: new Date().toLocaleString() 
+      }],
+      quotations: [],
+      tasks: [],
+    };
+
+    const updatedLeads = [...currentLeads, newLeadItem];
+    localStorage.setItem("leads_list", JSON.stringify(updatedLeads));
+    localStorage.setItem(`lead_${newLeadId}`, JSON.stringify(newLeadDetail));
+
+    toast.success(`Referral logged successfully! Generated Lead ID: ${newLeadId}.`);
+    
+    // Reset Form
+    setReferredBy("");
+    setReferredByPhone("");
+    setLeadName("");
+    setLeadPhone("");
+    setLeadCity("");
+    setSelectedCustomerId("");
+    setSelectedEmployeeId("");
+    setSelectedProduct("");
+    setDealValue("");
+    setRewardRate("5");
+    setNotes("");
+    setIsAddOpen(false);
+  };
 
   const columns: Column<Referral>[] = [
     {
@@ -94,7 +316,7 @@ function ReferralPage() {
         <div className="flex items-center gap-2.5">
           <Avatar className="h-8 w-8">
             <AvatarFallback className="bg-primary/10 text-primary text-[11px] font-semibold">
-              {r.referrer.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+              {(r.referrer || "").split(" ").map((w) => w[0]).slice(0, 2).join("")}
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">
@@ -121,17 +343,20 @@ function ReferralPage() {
     {
       key: "action", header: "", align: "right",
       cell: (r) => (
-        <Button variant="outline" size="sm" asChild>
-          <Link to="/referrals/$id" params={{ id: r.id }}>
-            View
-          </Link>
+        <Button 
+          variant="outline" 
+          size="sm" 
+          onClick={() => navigate({ to: "/referrals/$id", params: { id: r.id } })}
+          className="cursor-pointer"
+        >
+          View
         </Button>
       ),
     },
   ];
 
-  const totalRewards = referralsData.reduce((s, r) => s + r.reward, 0);
-  const converted = referralsData.filter((r) => r.status === "Converted").length;
+  const totalRewards = referrals.reduce((s, r) => s + (Number(r.reward) || 0), 0);
+  const converted = referrals.filter((r) => r.status === "Converted").length;
 
   return (
     <AppShell
@@ -140,43 +365,202 @@ function ReferralPage() {
       actions={
         <AddDrawer
           title="Add Referral"
-          description="Log a new referral from a customer, technician or channel partner."
+          description="Log a new referral from a customer, employee, technician or guest advocate."
           submitLabel="Save Referral"
-          trigger={<Button><Plus className="h-4 w-4" />Add Referral</Button>}
+          open={isAddOpen}
+          onOpenChange={setIsAddOpen}
+          onSave={handleAddReferral}
+          onCancel={() => setIsAddOpen(false)}
+          trigger={<Button onClick={() => setIsAddOpen(true)} className="cursor-pointer"><Plus className="h-4 w-4" />Add Referral</Button>}
         >
-          <Field label="Referred By" required>
-            <Input placeholder="Customer / Technician / Partner name" />
-          </Field>
           <Field label="Referrer Type" required>
-            <Select defaultValue="Customer">
+            <Select value={referrerType} onValueChange={(val) => {
+              setReferrerType(val);
+              setReferredBy("");
+              setReferredByPhone("");
+              setSelectedCustomerId("");
+              setSelectedEmployeeId("");
+            }}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="Customer">Customer</SelectItem>
                 <SelectItem value="Technician">Technician</SelectItem>
-                <SelectItem value="Partner">Channel Partner</SelectItem>
                 <SelectItem value="Employee">Employee</SelectItem>
+                <SelectItem value="Partner">Channel Partner</SelectItem>
+                <SelectItem value="Guest">Guest Advocate</SelectItem>
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Referred Lead Name" required><Input placeholder="Company / person name" /></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Phone" required><Input placeholder="+91 " /></Field>
-            <Field label="City"><Input placeholder="City" /></Field>
+
+          {referrerType === "Customer" && (
+            <div className="space-y-4 border p-3 rounded-lg bg-muted/20">
+              <Field label="Search Customer (Name or Phone)">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input 
+                    placeholder="Type customer name or number..." 
+                    value={customerSearchQuery}
+                    onChange={(e) => setCustomerSearchQuery(e.target.value)}
+                    className="pl-8 bg-background h-9"
+                  />
+                </div>
+              </Field>
+              <Field label="Select Existing Customer" required>
+                <Select value={selectedCustomerId} onValueChange={(id) => {
+                  setSelectedCustomerId(id);
+                  const found = mockCustomers.find(c => c.id === id);
+                  if (found) {
+                    setReferredBy(found.name);
+                    setReferredByPhone(found.phone || "");
+                  }
+                }}>
+                  <SelectTrigger className="bg-background h-9">
+                    <SelectValue placeholder="Select a customer..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredCustomers.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">No customers found</div>
+                    ) : (
+                      filteredCustomers.map(c => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name} ({c.phone || "No phone"})
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+          )}
+
+          {(referrerType === "Technician" || referrerType === "Employee") && (
+            <div className="space-y-4 border p-3 rounded-lg bg-muted/20">
+              <Field label="Search Employee/Technician (Name or Phone)">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input 
+                    placeholder="Type name or number..." 
+                    value={employeeSearchQuery}
+                    onChange={(e) => setEmployeeSearchQuery(e.target.value)}
+                    className="pl-8 bg-background h-9"
+                  />
+                </div>
+              </Field>
+              <Field label="Select Employee/Technician" required>
+                <Select value={selectedEmployeeId} onValueChange={(id) => {
+                  setSelectedEmployeeId(id);
+                  const found = mockEmployees.find(t => t.id === id);
+                  if (found) {
+                    setReferredBy(found.name);
+                    setReferredByPhone(found.phone || "");
+                  }
+                }}>
+                  <SelectTrigger className="bg-background h-9">
+                    <SelectValue placeholder="Select staff..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredEmployees.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">No staff found</div>
+                    ) : (
+                      filteredEmployees.map(t => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.name} ({t.phone || "No phone"})
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+          )}
+
+          {(referrerType === "Guest" || referrerType === "Partner") && (
+            <div className="space-y-4 border p-3 rounded-lg bg-muted/20">
+              <Field label="Referrer Name" required>
+                <Input 
+                  placeholder="Enter name" 
+                  value={referredBy} 
+                  onChange={(e) => setReferredBy(e.target.value)}
+                  className="bg-background h-9"
+                />
+              </Field>
+              <Field label="Referrer Phone">
+                <Input 
+                  placeholder="Enter phone number" 
+                  value={referredByPhone} 
+                  onChange={(e) => setReferredByPhone(e.target.value)}
+                  className="bg-background h-9"
+                />
+              </Field>
+            </div>
+          )}
+
+          <div className="border-t pt-4 my-2 space-y-4">
+            <Field label="Referred Lead Name" required>
+              <Input placeholder="Company / person name" value={leadName} onChange={(e) => setLeadName(e.target.value)} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Phone" required>
+                <Input placeholder="+91 " value={leadPhone} onChange={(e) => setLeadPhone(e.target.value)} />
+              </Field>
+              <Field label="City">
+                <Input placeholder="City" value={leadCity} onChange={(e) => setLeadCity(e.target.value)} />
+              </Field>
+            </div>
+
+            {/* Product selection search based */}
+            <div className="space-y-3 p-3 border rounded-lg bg-muted/10">
+              <Field label="Search Product Interest">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input 
+                    placeholder="Type to filter products..." 
+                    value={productSearchQuery}
+                    onChange={(e) => setProductSearchQuery(e.target.value)}
+                    className="pl-8 bg-background h-9 text-xs"
+                  />
+                </div>
+              </Field>
+              <Field label="Select Product" required>
+                <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+                  <SelectTrigger className="bg-background h-9 text-xs">
+                    <SelectValue placeholder="Choose a product..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredProducts.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">No products found</div>
+                    ) : (
+                      filteredProducts.map(p => (
+                        <SelectItem key={p.name} value={p.name} className="text-xs">
+                          {p.name} (₹{((p && p.price) || 0).toLocaleString("en-IN")})
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Expected Deal Value">
+                <Input placeholder="0" inputMode="numeric" value={dealValue} onChange={(e) => setDealValue(e.target.value)} />
+              </Field>
+              <Field label="Reward Rate (%)">
+                <Input placeholder="5" inputMode="numeric" value={rewardRate} onChange={(e) => setRewardRate(e.target.value)} />
+              </Field>
+            </div>
+            <Field label="Notes">
+              <Input placeholder="Context about the referral" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </Field>
           </div>
-          <Field label="Product Interest"><Input placeholder="e.g. HVAC — CoolBreeze 2T" /></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Expected Deal Value"><Input placeholder="0" inputMode="numeric" /></Field>
-            <Field label="Reward %"><Input placeholder="5" inputMode="numeric" /></Field>
-          </div>
-          <Field label="Notes"><Input placeholder="Context about the referral" /></Field>
         </AddDrawer>
       }
     >
       <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Total Referrals" value={String(referralsData.length)} hint="This quarter" icon={Gift} tone="primary" />
-          <StatCard label="Active Partners" value={String(partnersData.length)} hint="Customers, techs & partners" icon={Users} tone="info" />
-          <StatCard label="Converted" value={`${converted}`} hint={`${Math.round((converted / referralsData.length) * 100)}% conversion`} icon={TrendingUp} tone="success" />
+          <StatCard label="Total Referrals" value={String(referrals.length)} hint="This quarter" icon={Gift} tone="primary" />
+          <StatCard label="Active Partners" value={String(partners.length)} hint="Customers, techs & partners" icon={Users} tone="info" />
+          <StatCard label="Converted" value={`${converted}`} hint={`${Math.round((converted / referrals.length) * 100)}% conversion`} icon={TrendingUp} tone="success" />
           <StatCard label="Rewards Payable" value={inr(totalRewards)} hint="Across all approved referrals" icon={IndianRupee} tone="warning" />
         </div>
 
@@ -220,14 +604,14 @@ function ReferralPage() {
 
           <TabsContent value="partners" className="mt-4">
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {partnersData.map((p, i) => (
+              {partners.map((p, i) => (
                 <Card key={p.id} className="border-border/70 shadow-[var(--shadow-elegant)]">
                   <CardContent className="p-4">
                     <div className="flex items-start gap-3">
                       <div className="relative">
                         <Avatar className="h-11 w-11">
                           <AvatarFallback className="bg-primary/10 text-primary font-semibold">
-                            {p.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                            {(p.name || "").split(" ").map((w: string) => w[0]).slice(0, 2).join("")}
                           </AvatarFallback>
                         </Avatar>
                         {i < 3 && (
@@ -257,10 +641,13 @@ function ReferralPage() {
                       ))}
                     </div>
                     <div className="mt-3 flex gap-2">
-                      <Button variant="outline" size="sm" className="flex-1" asChild>
-                        <Link to="/referrals/$id" params={{ id: p.id }}>
-                          View
-                        </Link>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="flex-1 cursor-pointer"
+                        onClick={() => navigate({ to: "/referrals/$id", params: { id: p.id } })}
+                      >
+                        View
                       </Button>
                       <Button size="sm" className="flex-1"><Trophy className="h-4 w-4" />Reward</Button>
                     </div>
@@ -280,6 +667,19 @@ function ReferralPage() {
                 { key: "mode", header: "Mode", cell: (p) => <span className="text-muted-foreground">{p.mode}</span> },
                 { key: "amount", header: "Amount", align: "right", cell: (p) => inr(p.amount) },
                 { key: "status", header: "Status", cell: (p) => <StatusBadge tone={payoutTone[p.status]}>{p.status}</StatusBadge> },
+                {
+                  key: "action", header: "Action", align: "center",
+                  cell: (p) => (
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => setSelectedPayoutInvoice(p)}
+                      className="h-7 text-xs font-bold cursor-pointer hover:bg-primary hover:text-white gap-1"
+                    >
+                      <Eye className="h-3 w-3" /> View
+                    </Button>
+                  )
+                }
               ]}
               hideCheckbox={true}
               showSlNo={true}
@@ -287,6 +687,90 @@ function ReferralPage() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Payout Invoice Dialog */}
+      <Dialog open={!!selectedPayoutInvoice} onOpenChange={(open) => !open && setSelectedPayoutInvoice(null)}>
+        <DialogContent className="sm:max-w-md p-0 overflow-hidden bg-card border-border">
+          {selectedPayoutInvoice && (
+            <div className="flex flex-col">
+              <div className="p-4 border-b shrink-0 flex justify-between items-center bg-muted/20">
+                <div>
+                  <DialogTitle className="text-sm font-bold text-foreground">
+                    Payout Invoice Receipt
+                  </DialogTitle>
+                  <span className="text-[10px] text-muted-foreground font-mono">
+                    Transaction Receipt ID: {selectedPayoutInvoice.id}
+                  </span>
+                </div>
+                <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-0 text-[10px]">
+                  {selectedPayoutInvoice.status}
+                </Badge>
+              </div>
+
+              <div className="p-6 space-y-6 text-xs bg-muted/5 font-sans">
+                {/* Styled Receipt Statement */}
+                <div className="border rounded-lg bg-white p-4 space-y-4 shadow-xs relative overflow-hidden">
+                  <div className="absolute right-3 top-3 border border-emerald-500/20 text-emerald-500/20 rounded font-black text-[9px] p-1 transform rotate-12 tracking-widest text-center">
+                    PAID OUT
+                  </div>
+
+                  <div className="text-center border-b pb-3">
+                    <h4 className="font-bold text-slate-800 tracking-wider">SERVICE360 COMMISSION DISBURSEMENT</h4>
+                    <p className="text-[9px] text-slate-400">LOYALTY & INCENTIVE REWARDS STATEMENT</p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex justify-between border-b pb-1.5">
+                      <span className="text-slate-400">REFERRER/PARTNER:</span>
+                      <span className="font-bold text-slate-800">{selectedPayoutInvoice.partner}</span>
+                    </div>
+                    <div className="flex justify-between border-b pb-1.5">
+                      <span className="text-slate-400">SETTLEMENT PERIOD:</span>
+                      <span className="font-semibold text-slate-700">{selectedPayoutInvoice.period}</span>
+                    </div>
+                    <div className="flex justify-between border-b pb-1.5">
+                      <span className="text-slate-400">DISBURSEMENT MODE:</span>
+                      <span className="font-semibold text-slate-700">{selectedPayoutInvoice.mode}</span>
+                    </div>
+                    <div className="flex justify-between border-b pb-1.5">
+                      <span className="text-slate-400">DISBURSED AMOUNT:</span>
+                      <span className="font-mono font-bold text-emerald-600 text-sm">{inr(selectedPayoutInvoice.amount)}</span>
+                    </div>
+                    <div className="flex justify-between pt-1">
+                      <span className="text-slate-400">TRANSACTION HASH:</span>
+                      <span className="font-mono text-slate-500">TXN-360-PAY-{(selectedPayoutInvoice.id || "").split("-")[1] || selectedPayoutInvoice.id}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-center text-[10px] text-muted-foreground leading-relaxed italic">
+                  "This receipt validates the electronic settlement process handled by the partner commission ledger. Verified under auth hash system standard protocols."
+                </p>
+              </div>
+
+              <div className="p-3 border-t shrink-0 flex justify-end gap-2 bg-muted/10">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedPayoutInvoice(null)}
+                  className="text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    toast.success(`Receipt for ${selectedPayoutInvoice.id} downloaded successfully!`);
+                  }}
+                  className="bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold cursor-pointer gap-1"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download PDF
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

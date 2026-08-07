@@ -212,24 +212,28 @@ const groups: MasterGroup[] = [
         mrp: 22500, sell: 18500, cost: 12200, tax: "GST 18%", uom: "PCS",
         hsn: "8421", warrantyMonths: 12, stock: 42, reorder: 10,
         specs: [["Capacity", "8 L"], ["Purification", "RO+UV+UF"], ["Power", "60 W"]],
+        referralRewardType: "Fixed Amount", referralRewardValue: 500,
       }],
       ["SolarMax 3kW", "3 kW rooftop kit", "#F59E0B", false, {
         brand: "Luminous", category: "Solar", sku: "SM-3K",
         mrp: 218000, sell: 189000, cost: 142000, tax: "GST 12%", uom: "SET",
         hsn: "8541", warrantyMonths: 60, stock: 8, reorder: 3,
         specs: [["Peak", "3 kW"], ["Panels", "8 × 375W"], ["Inverter", "Grid-tie"]],
+        referralRewardType: "Percentage", referralRewardValue: 5,
       }],
       ["ChillPro 1.5T Inverter", "1.5-ton inverter split AC", "#10B981", false, {
         brand: "Daikin", category: "HVAC", sku: "CP-1.5T-INV",
         mrp: 52000, sell: 44900, cost: 33200, tax: "GST 28%", uom: "PCS",
         hsn: "8415", warrantyMonths: 12, stock: 24, reorder: 6,
         specs: [["Tonnage", "1.5 T"], ["Star", "5★"], ["Refrigerant", "R32"]],
+        referralRewardType: "Fixed Amount", referralRewardValue: 1200,
       }],
       ["SecureCam Dome 4MP", "4MP indoor dome", "#8B5CF6", false, {
         brand: "Hikvision", category: "CCTV", sku: "SCD-4MP",
         mrp: 5600, sell: 4200, cost: 2600, tax: "GST 18%", uom: "PCS",
         hsn: "8525", warrantyMonths: 24, stock: 156, reorder: 30,
         specs: [["Resolution", "4 MP"], ["Lens", "2.8 mm"], ["IR", "30 m"]],
+        referralRewardType: "Percentage", referralRewardValue: 10,
       }],
     ])},
     { key: "model", name: "Product Model Master", description: "Model variants under each product", icon: Boxes, kind: "productModel", rows: mk("MDL", [
@@ -1179,6 +1183,8 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
         ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`], ["Tax", m.tax], ["HSN", m.hsn],
         ["UoM", m.uom], ["Warranty", `${m.warrantyMonths} months`],
         ["Stock", m.stock], ["Reorder Level", m.reorder],
+        ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
+        ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : `₹${m.referralRewardValue || 0}`],
       ];
     case "sparePart":
       return [...base,
@@ -1295,6 +1301,7 @@ function MasterFormSheet({ open, master, row, onClose }: {
                 {master.kind === "product" && <TabsTrigger value="pricing">Pricing & Tax</TabsTrigger>}
                 {master.kind === "product" && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
                 {master.kind === "product" && <TabsTrigger value="specs">Specs & Warranty</TabsTrigger>}
+                {master.kind === "product" && <TabsTrigger value="referral">Referral</TabsTrigger>}
                 {master.kind === "sparePart" && <TabsTrigger value="pricing">Pricing & Stock</TabsTrigger>}
                 {master.kind === "sparePart" && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
                 {master.kind === "sparePart" && <TabsTrigger value="specs">Specs & Renewal Period</TabsTrigger>}
@@ -1317,6 +1324,9 @@ function MasterFormSheet({ open, master, row, onClose }: {
               )}
               {master.kind === "product" && (
                 <TabsContent value="specs" className="mt-4"><ProductSpecsForm row={row} /></TabsContent>
+              )}
+              {master.kind === "product" && (
+                <TabsContent value="referral" className="mt-4"><ReferralForm row={row} /></TabsContent>
               )}
               {master.kind === "sparePart" && (
                 <TabsContent value="specs" className="mt-4"><SparePartSpecsForm row={row} /></TabsContent>
@@ -1422,7 +1432,7 @@ function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
           <Field label="Code" required><Input defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} /></Field>
           {master.kind !== "product" && <Field label="Display Order"><Input type="number" defaultValue={row?.order ?? (master.rows.length + 1) * 10} /></Field>}
         </div>
-        <Field label={master.kind === "sparePart" ? "Spare part name" : "Product name"} required>
+        <Field label={(master.kind as string) === "sparePart" ? "Spare part name" : "Product name"} required>
           <Input placeholder="AquaPure X7" defaultValue={row?.name} />
         </Field>
         <div className={master.kind === "product" ? "grid grid-cols-3 gap-3" : "grid grid-cols-2 gap-3"}>
@@ -1454,7 +1464,7 @@ function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
               </Field>
             </>
           )}
-          {master.kind === "sparePart" && (
+          {(master.kind as string) === "sparePart" && (
             <Field label="Parent product" required>
               <Select defaultValue={row?.meta?.parentProduct ?? "AquaPure X7"}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1673,6 +1683,48 @@ function ProductSpecsForm({ row }: { row?: MasterRow }) {
         </div>
       </Section>
     </div>
+  );
+}
+
+function ReferralForm({ row }: { row?: MasterRow }) {
+  const [rewardType, setRewardType] = useState(row?.meta?.referralRewardType || "Fixed Amount");
+  
+  return (
+    <Section title="Referral Settings" hint="Configure referral reward details for this product">
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Reward Type" required>
+          <Select 
+            defaultValue={rewardType} 
+            onValueChange={setRewardType}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="Fixed Amount">Fixed Amount</SelectItem>
+              <SelectItem value="Percentage">Percentage (%)</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        
+        <Field label={rewardType === "Percentage" ? "Reward Value (%)" : "Reward Value (₹)"} required>
+          <div className="relative">
+            {rewardType !== "Percentage" && (
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
+            )}
+            <Input 
+              type="number" 
+              className={rewardType !== "Percentage" ? "pl-7" : "pr-7"} 
+              defaultValue={row?.meta?.referralRewardValue} 
+              placeholder="0"
+            />
+            {rewardType === "Percentage" && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">%</span>
+            )}
+          </div>
+        </Field>
+      </div>
+    </Section>
   );
 }
 
