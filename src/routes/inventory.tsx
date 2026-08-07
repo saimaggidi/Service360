@@ -101,7 +101,9 @@ const initialProducts = [
       { name: "BLR-Main", qty: 25 },
       { name: "HYD-Regional", qty: 10 },
       { name: "CHN-Regional", qty: 7 }
-    ]
+    ],
+    referralRewardType: "Fixed Amount",
+    referralRewardValue: 500
   },
   {
     id: "PRD-102",
@@ -126,7 +128,9 @@ const initialProducts = [
       { name: "BLR-Main", qty: 4 },
       { name: "HYD-Regional", qty: 3 },
       { name: "CHN-Regional", qty: 1 }
-    ]
+    ],
+    referralRewardType: "Percentage",
+    referralRewardValue: 5
   },
   {
     id: "PRD-103",
@@ -151,7 +155,9 @@ const initialProducts = [
       { name: "BLR-Main", qty: 90 },
       { name: "HYD-Regional", qty: 45 },
       { name: "CHN-Regional", qty: 21 }
-    ]
+    ],
+    referralRewardType: "Percentage",
+    referralRewardValue: 10
   },
   {
     id: "PRD-104",
@@ -176,7 +182,9 @@ const initialProducts = [
       { name: "BLR-Main", qty: 15 },
       { name: "HYD-Regional", qty: 6 },
       { name: "CHN-Regional", qty: 3 }
-    ]
+    ],
+    referralRewardType: "Fixed Amount",
+    referralRewardValue: 1200
   },
   {
     id: "PRD-105",
@@ -200,7 +208,9 @@ const initialProducts = [
     warehouses: [
       { name: "BLR-Main", qty: 2 },
       { name: "HYD-Regional", qty: 1 }
-    ]
+    ],
+    referralRewardType: "Fixed Amount",
+    referralRewardValue: 5000
   },
   {
     id: "PRD-106",
@@ -221,7 +231,9 @@ const initialProducts = [
     image: "https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?w=600&auto=format&fit=crop&q=80",
     specs: [["Capacity Rating", "5 kVA / 4500 W"], ["Battery Voltage", "96 VDC"], ["Waveform Type", "Pure Sine Wave"]],
     description: "Online double-conversion UPS for critical backup power infrastructure.",
-    warehouses: []
+    warehouses: [],
+    referralRewardType: "Percentage",
+    referralRewardValue: 8
   }
 ];
 
@@ -1055,7 +1067,9 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
       if (item) {
         setFormData({
           ...item,
-          spares: item.spares || [["", 1, 12]]
+          spares: item.spares || [["", 1, 12]],
+          referralRewardType: item.referralRewardType || "Fixed Amount",
+          referralRewardValue: item.referralRewardValue || 0
         });
       } else {
         // Initial values for ADD mode
@@ -1088,7 +1102,9 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
             color: "White",
             warrantyType: "Manufacturer",
             trackSerials: false,
-            allowNegative: false
+            allowNegative: false,
+            referralRewardType: "Fixed Amount",
+            referralRewardValue: 0
           });
         } else if (type === "spare") {
           setFormData({
@@ -1174,6 +1190,7 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                 <TabsTrigger value="pricing">{type === "product" ? "Pricing & Tax" : "Pricing & Stock"}</TabsTrigger>
                 <TabsTrigger value="inventory">Inventory</TabsTrigger>
                 <TabsTrigger value="specs">{type === "product" ? "Specs & Warranty" : "Specs & Renewal"}</TabsTrigger>
+                {type === "product" && <TabsTrigger value="referral">Referral</TabsTrigger>}
               </TabsList>
 
               {/* BASICS TAB */}
@@ -1397,6 +1414,47 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                   </>
                 )}
               </TabsContent>
+
+              {type === "product" && (
+                <TabsContent value="referral" className="mt-4">
+                  <FormSection title="Referral Settings" hint="Configure referral reward details for this product">
+                    <div className="grid grid-cols-2 gap-4">
+                      <Field label="Reward Type" required>
+                        <Select 
+                          value={formData.referralRewardType || "Fixed Amount"} 
+                          onValueChange={val => setFormData({ ...formData, referralRewardType: val })}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Fixed Amount">Fixed Amount</SelectItem>
+                            <SelectItem value="Percentage">Percentage (%)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      
+                      <Field label={(formData.referralRewardType || "Fixed Amount") === "Percentage" ? "Reward Value (%)" : "Reward Value (₹)"} required>
+                        <div className="relative">
+                          {(formData.referralRewardType || "Fixed Amount") !== "Percentage" && (
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
+                          )}
+                          <Input 
+                            type="number" 
+                            className={(formData.referralRewardType || "Fixed Amount") !== "Percentage" ? "pl-7" : "pr-7"} 
+                            value={formData.referralRewardValue !== undefined ? formData.referralRewardValue : ""} 
+                            onChange={e => setFormData({ ...formData, referralRewardValue: Number(e.target.value) })}
+                            placeholder="0"
+                          />
+                          {(formData.referralRewardType || "Fixed Amount") === "Percentage" && (
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">%</span>
+                          )}
+                        </div>
+                      </Field>
+                    </div>
+                  </FormSection>
+                </TabsContent>
+              )}
             </Tabs>
           ) : (
             /* SERVICE & PRICING FORM */
@@ -1538,7 +1596,9 @@ function InventoryViewSheet({ open, type, item, onClose, onEdit, onDuplicate }: 
                   ["HSN Code", item.hsn],
                   ["Unit (UoM)", item.uom],
                   ["Warranty Period", `${item.warrantyMonths || 12} Months`],
-                  ["Warranty Scope Type", item.warrantyType || "Manufacturer"]
+                  ["Warranty Scope Type", item.warrantyType || "Manufacturer"],
+                  ["Referral Reward Type", item.referralRewardType || "Fixed Amount"],
+                  ["Referral Reward Value", (item.referralRewardType || "Fixed Amount") === "Percentage" ? `${item.referralRewardValue || 0}%` : `₹${item.referralRewardValue || 0}`]
                 ].map(([k, v], i) => (
                   <div key={i} className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs">
                     <span className="text-muted-foreground font-semibold uppercase tracking-wider">{k}</span>

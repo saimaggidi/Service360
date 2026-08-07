@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -99,7 +99,7 @@ const onboardedAccounts = [
   { id: "CUS-1006", name: "Prakash Industries", phone: "+91 98765 11122", address: "Rajajinagar Industrial Town, Bengaluru" },
 ];
 
-const initialPartRecords: PartSaleRecord[] = [
+export const initialPartRecords: PartSaleRecord[] = [
   {
     id: "SPT-1001",
     sl: "01",
@@ -243,6 +243,7 @@ type ViewMode = "table" | "card";
 
 /* ─────────────────── Page Component ─────────────────── */
 function ServicePartsTrackerPage() {
+  const router = useRouter();
   const [records, setRecords] = useState<PartSaleRecord[]>(() => {
     if (typeof window === "undefined") return initialPartRecords;
     const saved = localStorage.getItem("service_parts_tracker_list");
@@ -1100,7 +1101,39 @@ function ServicePartsTrackerPage() {
                 </div>
               )}
 
-              <div className="flex gap-2 justify-end pt-2">
+              <div className="flex gap-2 justify-end pt-2 flex-wrap">
+                {selectedRecord.customerCategory === "Onboarded" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1 text-xs font-bold bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900/50"
+                    onClick={() => {
+                      const matchingAccount = onboardedAccounts.find(
+                        (acc) => acc.name === selectedRecord.customerName || acc.phone === selectedRecord.customerPhone
+                      );
+                      const onboardedCustId = matchingAccount ? matchingAccount.id : "CUS-1001";
+                      router.navigate({ to: "/customers/$id", params: { id: onboardedCustId } });
+                      setSelectedRecord(null);
+                    }}
+                  >
+                    <UserCheck className="h-3.5 w-3.5" /> Open Profile
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1 text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50"
+                    onClick={() => {
+                      router.navigate({ 
+                        to: "/guests/$phone", 
+                        params: { phone: selectedRecord.customerPhone } 
+                      });
+                      setSelectedRecord(null);
+                    }}
+                  >
+                    <User className="h-3.5 w-3.5" /> View Profile
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="outline"

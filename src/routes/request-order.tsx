@@ -365,15 +365,7 @@ function RequestOrderPage() {
                         >
                           <Eye className="h-3.5 w-3.5" /> View
                         </Button>
-                        {r.status === "Pending" && (
-                          <Button
-                            size="sm"
-                            className="h-8 text-xs font-bold gap-1 bg-primary text-white hover:bg-primary/90 cursor-pointer"
-                            onClick={() => handleConvertToPurchase(r)}
-                          >
-                            Convert to Purchase <ArrowRight className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
+
                       </td>
                     </tr>
                   ))}

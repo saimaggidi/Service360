@@ -671,6 +671,11 @@ function DuePaymentsPage() {
                             ) : (
                               <div className="flex items-center gap-1.5">
                                 <span>{inv.expectedClearanceDate}</span>
+                                {inv.expectedClearanceDate < todayStr && (
+                                  <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                    Overdue
+                                  </span>
+                                )}
                                 <button
                                   onClick={() => {
                                     setEditingInvoiceDate({ invoiceNo: inv.invoiceNo, date: inv.expectedClearanceDate });
@@ -1076,9 +1081,18 @@ function DuePaymentsPage() {
 
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground/70">
-                    Clearance Amount (How much he wants to clear) <span className="text-destructive">*</span>
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Due Amount to Receive <span className="text-destructive">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setGlobalClearAmount(String(selectedCustomerRecord.totalDueAmount))}
+                      className="text-[10px] text-primary hover:underline font-bold cursor-pointer"
+                    >
+                      Receive Full Due (₹{selectedCustomerRecord.totalDueAmount.toLocaleString("en-IN")})
+                    </button>
+                  </div>
                   <Input
                     type="number"
                     placeholder="Enter amount to clear"

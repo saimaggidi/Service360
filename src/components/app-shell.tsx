@@ -35,6 +35,7 @@ import {
   Warehouse,
   Gift,
   Target,
+  ReceiptText,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -97,6 +98,7 @@ const nav: NavSection[] = [
       { title: "Sales", url: "/sales", icon: BarChart3, permission: "view_leads" },
       { title: "Quotations", url: "/quotations", icon: FileText, permission: "view_leads" },
       { title: "Billing", url: "/billing", icon: Receipt, permission: "generate_invoices" },
+      { title: "Credit Notes", url: "/credit-notes", icon: ReceiptText, permission: "generate_invoices" },
       { title: "Referrals", url: "/referrals", icon: Gift, permission: "view_leads" },
     ],
   },
