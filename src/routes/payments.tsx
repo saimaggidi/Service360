@@ -3,9 +3,16 @@ import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { payments as mockPayments } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -61,7 +68,9 @@ interface PaymentItem {
   date: string;
   ref: string;
   status: string;
-  type?: "Credit" | "Debit";
+  type: "Credit" | "Debit";
+  category: "Sale Payment" | "Advance Payment" | "Due Cleared" | "Spare Parts Sale" | "Expenses" | "Spare Parts Purchase" | "Refund" | "Payout";
+  remarks?: string;
 }
 
 /* ─────────────────── Helper tone mapper ─────────────────── */
@@ -72,6 +81,23 @@ function getPaymentStatusTone(status: string): StatusTone {
 }
 
 type ViewMode = "table" | "card";
+
+const initialPayments: PaymentItem[] = [
+  { id: "TXN-1001", invoice: "INV-9911", customer: "Acme Manufacturing", method: "Bank Transfer", amount: 245000, date: "2026-07-20", ref: "UTR7823910", status: "Success", type: "Credit", category: "Sale Payment", remarks: "Final milestone payment for industrial HVAC installation" },
+  { id: "TXN-1002", invoice: "INV-9912", customer: "Green Valley Apts", method: "UPI", amount: 34000, date: "2026-07-19", ref: "UPI-6621902", status: "Success", type: "Credit", category: "Advance Payment", remarks: "50% advance for water filter AMC contract renewal" },
+  { id: "TXN-1003", invoice: "INV-9914", customer: "Blue Star Hotels", method: "Card", amount: 392000, date: "2026-07-18", ref: "CRD-9928", status: "Success", type: "Credit", category: "Due Cleared", remarks: "Cleared outstanding balance for hospital grade chillers" },
+  { id: "TXN-1004", invoice: "INV-9910", customer: "Prakash Industries", method: "Cheque", amount: 875000, date: "2026-07-17", ref: "CHQ-8829", status: "Pending", type: "Credit", category: "Sale Payment", remarks: "Commercial setup deployment fees" },
+  { id: "TXN-1005", invoice: "EXP-3001", customer: "Rent & Utilities", method: "Bank Transfer", amount: 45000, date: "2026-07-16", ref: "UTR9928311", status: "Success", type: "Debit", category: "Expenses", remarks: "Office rent and warehouse electricity bill" },
+  { id: "TXN-1006", invoice: "PUR-2044", customer: "Techno Distribution", method: "Bank Transfer", amount: 120000, date: "2026-07-15", ref: "UTR8829311", status: "Success", type: "Debit", category: "Spare Parts Purchase", remarks: "Bulk procurement of compressor units and filters" },
+  { id: "TXN-1007", invoice: "INV-9918", customer: "Sunrise Hospital", method: "UPI", amount: 15000, date: "2026-07-14", ref: "UPI-8829103", status: "Success", type: "Credit", category: "Spare Parts Sale", remarks: "Supplied medical Grade copper coils and connectors" },
+  { id: "TXN-1008", invoice: "RFD-4001", customer: "Metro Residency", method: "UPI", amount: 8500, date: "2026-07-13", ref: "UPI-9928311", status: "Success", type: "Debit", category: "Refund", remarks: "Refunded service booking deposit on client request cancellation" },
+  { id: "TXN-1009", invoice: "INV-9919", customer: "Blue Star Hotels", method: "Bank Transfer", amount: 145000, date: "2026-07-12", ref: "UTR8829000", status: "Success", type: "Credit", category: "Due Cleared", remarks: "Annual service package billing clearance" },
+  { id: "TXN-1010", invoice: "EXP-3002", customer: "Fuel & Travel", method: "Cash", amount: 12500, date: "2026-07-11", ref: "CSH-0992", status: "Success", type: "Debit", category: "Expenses", remarks: "Technician conveyance allowance payout" },
+  { id: "TXN-1011", invoice: "INV-9921", customer: "Priya Nair", method: "UPI", amount: 62000, date: "2026-07-10", ref: "UPI-7711209", status: "Success", type: "Credit", category: "Advance Payment", remarks: "AMC advance for apartment cooling systems" },
+  { id: "TXN-1012", invoice: "PUR-2045", customer: "Aakash Tooling Corp", method: "Bank Transfer", amount: 68000, date: "2026-07-09", ref: "UTR8819022", status: "Success", type: "Debit", category: "Spare Parts Purchase", remarks: "Procured copper pipe cutter and manifold gauge tools" },
+  { id: "TXN-1013", invoice: "INV-9923", customer: "Sunrise Hospital", method: "Bank Transfer", amount: 180000, date: "2026-07-08", ref: "UTR8819033", status: "Success", type: "Credit", category: "Sale Payment", remarks: "Chiller replacement work billing" },
+  { id: "TXN-1014", invoice: "EXP-3003", customer: "Marketing Agency", method: "Card", amount: 30000, date: "2026-07-07", ref: "CRD-8829", status: "Success", type: "Debit", category: "Expenses", remarks: "SEO and digital advertising monthly retainer" },
+];
 
 function PaymentsPage() {
   const [activeTab, setActiveTab] = useState<"transactions" | "ledger">("transactions");
@@ -97,17 +123,22 @@ function PaymentsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Default payments array enriched with type
-  const paymentsList: PaymentItem[] = useMemo(() => {
-    return mockPayments.map((p, idx) => ({
-      ...p,
-      type: idx % 4 === 3 ? "Debit" : "Credit",
-    }));
-  }, []);
+  // Payments list state loaded from localStorage or seeded with initialPayments
+  const [paymentsList, setPaymentsList] = useState<PaymentItem[]>(() => {
+    if (typeof window === "undefined") return initialPayments;
+    const saved = localStorage.getItem("service360_payments_data");
+    return saved ? JSON.parse(saved) : initialPayments;
+  });
+
+  // Additional Filter State
+  const [categoryFilter, setCategoryFilter] = useState("all");
+
+  // Selected Transaction for Dialog Detail View
+  const [viewTransaction, setViewTransaction] = useState<PaymentItem | null>(null);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [q, methodFilter, statusFilter, datePreset, customFromDate, customToDate]);
+  }, [q, methodFilter, statusFilter, datePreset, customFromDate, customToDate, categoryFilter]);
 
   /* ───────────── Safe Date Filtering Logic ───────────── */
   const matchesDateRange = (dateStr: string, preset: string, fromStr: string, toStr: string): boolean => {
@@ -160,6 +191,7 @@ function PaymentsPage() {
         p.id.toLowerCase().includes(q.toLowerCase()) ||
         p.customer.toLowerCase().includes(q.toLowerCase()) ||
         p.invoice.toLowerCase().includes(q.toLowerCase()) ||
+        (p.remarks && p.remarks.toLowerCase().includes(q.toLowerCase())) ||
         p.ref.toLowerCase().includes(q.toLowerCase());
 
       const matchesMethod =
@@ -170,9 +202,15 @@ function PaymentsPage() {
 
       const matchesDate = matchesDateRange(p.date, datePreset, customFromDate, customToDate);
 
-      return matchesSearch && matchesMethod && matchesStatus && matchesDate;
+      const matchesCategory =
+        categoryFilter === "all" ||
+        (categoryFilter === "Credit" && p.type === "Credit") ||
+        (categoryFilter === "Debit" && p.type === "Debit") ||
+        p.category.toLowerCase() === categoryFilter.toLowerCase();
+
+      return matchesSearch && matchesMethod && matchesStatus && matchesDate && matchesCategory;
     });
-  }, [paymentsList, q, methodFilter, statusFilter, datePreset, customFromDate, customToDate]);
+  }, [paymentsList, q, methodFilter, statusFilter, datePreset, customFromDate, customToDate, categoryFilter]);
 
   /* ───────────── Pagination Computation ───────────── */
   const totalItems = filteredPayments.length;
@@ -365,6 +403,25 @@ function PaymentsPage() {
                     </SelectContent>
                   </Select>
 
+                  {/* Transaction Category Filter */}
+                  <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                    <SelectTrigger className="h-10 w-full sm:w-44 bg-background border-border/70 text-xs">
+                      <SelectValue placeholder="All Categories" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Categories</SelectItem>
+                      <SelectItem value="Credit">Incoming (Credit)</SelectItem>
+                      <SelectItem value="Debit">Outgoing (Debit)</SelectItem>
+                      <SelectItem value="sale payment">Sale Payments</SelectItem>
+                      <SelectItem value="advance payment">Advance Payments</SelectItem>
+                      <SelectItem value="due cleared">Due Cleared</SelectItem>
+                      <SelectItem value="spare parts sale">Spare Parts Sale</SelectItem>
+                      <SelectItem value="expenses">Operating Expenses</SelectItem>
+                      <SelectItem value="spare parts purchase">Parts Purchases</SelectItem>
+                      <SelectItem value="refund">Customer Refunds</SelectItem>
+                    </SelectContent>
+                  </Select>
+
                   {/* Date Filter Dropdown */}
                   <Select value={datePreset} onValueChange={setDatePreset}>
                     <SelectTrigger className="h-10 w-full sm:w-44 bg-background border-border/70 text-xs">
@@ -455,29 +512,51 @@ function PaymentsPage() {
                         <th className="px-4 py-3">Payment #</th>
                         <th className="px-4 py-3">Invoice</th>
                         <th className="px-4 py-3">Customer</th>
+                        <th className="px-4 py-3">Category</th>
                         <th className="px-4 py-3">Method</th>
                         <th className="px-4 py-3 text-right">Amount</th>
                         <th className="px-4 py-3">Date</th>
                         <th className="px-4 py-3">Reference</th>
                         <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-center">Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {paginatedPayments.map((r) => (
-                        <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30">
+                        <tr key={r.id} className="border-b last:border-0 align-middle hover:bg-muted/30">
                           <td className="px-4 py-4 font-mono font-bold text-primary">{r.id}</td>
                           <td className="px-4 py-4 font-mono text-xs text-muted-foreground">{r.invoice}</td>
                           <td className="px-4 py-4 font-semibold text-foreground">{r.customer}</td>
                           <td className="px-4 py-4">
+                            <Badge variant="outline" className={cn(
+                              "text-[10px] font-semibold border-0 py-0.5 px-2",
+                              r.type === "Debit" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
+                            )}>
+                              {r.category}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-4">
                             <StatusBadge tone="muted">{r.method}</StatusBadge>
                           </td>
-                          <td className="px-4 py-4 text-right font-bold text-foreground">
-                            ₹{r.amount.toLocaleString("en-IN")}
+                          <td className="px-4 py-4 text-right font-black">
+                            <span className={r.type === "Debit" ? "text-rose-600" : "text-emerald-600"}>
+                              {r.type === "Debit" ? "-" : "+"}₹{r.amount.toLocaleString("en-IN")}
+                            </span>
                           </td>
                           <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.date}</td>
                           <td className="px-4 py-4 font-mono text-xs text-muted-foreground">{r.ref}</td>
                           <td className="px-4 py-4">
                             <StatusBadge tone={getPaymentStatusTone(r.status)}>{r.status}</StatusBadge>
+                          </td>
+                          <td className="px-4 py-4 text-center">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setViewTransaction(r)}
+                              className="h-7 text-[10px] font-extrabold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs"
+                            >
+                              View Invoice
+                            </Button>
                           </td>
                         </tr>
                       ))}
@@ -756,6 +835,110 @@ function PaymentsPage() {
           </TabsContent>
         </Tabs>
       </div>
+      {/* View Transaction / Invoice Details Dialog Pop-up */}
+      <Dialog open={!!viewTransaction} onOpenChange={(v) => !v && setViewTransaction(null)}>
+        <DialogContent className="sm:max-w-[480px] bg-card border-border shadow-xl">
+          <DialogHeader className="pb-3 border-b">
+            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-primary shrink-0" />
+              Payment Transaction Details
+            </DialogTitle>
+          </DialogHeader>
+
+          {viewTransaction && (
+            <div className="space-y-4 pt-3 text-xs">
+              {/* Receipt Reference Banner */}
+              <div className="flex justify-between items-center rounded-lg bg-muted/40 p-3.5 border">
+                <div>
+                  <span className="text-[9px] font-bold text-muted-foreground uppercase block">Transaction Reference ID</span>
+                  <span className="text-sm font-mono font-extrabold text-foreground">{viewTransaction.id}</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[9px] font-bold text-muted-foreground uppercase block">Payment Status</span>
+                  <StatusBadge tone={getPaymentStatusTone(viewTransaction.status)}>{viewTransaction.status}</StatusBadge>
+                </div>
+              </div>
+
+              {/* Detail Items List */}
+              <div className="space-y-3 rounded-lg border p-4 bg-muted/5">
+                <div className="grid grid-cols-2 gap-y-3.5 gap-x-4">
+                  <div>
+                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Customer</span>
+                    <span className="font-semibold text-foreground text-sm mt-0.5 block">{viewTransaction.customer}</span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Related Invoice</span>
+                    <span className="font-mono font-bold text-primary text-sm mt-0.5 block">{viewTransaction.invoice}</span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Transaction Category</span>
+                    <span className="mt-0.5 block">
+                      <Badge variant="outline" className={cn(
+                        "text-[10px] font-semibold border-0 py-0.5 px-2",
+                        viewTransaction.type === "Debit" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
+                      )}>
+                        {viewTransaction.category} ({viewTransaction.type === "Debit" ? "Outgoing" : "Incoming"})
+                      </Badge>
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Payment Method</span>
+                    <span className="font-semibold text-foreground mt-0.5 block">{viewTransaction.method}</span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Transaction Date</span>
+                    <span className="font-medium text-slate-700 mt-0.5 block">{viewTransaction.date}</span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Payment Reference</span>
+                    <span className="font-mono text-slate-700 mt-0.5 block">{viewTransaction.ref}</span>
+                  </div>
+                </div>
+
+                {viewTransaction.remarks && (
+                  <div className="border-t pt-3 mt-3">
+                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Remarks / Notes</span>
+                    <p className="text-slate-600 mt-1 leading-relaxed">{viewTransaction.remarks}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Total Amount Summary Box */}
+              <div className="rounded-lg bg-primary/5 border border-primary/10 p-3.5 flex justify-between items-center text-xs">
+                <span className="font-bold text-slate-700">Total Transaction Amount</span>
+                <span className={cn(
+                  "font-black text-lg",
+                  viewTransaction.type === "Debit" ? "text-rose-600" : "text-emerald-600"
+                )}>
+                  {viewTransaction.type === "Debit" ? "-" : "+"}₹{viewTransaction.amount.toLocaleString("en-IN")}
+                </span>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-2 justify-end pt-3 border-t mt-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    toast.success("Receipt invoice downloaded successfully!");
+                  }}
+                  className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200 text-slate-700"
+                >
+                  <Download className="h-3.5 w-3.5 mr-1" />
+                  PDF Invoice
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setViewTransaction(null)}
+                  className="cursor-pointer h-9 text-xs font-bold px-4 bg-primary text-white"
+                >
+                  Close Details
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

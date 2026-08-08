@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge, Field } from "@/components/data-primitives";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import {
   Building2, Building, MapPin, UserCog, IdCard, Users, Tag, Tags, Filter as FilterIcon,
   PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Boxes, Ruler,
@@ -20,7 +21,7 @@ import {
   Warehouse, RefreshCcw, ShoppingBag, FileText, TrendingUp, CreditCard, Percent, Receipt,
   Wallet, PiggyBank, Banknote, Mail, MessageCircle, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, Palette,
-  LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft,
+  LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
   type LucideIcon,
 } from "lucide-react";
 
@@ -590,7 +591,9 @@ export function MastersPage() {
           </div>
 
           {/* Body */}
-          {view === "list" ? (
+          {activeKey === "inv-tpl" ? (
+            <InvoiceTemplatesVisualPanel />
+          ) : view === "list" ? (
             <MasterTable
               master={active}
               rows={rows}
@@ -2865,5 +2868,895 @@ function ColorForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
         <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
       </div>
     </Section>
+  );
+}
+
+/* ─────────────────── Invoice Templates Visual Selection Panel ─────────────────── */
+interface InvoiceTemplateSelection {
+  id: string;
+  name: string;
+  description: string;
+  image: string;
+  isDefault: boolean;
+  status: string;
+  type: "Sales" | "Quotation" | "Purchase";
+  layout: "A4" | "Thermal" | "Letter";
+  features: string[];
+}
+
+const dummyInvoiceData = {
+  invoiceNo: "INV-2026-7892",
+  date: "2026-08-08",
+  dueDate: "2026-08-23",
+  gstin: "29AAAAA0000A1Z5",
+  clientName: "Sunrise Hospital",
+  clientContact: "+91 99887 65432",
+  clientAddress: "Road No 2, Banjara Hills, Hyderabad, Telangana",
+  items: [
+    { desc: "Industrial HVAC Compressor Replacement", hsn: "8415", qty: 1, rate: 85000, gst: 18 },
+    { desc: "Copper Piping Installation & Charge", hsn: "7411", qty: 45, rate: 350, gst: 18 },
+    { desc: "R410A Refrigerant Gas Top-Up", hsn: "3824", qty: 8, rate: 1200, gst: 18 },
+    { desc: "Service visits and technician labor", hsn: "9987", qty: 2, rate: 2500, gst: 18 }
+  ],
+  bankName: "ICICI Bank Ltd",
+  bankBranch: "Banjara Hills, Hyderabad",
+  accountNo: "50200012345678",
+  ifsc: "ICIC0000084",
+  terms: [
+    "Payment is due within 15 days of invoice date.",
+    "Under warranty service covers only manufacturing defects.",
+    "Goods once sold will not be taken back or exchanged."
+  ]
+};
+
+function MiniatureInvoiceLayout({ templateId }: { templateId: string }) {
+  if (templateId === "TPL-01" || templateId === "TPL-Q01" || templateId === "TPL-P01") {
+    // Modern GST A4
+    return (
+      <div className="w-full h-full bg-white border border-slate-200 shadow-xs flex flex-col p-2 text-[6px] text-slate-400 font-sans space-y-1">
+        <div className="flex justify-between items-center border-b pb-1 border-slate-100">
+          <div className="flex items-center gap-0.5">
+            <div className="h-2 w-2 bg-primary rounded-xs shrink-0" />
+            <span className="font-bold text-primary text-[7px] leading-none">Synergy</span>
+          </div>
+          <span className="font-bold text-[6px] text-slate-600">TAX INVOICE</span>
+        </div>
+        <div className="flex justify-between text-[5px] text-slate-400">
+          <div>Bill To: Client Name<br />GSTIN: 29XXXX...</div>
+          <div className="text-right font-mono">Inv: INV-2026-9011<br />Date: 2026-08-08</div>
+        </div>
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="grid grid-cols-[1.5fr_0.5fr_0.5fr_0.8fr] bg-primary text-white p-0.5 rounded-xs font-bold text-[4.5px]">
+            <span>Item</span>
+            <span className="text-center">Qty</span>
+            <span className="text-right">Rate</span>
+            <span className="text-right">Total</span>
+          </div>
+          <div className="divide-y divide-slate-50 flex-1 flex flex-col justify-start">
+            <div className="grid grid-cols-[1.5fr_0.5fr_0.5fr_0.8fr] py-0.5 text-[4px] leading-tight">
+              <span className="truncate text-slate-600">HVAC Service Visit</span>
+              <span className="text-center">1</span>
+              <span className="text-right">₹3,500</span>
+              <span className="text-right text-slate-600">₹3,500</span>
+            </div>
+            <div className="grid grid-cols-[1.5fr_0.5fr_0.5fr_0.8fr] py-0.5 text-[4px] leading-tight">
+              <span className="truncate text-slate-600">Copper Coil 1/2'</span>
+              <span className="text-center">5</span>
+              <span className="text-right">₹450</span>
+              <span className="text-right text-slate-600">₹2,250</span>
+            </div>
+          </div>
+        </div>
+        <div className="border-t pt-1 flex justify-between items-center text-[5px] leading-none">
+          <div className="text-slate-300">Bank: ICICI 8812...</div>
+          <div className="text-right font-bold text-slate-700">Total: ₹5,750</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (templateId === "TPL-02" || templateId === "TPL-Q03" || templateId === "TPL-P03") {
+    // Classic Serif
+    return (
+      <div className="w-full h-full bg-stone-50 border border-stone-200 shadow-xs flex flex-col p-2 text-[6px] text-stone-400 font-serif space-y-1">
+        <div className="text-center border-b pb-1 border-stone-200">
+          <div className="font-bold text-stone-850 text-[7px] tracking-wide">SYNERGY SALES</div>
+          <div className="text-[3.5px] tracking-tight">ESTABLISHED 1998 · COMMERCIAL CONTRACTS</div>
+        </div>
+        <div className="flex justify-between text-[4.5px] border-b pb-1 border-stone-100">
+          <div>DEBTOR: Sunrise Hosp.<br />ADDRESS: Banjara Hills</div>
+          <div className="text-right">REF: QT-2026-0044<br />DATE: 08 AUG 2026</div>
+        </div>
+        <div className="flex-1 flex flex-col min-h-0 space-y-0.5">
+          <div className="border-y border-stone-300 grid grid-cols-[2fr_0.5fr_0.8fr] py-0.5 font-bold text-[5px]">
+            <span>PARTICULARS</span>
+            <span className="text-center">QTY</span>
+            <span className="text-right">TOTAL</span>
+          </div>
+          <div className="flex-1 flex flex-col justify-start">
+            <div className="grid grid-cols-[2fr_0.5fr_0.8fr] py-0.5 text-[4px] leading-tight text-stone-650">
+              <span className="truncate font-semibold">Chiller Overhaul Charge</span>
+              <span className="text-center">1</span>
+              <span className="text-right">₹12,000.00</span>
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-double border-stone-400 pt-1 flex justify-between items-center text-[5px] font-bold text-stone-850 leading-none">
+          <span>BALANCE DUE</span>
+          <span className="text-[6.5px]">₹12,000.00</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (templateId === "TPL-03" || templateId === "TPL-Q02" || templateId === "TPL-P02") {
+    // Elegant Minimalist
+    return (
+      <div className="w-full h-full bg-white border border-slate-100 shadow-xs flex flex-col p-2 text-[6px] text-slate-400 font-sans space-y-1">
+        <div className="flex justify-between items-start">
+          <div className="h-2.5 w-2.5 bg-slate-800 rounded-sm shrink-0" />
+          <div className="text-right leading-none">
+            <span className="font-bold text-slate-850 text-[6.5px] block">Invoice</span>
+            <span className="text-[3.5px] text-slate-400"># INV-772910</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-[4.5px] text-slate-400 border-t pt-1">
+          <div>
+            <span className="font-bold text-slate-650 block text-[4px] uppercase">From</span>
+            Synergy ERP Inc.
+          </div>
+          <div>
+            <span className="font-bold text-slate-650 block text-[4px] uppercase">To</span>
+            Acme Corporation
+          </div>
+        </div>
+        <div className="flex-1 flex flex-col min-h-0 border-t border-slate-100 pt-1">
+          <div className="grid grid-cols-[2.2fr_0.8fr] border-b pb-0.5 text-[4.5px] font-bold text-slate-600">
+            <span>Description</span>
+            <span className="text-right">Amount</span>
+          </div>
+          <div className="flex-1 flex flex-col justify-start">
+            <div className="grid grid-cols-[2.2fr_0.8fr] py-0.5 text-[4px] leading-tight text-slate-700">
+              <span className="truncate">Consultation & Planning</span>
+              <span className="text-right">₹4,500</span>
+            </div>
+            <div className="grid grid-cols-[2.2fr_0.8fr] py-0.5 text-[4px] leading-tight text-slate-700">
+              <span className="truncate">Integration setup</span>
+              <span className="text-right">₹1,500</span>
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-between items-center text-[5.5px] pt-1 border-t border-slate-100 font-black text-slate-900 leading-none">
+          <span>Total</span>
+          <span>₹6,000</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Thermal Receipt
+  return (
+    <div className="w-[110px] h-full bg-amber-50/10 border border-dashed border-slate-300 shadow-xs flex flex-col p-1.5 text-[5px] text-slate-600 font-mono space-y-0.5">
+      <div className="text-center leading-tight">
+        <span className="font-bold text-slate-800 text-[6px]">** POS RECEIPT **</span>
+        <div className="text-[3px]">SYNERGY ERP RETAIL</div>
+        <div className="text-[3px]">PH: +91 90000 12345</div>
+      </div>
+      <div className="border-t border-dashed border-slate-300 pt-0.5 text-[3.5px] leading-none">
+        TXN: #PMT-2910 | DATE: 2026-08-08<br />
+        CASHIER: Rahul Sharma
+      </div>
+      <div className="border-t border-dashed border-slate-300 py-0.5 flex-1 flex flex-col justify-start">
+        <div className="flex justify-between font-bold">
+          <span>ITEM</span>
+          <span>TOT</span>
+        </div>
+        <div className="flex justify-between text-[3.5px] leading-tight">
+          <span>Compressor 1.5T x1</span>
+          <span>₹8,500</span>
+        </div>
+        <div className="flex justify-between text-[3.5px] leading-tight">
+          <span>Refrigerant Gas x2</span>
+          <span>₹1,800</span>
+        </div>
+      </div>
+      <div className="border-t border-dashed border-slate-300 pt-0.5 flex justify-between font-black text-[5.5px] leading-none">
+        <span>TOTAL:</span>
+        <span>₹10,300</span>
+      </div>
+      <div className="text-center text-[3px] pt-1">
+        === THANK YOU ===
+      </div>
+    </div>
+  );
+}
+
+function LiveInvoicePreview({ templateId, data }: { templateId: string; data: typeof dummyInvoiceData }) {
+  const subtotal = data.items.reduce((acc, item) => acc + (item.qty * item.rate), 0);
+  const gstAmount = data.items.reduce((acc, item) => acc + (item.qty * item.rate * (item.gst / 100)), 0);
+  const total = subtotal + gstAmount;
+
+  if (templateId === "TPL-01" || templateId === "TPL-Q01" || templateId === "TPL-P01") {
+    // Modern GST A4
+    return (
+      <div className="w-full bg-white text-slate-800 p-8 font-sans border rounded-xl shadow-md space-y-6">
+        {/* Top Header */}
+        <div className="flex justify-between items-start border-b pb-4 border-slate-200">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="h-6 w-6 bg-primary rounded-md flex items-center justify-center text-white font-bold text-sm shrink-0">S</div>
+              <h1 className="text-xl font-black text-slate-905 tracking-tight">SYNERGY SALES & SERVICE</h1>
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1 max-w-xs leading-normal">
+              Plot #14, Electronic City, Bangalore, Karnataka - 560100<br />
+              Email: billing@synergyservice.com | Phone: +91 80 4421 9900
+            </p>
+          </div>
+          <div className="text-right space-y-1">
+            <Badge className="bg-primary text-white font-black text-[10px] px-2 py-0.5 border-0 rounded uppercase tracking-wide">
+              Tax Invoice
+            </Badge>
+            <div className="text-xs font-mono font-bold text-slate-700 mt-1">Invoice No: {data.invoiceNo}</div>
+            <div className="text-[10px] text-slate-505 font-semibold">Date: {data.date}</div>
+            <div className="text-[10px] text-slate-505 font-semibold">GSTIN: {data.gstin}</div>
+          </div>
+        </div>
+
+        {/* Billing details info */}
+        <div className="grid grid-cols-2 gap-6 text-xs">
+          <div className="space-y-1">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Billed To (Customer)</span>
+            <div className="font-bold text-slate-800 text-sm">{data.clientName}</div>
+            <div className="text-slate-600 leading-normal">{data.clientAddress}</div>
+            <div className="font-semibold text-slate-600">Contact: {data.clientContact}</div>
+          </div>
+          <div className="space-y-1 text-right sm:text-left sm:pl-8">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Shipping Location</span>
+            <div className="font-semibold text-slate-800">{data.clientName} Facility</div>
+            <div className="text-slate-600 leading-normal">{data.clientAddress}</div>
+            <div className="font-semibold text-slate-500">Due Date: {data.dueDate}</div>
+          </div>
+        </div>
+
+        {/* Itemized Table */}
+        <div className="border border-slate-202 rounded-lg overflow-hidden">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-primary text-white font-bold uppercase text-[10px] tracking-wide">
+                <th className="p-3 w-10 text-center">S.No</th>
+                <th className="p-3">Description</th>
+                <th className="p-3 w-16 text-center">HSN</th>
+                <th className="p-3 w-14 text-center">Qty</th>
+                <th className="p-3 w-24 text-right">Unit Rate</th>
+                <th className="p-3 w-16 text-center">GST %</th>
+                <th className="p-3 w-28 text-right">Total Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {data.items.map((item, idx) => (
+                <tr key={idx} className="hover:bg-slate-50/50">
+                  <td className="p-3 text-center text-slate-400 font-medium">{idx + 1}</td>
+                  <td className="p-3 font-semibold text-slate-800">{item.desc}</td>
+                  <td className="p-3 text-center font-mono text-slate-500">{item.hsn}</td>
+                  <td className="p-3 text-center font-bold text-slate-700">{item.qty}</td>
+                  <td className="p-3 text-right font-mono text-slate-600">₹{item.rate.toLocaleString("en-IN")}</td>
+                  <td className="p-3 text-center font-mono text-slate-500">{item.gst}%</td>
+                  <td className="p-3 text-right font-mono font-bold text-slate-800">
+                    ₹{(item.qty * item.rate).toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Summary total section */}
+        <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pt-4 border-t border-slate-200 text-xs">
+          <div className="space-y-1">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Bank Details</span>
+            <div className="font-semibold text-slate-700">Bank Name: {data.bankName}</div>
+            <div className="font-semibold text-slate-700">Account No: {data.accountNo}</div>
+            <div className="font-mono text-slate-600">IFSC Code: {data.ifsc} | Branch: {data.bankBranch}</div>
+          </div>
+
+          <div className="w-full sm:w-64 space-y-2 font-medium">
+            <div className="flex justify-between text-slate-600">
+              <span>Subtotal:</span>
+              <span className="font-mono">₹{subtotal.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>CGST (9%):</span>
+              <span className="font-mono">₹{(gstAmount / 2).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>SGST (9%):</span>
+              <span className="font-mono">₹{(gstAmount / 2).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-base font-black text-slate-900 border-t pt-2">
+              <span>Grand Total:</span>
+              <span className="font-mono">₹{total.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Terms and conditions */}
+        <div className="border-t pt-4 text-[10px] text-muted-foreground space-y-1">
+          <span className="font-bold text-slate-500 uppercase tracking-wide">Terms & Conditions:</span>
+          <ol className="list-decimal pl-4 space-y-0.5 leading-relaxed">
+            {data.terms.map((t, i) => (
+              <li key={i}>{t}</li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    );
+  }
+
+  if (templateId === "TPL-02" || templateId === "TPL-Q03" || templateId === "TPL-P03") {
+    // Classic Serif
+    return (
+      <div className="w-full bg-stone-50 text-stone-950 p-8 font-serif border rounded-xl shadow-md space-y-6">
+        {/* Top Header */}
+        <div className="text-center border-b-2 pb-4 border-stone-300 space-y-2">
+          <h1 className="text-2xl font-black tracking-widest text-stone-900">SYNERGY SALES & SERVICE</h1>
+          <p className="text-[10px] text-stone-600 uppercase tracking-widest font-sans">
+            ESTABLISHED 1998 · INDUSTRIAL HVAC SPECIALISTS · COMMERCIAL DIVISION
+          </p>
+          <div className="text-xs text-stone-500 font-sans mt-2">
+            Plot #14, Electronic City, Bangalore | Phone: +91 80 4421 9900
+          </div>
+        </div>
+
+        <div className="flex justify-between items-start text-xs border-b pb-4 border-stone-200">
+          <div className="space-y-1">
+            <span className="font-bold text-stone-500 uppercase font-sans text-[10px] tracking-wider block">Debtor Invoice details</span>
+            <div className="font-bold text-stone-905 text-sm">{data.clientName}</div>
+            <div className="text-stone-700 leading-normal">{data.clientAddress}</div>
+            <div className="font-semibold text-stone-700">Contact: {data.clientContact}</div>
+          </div>
+          <div className="text-right space-y-1 font-sans">
+            <div className="text-xs font-bold text-stone-800">INVOICE: {data.invoiceNo}</div>
+            <div className="text-[10px] text-stone-500">Invoice Date: {data.date}</div>
+            <div className="text-[10px] text-stone-500">Corporate GSTIN: {data.gstin}</div>
+            <div className="text-[10px] text-stone-500 font-bold">Due Date: {data.dueDate}</div>
+          </div>
+        </div>
+
+        {/* Itemized Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-y border-stone-400 font-bold uppercase text-[9px] tracking-wider text-stone-700">
+                <th className="py-2 w-10 text-center">S.No</th>
+                <th className="py-2">Particulars Description</th>
+                <th className="py-2 w-16 text-center">HSN</th>
+                <th className="py-2 w-14 text-center">Qty</th>
+                <th className="py-2 w-24 text-right">Unit Rate</th>
+                <th className="py-2 w-28 text-right font-bold">Total (₹)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {data.items.map((item, idx) => (
+                <tr key={idx}>
+                  <td className="py-3 text-center text-stone-400 font-medium">{idx + 1}</td>
+                  <td className="py-3 font-semibold text-stone-900">{item.desc}</td>
+                  <td className="py-3 text-center font-mono text-stone-500">{item.hsn}</td>
+                  <td className="py-3 text-center text-stone-700">{item.qty}</td>
+                  <td className="py-3 text-right font-mono text-stone-600">₹{item.rate.toLocaleString("en-IN")}</td>
+                  <td className="py-3 text-right font-mono font-bold text-stone-850">
+                    ₹{(item.qty * item.rate).toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Summary total section */}
+        <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pt-4 border-t border-stone-300 text-xs">
+          <div className="space-y-1">
+            <span className="font-bold text-stone-500 uppercase font-sans text-[10px] tracking-wider block">Remittance Details</span>
+            <div className="font-semibold text-stone-700">Bank: {data.bankName}</div>
+            <div className="font-semibold text-stone-700">Account: {data.accountNo}</div>
+            <div className="font-mono text-stone-600">IFSC: {data.ifsc} | Branch: {data.bankBranch}</div>
+          </div>
+
+          <div className="w-full sm:w-64 space-y-2 font-medium">
+            <div className="flex justify-between text-stone-600">
+              <span>Gross Subtotal:</span>
+              <span className="font-mono">₹{subtotal.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-stone-600">
+              <span>Central GST (9%):</span>
+              <span className="font-mono">₹{(gstAmount / 2).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-stone-600">
+              <span>State GST (9%):</span>
+              <span className="font-mono">₹{(gstAmount / 2).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-base font-black text-stone-950 border-t border-double border-stone-400 pt-2">
+              <span>Balance Remittance:</span>
+              <span className="font-mono">₹{total.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (templateId === "TPL-03" || templateId === "TPL-Q02" || templateId === "TPL-P02") {
+    // Elegant Minimalist
+    return (
+      <div className="w-full bg-white text-slate-800 p-8 font-sans border rounded-xl shadow-md space-y-6">
+        {/* Top Header */}
+        <div className="flex justify-between items-start">
+          <div className="h-8 w-8 bg-slate-900 rounded flex items-center justify-center text-white font-bold text-base shrink-0">S</div>
+          <div className="text-right leading-none space-y-1.5">
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Invoice</h1>
+            <span className="text-xs text-slate-500 font-mono block"># {data.invoiceNo}</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-8 text-xs border-y py-4 border-slate-100">
+          <div className="space-y-1">
+            <span className="font-bold text-slate-400 uppercase text-[9px] tracking-wider block">From Company</span>
+            <div className="font-bold text-slate-800 text-sm">Synergy Service Ltd.</div>
+            <div className="text-slate-600 leading-normal">Plot #14, Electronic City, Bangalore</div>
+            <div className="text-slate-505">GSTIN: {data.gstin}</div>
+          </div>
+          <div className="space-y-1">
+            <span className="font-bold text-slate-400 uppercase text-[9px] tracking-wider block">Billed to Client</span>
+            <div className="font-bold text-slate-800 text-sm">{data.clientName}</div>
+            <div className="text-slate-600 leading-normal">{data.clientAddress}</div>
+            <div className="text-slate-505">Due Date: {data.dueDate}</div>
+          </div>
+        </div>
+
+        {/* Itemized Table */}
+        <div className="space-y-3">
+          <div className="grid grid-cols-[2.5fr_0.5fr_0.8fr_1fr] border-b pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <span>Description</span>
+            <span className="text-center">Qty</span>
+            <span className="text-right">Rate</span>
+            <span className="text-right">Amount</span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {data.items.map((item, idx) => (
+              <div key={idx} className="grid grid-cols-[2.5fr_0.5fr_0.8fr_1fr] py-3 text-xs leading-normal">
+                <div>
+                  <span className="font-semibold text-slate-800 block">{item.desc}</span>
+                  <span className="text-[10px] text-slate-400 font-mono">HSN: {item.hsn} | GST: {item.gst}%</span>
+                </div>
+                <span className="text-center text-slate-700 font-semibold">{item.qty}</span>
+                <span className="text-right font-mono text-slate-600">₹{item.rate.toLocaleString("en-IN")}</span>
+                <span className="text-right font-mono font-bold text-slate-800">
+                  ₹{(item.qty * item.rate).toLocaleString("en-IN")}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Summary total section */}
+        <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pt-4 border-t border-slate-100 text-xs">
+          <div className="space-y-1 text-slate-505">
+            <span className="font-bold text-slate-400 uppercase text-[9px] tracking-wider block">Bank Details</span>
+            <div>Bank: {data.bankName} | Acc: {data.accountNo}</div>
+            <div>IFSC: {data.ifsc} | Branch: {data.bankBranch}</div>
+          </div>
+
+          <div className="w-full sm:w-64 space-y-1.5 font-medium">
+            <div className="flex justify-between text-slate-600">
+              <span>Gross:</span>
+              <span className="font-mono">₹{subtotal.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Tax (GST 18%):</span>
+              <span className="font-mono">₹{gstAmount.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-base font-black text-slate-900 border-t pt-2">
+              <span>Total Payable:</span>
+              <span className="font-mono">₹{total.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Thermal Receipt Layout
+  return (
+    <div className="w-full max-w-[340px] mx-auto bg-amber-50/15 text-slate-800 p-4 font-mono text-xs border border-dashed border-slate-300 shadow-md space-y-4">
+      <div className="text-center leading-normal space-y-0.5">
+        <span className="font-bold text-sm block">** TAX INVOICE **</span>
+        <span className="font-bold text-slate-905 block">SYNERGY SALES & SERVICE</span>
+        <div className="text-[10px] text-slate-505">Plot #14, Electronic City, Bangalore</div>
+        <div className="text-[10px] text-slate-505">PH: +91 80 4421 9900 | GSTIN: {data.gstin}</div>
+      </div>
+
+      <div className="border-t border-dashed border-slate-300 pt-2 text-[10px] space-y-0.5 leading-normal">
+        <div>RECEIPT NO: {data.invoiceNo}</div>
+        <div>DATE: {data.date}</div>
+        <div>CUSTOMER: {data.clientName}</div>
+        <div>CONTACT: {data.clientContact}</div>
+      </div>
+
+      <div className="border-t border-dashed border-slate-300 py-2 space-y-2">
+        <div className="flex justify-between font-bold text-[10px]">
+          <span>ITEM DESCRIPTION</span>
+          <span>AMOUNT</span>
+        </div>
+        <div className="space-y-1.5 text-[10px] divide-y divide-slate-100/50">
+          {data.items.map((item, idx) => (
+            <div key={idx} className="flex justify-between pt-1.5 items-start leading-snug">
+              <div>
+                <span>{item.desc}</span>
+                <div className="text-[9px] text-slate-550">
+                  {item.qty} x ₹{item.rate.toLocaleString("en-IN")} (GST {item.gst}%)
+                </div>
+              </div>
+              <span className="font-mono font-bold">
+                ₹{(item.qty * item.rate).toLocaleString("en-IN")}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="border-t border-dashed border-slate-300 pt-2 space-y-1.5 text-[10px]">
+        <div className="flex justify-between">
+          <span>SUBTOTAL:</span>
+          <span className="font-mono">₹{subtotal.toLocaleString("en-IN")}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>TAX (CGST 9%):</span>
+          <span className="font-mono">₹{(gstAmount / 2).toLocaleString("en-IN")}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>TAX (SGST 9%):</span>
+          <span className="font-mono">₹{(gstAmount / 2).toLocaleString("en-IN")}</span>
+        </div>
+        <div className="flex justify-between font-black text-sm pt-2 border-t border-dashed border-slate-300">
+          <span>GRAND TOTAL:</span>
+          <span className="font-mono">₹{total.toLocaleString("en-IN")}</span>
+        </div>
+      </div>
+
+      <div className="text-center text-[10px] pt-4 leading-normal space-y-1">
+        <div>=== THANK YOU FOR YOUR BUSINESS ===</div>
+        <div className="text-[8px] text-slate-400">Track your AMC online at www.synergyservice.com</div>
+      </div>
+    </div>
+  );
+}
+
+function InvoiceTemplatesVisualPanel() {
+  const [templateTab, setTemplateTab] = useState<"Sales" | "Quotation" | "Purchase">("Sales");
+
+  const [templates, setTemplates] = useState<InvoiceTemplateSelection[]>(() => {
+    const initialList: InvoiceTemplateSelection[] = [
+      // Sales Templates (4 types)
+      {
+        id: "TPL-01",
+        name: "Modern GST A4",
+        description: "Sleek modern format with detailed GST calculations, payment QR, and digital signatures. Best for standard business-to-business (B2B) billing.",
+        image: "",
+        isDefault: true,
+        status: "Active",
+        type: "Sales",
+        layout: "A4",
+        features: ["B2B & B2C GST", "Payment Gateway QR", "Authorized Signatory Sign", "HSN/SAC summary"]
+      },
+      {
+        id: "TPL-02",
+        name: "Classic Serif",
+        description: "An elegant serif-based corporate layout with warm gold accents. Focuses on premium brand styling for premium/VIP clients.",
+        image: "",
+        isDefault: false,
+        status: "Active",
+        type: "Sales",
+        layout: "A4",
+        features: ["Premium Typography", "Dual Currency support", "Custom Header logo block", "Detailed terms list"]
+      },
+      {
+        id: "TPL-03",
+        name: "Elegant Minimalist",
+        description: "A clean, charcoal grid-based layout prioritizing whitespace and readability. Perfect for creative agencies and consultancy service items.",
+        image: "",
+        isDefault: false,
+        status: "Active",
+        type: "Sales",
+        layout: "A4",
+        features: ["High whitespace design", "Clean borders", "Simple tax grids", "Compact totals summary"]
+      },
+      {
+        id: "TPL-04",
+        name: "Thermal 80mm POS",
+        description: "Optimized thermal layout designed specifically for retail point-of-sale receipt printers. Highly compact, displaying itemized list and cashier name.",
+        image: "",
+        isDefault: false,
+        status: "Active",
+        type: "Sales",
+        layout: "Thermal",
+        features: ["80mm Roll width", "Compact totals", "Cashier reference info", "Barcoded invoice tracking"]
+      },
+
+      // Quotations (3 templates)
+      {
+        id: "TPL-Q01",
+        name: "Professional Quotation",
+        description: "Detailed sales bid template including validity period, payment milestones, scope of work summary, and explicit sign-off approvals block.",
+        image: "",
+        isDefault: true,
+        status: "Active",
+        type: "Quotation",
+        layout: "A4",
+        features: ["Terms & Scope blocks", "Validity countdown", "Signature validation", "Itemized breakdown"]
+      },
+      {
+        id: "TPL-Q02",
+        name: "Modern Estimate",
+        description: "A quick estimate proposal form with minimal terms, intended for fast client confirmations and quick approvals via CRM links.",
+        image: "",
+        isDefault: false,
+        status: "Active",
+        type: "Quotation",
+        layout: "A4",
+        features: ["Interactive approval links", "Simple estimate grids", "Compact overview"]
+      },
+      {
+        id: "TPL-Q03",
+        name: "Classic Bid Sheet",
+        description: "Formal procurement bid sheet with technical spec specifications references and structured bidding values table.",
+        image: "",
+        isDefault: false,
+        status: "Active",
+        type: "Quotation",
+        layout: "A4",
+        features: ["Structured specifications", "Double column costs", "Procurement format tags"]
+      },
+
+      // Purchase Invoices / Orders (3 templates)
+      {
+        id: "TPL-P01",
+        name: "Standard Purchase Order",
+        description: "Clean vendor-facing purchase order detailing shipping instructions, tax registration tags, billing office address, and payment terms.",
+        image: "",
+        isDefault: true,
+        status: "Active",
+        type: "Purchase",
+        layout: "A4",
+        features: ["Vendor address block", "Shipping details", "Auto-PO reference numbers", "Tax registration IDs"]
+      },
+      {
+        id: "TPL-P02",
+        name: "Material Intake Format",
+        description: "Inventory intake template detailing ordered vs received quantities, physical warehouse intake codes, and inspection remarks fields.",
+        image: "",
+        isDefault: false,
+        status: "Active",
+        type: "Purchase",
+        layout: "A4",
+        features: ["Ordered vs Received columns", "Warehouse location tags", "Inspector notes block"]
+      },
+      {
+        id: "TPL-P03",
+        name: "Classic Purchase Invoice",
+        description: "Internal accounts payable invoice format containing GL code references, cost center allocations, and corporate approval blocks.",
+        image: "",
+        isDefault: false,
+        status: "Active",
+        type: "Purchase",
+        layout: "A4",
+        features: ["Cost center tables", "GL ledger accounts list", "Internal approvals track"]
+      }
+    ];
+
+    if (typeof window === "undefined") return initialList;
+    const saved = localStorage.getItem("service360_invoice_templates");
+    return saved ? JSON.parse(saved) : initialList;
+  });
+
+  const [previewTemplate, setPreviewTemplate] = useState<InvoiceTemplateSelection | null>(null);
+
+  const handleSetDefault = (id: string, type: "Sales" | "Quotation" | "Purchase") => {
+    const updated = templates.map((t) => {
+      if (t.type === type) {
+        return { ...t, isDefault: t.id === id };
+      }
+      return t;
+    });
+    setTemplates(updated);
+    localStorage.setItem("service360_invoice_templates", JSON.stringify(updated));
+    const selectedName = templates.find((t) => t.id === id)?.name;
+    toast.success(`"${selectedName}" has been set as the default template for ${type} documents.`);
+  };
+
+  const currentTemplates = templates.filter((t) => t.type === templateTab);
+
+  return (
+    <div className="space-y-4">
+      {/* Sub-tabs for template types */}
+      <div className="flex justify-between items-center bg-card border rounded-xl p-2 shadow-sm">
+        <Tabs value={templateTab} onValueChange={(v) => setTemplateTab(v as any)} className="w-full">
+          <TabsList className="bg-muted/60 p-1 w-full sm:w-[380px]">
+            <TabsTrigger value="Sales" className="flex-1 font-semibold text-xs py-2 cursor-pointer">
+              Sales Invoices
+            </TabsTrigger>
+            <TabsTrigger value="Quotation" className="flex-1 font-semibold text-xs py-2 cursor-pointer">
+              Quotations
+            </TabsTrigger>
+            <TabsTrigger value="Purchase" className="flex-1 font-semibold text-xs py-2 cursor-pointer">
+              Purchase Invoices
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Badge variant="outline" className="hidden sm:inline-flex text-[10px] font-bold text-muted-foreground bg-muted/20 px-2 py-0.5">
+          {currentTemplates.length} Layouts Available
+        </Badge>
+      </div>
+
+      {/* Grid displaying the templates layout */}
+      <div className="grid gap-6 sm:grid-cols-2">
+        {currentTemplates.map((tpl) => (
+          <Card
+            key={tpl.id}
+            className={cn(
+              "group relative overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] hover:shadow-md transition-all duration-200",
+              tpl.isDefault && "ring-2 ring-primary border-primary/20"
+            )}
+          >
+            {/* Visual Card Miniature Template Layout Previews */}
+            <div className="relative h-64 w-full overflow-hidden border-b flex items-center justify-center p-4 bg-slate-900/5 select-none">
+              <MiniatureInvoiceLayout templateId={tpl.id} />
+              
+              <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                <Button
+                  size="sm"
+                  className="bg-white text-slate-800 hover:bg-slate-50 font-bold text-xs cursor-pointer shadow-sm"
+                  onClick={() => setPreviewTemplate(tpl)}
+                >
+                  <Eye className="h-3.5 w-3.5 mr-1 text-primary" />
+                  Full Preview
+                </Button>
+                <Button
+                  size="sm"
+                  variant="default"
+                  disabled={tpl.isDefault}
+                  onClick={() => handleSetDefault(tpl.id, tpl.type)}
+                  className="bg-primary text-white hover:bg-primary/90 font-bold text-xs cursor-pointer shadow-sm"
+                >
+                  <Check className="h-3.5 w-3.5 mr-1" />
+                  Set Default
+                </Button>
+              </div>
+
+              {/* Status & Default Badges */}
+              <div className="absolute top-3 left-3 flex gap-1.5">
+                {tpl.isDefault && (
+                  <Badge className="bg-primary text-primary-foreground font-black text-[9px] px-2 py-0.5 border-0 shadow-sm uppercase tracking-wide">
+                    Default
+                  </Badge>
+                )}
+                <Badge className="bg-emerald-500 text-white font-extrabold text-[9px] px-2 py-0.5 border-0 shadow-sm uppercase tracking-wide">
+                  {tpl.layout} Layout
+                </Badge>
+              </div>
+            </div>
+
+            {/* Info details */}
+            <CardContent className="p-4 space-y-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                  {tpl.name}
+                </h3>
+                <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                  {tpl.description}
+                </p>
+              </div>
+
+              {/* Features badges */}
+              <div className="flex flex-wrap gap-1.5 pt-1.5">
+                {tpl.features.map((f, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex items-center rounded-full bg-slate-50 border border-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-600"
+                  >
+                    {f}
+                  </span>
+                ))}
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex gap-2 justify-end border-t pt-3 mt-2 no-print">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={tpl.isDefault}
+                  onClick={() => handleSetDefault(tpl.id, tpl.type)}
+                  className="h-8 text-[10px] font-bold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs gap-1"
+                >
+                  Set as Default
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPreviewTemplate(tpl)}
+                  className="h-8 text-[10px] font-bold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs gap-1"
+                >
+                  <Eye className="h-3 w-3 text-primary" /> View Details
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Large Full Preview Dialog Modal */}
+      <Dialog open={!!previewTemplate} onOpenChange={(v) => !v && setPreviewTemplate(null)}>
+        <DialogContent className="sm:max-w-2xl bg-card border-border overflow-y-auto max-h-[90vh]">
+          <DialogHeader className="pb-3 border-b">
+            <div className="flex justify-between items-center pr-6">
+              <DialogTitle className="font-black text-lg text-foreground flex items-center gap-2">
+                <FileCode2 className="h-5 w-5 text-primary" />
+                {previewTemplate?.name} — Live Preview
+              </DialogTitle>
+              {previewTemplate?.isDefault && (
+                <Badge className="bg-primary text-primary-foreground font-black text-[9px] px-2 py-0.5 border-0 uppercase tracking-wide">
+                  Default Layout
+                </Badge>
+              )}
+            </div>
+          </DialogHeader>
+
+          {previewTemplate && (
+            <div className="space-y-4 py-2">
+              {/* Actual Live Code-based Layout preview */}
+              <div className="rounded-xl border bg-slate-900/5 p-4 flex justify-center items-start shadow-inner overflow-hidden max-h-[550px] overflow-y-auto">
+                <LiveInvoicePreview templateId={previewTemplate.id} data={dummyInvoiceData} />
+              </div>
+
+              {/* Details & options info */}
+              <div className="space-y-3 text-xs">
+                <div>
+                  <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Layout Description</span>
+                  <p className="text-slate-700 mt-1 leading-normal">{previewTemplate.description}</p>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Technical Features Injected</span>
+                  <div className="flex flex-wrap gap-2 mt-1.5">
+                    {previewTemplate.features.map((f, i) => (
+                      <span key={i} className="inline-flex items-center rounded bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800">
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-2 justify-end border-t pt-4 mt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => setPreviewTemplate(null)}
+                  className="cursor-pointer h-9 text-xs font-bold px-4 border-slate-200"
+                >
+                  Close Preview
+                </Button>
+                <Button
+                  disabled={previewTemplate.isDefault}
+                  onClick={() => {
+                    handleSetDefault(previewTemplate.id, previewTemplate.type);
+                    setPreviewTemplate(null);
+                  }}
+                  className="cursor-pointer h-9 text-xs font-bold px-5 bg-primary text-white hover:bg-primary/95"
+                >
+                  Set as Active Default
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
