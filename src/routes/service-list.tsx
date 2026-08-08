@@ -19,6 +19,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
@@ -97,6 +98,7 @@ const initialServiceData: ServiceItem[] = [
   { id: "SRV-3016", sl: "16", customer: "Brigade Gateway", contact: "Mohan Rao", phone: "+91 98450 66778", area: "Rajajinagar", product: "VRF System", serviceType: "AMC", status: "Pending", priority: "High", scheduledDate: "2026-08-06", technician: "Unassigned", description: "VRF refrigerant leak check — quarterly AMC", x: 18, y: 55 },
   { id: "SRV-3017", sl: "17", customer: "Prestige Tech Park", contact: "Sanjay K.", phone: "+91 90080 44332", area: "Marathahalli", product: "Chiller Plant", serviceType: "Paid", status: "Scheduled", priority: "Medium", scheduledDate: "2026-08-07", technician: "Ahmed Khan", description: "Chiller condenser cleaning — paid service", x: 75, y: 55 },
   { id: "SRV-3018", sl: "18", customer: "Sagar Hospital", contact: "Dr. Pooja", phone: "+91 99887 22334", area: "Jayanagar", product: "UPS Medical Grade", serviceType: "Warranty", status: "In Progress", priority: "High", scheduledDate: "2026-07-31", technician: "Vikram Rao", description: "UPS battery replacement under warranty", x: 48, y: 70 },
+  { id: "SRV-3019", sl: "19", customer: "Koramangala Apts", contact: "Sunil Kumar", phone: "+91 99001 22334", area: "Koramangala", product: "RO Water Purifier", serviceType: "Paid", status: "Cancelled", priority: "Medium", scheduledDate: "2026-08-01", technician: "Priya Nair", description: "Customer cancelled next day request", x: 48, y: 58 },
 ];
 
 const customerOptions = [
@@ -197,6 +199,8 @@ function ServiceListPage() {
     return saved ? JSON.parse(saved) : initialServiceData;
   });
 
+
+
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -205,6 +209,9 @@ function ServiceListPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
+  
+  // Tabs state
+  const [serviceTab, setServiceTab] = useState<"all" | "unassigned" | "assigned" | "cancelled" | "next_day_cancelled">("all");
 
   // Popup state (View Details)
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
@@ -285,7 +292,7 @@ function ServiceListPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [q, statusFilter, typeFilter, scheduleFilter, customDate]);
+  }, [q, statusFilter, typeFilter, scheduleFilter, customDate, serviceTab]);
 
   const counts = useMemo(() => ({
     total: services.length,
@@ -304,9 +311,26 @@ function ServiceListPage() {
       const today = new Date("2026-07-31");
       return d < today && s.status !== "Completed" && s.status !== "Cancelled";
     }).length,
+    // Tab counts
+    unassignedCount: services.filter(s => s.technician === "Unassigned" || s.status === "Pending").length,
+    assignedCount: services.filter(s => s.technician !== "Unassigned" && s.status !== "Cancelled" && s.status !== "Pending").length,
+    cancelledCount: services.filter(s => s.status === "Cancelled").length,
+    nextDayCancelledCount: services.filter(s => s.status === "Cancelled" && getDateLabel(s.scheduledDate) === "Tomorrow").length,
   }), [services]);
 
   const filtered = services.filter((s) => {
+    // 1. Service List Tabs Filter
+    if (serviceTab === "unassigned") {
+      if (s.technician !== "Unassigned" && s.status !== "Pending") return false;
+    } else if (serviceTab === "assigned") {
+      if (s.technician === "Unassigned" || s.status === "Cancelled" || s.status === "Pending") return false;
+    } else if (serviceTab === "cancelled") {
+      if (s.status !== "Cancelled") return false;
+    } else if (serviceTab === "next_day_cancelled") {
+      if (s.status !== "Cancelled" || getDateLabel(s.scheduledDate) !== "Tomorrow") return false;
+    }
+
+    // 2. Query and other dropdown filters
     const matchesSearch = !q || s.customer.toLowerCase().includes(q.toLowerCase()) || s.id.toLowerCase().includes(q.toLowerCase()) || s.product.toLowerCase().includes(q.toLowerCase()) || s.technician.toLowerCase().includes(q.toLowerCase());
     const matchesStatus = statusFilter === "all" || (statusFilter === "pending" && s.status === "Pending") || (statusFilter === "scheduled" && s.status === "Scheduled") || (statusFilter === "inprogress" && s.status === "In Progress") || (statusFilter === "completed" && s.status === "Completed") || (statusFilter === "cancelled" && s.status === "Cancelled");
     const matchesType = typeFilter === "all" || (typeFilter === "amc" && s.serviceType === "AMC") || (typeFilter === "paid" && s.serviceType === "Paid") || (typeFilter === "warranty" && s.serviceType === "Warranty");
@@ -378,6 +402,28 @@ function ServiceListPage() {
             <div><div className="text-sm text-muted-foreground">Warranty Services</div><div className="text-xl font-bold">{counts.warranty}</div></div>
           </CardContent>
         </Card>
+      </div>
+      {/* Service List Navigation Tabs */}
+      <div className="mt-4">
+        <Tabs value={serviceTab} onValueChange={(val) => setServiceTab(val as any)}>
+          <TabsList className="flex flex-wrap w-full h-auto bg-muted/60 p-1 gap-1 border border-border/40">
+            <TabsTrigger value="all" className="flex-1 min-w-[90px] font-semibold text-xs py-2 cursor-pointer transition-all">
+              All ({counts.total})
+            </TabsTrigger>
+            <TabsTrigger value="unassigned" className="flex-1 min-w-[120px] font-semibold text-xs py-2 cursor-pointer transition-all">
+              Unassigned ({counts.unassignedCount})
+            </TabsTrigger>
+            <TabsTrigger value="assigned" className="flex-1 min-w-[110px] font-semibold text-xs py-2 cursor-pointer transition-all">
+              Assigned ({counts.assignedCount})
+            </TabsTrigger>
+            <TabsTrigger value="cancelled" className="flex-1 min-w-[110px] font-semibold text-xs py-2 cursor-pointer transition-all">
+              Cancelled ({counts.cancelledCount})
+            </TabsTrigger>
+            <TabsTrigger value="next_day_cancelled" className="flex-1 min-w-[160px] font-semibold text-xs py-2 cursor-pointer transition-all">
+              Next-Day Cancelled ({counts.nextDayCancelledCount})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* Search + Filters + View Toggle */}

@@ -20,7 +20,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { toast } from "sonner";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight, Plus, CalendarDays, Users } from "lucide-react";
 
 export const Route = createFileRoute("/calendar")({
@@ -41,14 +42,14 @@ export const Route = createFileRoute("/calendar")({
 const hours = Array.from({ length: 12 }, (_, i) => i + 8);
 
 const initialEvents = [
-  { dateStr: "2026-07-21", start: 9, dur: 2, title: "AMC — Acme Mfg", tone: "info", tech: "Rahul S.", type: "AMC Visits" },
-  { dateStr: "2026-07-21", start: 14, dur: 1, title: "Install — Green Valley", tone: "primary", tech: "Priya N.", type: "Installations" },
-  { dateStr: "2026-07-22", start: 10, dur: 3, title: "Complaint — Sunrise Hosp", tone: "destructive", tech: "Ahmed K.", type: "Complaints" },
-  { dateStr: "2026-07-23", start: 11, dur: 2, title: "Warranty — Blue Star", tone: "success", tech: "Sneha I.", type: "Warranty" },
-  { dateStr: "2026-07-24", start: 9, dur: 4, title: "Solar Installation", tone: "warning", tech: "Vikram R.", type: "Meetings" },
-  { dateStr: "2026-07-25", start: 13, dur: 2, title: "CCTV Setup", tone: "primary", tech: "Rahul S.", type: "Installations" },
-  { dateStr: "2026-07-26", start: 10, dur: 3, title: "AMC Visit Batch", tone: "info", tech: "Priya N.", type: "AMC Visits" },
-  { dateStr: "2026-07-27", start: 12, dur: 1, title: "Emergency Repair", tone: "destructive", tech: "Ahmed K.", type: "Complaints" },
+  { id: "EVT-1", dateStr: "2026-07-21", start: 9, dur: 2, title: "AMC — Acme Mfg", tone: "info", tech: "Rahul S.", type: "AMC Visits", status: "Scheduled", remarks: "Check HVAC filter and VRF pressure." },
+  { id: "EVT-2", dateStr: "2026-07-21", start: 14, dur: 1, title: "Install — Green Valley", tone: "primary", tech: "Priya N.", type: "Installations", status: "Scheduled", remarks: "Water purifier filter swap." },
+  { id: "EVT-3", dateStr: "2026-07-22", start: 10, dur: 3, title: "Complaint — Sunrise Hosp", tone: "destructive", tech: "Ahmed K.", type: "Complaints", status: "In Progress", remarks: "Complaints of medical cooling unit compressor noise." },
+  { id: "EVT-4", dateStr: "2026-07-23", start: 11, dur: 2, title: "Warranty — Blue Star", tone: "success", tech: "Sneha I.", type: "Warranty", status: "Completed", remarks: "Inverter board replaced under warranty." },
+  { id: "EVT-5", dateStr: "2026-07-24", start: 9, dur: 4, title: "Solar Installation", tone: "warning", tech: "Vikram R.", type: "Meetings", status: "Scheduled", remarks: "Customer site layout meeting." },
+  { id: "EVT-6", dateStr: "2026-07-25", start: 13, dur: 2, title: "CCTV Setup", tone: "primary", tech: "Rahul S.", type: "Installations", status: "Scheduled", remarks: "Install 4 HD bullet cameras." },
+  { id: "EVT-7", dateStr: "2026-07-26", start: 10, dur: 3, title: "AMC Visit Batch", tone: "info", tech: "Priya N.", type: "AMC Visits", status: "Scheduled", remarks: "Scheduled quarterly visits." },
+  { id: "EVT-8", dateStr: "2026-07-27", start: 12, dur: 1, title: "Emergency Repair", tone: "destructive", tech: "Ahmed K.", type: "Complaints", status: "Cancelled", remarks: "Cancelled by client." },
 ];
 
 const toneMap: Record<string, string> = {
@@ -85,7 +86,25 @@ function CalendarPage() {
   const [toDate, setToDate] = useState("2026-07-27");
 
   // Events list state
-  const [events, setEvents] = useState<any[]>(initialEvents);
+  const [events, setEvents] = useState<any[]>(() => {
+    if (typeof window === "undefined") return initialEvents;
+    const saved = localStorage.getItem("calendar_events_data");
+    return saved ? JSON.parse(saved) : initialEvents;
+  });
+
+  // Edit Event state
+  const [selectedEditEvent, setSelectedEditEvent] = useState<any | null>(null);
+  const [isEditEventOpen, setIsEditEventOpen] = useState(false);
+
+  // Edit Event Form State
+  const [editTitle, setEditTitle] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editStart, setEditStart] = useState("9");
+  const [editDur, setEditDur] = useState("2");
+  const [editCategory, setEditCategory] = useState("AMC Visits");
+  const [editTech, setEditTech] = useState("Rahul S.");
+  const [editRemarks, setEditRemarks] = useState("");
+  const [editStatus, setEditStatus] = useState("Scheduled");
 
   // New event left section drawer state
   const [isAddEventOpen, setIsAddEventOpen] = useState(false);
@@ -163,6 +182,7 @@ function CalendarPage() {
     }
 
     const event = {
+      id: `EVT-${Date.now()}`,
       dateStr: newDate,
       start: Number(newStart),
       dur: Number(newDur),
@@ -170,16 +190,72 @@ function CalendarPage() {
       tone: categoryTones[newCategory] || "primary",
       tech: newTech,
       type: newCategory,
-      remarks: newRemarks
+      remarks: newRemarks,
+      status: "Scheduled"
     };
 
-    setEvents((prev) => [...prev, event]);
+    const updated = [...events, event];
+    setEvents(updated);
+    localStorage.setItem("calendar_events_data", JSON.stringify(updated));
     setIsAddEventOpen(false);
 
     // Reset Form
     setNewTitle("");
     setNewRemarks("");
     toast.success(`Event "${newTitle}" scheduled successfully!`);
+  };
+
+  const handleOpenEditEvent = (evt: any) => {
+    setSelectedEditEvent(evt);
+    setEditTitle(evt.title);
+    setEditDate(evt.dateStr);
+    setEditStart(String(evt.start));
+    setEditDur(String(evt.dur));
+    setEditCategory(evt.type);
+    setEditTech(evt.tech);
+    setEditRemarks(evt.remarks || "");
+    setEditStatus(evt.status || "Scheduled");
+    setIsEditEventOpen(true);
+  };
+
+  const handleUpdateEvent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTitle.trim()) {
+      toast.error("Please enter an event title.");
+      return;
+    }
+
+    const updated = events.map((item) => {
+      if (item.id === selectedEditEvent.id) {
+        return {
+          ...item,
+          title: editTitle,
+          dateStr: editDate,
+          start: Number(editStart),
+          dur: Number(editDur),
+          type: editCategory,
+          tone: categoryTones[editCategory] || "primary",
+          tech: editTech,
+          remarks: editRemarks,
+          status: editStatus,
+        };
+      }
+      return item;
+    });
+
+    setEvents(updated);
+    localStorage.setItem("calendar_events_data", JSON.stringify(updated));
+    setIsEditEventOpen(false);
+    toast.success(`Event "${editTitle}" updated successfully!`);
+  };
+
+  const handleDeleteEvent = () => {
+    if (!selectedEditEvent) return;
+    const updated = events.filter((item) => item.id !== selectedEditEvent.id);
+    setEvents(updated);
+    localStorage.setItem("calendar_events_data", JSON.stringify(updated));
+    setIsEditEventOpen(false);
+    toast.success(`Event deleted successfully.`);
   };
 
   // Quick navigation week togglers
@@ -365,10 +441,19 @@ function CalendarPage() {
                         return (
                           <div
                             key={index}
-                            className={`absolute left-1 right-1 rounded-xl border-l-4 p-2 text-[10px] shadow-sm hover:shadow transition-all ${toneMap[e.tone]} overflow-hidden`}
+                            onClick={() => handleOpenEditEvent(e)}
+                            className={`absolute left-1 right-1 rounded-xl border-l-4 p-2 text-[10px] shadow-sm hover:shadow transition-all ${toneMap[e.tone]} overflow-hidden cursor-pointer hover:brightness-95`}
                             style={{ top, height }}
                           >
-                            <div className="font-bold truncate text-foreground/90">{e.title}</div>
+                            <div className="flex justify-between items-start gap-1">
+                              <div className="font-bold truncate text-foreground/90 flex-1">{e.title}</div>
+                              <span className={cn(
+                                "h-1.5 w-1.5 rounded-full shrink-0 mt-0.5",
+                                e.status === "Completed" ? "bg-emerald-500" :
+                                e.status === "Cancelled" ? "bg-red-500" :
+                                e.status === "In Progress" ? "bg-purple-500 animate-pulse" : "bg-blue-500"
+                              )} />
+                            </div>
                             <div className="font-semibold text-foreground/60 flex items-center gap-1 mt-0.5">
                               <Users className="h-2.5 w-2.5 shrink-0" />
                               <span className="truncate">{e.tech}</span>
@@ -511,6 +596,164 @@ function CalendarPage() {
               </Button>
             </div>
 
+          </form>
+        </SheetContent>
+      </Sheet>
+
+      {/* Edit/Update Event Drawer Sheet */}
+      <Sheet open={isEditEventOpen} onOpenChange={setIsEditEventOpen}>
+        <SheetContent side="right" className="sm:max-w-md bg-card border-l shadow-lg overflow-y-auto">
+          <SheetHeader className="pb-4 border-b">
+            <SheetTitle className="text-lg font-bold tracking-tight text-foreground flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <CalendarDays className="h-5 w-5 text-primary" />
+                Edit Calendar Event
+              </span>
+              {selectedEditEvent && (
+                <Badge className={cn(
+                  "border-0 text-[10px]",
+                  editStatus === "Completed" ? "bg-emerald-100 text-emerald-800" :
+                  editStatus === "Cancelled" ? "bg-rose-100 text-rose-800" :
+                  editStatus === "In Progress" ? "bg-purple-100 text-purple-800" : "bg-blue-100 text-blue-800"
+                )}>
+                  {editStatus}
+                </Badge>
+              )}
+            </SheetTitle>
+            <SheetDescription className="text-xs text-muted-foreground">
+              Modify the event schedule, update service status, or add technician remarks.
+            </SheetDescription>
+          </SheetHeader>
+
+          <form onSubmit={handleUpdateEvent} className="space-y-4 pt-4">
+            {/* Title */}
+            <FL label="Event Title" required>
+              <Input
+                placeholder="e.g. RO Filter Installation — Acme Corp"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </FL>
+
+            {/* Date */}
+            <FL label="Event Date" required>
+              <Input
+                type="date"
+                value={editDate}
+                onChange={(e) => setEditDate(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </FL>
+
+            <div className="grid grid-cols-2 gap-4">
+              {/* Start Hour */}
+              <FL label="Start Hour" required>
+                <Select value={editStart} onValueChange={setEditStart}>
+                  <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {hours.map((h) => (
+                      <SelectItem key={h} value={String(h)}>
+                        {h > 12 ? `${h - 12}:00 PM` : `${h}:00 AM`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FL>
+
+              {/* Duration */}
+              <FL label="Duration" required>
+                <Select value={editDur} onValueChange={setEditDur}>
+                  <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1 Hour</SelectItem>
+                    <SelectItem value="2">2 Hours</SelectItem>
+                    <SelectItem value="3">3 Hours</SelectItem>
+                    <SelectItem value="4">4 Hours</SelectItem>
+                    <SelectItem value="6">6 Hours</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FL>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              {/* Category */}
+              <FL label="Category" required>
+                <Select value={editCategory} onValueChange={setEditCategory}>
+                  <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.keys(activeFilters).map((catName) => (
+                      <SelectItem key={catName} value={catName}>{catName}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FL>
+
+              {/* Status */}
+              <FL label="Service Status" required>
+                <Select value={editStatus} onValueChange={setEditStatus}>
+                  <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Pending">Pending</SelectItem>
+                    <SelectItem value="Scheduled">Scheduled</SelectItem>
+                    <SelectItem value="In Progress">In Progress</SelectItem>
+                    <SelectItem value="Completed">Completed</SelectItem>
+                    <SelectItem value="Cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FL>
+            </div>
+
+            {/* Technician */}
+            <FL label="Assigned Technician" required>
+              <Select value={editTech} onValueChange={setEditTech}>
+                <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Object.keys(activeTechs).map((techName) => (
+                    <SelectItem key={techName} value={techName}>{techName}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FL>
+
+            {/* Remarks */}
+            <FL label="Special Remarks / Notes">
+              <Textarea
+                placeholder="Enter client instructions, status updates, or comments..."
+                value={editRemarks}
+                onChange={(e) => setEditRemarks(e.target.value)}
+                rows={3}
+                className="text-xs resize-none"
+              />
+            </FL>
+
+            {/* Actions */}
+            <div className="flex gap-2 justify-between pt-4 border-t">
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleDeleteEvent}
+                className="h-9 px-4 text-xs font-bold cursor-pointer"
+              >
+                Delete
+              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditEventOpen(false)}
+                  className="h-9 px-4 text-xs font-bold border-border/70 cursor-pointer"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="h-9 px-6 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm"
+                >
+                  Save Changes
+                </Button>
+              </div>
+            </div>
           </form>
         </SheetContent>
       </Sheet>

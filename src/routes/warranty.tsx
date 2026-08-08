@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { cn } from "@/lib/utils";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { warranties, customers } from "@/lib/mock-data";
@@ -9,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   BadgeCheck,
   AlertTriangle,
@@ -53,6 +55,7 @@ function WarrantyPage() {
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [viewWarranty, setViewWarranty] = useState<any>(null);
+  const [warrantyTab, setWarrantyTab] = useState<"all" | "expired">("all");
 
   const handleOpenCustomerProfile = (custName: string) => {
     const found = customers.find(c => c.name.toLowerCase() === custName.toLowerCase() || c.contact.toLowerCase() === custName.toLowerCase());
@@ -109,8 +112,28 @@ function WarrantyPage() {
     };
   });
 
+  // Calculate counts based on current search term
+  const tabCounts = useMemo(() => {
+    const searchBase = extendedWarranties.filter(row => {
+      return !searchTerm ||
+        row.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        row.phone.includes(searchTerm) ||
+        row.product.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        row.id.toLowerCase().includes(searchTerm.toLowerCase());
+    });
+    return {
+      all: searchBase.length,
+      expired: searchBase.filter(row => row.status === "Expired").length,
+    };
+  }, [extendedWarranties, searchTerm]);
+
   // Filter lists
   const filteredRows = extendedWarranties.filter(row => {
+    // Tab Filter
+    if (warrantyTab === "expired" && row.status !== "Expired") {
+      return false;
+    }
+
     const matchesSearch =
       !searchTerm ||
       row.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -228,6 +251,20 @@ function WarrantyPage() {
           tone="destructive"
         />
         <StatCard label="Registered Products" value="2,126" icon={Package} tone="primary" />
+      </div>
+
+      {/* Warranty Category Tabs */}
+      <div className="mt-6 no-print">
+        <Tabs value={warrantyTab} onValueChange={(v) => setWarrantyTab(v as any)}>
+          <TabsList className="grid w-full grid-cols-2 md:w-[360px] bg-muted/60 p-1">
+            <TabsTrigger value="all" className="font-semibold text-xs py-2 cursor-pointer">
+              All Agreements ({tabCounts.all})
+            </TabsTrigger>
+            <TabsTrigger value="expired" className="font-semibold text-xs py-2 cursor-pointer">
+              Expired ({tabCounts.expired})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* Filter and Search Section (Hidden in Print) */}
@@ -374,7 +411,7 @@ function WarrantyPage() {
                     <td className="p-4 text-center">
                       <Button
                         variant="outline"
-                        size="xs"
+                        size="sm"
                         onClick={() => setViewWarranty(row)}
                         className="h-7 text-[10px] font-extrabold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs gap-1"
                       >
