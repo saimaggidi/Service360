@@ -101,13 +101,290 @@ export interface StaffMember {
 
 export const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 
+const initialStaffSeed = [
+  { 
+    id: "S-01", 
+    name: "Arjun Reddy",   
+    designation: "Field Service Agent", 
+    phone: "+91 98450 11122", 
+    email: "arjun@synergy.com", 
+    skills: ["RO Systems", "HVAC L2"],       
+    status: "Working", 
+    rating: 4.8, 
+    sla: 96, 
+    jobs: 42, 
+    zone: "Bengaluru South", 
+    joinDate: "2024-01-15", 
+    baseSalary: 25000,
+    taRate: 150,
+    daRate: 100,
+    shiftStart: "08:30",
+    shiftEnd: "17:30",
+    workingHours: 9,
+    weekOffs: 4,
+    installationTarget: 30,
+    amcTarget: 15,
+    newLeadsTarget: 10,
+    cashCollections: [
+      { id: "COL-801", customer: "Acme Corporate Office", purpose: "RO Maintenance", amount: 4500, status: "Submitted", date: "2026-08-08" },
+      { id: "COL-802", customer: "Green Valley Apartments", purpose: "Solar Installation", amount: 8200, status: "Pending", date: "2026-08-07" },
+      { id: "COL-803", customer: "Sunrise Residency", purpose: "AC Ducting repair", amount: 2100, status: "Submitted", date: "2026-08-05" },
+    ],
+    fieldServices: [
+      {
+        id: "SVC-901",
+        customerName: "Acme Corporate Office",
+        phone: "+91 91200 44455",
+        serviceType: "RO Maintenance Filter Clean",
+        status: "Completed",
+        date: "2026-08-08",
+        location: "Koramangala Block 4, Bengaluru",
+        billingAmount: 4500,
+        assignedAt: "09:00 AM",
+        startedAt: "09:15 AM",
+        reachedAt: "09:35 AM",
+        completedAt: "10:50 AM",
+        uploadedImageUrl: "/uploaded_media_1786120447430.img",
+        sparesInstalled: [
+          { part: "Carbon Prefilter", cost: 1200 },
+          { part: "Sediment Cartridge", cost: 850 }
+        ],
+        cashCollected: 4500,
+        submissionDate: "2026-08-08 05:00 PM"
+      },
+      {
+        id: "SVC-902",
+        customerName: "Green Valley Apartments",
+        phone: "+91 99000 88776",
+        serviceType: "Solar Panel Inspection",
+        status: "Completed",
+        date: "2026-08-07",
+        location: "HSR Layout Sector 2, Bengaluru",
+        billingAmount: 8200,
+        assignedAt: "11:00 AM",
+        startedAt: "11:20 AM",
+        reachedAt: "11:45 AM",
+        completedAt: "01:30 PM",
+        uploadedImageUrl: "/ro_filter_before_service_1786122459933.png",
+        sparesInstalled: [
+          { part: "Solar Inverter Fuse", cost: 450 }
+        ],
+        cashCollected: 8200
+      },
+      {
+        id: "SVC-903",
+        customerName: "Sunrise Residency",
+        phone: "+91 98440 22334",
+        serviceType: "AC Ducting repair",
+        status: "Completed",
+        date: "2026-08-05",
+        location: "Whitefield, Bengaluru",
+        billingAmount: 2100,
+        assignedAt: "02:00 PM",
+        startedAt: "02:15 PM",
+        reachedAt: "02:50 PM",
+        completedAt: "04:10 PM",
+        uploadedImageUrl: "/media__1786123671735.png",
+        sparesInstalled: [],
+        cashCollected: 2100,
+        submissionDate: "2026-08-05 06:15 PM"
+      }
+    ],
+    documents: [{ type: "Aadhaar Card", name: "aadhaar_arjun.pdf", size: "1.2 MB" }] 
+  },
+  { 
+    id: "S-02", 
+    name: "Sunil Kumar",   
+    designation: "Field Service Agent", 
+    phone: "+91 98450 33344", 
+    email: "sunil@synergy.com", 
+    skills: ["Solar", "Electrical"], 
+    status: "Available", 
+    rating: 4.6, 
+    sla: 92, 
+    jobs: 38, 
+    zone: "Bengaluru North", 
+    joinDate: "2024-02-10", 
+    baseSalary: 23000,
+    taRate: 150,
+    daRate: 100,
+    shiftStart: "08:30",
+    shiftEnd: "17:30",
+    workingHours: 9,
+    weekOffs: 4,
+    installationTarget: 25,
+    amcTarget: 10,
+    newLeadsTarget: 5,
+    cashCollections: [
+      { id: "COL-804", customer: "Royal Enclave", purpose: "Electrical Panel Fit", amount: 3500, status: "Submitted", date: "2026-08-08" },
+      { id: "COL-805", customer: "Karan's Villa", purpose: "Solar Battery setup", amount: 5000, status: "Pending", date: "2026-08-06" }
+    ],
+    fieldServices: [
+      {
+        id: "SVC-906",
+        customerName: "Royal Enclave",
+        phone: "+91 97770 12345",
+        serviceType: "Electrical Panel Fix",
+        status: "Completed",
+        date: "2026-08-08",
+        location: "Hebbal, Bengaluru",
+        billingAmount: 3500,
+        assignedAt: "09:30 AM",
+        startedAt: "09:50 AM",
+        reachedAt: "10:15 AM",
+        completedAt: "11:45 AM",
+        uploadedImageUrl: "/media__1786125075908.png",
+        sparesInstalled: [{ part: "25A MCB Switch", cost: 350 }],
+        cashCollected: 3500,
+        submissionDate: "2026-08-08 04:30 PM"
+      }
+    ],
+    documents: [{ type: "Aadhaar Card", name: "aadhaar_sunil.pdf", size: "1.1 MB" }] 
+  },
+  { 
+    id: "S-03", 
+    name: "Fatima Sheikh", 
+    designation: "Sales Manager",       
+    phone: "+91 90080 55677", 
+    email: "fatima@synergy.com", 
+    skills: ["Sales & Marketing"],  
+    status: "On Duty", 
+    rating: 4.9, 
+    sla: 100, 
+    jobs: 35, 
+    zone: "Hyderabad", 
+    joinDate: "2023-11-01", 
+    baseSalary: 40000,
+    shiftStart: "09:00",
+    shiftEnd: "18:00",
+    workingHours: 9,
+    weekOffs: 6,
+    salesTarget: 500000,
+    salesDeals: [
+      { id: "DL-201", client: "Apollo Pharmacy AMC", value: 150000, date: "2026-08-06" },
+      { id: "DL-202", client: "Aura Diagnostics Solar", value: 200000, date: "2026-08-03" },
+      { id: "DL-203", client: "Ritz Premium CCTV Installation", value: 70000, date: "2027-07-28" }
+    ],
+    documents: [{ type: "PAN Card", name: "pan_fatima.pdf", size: "850 KB" }] 
+  },
+  { 
+    id: "S-04", 
+    name: "Rohit Verma",   
+    designation: "Office Staff",        
+    phone: "+91 98765 22233", 
+    email: "rohit@synergy.com", 
+    skills: ["Administration"], 
+    status: "Break", 
+    rating: 4.4, 
+    sla: 88, 
+    jobs: 31, 
+    zone: "Chennai", 
+    joinDate: "2024-03-01", 
+    baseSalary: 22000,
+    shiftStart: "09:00",
+    shiftEnd: "18:00",
+    workingHours: 9,
+    weekOffs: 4,
+    adminTasks: [
+      { id: "TSK-01", title: "Spare Parts Inventory Audit", status: "Completed" },
+      { id: "TSK-02", title: "Monthly Expense Invoices Filing", status: "In Progress" },
+      { id: "TSK-03", title: "Support Ticket Escalations", status: "Completed" },
+      { id: "TSK-04", title: "Office Supplies Purchase Roster", status: "Pending" }
+    ],
+    documents: [] 
+  },
+  { 
+    id: "S-05", 
+    name: "Deepa Iyer",    
+    designation: "Field Service Agent", 
+    phone: "+91 90080 88899", 
+    email: "deepa@synergy.com", 
+    skills: ["RO Systems"],       
+    status: "Available", 
+    rating: 4.7, 
+    sla: 94, 
+    jobs: 28, 
+    zone: "Kochi", 
+    joinDate: "2024-01-20", 
+    baseSalary: 24000,
+    taRate: 150,
+    daRate: 100,
+    shiftStart: "08:30",
+    shiftEnd: "17:30",
+    workingHours: 9,
+    weekOffs: 4,
+    installationTarget: 20,
+    amcTarget: 12,
+    newLeadsTarget: 8,
+    cashCollections: [
+      { id: "COL-806", customer: "Lulu Mall Center", purpose: "Water Filter Replacement", amount: 6200, status: "Submitted", date: "2026-08-07" }
+    ],
+    fieldServices: [
+      {
+        id: "SVC-907",
+        customerName: "Lulu Mall Center",
+        phone: "+91 98980 99001",
+        serviceType: "Water Filter Replace",
+        status: "Completed",
+        date: "2026-08-07",
+        location: "Kochi Marine Drive, Kochi",
+        billingAmount: 6200,
+        assignedAt: "10:00 AM",
+        startedAt: "10:20 AM",
+        reachedAt: "10:45 AM",
+        completedAt: "12:15 PM",
+        uploadedImageUrl: "/modern_gst_invoice_preview_1786186027617.png",
+        sparesInstalled: [{ part: "RO Membrane L3", cost: 2500 }],
+        cashCollected: 6200,
+        submissionDate: "2026-08-07 05:40 PM"
+      }
+    ],
+    documents: [{ type: "Aadhaar Card", name: "aadhaar_deepa.pdf", size: "1.4 MB" }] 
+  },
+  { 
+    id: "S-06", 
+    name: "Karan Malhotra",
+    designation: "Office Staff",        
+    phone: "+91 98765 66655", 
+    email: "karan@synergy.com", 
+    skills: ["Administration", "Logistics"],
+    status: "On Leave", 
+    rating: 4.5, 
+    sla: 90, 
+    jobs: 25, 
+    zone: "Pune", 
+    joinDate: "2023-09-15", 
+    baseSalary: 22000,
+    shiftStart: "09:00",
+    shiftEnd: "18:00",
+    workingHours: 9,
+    weekOffs: 4,
+    adminTasks: [
+      { id: "TSK-05", title: "Field Agent Travel Allowance Logs Reconciliation", status: "Completed" },
+      { id: "TSK-06", title: "Customer AMC Reminders Outbound Queue", status: "In Progress" }
+    ],
+    documents: [{ type: "Aadhaar Card", name: "aadhaar_karan.pdf", size: "1.2 MB" }] 
+  }
+];
+
+export const getSavedStaffList = (): any[] => {
+  if (typeof window === "undefined") return [];
+  let saved = localStorage.getItem("staff_list_data");
+  if (!saved) {
+    localStorage.setItem("staff_list_data", JSON.stringify(initialStaffSeed));
+    saved = JSON.stringify(initialStaffSeed);
+  }
+  try {
+    return JSON.parse(saved);
+  } catch (e) {
+    return initialStaffSeed;
+  }
+};
+
 export const findStaff = (staffId: string): StaffMember | null => {
   if (typeof window === "undefined") return null;
-  const saved = localStorage.getItem("staff_list_data");
-  if (!saved) return null;
-  
+  const rows = getSavedStaffList();
   try {
-    const rows = JSON.parse(saved);
     const t = rows.find((r: any) => r.id === staffId);
     if (!t) return null;
 
@@ -160,11 +437,9 @@ export const findStaff = (staffId: string): StaffMember | null => {
 
 export const saveStaff = (staff: StaffMember): boolean => {
   if (typeof window === "undefined") return false;
-  const saved = localStorage.getItem("staff_list_data");
-  if (!saved) return false;
+  const rows = getSavedStaffList();
   
   try {
-    const rows = JSON.parse(saved);
     const updatedRows = rows.map((r: any) => {
       if (r.id === staff.id) {
         return {
@@ -206,11 +481,9 @@ export const saveStaff = (staff: StaffMember): boolean => {
 
 export const servicesFor = (staffId: string): StaffService[] => {
   if (typeof window === "undefined") return [];
-  const saved = localStorage.getItem("staff_list_data");
-  if (!saved) return [];
+  const rows = getSavedStaffList();
   
   try {
-    const rows = JSON.parse(saved);
     const t = rows.find((r: any) => r.id === staffId);
     if (!t || !t.fieldServices) return [];
 

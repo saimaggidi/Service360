@@ -136,7 +136,7 @@ const nav: NavSection[] = [
   {
     label: "Admin",
     items: [
-      { title: "Staff List", url: "/technicians", icon: Users, permission: "manage_users" },
+      { title: "Staff List", url: "/staff-list", icon: Users, permission: "manage_users" },
       { title: "Users & Roles", url: "/users", icon: UserCog, permission: "manage_users" },
       { title: "Masters", url: "/masters", icon: Database, permission: "edit_masters" },
       { title: "Reports", url: "/reports", icon: BarChart3, permission: "view_audit_trail" },

@@ -464,7 +464,7 @@ function Dashboard() {
               <CardDescription>Top performers this month</CardDescription>
             </div>
             <Button variant="ghost" size="sm" className="text-primary" asChild>
-              <Link to="/technicians">
+              <Link to="/staff-list">
                 View all <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
