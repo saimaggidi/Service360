@@ -321,8 +321,70 @@ function StaffProfilePage() {
   const [formSalaryTada, setFormSalaryTada] = useState(0);
   const [formSalaryFuelLiters, setFormSalaryFuelLiters] = useState(0);
   const [formSalaryFuelRate, setFormSalaryFuelRate] = useState(0);
+  const [selectedStaffId, setSelectedStaffId] = useState("");
 
+  const officeStaffMembers = useMemo(() => {
+    if (typeof window === "undefined") return [];
+    const saved = localStorage.getItem("staff_list_data");
+    if (!saved) return [
+      { id: "STF-101", name: "Anand Krishnan", designation: "Administrator", email: "anand.k@service360.in" },
+      { id: "STF-102", name: "Priya Sharma", designation: "Accounts Executive", email: "priya.s@service360.in" },
+      { id: "STF-103", name: "Meera Nair", designation: "Operations Lead", email: "meera.n@service360.in" }
+    ];
+    try {
+      const rows = JSON.parse(saved);
+      return rows.filter((r: any) => {
+        const isField = r.designation === "Field Service Agent" || r.staffType === "Field Agent";
+        return !isField;
+      });
+    } catch (e) {
+      return [];
+    }
+  }, []);
+
+  const handleStaffSelect = (staffId: string) => {
+    setSelectedStaffId(staffId);
+    const sObj = officeStaffMembers.find((s: any) => s.id === staffId);
+    if (sObj) {
+      setFormName(sObj.name);
+      setFormEmail(sObj.email || "");
+      setFormPhone(sObj.phone || "");
+      setFormDesignation(sObj.designation || "");
+      setFormJoinedDate(sObj.joinedOn || sObj.joinedDate || "2024-03-15");
+      if (sObj.branch) {
+        const bName = sObj.branch;
+        if (bName.includes("BLR") || bName.includes("HQ") || bName.includes("Bengaluru")) {
+          setFormBranch("BLR-Main");
+        } else if (bName.includes("HYD") || bName.includes("Hyderabad")) {
+          setFormBranch("HYD-Regional");
+        } else if (bName.includes("CHN") || bName.includes("Chennai")) {
+          setFormBranch("CHN-Regional");
+        } else {
+          setFormBranch("BLR-Main");
+        }
+      }
+      if (sObj.status) {
+        setFormStatus(sObj.status === "Active" ? "Active" : sObj.status === "Pending" ? "Pending" : "Suspended");
+      }
+      const descLower = (sObj.designation || "").toLowerCase();
+      if (descLower.includes("admin")) {
+        setFormRole("Administrator");
+      } else if (descLower.includes("manager")) {
+        setFormRole("Branch Manager");
+      } else if (descLower.includes("sales") || descLower.includes("consultant")) {
+        setFormRole("Sales Executive");
+      } else if (descLower.includes("tech") || descLower.includes("engineer")) {
+        setFormRole("Service Technician");
+      } else if (descLower.includes("account") || descLower.includes("audit") || descLower.includes("controller")) {
+        setFormRole("Accounts");
+      } else {
+        setFormRole("Support Agent");
+      }
+    }
+  };
   const handleStartEdit = () => {
+    const matchingStaff = officeStaffMembers.find((s: any) => s.name === staff.name || s.email === staff.email);
+    setSelectedStaffId(matchingStaff?.id || "");
     setFormName(staff.name);
     setFormEmail(staff.email);
     setFormPhone(staff.phone);
@@ -391,6 +453,28 @@ function StaffProfilePage() {
 
     setIsEditDrawerOpen(false);
     toast.success("Staff profile updated successfully!");
+  };
+
+  const handleUpdateStatus = (newStatus: string) => {
+    const updated: UserRecord = {
+      ...staff,
+      status: newStatus as any
+    };
+    setStaff(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`staff_profile_${id}`, JSON.stringify(updated));
+      try {
+        const savedUsers = localStorage.getItem("service360_users");
+        if (savedUsers) {
+          const parsed = JSON.parse(savedUsers);
+          const updatedUsers = parsed.map((u: any) => u.id === id ? { ...u, status: newStatus } : u);
+          localStorage.setItem("service360_users", JSON.stringify(updatedUsers));
+        }
+      } catch (err) {
+        console.error("Error syncing status update", err);
+      }
+    }
+    toast.success(`User status updated to ${newStatus}`);
   };
   
   // Load tasks list from localStorage
@@ -618,9 +702,16 @@ function StaffProfilePage() {
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-xl font-bold text-foreground">{staff.name}</h1>
-                  <StatusBadge tone={statusToneMap[staff.status] || "muted"}>
-                    {staff.status}
-                  </StatusBadge>
+                  <Select value={staff.status} onValueChange={handleUpdateStatus}>
+                    <SelectTrigger className="h-7 w-[105px] cursor-pointer text-xs border-slate-200 bg-slate-50 font-semibold px-2">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Active">Active</SelectItem>
+                      <SelectItem value="Pending">Pending</SelectItem>
+                      <SelectItem value="Suspended">Suspended</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-3">
                   <span className="flex items-center gap-1">
@@ -644,37 +735,6 @@ function StaffProfilePage() {
         </CardContent>
       </Card>
 
-      {/* KPI Stats Block */}
-      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatBlock
-          label="Services / Deliveries Completed"
-          value={String(stats.completedCount || staff.stats.completedServices)}
-          hint="Completed work assignments"
-          icon={CheckCircle2}
-          tone="success"
-        />
-        <StatBlock
-          label="Billed Pending Collection"
-          value={`₹${stats.pendingCashTotal.toLocaleString("en-IN")}`}
-          hint={`${tasks.filter(t => t.handoverStatus === "Pending Handover").length} pending cash submissions`}
-          icon={FileText}
-          tone="warning"
-        />
-        <StatBlock
-          label="Logged Audit Transactions"
-          value={String(staff.stats.transactions)}
-          hint="Total audit operations logged"
-          icon={TrendingUp}
-          tone="primary"
-        />
-        <StatBlock
-          label="Pending Cash Submission"
-          value={`₹${stats.pendingCashTotal.toLocaleString("en-IN")}`}
-          hint="Cash in hand waiting office handover confirmation"
-          icon={Coins}
-          tone={stats.pendingCashTotal > 0 ? "destructive" : "success"}
-        />
-      </div>
 
       {/* Tab Panels */}
       <Tabs defaultValue="permissions" className="mt-4">
@@ -683,21 +743,9 @@ function StaffProfilePage() {
             <Shield className="h-4 w-4" />
             Security & Access Permissions
           </TabsTrigger>
-          <TabsTrigger value="salary" className="gap-2 text-xs font-semibold px-3">
-            <DollarSign className="h-4 w-4" />
-            Salary & TA/DA Allowance
-          </TabsTrigger>
-          <TabsTrigger value="attendance" className="gap-2 text-xs font-semibold px-3">
-            <Clock className="h-4 w-4" />
-            Attendance & Leaves
-          </TabsTrigger>
-          <TabsTrigger value="services" className="gap-2 text-xs font-semibold px-3">
-            <Wrench className="h-4 w-4" />
-            Assigned Service Tickets
-          </TabsTrigger>
-          <TabsTrigger value="spareparts" className="gap-2 text-xs font-semibold px-3">
-            <Package className="h-4 w-4" />
-            Spare Parts Handheld
+          <TabsTrigger value="audit" className="gap-2 text-xs font-semibold px-3">
+            <FileText className="h-4 w-4" />
+            Audit Log
           </TabsTrigger>
         </TabsList>
 
@@ -815,429 +863,53 @@ function StaffProfilePage() {
             </div>
           </Card>
         </TabsContent>
-
-        {/* TAB 2: SALARY & TA/DA ALLOWANCE */}
-        <TabsContent value="salary" className="space-y-0 mt-4">
-          <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card p-5 space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-foreground">Salary Structure & Reimbursements</h3>
-                <p className="text-xs text-muted-foreground">Log of monthly base payouts, travel allowances (TA/DA), and fuel details.</p>
-              </div>
-              <Badge variant="outline" className="text-xs font-bold bg-primary/10 text-primary border-primary/30 py-1 px-3">
-                Total Cost-to-Company (CTC): ₹{earningsTotal.toLocaleString("en-IN")}/mo
-              </Badge>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              {/* Base Salary */}
-              <div className="p-4 rounded-xl border bg-muted/20 space-y-2">
-                <div className="flex justify-between items-center text-xs font-bold text-muted-foreground">
-                  <span>BASE PAY</span>
-                  <DollarSign className="h-4 w-4 text-primary" />
-                </div>
-                <div className="text-2xl font-black text-foreground">₹{staff.salary.base.toLocaleString("en-IN")}</div>
-                <p className="text-[10px] text-muted-foreground">Billed basic monthly bank payout</p>
-              </div>
-
-              {/* Travel Reimbursements */}
-              <div className="p-4 rounded-xl border bg-muted/20 space-y-2">
-                <div className="flex justify-between items-center text-xs font-bold text-muted-foreground">
-                  <span>TA / DA PAYOUT</span>
-                  <Milestone className="h-4 w-4 text-emerald-600" />
-                </div>
-                <div className="text-2xl font-black text-foreground">₹{staff.salary.tada.toLocaleString("en-IN")}</div>
-                <p className="text-[10px] text-muted-foreground">Consolidated local travel/daily allowance</p>
-              </div>
-
-              {/* Fuel Allowance */}
-              <div className="p-4 rounded-xl border bg-muted/20 space-y-2">
-                <div className="flex justify-between items-center text-xs font-bold text-muted-foreground">
-                  <span>FUEL REIMBURSEMENT</span>
-                  <Truck className="h-4 w-4 text-amber-600" />
-                </div>
-                <div className="text-2xl font-black text-foreground">₹{fuelTotal.toLocaleString("en-IN")}</div>
-                <p className="text-[10px] text-muted-foreground">{staff.salary.fuelLiters} liters allocated @ ₹{staff.salary.fuelRate}/ltr</p>
-              </div>
-            </div>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 3: ATTENDANCE & LEAVES */}
-        <TabsContent value="attendance" className="space-y-0 mt-4 grid gap-4 md:grid-cols-3">
-          {/* Summary stats */}
-          <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card p-5 space-y-4">
-            <div>
-              <h3 className="font-bold text-sm text-foreground">Attendance & Leaves</h3>
-              <p className="text-xs text-muted-foreground">Current monthly leave balance breakdown.</p>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between items-center border-b pb-1.5">
-                <span className="text-muted-foreground">Total Present Days:</span>
-                <span className="font-bold text-foreground">{staff.attendance.present} Days</span>
-              </div>
-              <div className="flex justify-between items-center border-b pb-1.5">
-                <span className="text-muted-foreground">Leaves Taken this Month:</span>
-                <span className="font-bold text-amber-600">{staff.attendance.leavesTaken} Days</span>
-              </div>
-              <div className="flex justify-between items-center border-b pb-1.5">
-                <span className="text-muted-foreground">Casual Leaves Pending:</span>
-                <span className="font-bold text-primary">{staff.attendance.leavesPending} Days</span>
-              </div>
-              <div className="flex justify-between items-center pb-1.5">
-                <span className="text-muted-foreground">Approved Sick/Medical Leaves:</span>
-                <span className="font-bold text-foreground">{staff.attendance.medicalLeaves} Days</span>
-              </div>
-            </div>
-          </Card>
-
-          {/* Activity check-in list */}
-          <Card className="md:col-span-2 border-border/70 shadow-[var(--shadow-elegant)] bg-card overflow-hidden">
-            <div className="p-4 border-b bg-muted/30">
-              <h3 className="font-bold text-sm text-foreground">Recent Check-In Activity Logs</h3>
-              <p className="text-xs text-muted-foreground">Attendance records and working hours checklist.</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/40 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-2.5">Date</th>
-                    <th className="px-4 py-2.5">Check-In Time</th>
-                    <th className="px-4 py-2.5">Check-Out Time</th>
-                    <th className="px-4 py-2.5">Total Hours</th>
-                    <th className="px-4 py-2.5 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {mockAttendanceLogs.map((log, idx) => (
-                    <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/10">
-                      <td className="px-4 py-2.5 text-xs text-muted-foreground">{log.date}</td>
-                      <td className="px-4 py-2.5 text-xs text-foreground font-semibold">{log.checkIn}</td>
-                      <td className="px-4 py-2.5 text-xs text-foreground font-semibold">{log.checkOut}</td>
-                      <td className="px-4 py-2.5 text-xs text-foreground font-bold">{log.hours}</td>
-                      <td className="px-4 py-2.5 text-center">
-                        <StatusBadge tone="success">{log.status}</StatusBadge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 4: ASSIGNED SERVICE TICKETS */}
-        <TabsContent value="services" className="space-y-4 mt-4">
-          {/* Service Filter Toolbar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border bg-muted/20">
-            {/* Status Filter Tabs */}
-            <div className="flex gap-1 bg-background p-1 rounded-lg border">
-              <Button
-                variant={statusFilter === "all" ? "secondary" : "ghost"}
-                size="sm"
-                className="text-xs font-bold h-8 cursor-pointer"
-                onClick={() => setStatusFilter("all")}
-              >
-                All Services
-              </Button>
-              <Button
-                variant={statusFilter === "open" ? "secondary" : "ghost"}
-                size="sm"
-                className="text-xs font-bold h-8 cursor-pointer"
-                onClick={() => setStatusFilter("open")}
-              >
-                Open / Active
-              </Button>
-              <Button
-                variant={statusFilter === "completed" ? "secondary" : "ghost"}
-                size="sm"
-                className="text-xs font-bold h-8 cursor-pointer"
-                onClick={() => setStatusFilter("completed")}
-              >
-                Completed
-              </Button>
-            </div>
-
-            {/* Date Filters */}
-            <div className="flex items-center gap-2 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="text-muted-foreground font-semibold">From:</span>
-                <Input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="h-8 text-xs w-[130px] bg-background"
-                />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-muted-foreground font-semibold">To:</span>
-                <Input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="h-8 text-xs w-[130px] bg-background"
-                />
-              </div>
-              {(startDate || endDate) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 text-[10px] text-destructive hover:bg-destructive/10 font-bold"
-                  onClick={() => {
-                    setStartDate("");
-                    setEndDate("");
-                  }}
-                >
-                  Clear Date
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {/* Service Tickets Grid */}
+        {/* TAB 2: AUDIT LOG */}
+        <TabsContent value="audit" className="space-y-0 mt-4">
           <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card overflow-hidden">
             <div className="p-4 border-b bg-muted/30">
-              <h3 className="font-bold text-sm text-foreground">Assigned Field Service Tickets</h3>
-              <p className="text-xs text-muted-foreground">Preventive maintenance, setups, and repairs allocated to this technician.</p>
+              <h3 className="font-bold text-sm text-foreground">User Audit Trail Logs</h3>
+              <p className="text-xs text-muted-foreground">List of ERP system operations, sessions, and data updates logged for {staff.name}.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/40 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3">Service ID</th>
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">Invoice Reference</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3 text-center">Status</th>
-                    <th className="px-4 py-3 text-right">Cash Billed</th>
-                    <th className="px-4 py-3 text-center">Handover Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-2.5">Date & Time</th>
+                    <th className="px-4 py-2.5">Action Event</th>
+                    <th className="px-4 py-2.5">Details</th>
+                    <th className="px-4 py-2.5 text-right">Access Terminal</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredTasks.map((t, idx) => (
+                  {[
+                    { date: "2026-08-09 10:45 AM", action: "User Login", desc: "Logged into ERP system successfully", source: "Desktop App (IP: 192.168.1.45)" },
+                    { date: "2026-08-09 11:20 AM", action: "Update Customer", desc: "Modified billing details for Customer CUST-104", source: "ERP Web Portal" },
+                    { date: "2026-08-09 02:15 PM", action: "Edit Service Record", desc: "Updated scheduled slot for Service Ticket SRV-901", source: "ERP Web Portal" },
+                    { date: "2026-08-08 06:10 PM", action: "User Logout", desc: "Logged out session safely", source: "Desktop App (IP: 192.168.1.45)" },
+                    { date: "2026-08-08 09:02 AM", action: "User Login", desc: "Logged into ERP system successfully", source: "Desktop App (IP: 192.168.1.45)" }
+                  ].map((log, idx) => (
                     <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/10">
-                      <td className="px-4 py-3 font-bold text-primary font-mono text-xs">{t.id}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-800">
-                        <div>
-                          <span>{t.customer}</span>
-                          <span className="text-[10px] text-muted-foreground block font-normal">{t.type}</span>
-                        </div>
+                      <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{log.date}</td>
+                      <td className="px-4 py-2.5 text-xs font-bold text-foreground">
+                        <Badge variant="outline" className={cn(
+                          "text-[10px] py-0.5 px-2 font-bold",
+                          log.action.includes("Login") ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+                          log.action.includes("Logout") ? "bg-slate-50 text-slate-700 border-slate-200" :
+                          "bg-primary/5 text-primary border-primary/20"
+                        )}>
+                          {log.action}
+                        </Badge>
                       </td>
-                      <td className="px-4 py-3">
-                        {t.invoiceId ? (
-                          <Badge variant="outline" className="font-mono text-[10px] bg-slate-50 text-slate-700">
-                            {t.invoiceId}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground text-xs">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">{t.date}</td>
-                      <td className="px-4 py-3 text-center">
-                        <StatusBadge
-                          tone={
-                            t.status === "Completed"
-                              ? "success"
-                              : t.status === "In Transit"
-                              ? "warning"
-                              : "info"
-                          }
-                        >
-                          {t.status}
-                        </StatusBadge>
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-800">
-                        {t.invoiceAmount ? `₹${t.invoiceAmount.toLocaleString("en-IN")}` : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {t.handoverStatus === "Handover Confirmed" ? (
-                          <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-50 border border-emerald-200 text-[10px] py-0.5 font-bold">
-                            Handover Confirmed
-                          </Badge>
-                        ) : t.handoverStatus === "Pending Handover" ? (
-                          <Badge className="bg-rose-50 text-rose-700 hover:bg-rose-50 border border-rose-200 text-[10px] py-0.5 font-bold animate-pulse">
-                            Pending Handover
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground text-xs">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {t.handoverStatus === "Pending Handover" ? (
-                          <Button
-                            size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] px-2.5 h-7 cursor-pointer"
-                            onClick={() => handleConfirmHandover(t.id)}
-                          >
-                            Confirm Handover
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground font-medium">—</span>
-                        )}
-                      </td>
+                      <td className="px-4 py-2.5 text-xs text-foreground font-medium">{log.desc}</td>
+                      <td className="px-4 py-2.5 text-xs text-muted-foreground text-right font-mono">{log.source}</td>
                     </tr>
                   ))}
-                  {filteredTasks.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="p-10 text-center text-muted-foreground italic">
-                        No service tickets found matching filters.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 5: SPARE PARTS */}
-        <TabsContent value="spareparts" className="space-y-0 mt-4 grid gap-4 md:grid-cols-3">
-          {/* Assign Spare Part Form Card */}
-          <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card p-5 space-y-4">
-            <div>
-              <h3 className="font-bold text-sm text-foreground">Assign Spare Part</h3>
-              <p className="text-xs text-muted-foreground">Allocate spare parts inventory to this technician's handheld trunk.</p>
-            </div>
-            
-            <div className="space-y-3 text-xs">
-              <div className="space-y-1.5">
-                <label className="font-bold text-muted-foreground block uppercase text-[10px] tracking-wider">Select Spare Part</label>
-                <Select value={selectedPartId} onValueChange={setSelectedPartId}>
-                  <SelectTrigger className="h-9 text-xs bg-background">
-                    <SelectValue placeholder="Choose Catalog Part" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {catalogItems.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-bold text-muted-foreground block uppercase text-[10px] tracking-wider font-semibold">Quantity to Assign</label>
-                <Input
-                  type="number"
-                  value={assignQty || ""}
-                  onChange={(e) => setAssignQty(Math.max(1, Number(e.target.value)))}
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <Button size="sm" className="w-full font-bold bg-primary text-white hover:bg-primary/90 mt-2" onClick={handleAssignPart}>
-                <Plus className="h-4 w-4 mr-1" /> Assign Stock Part
-              </Button>
-            </div>
-          </Card>
-
-          {/* Current Handheld Inventory Table Card */}
-          <Card className="md:col-span-2 border-border/70 shadow-[var(--shadow-elegant)] bg-card overflow-hidden">
-            <div className="p-4 border-b bg-muted/30">
-               <h3 className="font-bold text-sm text-foreground">Handheld trunk Inventory</h3>
-               <p className="text-xs text-muted-foreground">Real-time stock checklist held by {staff.name}.</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/40 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-2.5">Part Name</th>
-                    <th className="px-4 py-2.5">SKU Code</th>
-                    <th className="px-4 py-2.5 text-center">Qty Held</th>
-                    <th className="px-4 py-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assignedParts.map((p, idx) => (
-                    <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/10">
-                      <td className="px-4 py-2.5 text-xs font-semibold text-slate-800">{p.name}</td>
-                      <td className="px-4 py-2.5 text-xs font-mono text-muted-foreground">{p.sku}</td>
-                      <td className="px-4 py-2.5 text-xs text-center font-bold text-primary">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <Button
-                            variant="outline"
-                            className="h-6 w-6 p-0 text-foreground font-extrabold"
-                            onClick={() => handleUpdatePartQty(p.id, p.quantity - 1)}
-                          >
-                            -
-                          </Button>
-                          <span className="w-8 text-center">{p.quantity} units</span>
-                          <Button
-                            variant="outline"
-                            className="h-6 w-6 p-0 text-foreground font-extrabold"
-                            onClick={() => handleUpdatePartQty(p.id, p.quantity + 1)}
-                          >
-                            +
-                          </Button>
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-medium">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-primary hover:bg-primary/10 cursor-pointer"
-                          title="Return to office inventory"
-                          onClick={() => handleInitiateRevert(p)}
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                  {assignedParts.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="p-10 text-center text-muted-foreground italic">
-                        No stock spare parts assigned to this employee trunk.
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
             </div>
           </Card>
         </TabsContent>
       </Tabs>
-
-      {/* Return Spare Part Confirmation Dialog */}
-      <Dialog open={!!revertingPart} onOpenChange={(open) => !open && setRevertingPart(null)}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Return Spare Part to Office Inventory</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to return {revertingPart?.name} back to the main office inventory?
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-4 text-sm">
-            <div className="space-y-1.5">
-              <label className="font-bold text-muted-foreground block uppercase text-[10px] tracking-wider font-semibold">
-                Quantity to Return (Max {revertingPart?.quantity || 1})
-              </label>
-              <Input
-                type="number"
-                min={1}
-                max={revertingPart?.quantity || 1}
-                value={revertQty}
-                onChange={(e) => setRevertQty(Math.min(revertingPart?.quantity || 1, Math.max(1, Number(e.target.value))))}
-                className="h-9 text-xs"
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setRevertingPart(null)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              className="bg-primary text-white hover:bg-primary/90 font-bold"
-              onClick={handleConfirmRevert}
-            >
-              Confirm Return
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Drawer: Edit Staff Profile Details */}
       <AddDrawer
@@ -1249,6 +921,21 @@ function StaffProfilePage() {
         onCancel={() => setIsEditDrawerOpen(false)}
         submitLabel="Save Changes"
       >
+        <Field label="Select Office Staff Member" required>
+          <Select value={selectedStaffId} onValueChange={handleStaffSelect}>
+            <SelectTrigger className="h-10 text-xs cursor-pointer">
+              <SelectValue placeholder="Choose Staff Member" />
+            </SelectTrigger>
+            <SelectContent>
+              {officeStaffMembers.map((staff: any) => (
+                <SelectItem key={staff.id} value={staff.id}>
+                  {staff.name} ({staff.designation})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
         <Field label="Staff Member Name" required>
           <Input value={formName} onChange={e => setFormName(e.target.value)} />
         </Field>

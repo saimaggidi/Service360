@@ -238,6 +238,65 @@ function UsersAndRolesPage() {
   const [formStatus, setFormStatus] = useState<UserRow["status"]>("Active");
   const [formPassword, setFormPassword] = useState("");
 
+  const [selectedStaffId, setSelectedStaffId] = useState("");
+
+  const officeStaffMembers = useMemo(() => {
+    if (typeof window === "undefined") return [];
+    const saved = localStorage.getItem("staff_list_data");
+    if (!saved) return [
+      { id: "STF-101", name: "Anand Krishnan", designation: "Administrator", email: "anand.k@service360.in" },
+      { id: "STF-102", name: "Priya Sharma", designation: "Accounts Executive", email: "priya.s@service360.in" },
+      { id: "STF-103", name: "Meera Nair", designation: "Operations Lead", email: "meera.n@service360.in" }
+    ];
+    try {
+      const rows = JSON.parse(saved);
+      return rows.filter((r: any) => {
+        const isField = r.designation === "Field Service Agent" || r.staffType === "Field Agent";
+        return !isField;
+      });
+    } catch (e) {
+      return [];
+    }
+  }, []);
+
+  const handleStaffSelect = (staffId: string) => {
+    setSelectedStaffId(staffId);
+    const staff = officeStaffMembers.find((s: any) => s.id === staffId);
+    if (staff) {
+      setFormName(staff.name);
+      setFormEmail(staff.email || "");
+      if (staff.branch) {
+        const bName = staff.branch;
+        if (bName.includes("BLR") || bName.includes("HQ") || bName.includes("Bengaluru")) {
+          setFormBranch("BLR-Main");
+        } else if (bName.includes("HYD") || bName.includes("Hyderabad")) {
+          setFormBranch("HYD-Regional");
+        } else if (bName.includes("CHN") || bName.includes("Chennai")) {
+          setFormBranch("CHN-Regional");
+        } else {
+          setFormBranch("BLR-Main");
+        }
+      }
+      if (staff.status) {
+        setFormStatus(staff.status === "Active" ? "Active" : staff.status === "Pending" ? "Pending" : "Suspended");
+      }
+      const descLower = (staff.designation || "").toLowerCase();
+      if (descLower.includes("admin")) {
+        setFormRole("Administrator");
+      } else if (descLower.includes("manager")) {
+        setFormRole("Branch Manager");
+      } else if (descLower.includes("sales") || descLower.includes("consultant")) {
+        setFormRole("Sales Executive");
+      } else if (descLower.includes("tech") || descLower.includes("engineer")) {
+        setFormRole("Service Technician");
+      } else if (descLower.includes("account") || descLower.includes("audit") || descLower.includes("controller")) {
+        setFormRole("Accounts");
+      } else {
+        setFormRole("Support Agent");
+      }
+    }
+  };
+
   // Form inputs for role add
   const [roleFormName, setRoleFormName] = useState("");
   const [roleFormDesc, setRoleFormDesc] = useState("");
@@ -265,6 +324,7 @@ function UsersAndRolesPage() {
 
   // Handle Add User
   const handleOpenAddUser = () => {
+    setSelectedStaffId("");
     setFormName("");
     setFormEmail("");
     setFormRole(roles[0]?.name ?? "Sales Executive");
@@ -499,42 +559,10 @@ function UsersAndRolesPage() {
         </div>
       }
     >
-      {/* Stat KPI Card Grid */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard
-          label="Total Users"
-          value={String(users.length)}
-          hint=" ERP login accounts"
-          icon={Users}
-          tone="primary"
-        />
-        <StatCard
-          label="Active Users"
-          value={String(activeCount)}
-          hint="Permitted accesses"
-          icon={UserCheck}
-          tone="success"
-        />
-        <StatCard
-          label="Pending Users"
-          value={String(pendingCount)}
-          hint="Invitation sent"
-          icon={Activity}
-          tone="warning"
-        />
-        <StatCard
-          label="Suspended Users"
-          value={String(suspendedCount)}
-          hint="Disabled accesses"
-          icon={ShieldAlert}
-          tone="destructive"
-        />
-      </div>
-
       {/* Tabs list */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-6">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
         <TabsList className="grid w-full grid-cols-2 max-w-[400px]">
-          <TabsTrigger value="users">Staff Users</TabsTrigger>
+          <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="roles">Roles & Security (RBAC)</TabsTrigger>
         </TabsList>
 
@@ -690,6 +718,21 @@ function UsersAndRolesPage() {
         onCancel={() => setIsAddingUser(false)}
         submitLabel="Register User"
       >
+        <Field label="Select Office Staff Member" required>
+          <Select value={selectedStaffId} onValueChange={handleStaffSelect}>
+            <SelectTrigger className="h-10 text-xs cursor-pointer">
+              <SelectValue placeholder="Choose Staff Member" />
+            </SelectTrigger>
+            <SelectContent>
+              {officeStaffMembers.map((staff: any) => (
+                <SelectItem key={staff.id} value={staff.id}>
+                  {staff.name} ({staff.designation})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
         <Field label="Name" required>
           <Input 
             placeholder="e.g. Ramesh Kumar" 
