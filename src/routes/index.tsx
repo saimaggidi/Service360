@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Area,
   AreaChart,
@@ -460,11 +460,13 @@ function Dashboard() {
         <Card className="lg:col-span-3 border-border/70 shadow-[var(--shadow-elegant)]">
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
             <div>
-              <CardTitle>Technician Performance</CardTitle>
+              <CardTitle>Staff Performance</CardTitle>
               <CardDescription>Top performers this month</CardDescription>
             </div>
-            <Button variant="ghost" size="sm" className="text-primary">
-              View all <ArrowRight className="h-4 w-4" />
+            <Button variant="ghost" size="sm" className="text-primary" asChild>
+              <Link to="/technicians">
+                View all <ArrowRight className="h-4 w-4" />
+              </Link>
             </Button>
           </CardHeader>
           <CardContent className="p-0">
@@ -472,7 +474,7 @@ function Dashboard() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-2 font-medium">Technician</th>
+                    <th className="px-4 py-2 font-medium">Staff Member</th>
                     <th className="px-4 py-2 font-medium">Zone</th>
                     <th className="px-4 py-2 font-medium text-right">Jobs</th>
                     <th className="px-4 py-2 font-medium">Rating</th>
@@ -497,7 +499,7 @@ function Dashboard() {
                           </Avatar>
                           <div className="min-w-0">
                             <div className="truncate font-medium">{t.name}</div>
-                            <div className="text-xs text-muted-foreground">Field Engineer</div>
+                            <div className="text-xs text-muted-foreground">Field Service Agent</div>
                           </div>
                         </div>
                       </td>
