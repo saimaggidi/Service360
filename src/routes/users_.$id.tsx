@@ -452,7 +452,7 @@ function StaffProfilePage() {
     }
 
     setIsEditDrawerOpen(false);
-    toast.success("Staff profile updated successfully!");
+    toast.success("User profile updated successfully!");
   };
 
   const handleUpdateStatus = (newStatus: string) => {
@@ -674,8 +674,8 @@ function StaffProfilePage() {
 
   return (
     <AppShell
-      title={`Staff Profile — ${staff.name}`}
-      subtitle={`Employee ID: ${staff.id} | System Role: ${staff.role}`}
+      title={`User Profile — ${staff.name}`}
+      subtitle={`User ID: ${staff.id} | System Role: ${staff.role}`}
       actions={
         <Button size="sm" onClick={handleStartEdit} className="cursor-pointer gap-1">
           <Edit3 className="h-4 w-4" />
@@ -687,7 +687,7 @@ function StaffProfilePage() {
         to="/users"
         className="inline-flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors mb-3 cursor-pointer"
       >
-        <ChevronLeft className="h-4 w-4" /> Back to Staff Registry
+        <ChevronLeft className="h-4 w-4" /> Back to Users Registry
       </Link>
       {/* Header Profile Overview Card */}
       <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-gradient-to-r from-card via-card to-muted/20">
@@ -911,10 +911,10 @@ function StaffProfilePage() {
         </TabsContent>
       </Tabs>
 
-      {/* Drawer: Edit Staff Profile Details */}
+      {/* Drawer: Edit User Profile Details */}
       <AddDrawer
-        title="Edit Staff Member Profile"
-        description="Modify staff profile details, branch allocation, system role, and salary parameters."
+        title="Edit User Profile"
+        description="Modify user account details, branch allocation, system role, and salary parameters."
         open={isEditDrawerOpen}
         onOpenChange={setIsEditDrawerOpen}
         onSave={handleSaveProfile}
@@ -936,7 +936,7 @@ function StaffProfilePage() {
           </Select>
         </Field>
 
-        <Field label="Staff Member Name" required>
+        <Field label="User Account Name" required>
           <Input value={formName} onChange={e => setFormName(e.target.value)} />
         </Field>
 

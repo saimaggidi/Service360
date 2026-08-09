@@ -757,7 +757,7 @@ function StaffProfilePage() {
   return (
     <AppShell title="Staff Profile" subtitle={`${member.name} · ${member.designation}`}>
       <Button asChild variant="ghost" size="sm" className="mb-3 cursor-pointer">
-        <Link to="/technicians"><ArrowLeft className="h-4 w-4" />Back to Staff List</Link>
+        <Link to="/staff-list"><ArrowLeft className="h-4 w-4" />Back to Staff List</Link>
       </Button>
 
       {/* hero */}

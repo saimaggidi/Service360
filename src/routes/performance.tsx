@@ -43,13 +43,12 @@ type Staff = {
 };
 
 const staff: Staff[] = [
-  { id: "USR-001", name: "Anand Krishnan", role: "Administrator", zone: "Bengaluru South", target: 60, achieved: 57, calls: 62, completed: 57, slaPct: 94, csat: 4.7, revenue: 486000 },
-  { id: "USR-002", name: "Rajesh Gupta", role: "Branch Manager", zone: "Pune West", target: 55, achieved: 58, calls: 61, completed: 58, slaPct: 97, csat: 4.9, revenue: 512000 },
-  { id: "USR-003", name: "Meera Nair", role: "Sales Executive", zone: "Hyderabad", target: 50, achieved: 38, calls: 44, completed: 38, slaPct: 81, csat: 4.1, revenue: 298000 },
-  { id: "USR-004", name: "Vikram Malhotra", role: "Service Technician", zone: "Mumbai", target: 1200000, achieved: 1385000, calls: 34, completed: 30, slaPct: 92, csat: 4.6, revenue: 1385000 },
-  { id: "USR-005", name: "Priya Sharma", role: "Accounts", zone: "Chennai", target: 1000000, achieved: 742000, calls: 28, completed: 21, slaPct: 76, csat: 4.2, revenue: 742000 },
-  { id: "USR-006", name: "Suresh Pillai", role: "Support Agent", zone: "Central Desk", target: 300, achieved: 288, calls: 302, completed: 288, slaPct: 89, csat: 4.5, revenue: 0 },
-  { id: "USR-007", name: "Kiran Patil", role: "Sales Executive", zone: "Kochi", target: 45, achieved: 47, calls: 49, completed: 47, slaPct: 95, csat: 4.8, revenue: 356000 },
+  { id: "S-01", name: "Arjun Reddy", role: "Field Service Agent", zone: "Bengaluru South", target: 60, achieved: 57, calls: 62, completed: 57, slaPct: 94, csat: 4.7, revenue: 486000 },
+  { id: "S-02", name: "Sunil Kumar", role: "Field Service Agent", zone: "Pune West", target: 55, achieved: 58, calls: 61, completed: 58, slaPct: 97, csat: 4.9, revenue: 512000 },
+  { id: "S-03", name: "Fatima Sheikh", role: "Sales Manager", zone: "Hyderabad", target: 50, achieved: 38, calls: 44, completed: 38, slaPct: 81, csat: 4.1, revenue: 298000 },
+  { id: "S-04", name: "Rohit Verma", role: "Office Staff", zone: "Mumbai", target: 1200000, achieved: 1385000, calls: 34, completed: 30, slaPct: 92, csat: 4.6, revenue: 1385000 },
+  { id: "S-05", name: "Deepa Iyer", role: "Field Service Agent", zone: "Chennai", target: 1000000, achieved: 742000, calls: 28, completed: 21, slaPct: 76, csat: 4.2, revenue: 742000 },
+  { id: "S-06", name: "Karan Malhotra", role: "Office Staff", zone: "Central Desk", target: 300, achieved: 288, calls: 302, completed: 288, slaPct: 89, csat: 4.5, revenue: 0 },
 ];
 
 const monthly = [
@@ -354,7 +353,7 @@ function PerformancePage() {
                   <Card
                     key={s.id}
                     className="border-border/70 shadow-[var(--shadow-elegant)] cursor-pointer hover:border-primary/50 hover:shadow-md transition-all"
-                    onClick={() => router.navigate({ to: `/users/${s.id}` })}
+                    onClick={() => router.navigate({ to: `/staff-list/${s.id}` })}
                   >
                     <CardContent className="p-4">
                       <div className="flex items-start gap-3">
@@ -395,7 +394,7 @@ function PerformancePage() {
                           className="flex-1 cursor-pointer"
                           onClick={(e) => {
                             e.stopPropagation();
-                            router.navigate({ to: `/users/${s.id}` });
+                            router.navigate({ to: `/staff-list/${s.id}` });
                           }}
                         >
                           <Users className="h-4 w-4 mr-1.5" />

@@ -63,7 +63,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/technicians")({
+export const Route = createFileRoute("/staff-list")({
   head: () => ({
     meta: [
       { title: "Staff List — Nexus ERP" },

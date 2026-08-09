@@ -37,9 +37,9 @@ import { Route as ServiceListRouteImport } from './routes/service-list'
 import { Route as ServicePartsTrackerRouteImport } from './routes/service-parts-tracker'
 import { Route as ServicesRouteImport } from './routes/services'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StaffListRouteImport } from './routes/staff-list'
 import { Route as SummaryRouteImport } from './routes/summary'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
-import { Route as TechniciansRouteImport } from './routes/technicians'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as WarrantyRouteImport } from './routes/warranty'
 import { Route as AmcNewRouteImport } from './routes/amc_.new'
@@ -203,6 +203,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffListRoute = StaffListRouteImport.update({
+  id: '/staff-list',
+  path: '/staff-list',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SummaryRoute = SummaryRouteImport.update({
   id: '/summary',
   path: '/summary',
@@ -211,11 +216,6 @@ const SummaryRoute = SummaryRouteImport.update({
 const SuppliersRoute = SuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TechniciansRoute = TechniciansRouteImport.update({
-  id: '/technicians',
-  path: '/technicians',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UsersRoute = UsersRouteImport.update({
@@ -358,9 +358,9 @@ export interface FileRoutesByFullPath {
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
+  '/staff-list': typeof StaffListRoute
   '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
-  '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/amc/new': typeof AmcNewRoute
@@ -413,9 +413,9 @@ export interface FileRoutesByTo {
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
+  '/staff-list': typeof StaffListRoute
   '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
-  '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/amc/new': typeof AmcNewRoute
@@ -469,9 +469,9 @@ export interface FileRoutesById {
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
+  '/staff-list': typeof StaffListRoute
   '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
-  '/technicians': typeof TechniciansRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/amc_/new': typeof AmcNewRoute
@@ -526,9 +526,9 @@ export interface FileRouteTypes {
     | '/service-parts-tracker'
     | '/services'
     | '/settings'
+    | '/staff-list'
     | '/summary'
     | '/suppliers'
-    | '/technicians'
     | '/users'
     | '/warranty'
     | '/amc/new'
@@ -581,9 +581,9 @@ export interface FileRouteTypes {
     | '/service-parts-tracker'
     | '/services'
     | '/settings'
+    | '/staff-list'
     | '/summary'
     | '/suppliers'
-    | '/technicians'
     | '/users'
     | '/warranty'
     | '/amc/new'
@@ -636,9 +636,9 @@ export interface FileRouteTypes {
     | '/service-parts-tracker'
     | '/services'
     | '/settings'
+    | '/staff-list'
     | '/summary'
     | '/suppliers'
-    | '/technicians'
     | '/users'
     | '/warranty'
     | '/amc_/new'
@@ -692,9 +692,9 @@ export interface RootRouteChildren {
   ServicePartsTrackerRoute: typeof ServicePartsTrackerRoute
   ServicesRoute: typeof ServicesRoute
   SettingsRoute: typeof SettingsRoute
+  StaffListRoute: typeof StaffListRoute
   SummaryRoute: typeof SummaryRoute
   SuppliersRoute: typeof SuppliersRoute
-  TechniciansRoute: typeof TechniciansRoute
   UsersRoute: typeof UsersRoute
   WarrantyRoute: typeof WarrantyRoute
   AmcNewRoute: typeof AmcNewRoute
@@ -917,6 +917,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-list': {
+      id: '/staff-list'
+      path: '/staff-list'
+      fullPath: '/staff-list'
+      preLoaderRoute: typeof StaffListRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/summary': {
       id: '/summary'
       path: '/summary'
@@ -929,13 +936,6 @@ declare module '@tanstack/react-router' {
       path: '/suppliers'
       fullPath: '/suppliers'
       preLoaderRoute: typeof SuppliersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/technicians': {
-      id: '/technicians'
-      path: '/technicians'
-      fullPath: '/technicians'
-      preLoaderRoute: typeof TechniciansRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/users': {
@@ -1124,9 +1124,9 @@ const rootRouteChildren: RootRouteChildren = {
   ServicePartsTrackerRoute: ServicePartsTrackerRoute,
   ServicesRoute: ServicesRoute,
   SettingsRoute: SettingsRoute,
+  StaffListRoute: StaffListRoute,
   SummaryRoute: SummaryRoute,
   SuppliersRoute: SuppliersRoute,
-  TechniciansRoute: TechniciansRoute,
   UsersRoute: UsersRoute,
   WarrantyRoute: WarrantyRoute,
   AmcNewRoute: AmcNewRoute,
