@@ -161,6 +161,7 @@ export function DataTable<T extends { id: string | number }>({
   empty,
   hideCheckbox = false,
   showSlNo = false,
+  minWidth = "md:min-w-full min-w-[800px]",
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -172,6 +173,7 @@ export function DataTable<T extends { id: string | number }>({
   empty?: React.ReactNode;
   hideCheckbox?: boolean;
   showSlNo?: boolean;
+  minWidth?: string;
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -191,7 +193,7 @@ export function DataTable<T extends { id: string | number }>({
   return (
     <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm", minWidth)}>
           <thead>
             <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
               {!hideCheckbox && (
