@@ -469,20 +469,20 @@ function SupplierProfileDetailPage() {
       <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-gradient-to-r from-card via-card to-muted/20">
         <CardContent className="p-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
               <Avatar className="h-14 w-14 border-2 border-primary/20 shadow-sm">
                 <AvatarFallback className="bg-primary/10 text-primary font-extrabold text-xl">
                   {supplier.name.substring(0, 2).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                   <h1 className="text-xl font-bold text-foreground">{supplier.name}</h1>
                   <Badge variant="outline" className="text-xs font-bold bg-primary/10 text-primary border-primary/30">
                     {supplier.id}
                   </Badge>
                 </div>
-                <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-3">
+                <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center justify-center sm:justify-start gap-3">
                   <span className="flex items-center gap-1">
                     <Building2 className="h-3.5 w-3.5 text-primary" /> {supplier.contact} (Contact)
                   </span>
@@ -493,7 +493,7 @@ function SupplierProfileDetailPage() {
                     <Mail className="h-3.5 w-3.5 text-primary" /> {supplier.email}
                   </span>
                 </div>
-                <div className="text-xs text-muted-foreground/80 mt-1 flex items-center gap-1">
+                <div className="text-xs text-muted-foreground/80 mt-1 flex items-center justify-center sm:justify-start gap-1">
                   <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
                   {supplier.address || `${supplier.city}, India`} | GSTIN: <span className="font-mono font-bold text-foreground/90">{supplier.gst || "N/A"}</span>
                 </div>
@@ -537,28 +537,28 @@ function SupplierProfileDetailPage() {
 
       {/* Detailed Profile Tabs */}
       <Tabs defaultValue="pos" className="mt-4">
-        <TabsList className="w-full sm:w-auto bg-muted/40 border border-border/60">
-          <TabsTrigger value="pos" className="gap-2 text-xs font-semibold px-3">
+        <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted/40 border-b sm:border border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
+          <TabsTrigger value="pos" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <FileText className="h-4 w-4" />
             Purchase Orders ({supplierPOs.length})
           </TabsTrigger>
-          <TabsTrigger value="products" className="gap-2 text-xs font-semibold px-3">
+          <TabsTrigger value="products" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <Package className="h-4 w-4" />
             Purchased Products ({purchasedProducts.length})
           </TabsTrigger>
-          <TabsTrigger value="payments" className="gap-2 text-xs font-semibold px-3">
+          <TabsTrigger value="payments" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <CreditCard className="h-4 w-4" />
             Payments ({paymentHistory.length})
           </TabsTrigger>
-          <TabsTrigger value="ledger" className="gap-2 text-xs font-semibold px-3">
+          <TabsTrigger value="ledger" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <BookOpen className="h-4 w-4" />
             Financial Ledger
           </TabsTrigger>
-          <TabsTrigger value="documents" className="gap-2 text-xs font-semibold px-3">
+          <TabsTrigger value="documents" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <Paperclip className="h-4 w-4" />
             Documents ({docs.length})
           </TabsTrigger>
-          <TabsTrigger value="notes" className="gap-2 text-xs font-semibold px-3">
+          <TabsTrigger value="notes" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <MessageSquare className="h-4 w-4" />
             Notes ({internalNotes.length})
           </TabsTrigger>
@@ -568,7 +568,7 @@ function SupplierProfileDetailPage() {
         <TabsContent value="pos" className="space-y-0 mt-4">
           <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm sm:min-w-full min-w-[800px]">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3">PO Number</th>
@@ -636,7 +636,7 @@ function SupplierProfileDetailPage() {
         <TabsContent value="products" className="space-y-0 mt-4">
           <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm sm:min-w-full min-w-[800px]">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3">Product / Spare Part Name</th>
@@ -675,7 +675,7 @@ function SupplierProfileDetailPage() {
         <TabsContent value="payments" className="space-y-0 mt-4">
           <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm sm:min-w-full min-w-[700px]">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3">Payment Date</th>
@@ -723,7 +723,7 @@ function SupplierProfileDetailPage() {
               </Button>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm sm:min-w-full min-w-[900px]">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3">Date</th>

@@ -347,11 +347,11 @@ function AmcPage() {
       </div>
 
       <Tabs defaultValue="plans" className="mt-4 no-print">
-        <TabsList>
-          <TabsTrigger value="plans">All Plans</TabsTrigger>
-          <TabsTrigger value="renewals">Renewals</TabsTrigger>
-          <TabsTrigger value="visits">Upcoming Visits</TabsTrigger>
-          <TabsTrigger value="analytics">Renewal Analytics</TabsTrigger>
+        <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted border-b sm:border-0 border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
+          <TabsTrigger value="plans" className="shrink-0">All Plans</TabsTrigger>
+          <TabsTrigger value="renewals" className="shrink-0">Renewals</TabsTrigger>
+          <TabsTrigger value="visits" className="shrink-0">Upcoming Visits</TabsTrigger>
+          <TabsTrigger value="analytics" className="shrink-0">Renewal Analytics</TabsTrigger>
         </TabsList>
         <TabsContent value="plans" className="mt-3 space-y-3">
           
@@ -465,7 +465,7 @@ function AmcPage() {
           {/* Paginated Table grid */}
           <div className="border border-border/80 rounded-xl overflow-hidden shadow-sm bg-card">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="w-full text-left text-xs border-collapse md:min-w-full min-w-[900px]">
                 <thead>
                   <tr className="bg-muted/40 border-b border-border font-bold text-muted-foreground">
                     <th className="p-4 w-12 text-center">S.No</th>
@@ -720,7 +720,7 @@ function AmcPage() {
       {/* AMC View Details Dialog Modal */}
       {viewAMC && (
         <Dialog open={!!viewAMC} onOpenChange={() => setViewAMC(null)}>
-          <DialogContent className="sm:max-w-[450px]">
+          <DialogContent className="w-[92%] sm:max-w-[450px] max-h-[90vh] sm:max-h-none overflow-y-auto sm:overflow-y-visible rounded-lg">
             <DialogHeader>
               <DialogTitle className="font-black text-lg flex items-center gap-2">
                 <FileText className="h-5 w-5 text-primary" />

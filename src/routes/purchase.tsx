@@ -649,7 +649,7 @@ export function PurchasePage() {
           <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
             {poView === "table" ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-sm md:min-w-full min-w-[850px]">
                   <thead>
                     <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       <th className="px-4 py-3">PO Number</th>
@@ -1071,8 +1071,8 @@ export function PurchasePage() {
               {/* Purchase items list */}
               <div className="space-y-2">
                 <h3 className="text-xs font-bold text-foreground/80 uppercase tracking-wider pb-1.5 border-b border-border/40">Procured Line Items</h3>
-                <div className="overflow-hidden border border-border/60 rounded-lg bg-background">
-                  <table className="w-full text-xs text-left border-collapse">
+                <div className="overflow-x-auto sm:overflow-hidden border border-border/60 rounded-lg bg-background">
+                  <table className="w-full text-xs text-left border-collapse sm:min-w-full min-w-[600px]">
                     <thead>
                       <tr className="bg-muted/40 border-b border-border/50 text-[10px] font-bold text-muted-foreground uppercase">
                         <th className="p-3">Item Description</th>

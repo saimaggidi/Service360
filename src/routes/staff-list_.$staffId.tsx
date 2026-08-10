@@ -762,14 +762,14 @@ function StaffProfilePage() {
 
       {/* hero */}
       <Card className="mb-4 border-border/70 shadow-[var(--shadow-elegant)]">
-        <CardContent className="flex flex-wrap items-center gap-4 p-5">
+        <CardContent className="flex flex-col sm:flex-row items-center gap-4 p-5 text-center sm:text-left">
           <Avatar className="h-16 w-16">
             <AvatarFallback className="bg-primary/10 text-lg font-semibold text-primary">
               {member.name.split(" ").map((n) => n[0]).join("")}
             </AvatarFallback>
           </Avatar>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 w-full">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
               <h2 className="text-xl font-bold tracking-tight">{member.name}</h2>
               <StatusBadge tone={isField ? "info" : "primary"}>{isField ? "Field Agent" : "Office Staff"}</StatusBadge>
               <Select value={member.status} onValueChange={handleUpdateStatus}>
@@ -787,14 +787,14 @@ function StaffProfilePage() {
             <div className="mt-1 text-sm text-muted-foreground">
               {member.designation} · {member.department} · {member.id}
             </div>
-            <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
+            <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-4 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1"><PhoneCall className="h-3 w-3" />{member.phone}</span>
               <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" />{member.email}</span>
               <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{member.branch} · {member.zone}</span>
               <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" />{member.shift}</span>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 shrink-0">
             <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => {
               setEditJoinedOn(member.joinedOn);
               setEditReportsTo(member.reportsTo);
@@ -809,14 +809,14 @@ function StaffProfilePage() {
       </Card>
 
       <Tabs defaultValue={isField ? "services" : "overview"}>
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="overview" className="cursor-pointer">Overview & ID Documents</TabsTrigger>
-          {isField && <TabsTrigger value="services" className="cursor-pointer">Services</TabsTrigger>}
-          <TabsTrigger value="targets" className="cursor-pointer">Performance & Targets</TabsTrigger>
-          <TabsTrigger value="attendance" className="cursor-pointer">Attendance & Leave</TabsTrigger>
-          <TabsTrigger value="payroll" className="cursor-pointer">Payroll & Allowances</TabsTrigger>
-          {isField && <TabsTrigger value="collections" className="cursor-pointer">Payment Submission</TabsTrigger>}
-          {isField && <TabsTrigger value="spareparts" className="cursor-pointer">Spare Parts Handling</TabsTrigger>}
+        <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted border-b sm:border-0 border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
+          <TabsTrigger value="overview" className="cursor-pointer shrink-0">Overview & ID Documents</TabsTrigger>
+          {isField && <TabsTrigger value="services" className="cursor-pointer shrink-0">Services</TabsTrigger>}
+          <TabsTrigger value="targets" className="cursor-pointer shrink-0">Performance & Targets</TabsTrigger>
+          <TabsTrigger value="attendance" className="cursor-pointer shrink-0">Attendance & Leave</TabsTrigger>
+          <TabsTrigger value="payroll" className="cursor-pointer shrink-0">Payroll & Allowances</TabsTrigger>
+          {isField && <TabsTrigger value="collections" className="cursor-pointer shrink-0">Payment Submission</TabsTrigger>}
+          {isField && <TabsTrigger value="spareparts" className="cursor-pointer shrink-0">Spare Parts Handling</TabsTrigger>}
         </TabsList>
 
         {/* ---------------- overview ---------------- */}

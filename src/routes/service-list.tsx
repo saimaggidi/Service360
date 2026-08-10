@@ -406,20 +406,20 @@ function ServiceListPage() {
       {/* Service List Navigation Tabs */}
       <div className="mt-4">
         <Tabs value={serviceTab} onValueChange={(val) => setServiceTab(val as any)}>
-          <TabsList className="flex flex-wrap w-full h-auto bg-muted/60 p-1 gap-1 border border-border/40">
-            <TabsTrigger value="all" className="flex-1 min-w-[90px] font-semibold text-xs py-2 cursor-pointer transition-all">
+          <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted border-b sm:border-0 border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
+            <TabsTrigger value="all" className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0">
               All ({counts.total})
             </TabsTrigger>
-            <TabsTrigger value="unassigned" className="flex-1 min-w-[120px] font-semibold text-xs py-2 cursor-pointer transition-all">
+            <TabsTrigger value="unassigned" className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0">
               Unassigned ({counts.unassignedCount})
             </TabsTrigger>
-            <TabsTrigger value="assigned" className="flex-1 min-w-[110px] font-semibold text-xs py-2 cursor-pointer transition-all">
+            <TabsTrigger value="assigned" className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0">
               Assigned ({counts.assignedCount})
             </TabsTrigger>
-            <TabsTrigger value="cancelled" className="flex-1 min-w-[110px] font-semibold text-xs py-2 cursor-pointer transition-all">
+            <TabsTrigger value="cancelled" className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0">
               Cancelled ({counts.cancelledCount})
             </TabsTrigger>
-            <TabsTrigger value="next_day_cancelled" className="flex-1 min-w-[160px] font-semibold text-xs py-2 cursor-pointer transition-all">
+            <TabsTrigger value="next_day_cancelled" className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0">
               Next-Day Cancelled ({counts.nextDayCancelledCount})
             </TabsTrigger>
           </TabsList>

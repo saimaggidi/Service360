@@ -239,20 +239,20 @@ function ServicesPage() {
       </div>
 
       <Tabs defaultValue="list" className="mt-4">
-        <TabsList className="bg-muted/30 border border-border/60">
-          <TabsTrigger value="list" className="gap-2 text-xs font-semibold px-4">
+        <TabsList className="bg-muted/30 border border-border/60 w-full md:w-auto justify-start md:justify-center overflow-x-auto md:overflow-x-visible flex-nowrap md:flex-wrap scrollbar-none h-auto md:h-9 p-1">
+          <TabsTrigger value="list" className="gap-2 text-xs font-semibold px-4 shrink-0">
             <Table className="h-4 w-4" />
             Service Queue
           </TabsTrigger>
-          <TabsTrigger value="cal" className="gap-2 text-xs font-semibold px-4">
+          <TabsTrigger value="cal" className="gap-2 text-xs font-semibold px-4 shrink-0">
             <CalIcon className="h-4 w-4" />
             Calendar
           </TabsTrigger>
-          <TabsTrigger value="map" className="gap-2 text-xs font-semibold px-4">
+          <TabsTrigger value="map" className="gap-2 text-xs font-semibold px-4 shrink-0">
             <Map className="h-4 w-4" />
             Live Map
           </TabsTrigger>
-          <TabsTrigger value="tech" className="gap-2 text-xs font-semibold px-4">
+          <TabsTrigger value="tech" className="gap-2 text-xs font-semibold px-4 shrink-0">
             <Users className="h-4 w-4" />
             Technician Board
           </TabsTrigger>
@@ -272,9 +272,9 @@ function ServicesPage() {
                   className="h-10 rounded-full border-border/70 pl-9"
                 />
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                  <SelectTrigger className="h-10 w-full rounded-md sm:w-40 bg-background border-border">
+                  <SelectTrigger className="h-10 w-full rounded-md sm:w-40 bg-background border-border flex-1 sm:flex-initial">
                     <SelectValue placeholder="All Priorities" />
                   </SelectTrigger>
                   <SelectContent>
@@ -287,7 +287,7 @@ function ServicesPage() {
                 </Select>
 
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="h-10 w-full rounded-md sm:w-40 bg-background border-border">
+                  <SelectTrigger className="h-10 w-full rounded-md sm:w-40 bg-background border-border flex-1 sm:flex-initial">
                     <SelectValue placeholder="All Statuses" />
                   </SelectTrigger>
                   <SelectContent>
@@ -299,7 +299,7 @@ function ServicesPage() {
                   </SelectContent>
                 </Select>
 
-                <div className="flex items-center gap-1 border rounded-lg p-0.5 bg-muted shrink-0 shadow-sm">
+                <div className="flex items-center gap-1 border rounded-lg p-0.5 bg-muted shrink-0 shadow-sm ml-auto sm:ml-0">
                   <Button
                     variant={viewType === "table" ? "secondary" : "ghost"}
                     size="icon"
@@ -396,7 +396,7 @@ function ServicesPage() {
           ) : (
             /* Table View Layout */
             <div className="overflow-x-auto rounded-xl border bg-card shadow-[var(--shadow-elegant)] border-border/70">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm md:min-w-full min-w-[800px]">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-3">SR Number</th>
