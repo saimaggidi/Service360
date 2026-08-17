@@ -91,11 +91,11 @@ function mk(
 
 const groups: MasterGroup[] = [
   { label: "General", items: [
-    { key: "location", name: "Location Master", description: "Cities, zones and service territories", icon: MapPin, kind: "generic", rows: mk("LOC", [
-      ["North Zone", "Delhi NCR + Punjab + Haryana", "#3B82F6"],
-      ["South Zone", "KA + TN + KL + AP + TG", "#10B981", true],
-      ["West Zone", "MH + GJ + GA", "#F59E0B"],
-      ["East Zone", "WB + OD + Northeast", "#EC4899"],
+    { key: "location", name: "Zone & Main Area Master", description: "Configured service zones and main area territories", icon: MapPin, kind: "generic", rows: mk("LOC", [
+      ["North Zone", "Delhi NCR + Punjab + Haryana", "#3B82F6", false, { mainAreas: ["Delhi NCR", "Punjab", "Haryana"] }],
+      ["South Zone", "KA + TN + KL + AP + TG", "#10B981", true, { mainAreas: ["KA", "TN", "KL", "AP", "TG"] }],
+      ["West Zone", "MH + GJ + GA", "#F59E0B", false, { mainAreas: ["MH", "GJ", "GA"] }],
+      ["East Zone", "WB + OD + Northeast", "#EC4899", false, { mainAreas: ["WB", "OD", "Northeast"] }],
     ])},
     { key: "role", name: "Employee Role Master", description: "Functional roles used for RBAC", icon: UserCog, kind: "employeeRole", rows: mk("ROL", [
       ["Administrator", "Full system access", "#EF4444"],
@@ -556,12 +556,16 @@ export function MastersPage() {
       subtitle={`${totalMasters} masters powering every dropdown across the ERP`}
       actions={
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
-            <History className="h-4 w-4" />Audit
-          </Button>
-          <Button size="sm" onClick={() => setMode({ kind: "add" })}>
-            <Plus className="h-4 w-4" />Add {shortName(active)}
-          </Button>
+          {active.kind !== "tax" && (
+            <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+              <History className="h-4 w-4" />Audit
+            </Button>
+          )}
+          {active.kind !== "tax" && (
+            <Button size="sm" onClick={() => setMode({ kind: "add" })}>
+              <Plus className="h-4 w-4" />Add {shortName(active)}
+            </Button>
+          )}
         </div>
       }
     >
@@ -848,9 +852,8 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <th className="w-10 px-3 py-2.5"><input type="checkbox" className="rounded border-border" /></th>
               <th className="px-3 py-2.5 font-medium">Code</th>
-              <th className="px-3 py-2.5 font-medium">{isProductish ? "Product" : "Name"}</th>
+              <th className="px-3 py-2.5 font-medium">{master.key === "location" ? "Zone" : isProductish ? "Product" : "Name"}</th>
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium">Category / Brand</th>}
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">MRP / Sell</th>}
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
@@ -863,8 +866,13 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
               {master.kind === "tax" && <th className="px-3 py-2.5 font-medium">CGST / SGST / IGST</th>}
               {master.kind === "discount" && <th className="px-3 py-2.5 font-medium">Type / Value</th>}
               {master.kind === "discount" && <th className="px-3 py-2.5 font-medium">Applies To</th>}
-              {master.kind === "paymentMode" && <th className="px-3 py-2.5 font-medium">Gateway</th>}
-              {master.kind === "paymentMode" && <th className="px-3 py-2.5 font-medium text-right">Charge %</th>}
+              {master.kind === "paymentMode" && (
+                <>
+                  <th className="px-3 py-2.5 font-medium">Payment Type</th>
+                  <th className="px-3 py-2.5 font-medium">Name (Optional)</th>
+                  <th className="px-3 py-2.5 font-medium">Payment Details</th>
+                </>
+              )}
               {master.kind === "amcPlan" && <th className="px-3 py-2.5 font-medium text-right">Visits/yr</th>}
               {master.kind === "amcPlan" && <th className="px-3 py-2.5 font-medium text-right">Price</th>}
               {master.kind === "supplier" && (
@@ -889,7 +897,9 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                 </>
               )}
               {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && (
-                <th className="px-3 py-2.5 font-medium">Description</th>
+                <th className="px-3 py-2.5 font-medium">
+                  {master.key === "location" ? "Main Area" : "Description"}
+                </th>
               )}
               <th className="px-3 py-2.5 font-medium">Status</th>
               <th className="px-3 py-2.5 font-medium">Updated</th>
@@ -901,7 +911,6 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
               <tr><td colSpan={10} className="p-10 text-center text-muted-foreground">No entries yet</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40 transition-colors">
-                <td className="px-3 py-3"><input type="checkbox" className="rounded border-border" /></td>
                 <td className="px-3 py-3"><span className="font-mono text-xs">{r.code}</span></td>
                 <td className="px-3 py-3">
                   <div className="flex items-center gap-2.5">
@@ -954,10 +963,20 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                   </td>
                   <td className="px-3 py-3 text-sm">{r.meta?.appliesTo}</td>
                 </>)}
-                {master.kind === "paymentMode" && (<>
-                  <td className="px-3 py-3 text-sm">{r.meta?.gateway}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">{r.meta?.charge}%</td>
-                </>)}
+                {master.kind === "paymentMode" && (
+                  <>
+                    <td className="px-3 py-3 text-sm">
+                      <Badge variant="secondary" className="font-semibold text-xs">{r.name}</Badge>
+                    </td>
+                    <td className="px-3 py-3 text-sm font-medium text-slate-700">{r.meta?.nameOptional || "—"}</td>
+                    <td className="px-3 py-3 text-xs text-muted-foreground">
+                      {r.name === "Cash" && `Currency: ${r.meta?.currency || "INR"}`}
+                      {r.name === "UPI" && `UPI ID: ${r.meta?.upiId || "—"} (${r.meta?.currency || "INR"})`}
+                      {r.name === "Bank" && `Bank: ${r.meta?.bankName || "—"} · A/C: ${r.meta?.accountNo || "—"} · IFSC: ${r.meta?.ifsc || "—"}`}
+                      {r.name === "Card" && `Gateway: ${r.meta?.gateway || "—"} · Charge: ${r.meta?.charge ?? 0}%`}
+                    </td>
+                  </>
+                )}
                  {master.kind === "amcPlan" && (<>
                   <td className="px-3 py-3 text-right tabular-nums">{r.meta?.visits}</td>
                   <td className="px-3 py-3 text-right tabular-nums">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
@@ -993,7 +1012,19 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                   </>
                 )}
                 {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && (
-                  <td className="px-3 py-3 text-muted-foreground truncate max-w-[280px]">{r.description}</td>
+                  <td className="px-3 py-3 text-sm">
+                    {master.key === "location" ? (
+                      <div className="flex flex-wrap gap-1 max-w-[400px]">
+                        {(r.meta?.mainAreas || r.description.split(/\s*[\+,]\s*/).filter(Boolean)).map((area: string, idx: number) => (
+                          <Badge key={idx} variant="outline" className="text-[10px] bg-slate-50 border-slate-200 text-slate-700 px-2 py-0.5 rounded">
+                            {area}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground truncate max-w-[280px] block">{r.description}</span>
+                    )}
+                  </td>
                 )}
                 <td className="px-3 py-3">
                   <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>
@@ -1002,8 +1033,12 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                 <td className="px-3 py-3">
                   <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onView(r)} aria-label="View"><Eye className="h-3.5 w-3.5" /></Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => onDelete(r)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></Button>
+                    {master.kind !== "tax" && (
+                      <>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => onDelete(r)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></Button>
+                      </>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -1088,10 +1123,27 @@ function MasterGrid({ master, rows, onView, onEdit, onDelete }: {
             )}
             {master.kind === "paymentMode" && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Gateway" value={r.meta?.gateway} />
-                <MetaTile label="Charge" value={`${r.meta?.charge}%`} />
-                <MetaTile label="Account" value={r.meta?.account} />
-                <MetaTile label="Instant" value={r.meta?.instant ? "Yes" : "No"} />
+                <MetaTile label="Payment Type" value={r.name} />
+                <MetaTile label="Name (Optional)" value={r.meta?.nameOptional} />
+                {r.name === "Cash" && <MetaTile label="Currency" value={r.meta?.currency} />}
+                {r.name === "UPI" && (
+                  <>
+                    <MetaTile label="UPI ID" value={r.meta?.upiId} />
+                    <MetaTile label="Currency" value={r.meta?.currency} />
+                  </>
+                )}
+                {r.name === "Bank" && (
+                  <>
+                    <MetaTile label="Bank Name" value={r.meta?.bankName} />
+                    <MetaTile label="A/C No" value={r.meta?.accountNo} />
+                  </>
+                )}
+                {r.name === "Card" && (
+                  <>
+                    <MetaTile label="Gateway" value={r.meta?.gateway} />
+                    <MetaTile label="Charge" value={`${r.meta?.charge}%`} />
+                  </>
+                )}
               </div>
             )}
             {master.kind === "amcPlan" && (
@@ -1122,14 +1174,30 @@ function MasterGrid({ master, rows, onView, onEdit, onDelete }: {
               </div>
             )}
             {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && (
-              <p className="text-xs text-muted-foreground line-clamp-2">{r.description}</p>
+              <div className="mt-1">
+                {master.key === "location" ? (
+                  <div className="flex flex-wrap gap-1">
+                    {(r.meta?.mainAreas || r.description.split(/\s*[\+,]\s*/).filter(Boolean)).map((area: string, idx: number) => (
+                      <Badge key={idx} variant="outline" className="text-[10px] bg-slate-50 border-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
+                        {area}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground line-clamp-2">{r.description}</p>
+                )}
+              </div>
             )}
             <div className="flex items-center justify-between border-t pt-3">
               <div className="text-[11px] text-muted-foreground">Updated {r.updatedAt}</div>
               <div className="flex gap-1">
                 <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onView(r)}><Eye className="h-3.5 w-3.5" />View</Button>
-                <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onEdit(r)}><Pencil className="h-3.5 w-3.5" /></Button>
-                <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive" onClick={() => onDelete(r)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                {master.kind !== "tax" && (
+                  <>
+                    <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onEdit(r)}><Pencil className="h-3.5 w-3.5" /></Button>
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive" onClick={() => onDelete(r)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -1180,10 +1248,12 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
             <button onClick={onClose} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-4 w-4" /> Back to {shortName(master)}
             </button>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm"><Copy className="h-4 w-4" />Duplicate</Button>
-              <Button size="sm" onClick={() => { onEdit(row); }}><Pencil className="h-4 w-4" />Edit</Button>
-            </div>
+            {master.kind !== "tax" && (
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm"><Copy className="h-4 w-4" />Duplicate</Button>
+                <Button size="sm" onClick={() => { onEdit(row); }}><Pencil className="h-4 w-4" />Edit</Button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1205,20 +1275,21 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
                 {row.isDefault && <Badge variant="secondary" className="text-[10px]">DEFAULT</Badge>}
                 <StatusBadge tone={row.status === "Active" ? "success" : "muted"}>{row.status}</StatusBadge>
               </div>
-              <div className="mt-1 font-mono text-xs text-muted-foreground">{row.code} · Order {row.order}</div>
+              <div className="mt-1 font-mono text-xs text-muted-foreground">
+                {row.code}
+                {master.key !== "pay-mode" && master.key !== "location" && master.key !== "disc-type" && ` · Order ${row.order}`}
+              </div>
               <p className="mt-1.5 text-sm text-muted-foreground">{row.description}</p>
             </div>
           </div>
 
-          {/* Tabs */}
           <Tabs defaultValue="details" className="mt-6">
             <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
               <TabsTrigger value="details">Details</TabsTrigger>
               {isProductish && <TabsTrigger value="media">Media</TabsTrigger>}
               {master.kind === "product" && <TabsTrigger value="specs">Specifications</TabsTrigger>}
               {master.kind === "product" && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
-              <TabsTrigger value="usage">Usage</TabsTrigger>
-              <TabsTrigger value="history">History</TabsTrigger>
+              {master.kind !== "tax" && <TabsTrigger value="history">History</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="details" className="mt-4 space-y-4">
@@ -1266,33 +1337,21 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
               </TabsContent>
             )}
 
-            <TabsContent value="usage" className="mt-4">
-              <Card className="border-border/70 p-4 text-sm">
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Info className="h-4 w-4" />
-                  Referenced in <span className="font-medium text-foreground">{Math.max(1, row.order / 5)} </span>
-                  places across Sales, Service and Inventory modules.
-                </div>
-                <ul className="mt-3 space-y-1.5 text-sm">
-                  <li>• 24 active records use this entry as a dropdown value</li>
-                  <li>• Last used 2 hours ago in a quotation</li>
-                  <li>• Cannot be deleted while in use (soft-delete only)</li>
-                </ul>
-              </Card>
-            </TabsContent>
 
-            <TabsContent value="history" className="mt-4 space-y-2 text-sm">
-              {[
-                { who: "Anika K.", what: "Updated pricing", when: "2h ago" },
-                { who: "Rahul M.", what: "Uploaded new image", when: "Yesterday" },
-                { who: "System", what: "Auto-created", when: row.createdAt },
-              ].map((e, i) => (
-                <div key={i} className="flex gap-3 rounded-md border p-3">
-                  <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{e.who[0]}</div>
-                  <div><div><span className="font-medium">{e.who}</span> — {e.what}</div><div className="text-xs text-muted-foreground">{e.when}</div></div>
-                </div>
-              ))}
-            </TabsContent>
+            {master.kind !== "tax" && (
+              <TabsContent value="history" className="mt-4 space-y-2 text-sm">
+                {[
+                  { who: "Anika K.", what: "Updated pricing", when: "2h ago" },
+                  { who: "Rahul M.", what: "Uploaded new image", when: "Yesterday" },
+                  { who: "System", what: "Auto-created", when: row.createdAt },
+                ].map((e, i) => (
+                  <div key={i} className="flex gap-3 rounded-md border p-3">
+                    <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{e.who[0]}</div>
+                    <div><div><span className="font-medium">{e.who}</span> — {e.what}</div><div className="text-xs text-muted-foreground">{e.when}</div></div>
+                  </div>
+                ))}
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       </SheetContent>
@@ -1314,12 +1373,32 @@ function DetailGrid({ rows }: { rows: Array<[string, any]> }) {
 }
 
 function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> {
+  if (master.key === "location") {
+    const mainAreas = r.meta?.mainAreas || r.description.split(/\s*[\+,]\s*/).filter(Boolean);
+    return [
+      ["Code", <span className="font-mono">{r.code}</span>],
+      ["Zone", r.name],
+      ["Main Area", (
+        <div className="flex flex-wrap gap-1.5 max-w-md">
+          {mainAreas.map((area: string, idx: number) => (
+            <Badge key={idx} variant="outline" className="bg-primary/15 text-primary border-primary/20 text-xs font-semibold px-2 py-0.5 rounded">
+              {area}
+            </Badge>
+          ))}
+        </div>
+      )],
+      ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
+      ["Default", r.isDefault ? "Yes" : "No"],
+    ];
+  }
+
+  const isDiscount = master.key === "disc-type";
   const base: Array<[string, any]> = [
     ["Code", <span className="font-mono">{r.code}</span>],
-    ["Name", r.name],
+    [isDiscount ? "Discount Name" : "Name", r.name],
     ["Description", r.description],
     ...(master.key === "num-series" ? [["Invoice Type", r.meta?.invoiceType ?? "Invoice"] as [string, any]] : []),
-    ["Display Order", r.order],
+    ...(!isDiscount ? [["Display Order", r.order] as [string, any]] : []),
     ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
     ["Default", r.isDefault ? "Yes" : "No"],
   ];
@@ -1352,7 +1431,35 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
         ["Min Qty", m.minQty], ["Max Amount", `₹${m.maxAmount}`],
         ["Applies To", m.appliesTo], ["Valid From", m.validFrom], ["Valid To", m.validTo]];
     case "paymentMode":
-      return [...base, ["Gateway", m.gateway], ["Charge %", `${m.charge}%`], ["Ledger Account", m.account], ["Instant Settlement", m.instant ? "Yes" : "No"]];
+      const pType = r.name; // Cash, UPI, Bank, Card
+      const baseDetail: Array<[string, any]> = [
+        ["Code", <span className="font-mono">{r.code}</span>],
+        ["Description", r.description],
+        ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
+        ["Default", r.isDefault ? "Yes" : "No"],
+        ["Payment Type", r.name],
+        ["Name (Optional)", m.nameOptional ?? "—"],
+        ["Currency", m.currency ?? "INR"],
+      ];
+      if (pType === "UPI") {
+        return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
+      }
+      if (pType === "Bank") {
+        return [...baseDetail, 
+          ["Bank Name", m.bankName ?? "—"], 
+          ["Account Number", m.accountNo ?? "—"], 
+          ["IFSC Code", m.ifsc ?? "—"]
+        ];
+      }
+      if (pType === "Card") {
+        return [...baseDetail, 
+          ["Gateway", m.gateway ?? "—"], 
+          ["Charge %", `${m.charge ?? 0}%`], 
+          ["Ledger Account", m.account ?? "—"], 
+          ["Instant Settlement", m.instant ? "Yes" : "No"]
+        ];
+      }
+      return baseDetail;
     case "warehouse":
       return [...base, ["Address", m.address], ["In-charge", m.incharge], ["Capacity", m.capacity]];
     case "amcPlan":
@@ -1483,10 +1590,17 @@ function MasterFormSheet({ open, master, row, onClose }: {
             </Tabs>
           ) : (
             <div className="space-y-6">
-              {master.kind !== "warranty" && master.kind !== "supplier" && master.kind !== "amcPlan" && master.kind !== "serviceType" && master.kind !== "designation" && master.kind !== "customerCategory" && master.kind !== "customerType" && master.kind !== "customerTag" && master.kind !== "leadSource" && master.kind !== "leadStatus" && master.kind !== "brand" && master.kind !== "productCategory" && master.kind !== "uom" && master.kind !== "employeeRole" && master.kind !== "skill" && master.kind !== "warrantyType" && master.kind !== "stockAdjustmentReason" && master.kind !== "expenseCategory" && master.kind !== "color" && <GenericBasicsForm master={master} row={row} />}
+              {master.key === "location" ? (
+                <LocationForm row={row} master={master} />
+              ) : master.key === "pay-mode" ? (
+                <PaymentModeFormLayout row={row} master={master} />
+              ) : (
+                <>
+                  {master.kind !== "paymentMode" && master.kind !== "warranty" && master.kind !== "supplier" && master.kind !== "amcPlan" && master.kind !== "serviceType" && master.kind !== "designation" && master.kind !== "customerCategory" && master.kind !== "customerType" && master.kind !== "customerTag" && master.kind !== "leadSource" && master.kind !== "leadStatus" && master.kind !== "brand" && master.kind !== "productCategory" && master.kind !== "uom" && master.kind !== "employeeRole" && master.kind !== "skill" && master.kind !== "warrantyType" && master.kind !== "stockAdjustmentReason" && master.kind !== "expenseCategory" && master.kind !== "color" && <GenericBasicsForm master={master} row={row} />}
+                </>
+              )}
               {master.kind === "tax" && <TaxForm row={row} />}
               {master.kind === "discount" && <DiscountForm row={row} />}
-              {master.kind === "paymentMode" && <PaymentModeForm row={row} />}
               {master.kind === "warehouse" && <WarehouseForm row={row} />}
               {master.kind === "amcPlan" && <AmcPlanForm row={row} master={master} />}
               {master.kind === "template" && <TemplateForm row={row} />}
@@ -1542,18 +1656,21 @@ function GenericBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
     master.key === "sales-status" ||
     master.key === "num-series";
   const hideDisplayOrder = isFuType || isSideBySide;
+  const isDiscount = master.key === "disc-type";
 
   return (
     <Section title="Basics" hint="Required for every master entry">
       <div className={cn("grid gap-3", isFuType ? "grid-cols-1" : "grid-cols-2")}>
         <Field label="Code" required><Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} /></Field>
-        {isSideBySide ? (
+        {isDiscount ? (
+          <Field label="Discount Name" required><Input placeholder="e.g. Festive Offer" defaultValue={row?.name} /></Field>
+        ) : isSideBySide ? (
           <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>
         ) : !hideDisplayOrder ? (
           <Field label="Display Order"><Input type="number" defaultValue={row?.order ?? (master.rows.length + 1) * 10} /></Field>
         ) : null}
       </div>
-      {!isSideBySide && <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>}
+      {!isSideBySide && !isDiscount && <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>}
       {master.key === "num-series" && (
         <Field label="Invoice Type">
           <Select defaultValue={row?.meta?.invoiceType ?? "Invoice"}>
@@ -2015,30 +2132,247 @@ function DiscountForm({ row }: { row?: MasterRow }) {
   );
 }
 
-function PaymentModeForm({ row }: { row?: MasterRow }) {
+function PaymentModeFormLayout({ row, master }: { row?: MasterRow; master: MasterDef }) {
+  const [paymentType, setPaymentType] = useState<"Cash" | "UPI" | "Bank" | "Card">(
+    (row?.name as any) === "Cash" || (row?.name as any) === "UPI" || (row?.name as any) === "Bank" || (row?.name as any) === "Card"
+      ? (row.name as any)
+      : "Cash"
+  );
+  const [nameOptional, setNameOptional] = useState(row?.meta?.nameOptional ?? "");
+  const [description, setDescription] = useState(row?.description ?? "");
+  const [color, setColor] = useState(row?.color ?? "#3B82F6");
+  const [icon, setIcon] = useState(row?.meta?.icon ?? "Wallet");
+  
+  // Config states
+  const [currency, setCurrency] = useState(row?.meta?.currency ?? "INR");
+  const [upiId, setUpiId] = useState(row?.meta?.upiId ?? "");
+  const [bankName, setBankName] = useState(row?.meta?.bankName ?? "");
+  const [accountNo, setAccountNo] = useState(row?.meta?.accountNo ?? "");
+  const [ifsc, setIfsc] = useState(row?.meta?.ifsc ?? "");
+  
+  const [gateway, setGateway] = useState(row?.meta?.gateway ?? "Razorpay");
+  const [charge, setCharge] = useState(row?.meta?.charge ?? 0);
+  const [account, setAccount] = useState(row?.meta?.account ?? "");
+  const [instant, setInstant] = useState(row?.meta?.instant ?? true);
+
   return (
-    <Section title="Payment configuration">
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Gateway">
-          <Select defaultValue={row?.meta?.gateway ?? "Razorpay"}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["Razorpay","Razorpay UPI","Stripe","Cashfree","Direct Bank","—"].map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
-          </Select>
+    <div className="space-y-6">
+      {/* Basics Card */}
+      <Section title="Basics" hint="Configure core payment mode parameters">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Code" required>
+            <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `PMD${String(master.rows.length + 1).padStart(3, "0")}`} />
+          </Field>
+          <Field label="Name (Optional)">
+            <Input 
+              placeholder="e.g. HDFC Current Account" 
+              value={nameOptional}
+              onChange={(e) => setNameOptional(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Payment Type" required>
+            <Select 
+              value={paymentType} 
+              onValueChange={(val: any) => setPaymentType(val)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Cash">Cash</SelectItem>
+                <SelectItem value="UPI">UPI</SelectItem>
+                <SelectItem value="Bank">Bank Transfer</SelectItem>
+                <SelectItem value="Card">Credit/Debit Card</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Icon">
+            <Input 
+              placeholder="lucide icon name (e.g. Wallet)" 
+              value={icon}
+              onChange={(e) => setIcon(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        <Field label="Description">
+          <Textarea 
+            rows={2} 
+            placeholder="Short description shown in dropdowns" 
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
         </Field>
-        <Field label="Charge (%)"><Input type="number" step="0.01" defaultValue={row?.meta?.charge ?? 1.8} /></Field>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Ledger account"><Input defaultValue={row?.meta?.account ?? "HDFC 4421"} /></Field>
-        <Field label="Currency">
-          <Select defaultValue="INR"><SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["INR","USD","AED","EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-          </Select>
-        </Field>
-      </div>
-      <ToggleRow label="Instant settlement" defaultChecked={row?.meta?.instant} />
-      <ToggleRow label="Show on customer portal" defaultChecked />
-      <ToggleRow label="Enable for refunds" />
-    </Section>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Color">
+            <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
+              <Palette className="h-4 w-4 text-muted-foreground" />
+              <input 
+                type="color" 
+                value={color} 
+                onChange={(e) => setColor(e.target.value)}
+                className="h-6 w-10 cursor-pointer bg-transparent" 
+              />
+              <Input 
+                value={color} 
+                onChange={(e) => setColor(e.target.value)}
+                className="h-7 border-0 bg-transparent p-0 text-xs font-mono" 
+              />
+            </div>
+          </Field>
+          <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
+            <div className="text-sm font-medium">Active</div>
+            <Switch defaultChecked={row ? row.status === "Active" : true} />
+          </div>
+        </div>
+
+        <div className="my-1">
+          <ToggleRow 
+            label="Set as default" 
+            hint="Auto-selected in every new form" 
+            defaultChecked={row?.isDefault} 
+          />
+        </div>
+      </Section>
+
+      {/* Payment Configuration Card (State-Dependent) */}
+      <Section title="Payment configuration" hint="Define pricing, accounting, and integration details">
+        {/* cash select: currency only */}
+        {paymentType === "Cash" && (
+          <div className="grid grid-cols-1 gap-3">
+            <Field label="Currency" required>
+              <Select value={currency} onValueChange={setCurrency}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {["INR", "USD", "AED", "EUR"].map(c => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+        )}
+
+        {/* upi select: currency and upi id */}
+        {paymentType === "UPI" && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Currency" required>
+              <Select value={currency} onValueChange={setCurrency}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {["INR", "USD", "AED", "EUR"].map(c => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="UPI ID" required>
+              <Input 
+                placeholder="e.g. companyname@hdfc" 
+                value={upiId} 
+                onChange={(e) => setUpiId(e.target.value)}
+              />
+            </Field>
+          </div>
+        )}
+
+        {/* bank select: currency and bank details */}
+        {paymentType === "Bank" && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Currency" required>
+                <Select value={currency} onValueChange={setCurrency}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["INR", "USD", "AED", "EUR"].map(c => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Bank Name" required>
+                <Input 
+                  placeholder="e.g. HDFC Bank Ltd" 
+                  value={bankName} 
+                  onChange={(e) => setBankName(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Account Number" required>
+                <Input 
+                  placeholder="e.g. 502000881240" 
+                  value={accountNo} 
+                  onChange={(e) => setAccountNo(e.target.value)}
+                />
+              </Field>
+              <Field label="IFSC Code" required>
+                <Input 
+                  placeholder="e.g. HDFC0000003" 
+                  value={ifsc} 
+                  onChange={(e) => setIfsc(e.target.value)}
+                />
+              </Field>
+            </div>
+          </div>
+        )}
+
+        {/* card select: currency, gateway, charge %, ledger account, instant settlement */}
+        {paymentType === "Card" && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Currency" required>
+                <Select value={currency} onValueChange={setCurrency}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["INR", "USD", "AED", "EUR"].map(c => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Gateway">
+                <Select value={gateway} onValueChange={setGateway}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["Razorpay", "Stripe", "Cashfree", "—"].map(g => (
+                      <SelectItem key={g} value={g}>{g}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Charge (%)">
+                <Input 
+                  type="number" 
+                  step="0.01" 
+                  value={charge} 
+                  onChange={(e) => setCharge(Number(e.target.value))}
+                />
+              </Field>
+              <Field label="Ledger account">
+                <Input 
+                  placeholder="e.g. HDFC 4421" 
+                  value={account} 
+                  onChange={(e) => setAccount(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="my-1">
+              <ToggleRow 
+                label="Instant settlement" 
+                defaultChecked={instant} 
+              />
+            </div>
+          </div>
+        )}
+      </Section>
+    </div>
   );
 }
 
@@ -2151,6 +2485,112 @@ function TemplateForm({ row }: { row?: MasterRow }) {
       </div>
       <Field label="Subject"><Input defaultValue={row?.meta?.subject} placeholder="Only for Email" /></Field>
       <Field label="Body"><Textarea rows={6} defaultValue={row?.meta?.body} /></Field>
+    </Section>
+  );
+}
+
+function LocationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+  const [zone, setZone] = useState(row?.name ?? "");
+  const [newArea, setNewArea] = useState("");
+  const [mainAreas, setMainAreas] = useState<string[]>(() => {
+    if (row?.meta?.mainAreas) return row.meta.mainAreas;
+    if (row?.description) {
+      return row.description.split(/\s*[\+,]\s*/).filter(Boolean);
+    }
+    return [];
+  });
+
+  const handleAddArea = () => {
+    if (newArea.trim() && !mainAreas.includes(newArea.trim())) {
+      setMainAreas([...mainAreas, newArea.trim()]);
+      setNewArea("");
+    }
+  };
+
+  const handleRemoveArea = (area: string) => {
+    setMainAreas(mainAreas.filter(a => a !== area));
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleAddArea();
+    }
+  };
+
+  return (
+    <Section title="Zone & Main Area Configuration" hint="Configure service territories and zones">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Code" required>
+          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+        </Field>
+        <Field label="Zone" required>
+          <Input 
+            placeholder="e.g. North Zone" 
+            value={zone} 
+            onChange={(e) => setZone(e.target.value)} 
+          />
+        </Field>
+      </div>
+
+      <div className="space-y-2">
+        <label className="text-xs font-semibold text-muted-foreground">Main Areas (Multi-chip set)</label>
+        <div className="flex gap-2">
+          <Input 
+            placeholder="Type main area and press Enter" 
+            value={newArea}
+            onChange={(e) => setNewArea(e.target.value)}
+            onKeyDown={handleKeyDown}
+            className="flex-1"
+          />
+          <Button type="button" variant="outline" size="sm" onClick={handleAddArea} className="h-9.5 text-xs font-bold cursor-pointer">
+            Add
+          </Button>
+        </div>
+
+        {/* Chips list */}
+        <div className="flex flex-wrap gap-2 pt-2 border border-dashed rounded-lg p-3 min-h-[50px] bg-muted/5">
+          {mainAreas.map((area) => (
+            <Badge key={area} className="bg-primary/10 text-primary hover:bg-primary/20 gap-1 pr-1 font-semibold text-xs border border-primary/20">
+              {area}
+              <button 
+                type="button" 
+                onClick={() => handleRemoveArea(area)}
+                className="text-primary hover:text-red-650 font-bold ml-1 rounded-full h-4 w-4 inline-flex items-center justify-center cursor-pointer"
+              >
+                ×
+              </button>
+            </Badge>
+          ))}
+          {mainAreas.length === 0 && (
+            <span className="text-xs text-muted-foreground italic">No main areas added yet.</span>
+          )}
+        </div>
+      </div>
+
+      <Field label="Description">
+        <Textarea 
+          rows={2} 
+          placeholder="Zone description" 
+          value={row?.description ?? `Covers: ${mainAreas.join(", ")}`} 
+          readOnly
+          className="bg-muted/10"
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Color">
+          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
+            <Palette className="h-4 w-4 text-muted-foreground" />
+            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
+            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+          </div>
+        </Field>
+        <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
+          <div className="text-sm font-medium">Active</div>
+          <Switch defaultChecked={row ? row.status === "Active" : true} />
+        </div>
+      </div>
     </Section>
   );
 }

@@ -71,14 +71,35 @@ function AddCustomerPage() {
   const [houseNumber, setHouseNumber] = useState(search.address || "");
   const [buildingName, setBuildingName] = useState("");
   const [landmark, setLandmark] = useState("");
-  const [mainArea, setMainArea] = useState("");
   const [pincode, setPincode] = useState("");
   const [city, setCity] = useState("Nizamabad");
   const [mapLink, setMapLink] = useState("");
 
+  // Zone & Main Area mapping
+  const zoneAreasMap: Record<string, string[]> = {
+    North: ["Delhi NCR", "Punjab", "Haryana", "Adilabad"],
+    South: ["KA", "TN", "KL", "AP", "TG", "Armoor", "Banswada", "Arsapally", "Basar", "Balkonda"],
+    West: ["MH", "GJ", "GA", "Bhaimsa", "Beerkur"],
+    East: ["WB", "OD", "Northeast", "Asifa Bad"],
+    Central: ["Arya Nagar", "Vinayak Nagar"]
+  };
+
   // Operational
   const [zone, setZone] = useState("South");
+  const [mainArea, setMainArea] = useState("KA");
   const [refSource, setRefSource] = useState(search.source || "Referral");
+
+  const availableAreas = zoneAreasMap[zone] || [];
+
+  const handleZoneChange = (newZone: string) => {
+    setZone(newZone);
+    const areas = zoneAreasMap[newZone] || [];
+    if (areas.length > 0) {
+      setMainArea(areas[0]);
+    } else {
+      setMainArea("");
+    }
+  };
 
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [uploadedDocs, setUploadedDocs] = useState<any[]>([]);
@@ -340,7 +361,7 @@ function AddCustomerPage() {
             </CardHeader>
             <CardContent className="pt-4 space-y-4">
               <Field label="Select Zone" required>
-                <Select value={zone} onValueChange={setZone}>
+                <Select value={zone} onValueChange={handleZoneChange}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select Zone" />
                   </SelectTrigger>
@@ -350,6 +371,21 @@ function AddCustomerPage() {
                     <SelectItem value="East">East Zone</SelectItem>
                     <SelectItem value="West">West Zone</SelectItem>
                     <SelectItem value="Central">Central Zone</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field label="Main Area" required>
+                <Select value={mainArea} onValueChange={setMainArea}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Main Area" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableAreas.map((area) => (
+                      <SelectItem key={area} value={area}>
+                        {area}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </Field>

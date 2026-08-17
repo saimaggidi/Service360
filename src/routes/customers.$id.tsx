@@ -822,10 +822,31 @@ function CustomerProfile() {
   const [editPincode, setEditPincode] = useState(customer.addressDetails?.pincode || "");
   const [editCity, setEditCity] = useState(customer.city || "");
   const [editMapLink, setEditMapLink] = useState(customer.addressDetails?.mapLink || "");
+  // Zone & Main Area mapping
+  const zoneAreasMap: Record<string, string[]> = {
+    North: ["Delhi NCR", "Punjab", "Haryana", "Adilabad"],
+    South: ["KA", "TN", "KL", "AP", "TG", "Armoor", "Banswada", "Arsapally", "Basar", "Balkonda"],
+    West: ["MH", "GJ", "GA", "Bhaimsa", "Beerkur"],
+    East: ["WB", "OD", "Northeast", "Asifa Bad"],
+    Central: ["Arya Nagar", "Vinayak Nagar"]
+  };
+
   const [editZone, setEditZone] = useState(customer.operationalDetails?.zone || "South");
   const [editRefSource, setEditRefSource] = useState(customer.operationalDetails?.referenceSource || "Referral");
   const [editProfileImage, setEditProfileImage] = useState<string | null>(customer.profileImage || null);
   const [editUploadedDocs, setEditUploadedDocs] = useState<any[]>(customer.documents || []);
+
+  const editAvailableAreas = zoneAreasMap[editZone] || [];
+
+  const handleEditZoneChange = (newZone: string) => {
+    setEditZone(newZone);
+    const areas = zoneAreasMap[newZone] || [];
+    if (areas.length > 0) {
+      setEditMainArea(areas[0]);
+    } else {
+      setEditMainArea("");
+    }
+  };
 
   const handleEditPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1400,7 +1421,7 @@ function CustomerProfile() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Select Zone" required>
-                    <Select value={editZone} onValueChange={(val) => setEditZone(val)}>
+                    <Select value={editZone} onValueChange={handleEditZoneChange}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select Zone" />
                       </SelectTrigger>
@@ -1414,6 +1435,23 @@ function CustomerProfile() {
                     </Select>
                   </Field>
 
+                  <Field label="Main Area" required>
+                    <Select value={editMainArea} onValueChange={setEditMainArea}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select Main Area" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {editAvailableAreas.map((area) => (
+                          <SelectItem key={area} value={area}>
+                            {area}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
                   <Field label="Reference Source">
                     <Select value={editRefSource} onValueChange={(val) => setEditRefSource(val)}>
                       <SelectTrigger>
