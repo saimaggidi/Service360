@@ -20,6 +20,7 @@ import { Route as CreditNotesRouteImport } from './routes/credit-notes'
 import { Route as DuePaymentsRouteImport } from './routes/due-payments'
 import { Route as EmiRouteImport } from './routes/emi'
 import { Route as ExpensesRouteImport } from './routes/expenses'
+import { Route as FollowUpsRouteImport } from './routes/follow-ups'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as LeadsRouteImport } from './routes/leads'
 import { Route as LoginRouteImport } from './routes/login'
@@ -116,6 +117,11 @@ const EmiRoute = EmiRouteImport.update({
 const ExpensesRoute = ExpensesRouteImport.update({
   id: '/expenses',
   path: '/expenses',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FollowUpsRoute = FollowUpsRouteImport.update({
+  id: '/follow-ups',
+  path: '/follow-ups',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InventoryRoute = InventoryRouteImport.update({
@@ -341,6 +347,7 @@ export interface FileRoutesByFullPath {
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
+  '/follow-ups': typeof FollowUpsRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
@@ -396,6 +403,7 @@ export interface FileRoutesByTo {
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
+  '/follow-ups': typeof FollowUpsRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
@@ -452,6 +460,7 @@ export interface FileRoutesById {
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
+  '/follow-ups': typeof FollowUpsRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
@@ -509,6 +518,7 @@ export interface FileRouteTypes {
     | '/due-payments'
     | '/emi'
     | '/expenses'
+    | '/follow-ups'
     | '/inventory'
     | '/leads'
     | '/login'
@@ -564,6 +574,7 @@ export interface FileRouteTypes {
     | '/due-payments'
     | '/emi'
     | '/expenses'
+    | '/follow-ups'
     | '/inventory'
     | '/leads'
     | '/login'
@@ -619,6 +630,7 @@ export interface FileRouteTypes {
     | '/due-payments'
     | '/emi'
     | '/expenses'
+    | '/follow-ups'
     | '/inventory'
     | '/leads'
     | '/login'
@@ -675,6 +687,7 @@ export interface RootRouteChildren {
   DuePaymentsRoute: typeof DuePaymentsRoute
   EmiRoute: typeof EmiRoute
   ExpensesRoute: typeof ExpensesRoute
+  FollowUpsRoute: typeof FollowUpsRoute
   InventoryRoute: typeof InventoryRoute
   LeadsRoute: typeof LeadsRoute
   LoginRoute: typeof LoginRoute
@@ -796,6 +809,13 @@ declare module '@tanstack/react-router' {
       path: '/expenses'
       fullPath: '/expenses'
       preLoaderRoute: typeof ExpensesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/follow-ups': {
+      id: '/follow-ups'
+      path: '/follow-ups'
+      fullPath: '/follow-ups'
+      preLoaderRoute: typeof FollowUpsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inventory': {
@@ -1107,6 +1127,7 @@ const rootRouteChildren: RootRouteChildren = {
   DuePaymentsRoute: DuePaymentsRoute,
   EmiRoute: EmiRoute,
   ExpensesRoute: ExpensesRoute,
+  FollowUpsRoute: FollowUpsRoute,
   InventoryRoute: InventoryRoute,
   LeadsRoute: LeadsRoute,
   LoginRoute: LoginRoute,

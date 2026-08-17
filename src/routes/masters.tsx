@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, ChangeEvent } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,11 +15,11 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
-  Building2, Building, MapPin, UserCog, IdCard, Users, Tag, Tags, Filter as FilterIcon,
+  MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
   PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Boxes, Ruler,
   Wrench, MessageSquareWarning, Activity, HardHat, Truck, ShieldCheck, BadgeCheck, Umbrella,
-  Warehouse, RefreshCcw, ShoppingBag, FileText, TrendingUp, CreditCard, Percent, Receipt,
-  Wallet, PiggyBank, Banknote, Mail, MessageCircle, Send, FileCode2, Hash,
+  Warehouse, RefreshCcw, FileText, TrendingUp, Percent, Receipt,
+  Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
   type LucideIcon,
@@ -91,18 +91,6 @@ function mk(
 
 const groups: MasterGroup[] = [
   { label: "General", items: [
-    { key: "company", name: "Company Master", description: "Legal entities operating across regions", icon: Building2, kind: "generic", rows: mk("CMP", [
-      ["Nexus Enterprises Pvt Ltd", "Primary GST entity — HQ Bengaluru", "#3B82F6", true],
-      ["Nexus Services LLP", "Field-service arm across South India", "#10B981"],
-      ["Nexus Solar Solutions", "Solar EPC & O&M vertical", "#F59E0B"],
-    ])},
-    { key: "branch", name: "Branch Master", description: "Branch offices under each company", icon: Building, kind: "generic", rows: mk("BRN", [
-      ["Bengaluru HQ", "Karnataka — flagship branch", "#3B82F6", true],
-      ["Hyderabad", "Telangana regional office", "#8B5CF6"],
-      ["Chennai", "Tamil Nadu regional office", "#EC4899"],
-      ["Kochi", "Kerala service hub", "#14B8A6"],
-      ["Pune", "Maharashtra sales office", "#F59E0B"],
-    ])},
     { key: "location", name: "Location Master", description: "Cities, zones and service territories", icon: MapPin, kind: "generic", rows: mk("LOC", [
       ["North Zone", "Delhi NCR + Punjab + Haryana", "#3B82F6"],
       ["South Zone", "KA + TN + KL + AP + TG", "#10B981", true],
@@ -115,13 +103,6 @@ const groups: MasterGroup[] = [
       ["Sales Executive", "Leads, quotations, orders", "#10B981"],
       ["Service Technician", "Assigned service calls only", "#F59E0B"],
       ["Accounts", "Invoicing, payments, GST", "#8B5CF6"],
-    ])},
-    { key: "designation", name: "User Designation Master", description: "HR designations for org chart", icon: IdCard, kind: "designation", rows: mk("DSG", [
-      ["CEO", "Chief Executive Officer"],
-      ["CTO", "Chief Technology Officer"],
-      ["Regional Head", "Zonal leadership"],
-      ["Team Lead", "Squad-level ownership"],
-      ["Executive", "Individual contributor"],
     ])},
     { key: "color-master", name: "Color Master", description: "Standard product and spare colors", icon: Palette, kind: "color", rows: mk("CLR", [
       ["White", "Standard clean white", "#FFFFFF", true],
@@ -334,11 +315,6 @@ const groups: MasterGroup[] = [
       ["Return to Vendor", "RMA"],
       ["Cycle Count", "Audit correction"],
     ])},
-    { key: "purchase-unit", name: "Purchase Unit Master", description: "Units used in POs", icon: ShoppingBag, kind: "generic", rows: mk("PUM", [
-      ["Case (24 pcs)", "Bulk case"],
-      ["Pallet", "Pallet quantity"],
-      ["Drum", "Liquid drum"],
-    ])},
   ]},
   { label: "Sales", items: [
     { key: "quot-status", name: "Quotation Status Master", description: "Stages of a quotation", icon: FileText, kind: "generic", rows: mk("QST", [
@@ -353,12 +329,6 @@ const groups: MasterGroup[] = [
       ["Dispatched", "Shipped", "#F59E0B"],
       ["Delivered", "Received by customer", "#10B981"],
       ["Cancelled", "Order cancelled", "#EF4444"],
-    ])},
-    { key: "pay-terms", name: "Payment Terms Master", description: "Net 15 / Net 30 / Advance…", icon: CreditCard, kind: "generic", rows: mk("PTM", [
-      ["Advance 100%", "Prepaid"],
-      ["Net 15", "15-day credit", undefined, true],
-      ["Net 30", "30-day credit"],
-      ["50/50", "Half advance, half on delivery"],
     ])},
     { key: "disc-type", name: "Discount Master", description: "How discounts are applied", icon: Percent, kind: "discount", rows: mk("DSC", [
       ["Festive 10%", "Percentage off line total", "#10B981", true, { type: "Percentage", value: 10, minQty: 1, maxAmount: 5000, validFrom: d(4,1), validTo: d(6,30), appliesTo: "All Products" }],
@@ -385,12 +355,6 @@ const groups: MasterGroup[] = [
       ["Fuel", "Vehicle fuel"], ["Travel", "Field travel"], ["Salaries", "Payroll"],
       ["Rent", "Office & warehouse"], ["Utilities", "Power, internet"],
     ])},
-    { key: "inc-cat", name: "Income Category Master", description: "GL categories for income", icon: Banknote, kind: "generic", rows: mk("INC", [
-      ["Product Sales", "Hardware revenue", undefined, true],
-      ["Service Revenue", "Labor & visit charges"],
-      ["AMC Revenue", "Contract income"],
-      ["Other Income", "Misc income"],
-    ])},
   ]},
   { label: "Communication", items: [
     { key: "tpl-email", name: "Email Template Master", description: "Reusable email templates", icon: Mail, kind: "template", rows: mk("EML", [
@@ -398,11 +362,6 @@ const groups: MasterGroup[] = [
       ["Invoice Email", "Sent with invoice", undefined, false, { channel: "Email", subject: "Invoice {{invoice_no}}", body: "Hi {{customer}}, your invoice is enclosed..." }],
       ["AMC Renewal Reminder", "30 days before expiry", undefined, false, { channel: "Email", subject: "Your AMC renews soon", body: "Hi {{customer}}, your AMC expires on {{expiry}}..." }],
       ["Service Confirmation", "After ticket resolved", undefined, false, { channel: "Email", subject: "Service completed", body: "Hi {{customer}}, your service was completed by {{tech}}..." }],
-    ])},
-    { key: "tpl-sms", name: "SMS Template Master", description: "DLT-registered SMS", icon: MessageCircle, kind: "template", rows: mk("SMS", [
-      ["OTP", "Login / verification", undefined, true, { channel: "SMS", subject: "—", body: "Your OTP is {{otp}}. Valid 5 min. — Nexus" }],
-      ["Service Reminder", "Upcoming visit", undefined, false, { channel: "SMS", subject: "—", body: "Reminder: Service visit on {{date}} at {{time}}. — Nexus" }],
-      ["Payment Received", "Receipt confirmation", undefined, false, { channel: "SMS", subject: "—", body: "Payment ₹{{amount}} received against {{invoice}}. Thanks!" }],
     ])},
     { key: "tpl-wa", name: "WhatsApp Template Master", description: "Approved WhatsApp HSMs", icon: Send, kind: "template", rows: mk("WAT", [
       ["Ticket Assigned", "Technician + ETA", undefined, true, { channel: "WhatsApp", subject: "—", body: "Hi {{customer}}, {{tech}} will visit at {{eta}}." }],
@@ -417,20 +376,84 @@ const groups: MasterGroup[] = [
       ["Thermal 80mm", "POS receipt"],
     ])},
     { key: "num-series", name: "Number Series Master", description: "Auto-numbering formats", icon: Hash, kind: "generic", rows: mk("NUM", [
-      ["Invoice — INV/2026/####", "Fiscal-year reset", undefined, true],
-      ["Quotation — QT/2026/####", "Fiscal-year reset"],
-      ["Service — SR/2026/####", "Rolling"],
-      ["Purchase — PO/2026/####", "Rolling"],
+      ["Invoice — INV/2026/####", "Fiscal-year reset", undefined, true, { invoiceType: "Invoice" }],
+      ["Quotation — QT/2026/####", "Fiscal-year reset", undefined, false, { invoiceType: "Quotation" }],
+      ["Service — SR/2026/####", "Rolling", undefined, false, { invoiceType: "Service" }],
+      ["Purchase — PO/2026/####", "Rolling", undefined, false, { invoiceType: "Purchase" }],
     ])},
   ]},
 ];
+
+/* ---------------- Import Helpers & Review Component ---------------- */
+
+function generateMockImportRows(masterKind: string, prefix: string): MasterRow[] {
+  const d = new Date().toISOString().split('T')[0];
+  switch (masterKind) {
+    case "product":
+      return [
+        { id: `import-1`, code: `${prefix}901`, name: "AquaPure X9 Pro", description: "Next-gen RO+UV purifier", order: 10, status: "Active", createdAt: d, updatedAt: d, meta: { brand: "Kent", category: "Water Purifier", sku: "AP-X9-PRO", mrp: 28000, sell: 24500, cost: 16000, tax: "GST 18%", uom: "PCS", hsn: "8421", warrantyMonths: 24, stock: 15, reorder: 5 } },
+        { id: `import-2`, code: `${prefix}902`, name: "SecureCam Bullet 5MP", description: "5MP outdoor weather-proof bullet", order: 20, status: "Active", createdAt: d, updatedAt: d, meta: { brand: "Hikvision", category: "CCTV", sku: "SCB-5MP", mrp: 7200, sell: 5800, cost: 3800, tax: "GST 18%", uom: "PCS", hsn: "8525", warrantyMonths: 24, stock: 40, reorder: 10 } }
+      ];
+    case "sparePart":
+      return [
+        { id: `import-1`, code: `${prefix}901`, name: "Carbon Filter 10 inch", description: "Activated carbon block", order: 10, status: "Active", createdAt: d, updatedAt: d, meta: { parentProduct: "AquaPure X7", sku: "SPR-CAR-10", price: 350, cost: 180, stock: 120, uom: "PCS", tax: "GST 18%", hsn: "8421" } },
+        { id: `import-2`, code: `${prefix}902`, name: "SMPS Power Adapter 24V", description: "Power supply for purifiers", order: 20, status: "Active", createdAt: d, updatedAt: d, meta: { parentProduct: "AquaPure X7", sku: "SPR-SMP-24V", price: 650, cost: 350, stock: 85, uom: "PCS", tax: "GST 18%", hsn: "8421" } }
+      ];
+    default:
+      return [
+        { id: `import-1`, code: `${prefix}901`, name: "Premium Quality Entry", description: "Imported via template", order: 10, status: "Active", createdAt: d, updatedAt: d },
+        { id: `import-2`, code: `${prefix}902`, name: "Standard Grade Entry", description: "Imported via template", order: 20, status: "Active", createdAt: d, updatedAt: d }
+      ];
+  }
+}
+
+function ImportReviewTable({ master, rows }: { master: MasterDef; rows: MasterRow[] }) {
+  const isProduct = master.kind === "product";
+  const isSpare = master.kind === "sparePart";
+
+  return (
+    <div className="max-h-[300px] overflow-auto rounded-md border text-xs">
+      <table className="w-full border-collapse">
+        <thead className="sticky top-0 bg-muted/95 backdrop-blur z-10">
+          <tr className="border-b text-left font-medium text-muted-foreground uppercase tracking-wider">
+            <th className="p-2 border-r">Status</th>
+            <th className="p-2 border-r">Code</th>
+            <th className="p-2 border-r">Name</th>
+            {isProduct && <th className="p-2 border-r">SKU</th>}
+            {isProduct && <th className="p-2 border-r">Price</th>}
+            {isSpare && <th className="p-2 border-r">Parent</th>}
+            {isSpare && <th className="p-2 border-r">Price</th>}
+            <th className="p-2">Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className="border-b hover:bg-muted/50">
+              <td className="p-2 border-r font-medium text-success flex items-center gap-1">
+                <Check className="h-3.5 w-3.5" /> Valid
+              </td>
+              <td className="p-2 border-r font-mono">{row.code}</td>
+              <td className="p-2 border-r font-medium">{row.name}</td>
+              {isProduct && <td className="p-2 border-r font-mono">{row.meta?.sku}</td>}
+              {isProduct && <td className="p-2 border-r">₹{row.meta?.sell}</td>}
+              {isSpare && <td className="p-2 border-r">{row.meta?.parentProduct}</td>}
+              {isSpare && <td className="p-2 border-r">₹{row.meta?.price}</td>}
+              <td className="p-2 text-muted-foreground truncate max-w-[150px]">{row.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 /* ---------------- Page ---------------- */
 
 type Mode = { kind: "closed" } | { kind: "add" } | { kind: "view"; row: MasterRow } | { kind: "edit"; row: MasterRow };
 
 export function MastersPage() {
-  const [activeKey, setActiveKey] = useState(groups[3].items[2].key); // Product Master by default
+  const [localGroups, setLocalGroups] = useState<MasterGroup[]>(groups);
+  const [activeKey, setActiveKey] = useState("product"); // Product Master by default
   const [query, setQuery] = useState("");
   const [rowQuery, setRowQuery] = useState("");
   const [view, setView] = useState<"list" | "grid">("list");
@@ -438,18 +461,22 @@ export function MastersPage() {
   const [mode, setMode] = useState<Mode>({ kind: "closed" });
   const [deleteRow, setDeleteRow] = useState<MasterRow | null>(null);
 
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [reviewRows, setReviewRows] = useState<MasterRow[]>([]);
+
   const active = useMemo(
-    () => groups.flatMap((g) => g.items).find((m) => m.key === activeKey)!,
-    [activeKey],
+    () => localGroups.flatMap((g) => g.items).find((m) => m.key === activeKey)!,
+    [activeKey, localGroups],
   );
 
   const filteredGroups = useMemo(() => {
-    if (!query.trim()) return groups;
+    if (!query.trim()) return localGroups;
     const q = query.toLowerCase();
-    return groups
+    return localGroups
       .map((g) => ({ ...g, items: g.items.filter((i) => i.name.toLowerCase().includes(q)) }))
       .filter((g) => g.items.length);
-  }, [query]);
+  }, [query, localGroups]);
 
   const rows = useMemo(() => {
     if (!rowQuery.trim()) return active.rows;
@@ -459,8 +486,69 @@ export function MastersPage() {
     );
   }, [rowQuery, active]);
 
-  const totalMasters = groups.reduce((n, g) => n + g.items.length, 0);
+  const totalMasters = localGroups.reduce((n, g) => n + g.items.length, 0);
   const activeCount = active.rows.filter((r) => r.status === "Active").length;
+
+  const handleDownloadTemplate = () => {
+    let headers: string[] = ["Code", "Name", "Description", "Status", "IsDefault"];
+    if (active.kind === "product") {
+      headers = ["SKU", "Code", "Name", "Brand", "Category", "MRP", "Selling Price", "Cost", "Tax", "HSN", "UoM", "Warranty Months", "Stock", "Reorder Level"];
+    } else if (active.kind === "sparePart") {
+      headers = ["SKU", "Code", "Name", "Parent Product", "Price", "Cost", "Stock", "UoM", "Tax", "HSN"];
+    } else if (active.kind === "productModel") {
+      headers = ["Code", "Name", "Product", "SKU", "Price", "Capacity"];
+    } else if (active.kind === "tax") {
+      headers = ["Code", "Name", "Rate", "CGST", "SGST", "IGST", "Type", "HSN"];
+    } else if (active.kind === "discount") {
+      headers = ["Code", "Name", "Type", "Value", "Min Qty", "Max Amount", "Applies To", "Valid From", "Valid To"];
+    } else if (active.kind === "paymentMode") {
+      headers = ["Code", "Name", "Gateway", "Charge %", "Account", "Instant Settlement"];
+    } else if (active.kind === "supplier") {
+      headers = ["Code", "Name", "Contact Person", "Phone", "Email", "Address", "GSTIN", "Supplier Type"];
+    } else if (active.kind === "warranty") {
+      headers = ["Code", "Name", "Duration", "Coverage", "Visits"];
+    } else if (active.kind === "amcPlan") {
+      headers = ["Code", "Name", "Visits", "Price", "Coverage", "Validity Months"];
+    }
+    
+    const csvContent = "data:text/csv;charset=utf-8," + headers.join(",");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `${active.name.toLowerCase().replace(/\s+/g, "_")}_template.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success(`${active.name} template downloaded successfully!`);
+  };
+
+  const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    setImportFile(file);
+    const prefix = active.rows[0]?.code.replace(/\d+/, "") ?? "IMP";
+    const mockRows = generateMockImportRows(active.kind, prefix);
+    setReviewRows(mockRows);
+  };
+
+  const handleConfirmImport = () => {
+    if (reviewRows.length === 0) return;
+    setLocalGroups((prevGroups) =>
+      prevGroups.map((g) => ({
+        ...g,
+        items: g.items.map((item) =>
+          item.key === activeKey
+            ? { ...item, rows: [...reviewRows, ...item.rows] }
+            : item
+        ),
+      }))
+    );
+    setImportDialogOpen(false);
+    setImportFile(null);
+    setReviewRows([]);
+    toast.success(`Successfully imported ${reviewRows.length} entries into ${active.name}!`);
+  };
 
   return (
     <AppShell
@@ -471,7 +559,6 @@ export function MastersPage() {
           <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
             <History className="h-4 w-4" />Audit
           </Button>
-          <Button variant="outline" size="sm"><Download className="h-4 w-4" />Export</Button>
           <Button size="sm" onClick={() => setMode({ kind: "add" })}>
             <Plus className="h-4 w-4" />Add {shortName(active)}
           </Button>
@@ -493,7 +580,7 @@ export function MastersPage() {
             </div>
             <div className="mt-2 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
               <span>{totalMasters} masters</span>
-              <span>{groups.length} groups</span>
+              <span>{localGroups.length} groups</span>
             </div>
           </div>
           <div className="max-h-[calc(100dvh-16rem)] overflow-y-auto p-2">
@@ -582,11 +669,11 @@ export function MastersPage() {
                 <LayoutGrid className="h-4 w-4" />
               </Button>
             </div>
-            <Button variant="outline" size="sm"><FilterIcon className="h-4 w-4" />Filters</Button>
-            <Button variant="outline" size="sm"><Upload className="h-4 w-4" />Import</Button>
-            <Button variant="outline" size="sm"><Download className="h-4 w-4" />Export</Button>
-            <Button size="sm" onClick={() => setMode({ kind: "add" })}>
-              <Plus className="h-4 w-4" />New
+            <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
+              <Upload className="h-4 w-4" />Import
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
+              <Download className="h-4 w-4" />Download Template
             </Button>
           </div>
 
@@ -640,6 +727,64 @@ export function MastersPage() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Import & Review Dialog */}
+      <Dialog open={importDialogOpen} onOpenChange={(o) => { if (!o) { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); } }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Import {active.name}</DialogTitle>
+            <DialogDescription>
+              Upload your completed template file to import entries into {active.name}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {!importFile ? (
+            <div className="flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-10 bg-muted/20 hover:bg-muted/30 transition cursor-pointer relative">
+              <Upload className="h-10 w-10 text-muted-foreground mb-3" />
+              <p className="text-sm font-medium">Drag & drop your file here, or click to browse</p>
+              <p className="text-xs text-muted-foreground mt-1">Accepts .xlsx, .xls, or .csv files</p>
+              <input
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                className="absolute inset-0 opacity-0 cursor-pointer"
+                onChange={handleFileSelect}
+              />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded bg-primary/10 text-primary flex items-center justify-center">
+                    <FileText className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium truncate max-w-[300px]">{importFile.name}</div>
+                    <div className="text-xs text-muted-foreground">{(importFile.size / 1024).toFixed(1)} KB · {reviewRows.length} rows found</div>
+                  </div>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => { setImportFile(null); setReviewRows([]); }}><X className="h-4 w-4" /></Button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-sm font-semibold">Review Data</div>
+                <ImportReviewTable master={active} rows={reviewRows} />
+              </div>
+
+              <div className="flex items-center gap-2 p-3 rounded-lg border border-success/30 bg-success/5 text-success text-xs">
+                <Info className="h-4 w-4 shrink-0" />
+                <span>All rows validated successfully. No data conflicts or validation errors found.</span>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); }}>Cancel</Button>
+            <Button onClick={handleConfirmImport} disabled={!importFile || reviewRows.length === 0}>
+              Confirm Import ({reviewRows.length})
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add / Edit sheet */}
       <MasterFormSheet
@@ -1173,6 +1318,7 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
     ["Code", <span className="font-mono">{r.code}</span>],
     ["Name", r.name],
     ["Description", r.description],
+    ...(master.key === "num-series" ? [["Invoice Type", r.meta?.invoiceType ?? "Invoice"] as [string, any]] : []),
     ["Display Order", r.order],
     ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
     ["Default", r.isDefault ? "Yes" : "No"],
@@ -1385,13 +1531,41 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 function GenericBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow }) {
+  const isFuType = master.key === "fu-type";
+  const isSideBySide =
+    master.key === "fu-result" ||
+    master.key === "priority" ||
+    master.key === "lost" ||
+    master.key === "svc-status" ||
+    master.key === "visit-type" ||
+    master.key === "quot-status" ||
+    master.key === "sales-status" ||
+    master.key === "num-series";
+  const hideDisplayOrder = isFuType || isSideBySide;
+
   return (
     <Section title="Basics" hint="Required for every master entry">
-      <div className="grid grid-cols-2 gap-3">
+      <div className={cn("grid gap-3", isFuType ? "grid-cols-1" : "grid-cols-2")}>
         <Field label="Code" required><Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} /></Field>
-        <Field label="Display Order"><Input type="number" defaultValue={row?.order ?? (master.rows.length + 1) * 10} /></Field>
+        {isSideBySide ? (
+          <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>
+        ) : !hideDisplayOrder ? (
+          <Field label="Display Order"><Input type="number" defaultValue={row?.order ?? (master.rows.length + 1) * 10} /></Field>
+        ) : null}
       </div>
-      <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>
+      {!isSideBySide && <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>}
+      {master.key === "num-series" && (
+        <Field label="Invoice Type">
+          <Select defaultValue={row?.meta?.invoiceType ?? "Invoice"}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {["Invoice", "Quotation", "Service", "Purchase"].map((t) => (
+                <SelectItem key={t} value={t}>{t}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       <Field label="Description"><Textarea rows={3} placeholder="Short description shown in dropdowns" defaultValue={row?.description} /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
@@ -2560,16 +2734,6 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
 
 function SparePartSpecsForm({ row }: { row?: MasterRow }) {
   const [specs, setSpecs] = useState<Array<[string, string]>>(row?.meta?.specs ?? [["", ""]]);
-  const [spares, setSpares] = useState<Array<[string, number, number]>>(() => {
-    const raw = row?.meta?.spares;
-    if (!raw || raw.length === 0) return [["", 1, 12]];
-    return raw.map((item: any) => {
-      const name = item[0] || "";
-      const qty = typeof item[1] === "number" ? item[1] : 1;
-      const warranty = typeof item[2] === "number" ? item[2] : 12;
-      return [name, qty, warranty] as [string, number, number];
-    });
-  });
   return (
     <div className="space-y-4">
       <Section title="Specifications" hint="Repeatable key-value pairs shown on quotes and product page">
@@ -2596,59 +2760,6 @@ function SparePartSpecsForm({ row }: { row?: MasterRow }) {
               <SelectContent>{["Time-based","Usage-based","None"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
-        </div>
-      </Section>
-
-      <Section title="Spare Parts" hint="Select compatible spare parts, quantities and warranty coverage for this spare part">
-        <div className="space-y-3">
-          {spares.map((sp, i) => (
-            <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
-              <Field label="Spare Part">
-                <Select
-                  value={sp[0] || "—"}
-                  onValueChange={(val) => setSpares((p) => p.map((x, j) => j === i ? [val, x[1], x[2]] : x))}
-                >
-                  <SelectTrigger><SelectValue placeholder="Select spare part" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="—">Select spare part</SelectItem>
-                    {["RO Membrane 75GPD", "Sediment Filter", "Compressor 1.5T", "Battery 12V 7Ah"].map((item) => (
-                      <SelectItem key={item} value={item}>{item}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label="Quantity">
-                <Input
-                  type="number"
-                  min="1"
-                  placeholder="Qty"
-                  value={sp[1]}
-                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], Number(e.target.value), x[2]] : x))}
-                />
-              </Field>
-              <Field label="Warranty (Months)">
-                <Input
-                  type="number"
-                  min="0"
-                  placeholder="Warranty (Months)"
-                  value={sp[2]}
-                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], x[1], Number(e.target.value)] : x))}
-                />
-              </Field>
-              <div className="pb-1.5">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setSpares((p) => p.filter((_, j) => j !== i))}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          ))}
-          <Button variant="outline" size="sm" onClick={() => setSpares((p) => [...p, ["", 1, 12]])}>
-            <Plus className="h-4 w-4 mr-1" /> Add spare part
-          </Button>
         </div>
       </Section>
     </div>

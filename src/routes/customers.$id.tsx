@@ -9,6 +9,7 @@ import {
   amcPlans,
   warranties,
 } from "@/lib/mock-data";
+import { initialPartRecords } from "./service-parts-tracker";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ import {
   BadgeCheck,
   MessageSquareWarning,
   Wrench,
+  Activity,
   Package,
   ChevronLeft,
   ChevronRight,
@@ -619,6 +621,185 @@ function CustomerProfile() {
       (w) => w.customer.toLowerCase() === customer.name.toLowerCase()
     );
   });
+
+  const warrantyServices = useMemo(() => {
+    const list = serviceList.filter(
+      (s: any) =>
+        s.type === "Warranty" || s.type.toLowerCase().includes("warranty")
+    );
+    if (list.length > 0) return list;
+
+    // Fallback/Mock warranty services for this customer (including past, in-progress and upcoming)
+    return [
+      {
+        id: "SR-W101",
+        type: "Warranty Service (General)",
+        priority: "Medium",
+        scheduled: "2026-08-10 11:30",
+        tech: "Sneha Iyer",
+        status: "Completed",
+        remarks: "First preventive checkup completed successfully under product warranty."
+      },
+      {
+        id: "SR-W102",
+        type: "Warranty Breakdown Repair",
+        priority: "High",
+        scheduled: "2026-09-05 14:00",
+        tech: "Rahul Sharma",
+        status: "In Progress",
+        remarks: "Technician on-site inspecting noisy compressor coil replacement under warranty."
+      },
+      {
+        id: "SR-W103",
+        type: "Preventive Maintenance (Warranty)",
+        priority: "Low",
+        scheduled: "2026-12-15 10:00",
+        tech: "— (Unassigned)",
+        status: "Pending",
+        remarks: "Upcoming scheduled general service and filter checkup under product warranty."
+      },
+      {
+        id: "SR-W104",
+        type: "Warranty Calibration Check",
+        priority: "Medium",
+        scheduled: "2027-04-18 15:30",
+        tech: "Vikram Rao",
+        status: "Pending",
+        remarks: "Upcoming annual calibration check scheduled for sensor suite."
+      }
+    ];
+  }, [serviceList]);
+
+  const amcServices = useMemo(() => {
+    const list = serviceList.filter(
+      (s: any) =>
+        s.type === "AMC Visit" || s.type.toLowerCase().includes("amc")
+    );
+    if (list.length > 0) return list;
+
+    // Fallback/Mock AMC services schedule (6 services for the year, every 2 months)
+    return [
+      {
+        id: "SR-A201",
+        type: "AMC Preventive Maintenance 1",
+        priority: "Low",
+        scheduled: "2025-10-15 10:00",
+        tech: "Rahul Sharma",
+        status: "Completed",
+        remarks: "First bi-monthly service completed. Chamber cleaned and filter checked."
+      },
+      {
+        id: "SR-A202",
+        type: "AMC Preventive Maintenance 2",
+        priority: "Low",
+        scheduled: "2025-12-15 11:30",
+        tech: "Sneha Iyer",
+        status: "Completed",
+        remarks: "Second bi-monthly service. Carbon block replaced, flow rate verified."
+      },
+      {
+        id: "SR-A203",
+        type: "AMC Preventive Maintenance 3",
+        priority: "Low",
+        scheduled: "2026-02-15 14:00",
+        tech: "Priya Nair",
+        status: "Completed",
+        remarks: "Third bi-monthly service. TDS level tested and calibrated successfully."
+      },
+      {
+        id: "SR-A204",
+        type: "AMC Preventive Maintenance 4",
+        priority: "Low",
+        scheduled: "2026-04-15 09:30",
+        tech: "Ahmed Khan",
+        status: "Completed",
+        remarks: "Fourth bi-monthly general checkup. No abnormalities found."
+      },
+      {
+        id: "SR-A205",
+        type: "AMC Preventive Maintenance 5",
+        priority: "Low",
+        scheduled: "2026-06-15 12:00",
+        tech: "Rahul Sharma",
+        status: "Completed",
+        remarks: "Fifth bi-monthly checkup. Pressure valve cleaned."
+      },
+      {
+        id: "SR-A206",
+        type: "AMC Preventive Maintenance 6",
+        priority: "Low",
+        scheduled: "2026-08-15 15:00",
+        tech: "Priya Nair",
+        status: "Pending",
+        remarks: "Upcoming final bi-monthly checkup scheduled for annual maintenance contract."
+      }
+    ];
+  }, [serviceList]);
+
+  const [customerPartsList] = useState(() => {
+    const list = initialPartRecords.filter(
+      (r) => r.customerName.toLowerCase() === customer.name.toLowerCase()
+    );
+    if (list.length > 0) return list;
+    
+    // Fallback/Mock parts for this customer
+    return [
+      {
+        id: "SPT-C101",
+        sl: "01",
+        customerCategory: "Onboarded" as const,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        customerAddress: customer.address || "Bengaluru",
+        partName: "75 GPD RO Membrane Filter",
+        partCategory: "Filters",
+        salePrice: 1850,
+        saleDate: "2025-08-15",
+        replacementDueDate: "2026-08-15",
+        status: "Overdue" as const,
+        notes: "Central unit main membrane filter",
+        isIndividualSaleWithoutProfile: false,
+      },
+      {
+        id: "SPT-C102",
+        sl: "02",
+        customerCategory: "Onboarded" as const,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        customerAddress: customer.address || "Bengaluru",
+        partName: "Carbon Block Cartridge 10-inch",
+        partCategory: "Cartridges",
+        salePrice: 650,
+        saleDate: "2026-02-10",
+        replacementDueDate: "2026-08-10",
+        status: "Installed" as const,
+        notes: "Direct pre-housing cartridge replacement",
+        isIndividualSaleWithoutProfile: false,
+      }
+    ];
+  });
+
+  const [partsFilter, setPartsFilter] = useState("All");
+  const [selectedPartDetails, setSelectedPartDetails] = useState<any>(null);
+
+  const filteredParts = useMemo(() => {
+    if (partsFilter === "All") return customerPartsList;
+    if (partsFilter === "Overdue / Due") {
+      return customerPartsList.filter(
+        (p) =>
+          p.status === "Overdue" ||
+          p.status === "Due for Replacement" ||
+          p.status === "Upcoming Due" ||
+          p.status === "Follow-up Pending"
+      );
+    }
+    if (partsFilter === "Installed / Completed") {
+      return customerPartsList.filter(
+        (p) => p.status === "Installed" || p.status === "Replacement Completed"
+      );
+    }
+    return customerPartsList;
+  }, [customerPartsList, partsFilter]);
 
   const [viewWarranty, setViewWarranty] = useState<any>(null);
   const [isWarrantyDialogOpen, setIsWarrantyDialogOpen] = useState(false);
@@ -1411,6 +1592,7 @@ function CustomerProfile() {
             <TabsTrigger value="warranty">Warranty</TabsTrigger>
             <TabsTrigger value="complaints">Complaints</TabsTrigger>
             <TabsTrigger value="services">Service History</TabsTrigger>
+            <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
             <TabsTrigger value="ledger">Ledger</TabsTrigger>
             <TabsTrigger value="notes">Notes</TabsTrigger>
@@ -2488,6 +2670,166 @@ function CustomerProfile() {
             </Dialog>
           </TabsContent>
 
+          {/* Spare Parts Tab Content */}
+          <TabsContent value="spare-parts" className="mt-4">
+            <Card className="border-border/70 shadow-xs">
+              <div className="p-4 border-b flex flex-wrap justify-between items-center bg-muted/10 gap-3">
+                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                  <Wrench className="h-4.5 w-4.5 text-primary" />
+                  Spare Parts Replacement Tracking
+                </h3>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground font-medium">Filter Status:</span>
+                  <Select value={partsFilter} onValueChange={setPartsFilter}>
+                    <SelectTrigger className="w-[185px] h-8 text-xs">
+                      <SelectValue placeholder="All" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="All">All Statuses</SelectItem>
+                      <SelectItem value="Overdue / Due">Overdue / Due</SelectItem>
+                      <SelectItem value="Installed / Completed">Installed / Completed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                      <th className="px-4 py-2.5 font-medium">Part ID</th>
+                      <th className="px-4 py-2.5 font-medium">Part Details</th>
+                      <th className="px-4 py-2.5 font-medium">Purchase Date</th>
+                      <th className="px-4 py-2.5 font-medium">Replacement Due</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Price</th>
+                      <th className="px-4 py-2.5 font-medium">Status</th>
+                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredParts.map((p: any, i: number) => (
+                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                        <td className="px-4 py-3 font-mono text-primary font-bold">{p.id}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-semibold text-slate-900 block">{p.partName}</span>
+                          <span className="text-xs text-muted-foreground block">{p.partCategory}</span>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{p.saleDate}</td>
+                        <td className="px-4 py-3 text-muted-foreground font-medium">{p.replacementDueDate}</td>
+                        <td className="px-4 py-3 font-extrabold text-slate-800 text-right">₹{p.salePrice.toLocaleString("en-IN")}</td>
+                        <td className="px-4 py-3">
+                          <StatusBadge
+                            tone={
+                              p.status === "Installed" || p.status === "Replacement Completed"
+                                ? "success"
+                                : p.status === "Overdue"
+                                  ? "destructive"
+                                  : "warning"
+                            }
+                          >
+                            {p.status}
+                          </StatusBadge>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedPartDetails(p)}
+                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                            title="View Part Details"
+                          >
+                            <Eye className="h-4 w-4 text-primary" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredParts.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="p-10 text-center text-muted-foreground italic">
+                          No spare parts records found matching the status filter.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            {/* Spare Part Details Dialog */}
+            <Dialog 
+              open={!!selectedPartDetails} 
+              onOpenChange={(open) => !open && setSelectedPartDetails(null)}
+            >
+              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                <DialogHeader>
+                  <DialogTitle>Spare Part Record Details</DialogTitle>
+                  <DialogDescription>
+                    Tracking and installation logs for spare part <span className="font-bold font-mono text-primary">{selectedPartDetails?.id}</span>.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4 py-3 text-xs">
+                  <div className="grid grid-cols-2 gap-3 border-b pb-3">
+                    <div>
+                      <span className="text-muted-foreground block font-medium">Part Name</span>
+                      <span className="font-semibold text-slate-900 text-sm">{selectedPartDetails?.partName}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block font-medium">Category</span>
+                      <span className="font-semibold text-slate-900">{selectedPartDetails?.partCategory}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3 border-b pb-3">
+                    <div>
+                      <span className="text-muted-foreground block font-medium">Purchase Date</span>
+                      <span className="font-semibold text-slate-900">{selectedPartDetails?.saleDate}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block font-medium">Replacement Due</span>
+                      <span className="font-semibold text-slate-900">{selectedPartDetails?.replacementDueDate}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block font-medium">Price Paid</span>
+                      <span className="font-bold text-slate-900">₹{selectedPartDetails?.salePrice.toLocaleString("en-IN")}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 border-b pb-3">
+                    <div>
+                      <span className="text-muted-foreground block font-medium">Status</span>
+                      <StatusBadge
+                        tone={
+                          selectedPartDetails?.status === "Installed" || selectedPartDetails?.status === "Replacement Completed"
+                            ? "success"
+                            : selectedPartDetails?.status === "Overdue"
+                              ? "destructive"
+                              : "warning"
+                        }
+                      >
+                        {selectedPartDetails?.status}
+                      </StatusBadge>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block font-medium">Customer Category</span>
+                      <span className="font-semibold text-slate-900">{selectedPartDetails?.customerCategory}</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="text-muted-foreground block font-medium">Remarks / Installation Notes</span>
+                    <p className="mt-1 bg-muted/40 p-2.5 rounded italic text-muted-foreground">
+                      {selectedPartDetails?.notes || "No additional installation remarks uploaded for this spare part."}
+                    </p>
+                  </div>
+                </div>
+
+                <DialogFooter>
+                  <Button onClick={() => setSelectedPartDetails(null)}>Close</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </TabsContent>
+
           {/* AMC Contracts Tab */}
           <TabsContent value="amc" className="mt-4">
             <Card className="border-border/70 shadow-xs">
@@ -2565,6 +2907,78 @@ function CustomerProfile() {
                 </table>
               </div>
             </Card>
+
+            {/* AMC Services List Table */}
+            <Card className="border-border/70 shadow-xs mt-4">
+              <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                  <Activity className="h-4.5 w-4.5 text-primary" />
+                  Services Covered Under AMC Contract
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                      <th className="px-4 py-2.5 font-medium">Service ID</th>
+                      <th className="px-4 py-2.5 font-medium">Service Details</th>
+                      <th className="px-4 py-2.5 font-medium">Date of Service</th>
+                      <th className="px-4 py-2.5 font-medium">Technician</th>
+                      <th className="px-4 py-2.5 font-medium">Status</th>
+                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {amcServices.map((s: any, i: number) => (
+                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                        <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-semibold text-slate-900 block">{s.type}</span>
+                          <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
+                            {s.remarks || s.problem || "No additional logs available."}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
+                        <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
+                        <td className="px-4 py-3">
+                          <StatusBadge
+                            tone={
+                              s.status === "Completed"
+                                ? "success"
+                                : s.status === "In Progress"
+                                  ? "info"
+                                  : s.status === "Pending"
+                                    ? "muted"
+                                    : "warning"
+                            }
+                          >
+                            {s.status}
+                          </StatusBadge>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedServiceDetailsPopup(s)}
+                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                            title="View Service Details"
+                          >
+                            <Eye className="h-4 w-4 text-primary" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                    {amcServices.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
+                          No services found covered under AMC.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
           </TabsContent>
 
           {/* Warranty History Tab */}
@@ -2627,6 +3041,78 @@ function CustomerProfile() {
                       <tr>
                         <td colSpan={7} className="p-10 text-center text-muted-foreground italic">
                           No warranty records found for this customer.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            {/* Warranty Services List Table */}
+            <Card className="border-border/70 shadow-xs mt-4">
+              <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                  <Activity className="h-4.5 w-4.5 text-primary" />
+                  Services Covered Under Product Warranty
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                      <th className="px-4 py-2.5 font-medium">Service ID</th>
+                      <th className="px-4 py-2.5 font-medium">Service Details</th>
+                      <th className="px-4 py-2.5 font-medium">Date of Service</th>
+                      <th className="px-4 py-2.5 font-medium">Technician</th>
+                      <th className="px-4 py-2.5 font-medium">Status</th>
+                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {warrantyServices.map((s: any, i: number) => (
+                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                        <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-semibold text-slate-900 block">{s.type}</span>
+                          <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
+                            {s.remarks || s.problem || "No additional logs available."}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
+                        <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
+                        <td className="px-4 py-3">
+                          <StatusBadge
+                            tone={
+                              s.status === "Completed"
+                                ? "success"
+                                : s.status === "In Progress"
+                                  ? "info"
+                                  : s.status === "Pending"
+                                    ? "muted"
+                                    : "warning"
+                            }
+                          >
+                            {s.status}
+                          </StatusBadge>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedServiceDetailsPopup(s)}
+                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                            title="View Service Details"
+                          >
+                            <Eye className="h-4 w-4 text-primary" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                    {warrantyServices.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
+                          No services found covered under warranty.
                         </td>
                       </tr>
                     )}

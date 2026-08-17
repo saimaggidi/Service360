@@ -100,6 +100,7 @@ const nav: NavSection[] = [
       { title: "Billing", url: "/billing", icon: Receipt, permission: "generate_invoices" },
       { title: "Credit Notes", url: "/credit-notes", icon: ReceiptText, permission: "generate_invoices" },
       { title: "Referrals", url: "/referrals", icon: Gift, permission: "view_leads" },
+      { title: "Follow ups", url: "/follow-ups", icon: PhoneCall, permission: "view_leads" },
     ],
   },
   {
