@@ -224,16 +224,20 @@ function ServiceListPage() {
   const [isRescheduling, setIsRescheduling] = useState(false);
   const [isChangingTech, setIsChangingTech] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isLoggingRefusal, setIsLoggingRefusal] = useState(false);
   const [tempScheduleVal, setTempScheduleVal] = useState("");
   const [tempTechVal, setTempTechVal] = useState("");
+  const [refusalRemarks, setRefusalRemarks] = useState("");
 
   useEffect(() => {
     if (!isPopupOpen) {
       setIsRescheduling(false);
       setIsChangingTech(false);
       setIsCancelling(false);
+      setIsLoggingRefusal(false);
       setTempScheduleVal("");
       setTempTechVal("");
+      setRefusalRemarks("");
     }
   }, [isPopupOpen]);
 
@@ -288,6 +292,32 @@ function ServiceListPage() {
     });
     toast.success("Service request has been cancelled");
     setIsCancelling(false);
+  };
+
+  const handleSaveRefusal = () => {
+    if (!refusalRemarks.trim()) {
+      toast.error("Please enter refusal remarks/feedback.");
+      return;
+    }
+    setServices((prev) => {
+      const updated = prev.map((s) => {
+        if (s.id !== selectedService?.id) return s;
+        return { 
+          ...s, 
+          status: "Cancelled" as const, 
+          description: `${s.description} | Refusal Feedback: ${refusalRemarks.trim()}` 
+        };
+      });
+      localStorage.setItem("service_list_data", JSON.stringify(updated));
+      setSelectedService((prevSrv: any) => prevSrv ? { 
+        ...prevSrv, 
+        status: "Cancelled" as const,
+        description: `${prevSrv.description} | Refusal Feedback: ${refusalRemarks.trim()}` 
+      } : null);
+      return updated;
+    });
+    toast.success("Refusal feedback logged, service call closed.");
+    setIsLoggingRefusal(false);
   };
 
   useEffect(() => {
@@ -807,38 +837,51 @@ function ServiceListPage() {
                   {selectedService.status !== "Completed" && selectedService.status !== "Cancelled" && (
                     <div className="space-y-3 border-t pt-3 mt-1">
                       {/* Trigger Buttons Row */}
-                      {!isRescheduling && !isChangingTech && !isCancelling && (
-                        <div className="grid grid-cols-3 gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
-                            onClick={() => {
-                              setIsRescheduling(true);
-                              setTempScheduleVal(selectedService.scheduledDate);
-                            }}
-                          >
-                            Reschedule
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
-                            onClick={() => {
-                              setIsChangingTech(true);
-                              setTempTechVal(selectedService.technician !== "Unassigned" ? selectedService.technician : "");
-                            }}
-                          >
-                            Change Tech
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold border-destructive text-destructive hover:bg-destructive/10 cursor-pointer"
-                            onClick={() => setIsCancelling(true)}
-                          >
-                            Cancel Call
-                          </Button>
+                      {!isRescheduling && !isChangingTech && !isCancelling && !isLoggingRefusal && (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-3 gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
+                              onClick={() => {
+                                setIsRescheduling(true);
+                                setTempScheduleVal(selectedService.scheduledDate);
+                              }}
+                            >
+                              Reschedule
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
+                              onClick={() => {
+                                setIsChangingTech(true);
+                                setTempTechVal(selectedService.technician !== "Unassigned" ? selectedService.technician : "");
+                              }}
+                            >
+                              Change Tech
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold border-destructive text-destructive hover:bg-destructive/10 cursor-pointer"
+                              onClick={() => setIsCancelling(true)}
+                            >
+                              Cancel Call
+                            </Button>
+                          </div>
+                          
+                          {selectedService.status === "Pending" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="w-full h-8 text-xs font-bold border-amber-600 text-amber-700 hover:bg-amber-50 cursor-pointer"
+                              onClick={() => setIsLoggingRefusal(true)}
+                            >
+                              Log Customer Refusal / Already Serviced
+                            </Button>
+                          )}
                         </div>
                       )}
 
@@ -929,6 +972,40 @@ function ServiceListPage() {
                               onClick={() => setIsCancelling(false)}
                             >
                               Keep Active
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Logging Refusal Form */}
+                      {isLoggingRefusal && (
+                        <div className="space-y-2 p-3 rounded-lg border border-amber-500/20 bg-amber-500/5">
+                          <div className="text-xs font-bold text-amber-700">Log Customer Refusal / Feedback</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            If the customer states they have already taken service externally or refuse, log their feedback below to cancel the service.
+                          </div>
+                          <Textarea
+                            placeholder="Enter customer feedback (e.g. already got serviced externally)..."
+                            value={refusalRemarks}
+                            onChange={(e) => setRefusalRemarks(e.target.value)}
+                            rows={3}
+                            className="bg-background text-xs border border-border/70 animate-in fade-in duration-150"
+                          />
+                          <div className="flex gap-2 mt-1">
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs font-bold cursor-pointer bg-amber-600 text-white hover:bg-amber-700"
+                              onClick={handleSaveRefusal}
+                            >
+                              Submit Refusal
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold cursor-pointer border-border"
+                              onClick={() => setIsLoggingRefusal(false)}
+                            >
+                              Cancel
                             </Button>
                           </div>
                         </div>

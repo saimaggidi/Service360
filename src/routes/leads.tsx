@@ -43,7 +43,7 @@ type LeadRow = {
   status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
 };
 
-const leadRows: LeadRow[] = [
+export const leadRows: LeadRow[] = [
   {
     id: "L1",
     sl: "01",
