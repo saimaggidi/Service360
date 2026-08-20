@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState, ChangeEvent } from "react";
+import { useMemo, useState, useEffect, ChangeEvent } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,8 +20,9 @@ import {
   Wrench, MessageSquareWarning, Activity, HardHat, Truck, ShieldCheck, BadgeCheck, Umbrella,
   Warehouse, RefreshCcw, FileText, TrendingUp, Percent, Receipt,
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
-  Search, Plus, Download, Pencil, Trash2, History, ChevronRight, Palette,
+  Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
+  Barcode, Printer,
   type LucideIcon,
 } from "lucide-react";
 
@@ -55,7 +56,7 @@ type MasterRow = {
 
 type MasterKind =
   | "generic" | "product" | "productCategory" | "productModel" | "sparePart"
-  | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "supplier" | "warranty" | "serviceType" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color";
+  | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "supplier" | "warranty" | "serviceType" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
 
 type MasterDef = {
   key: string;
@@ -195,6 +196,7 @@ const groups: MasterGroup[] = [
         hsn: "8421", warrantyMonths: 12, stock: 42, reorder: 10,
         specs: [["Capacity", "8 L"], ["Purification", "RO+UV+UF"], ["Power", "60 W"]],
         referralRewardType: "Fixed Amount", referralRewardValue: 500,
+        barcodeOption: "auto", barcode: "BC098371928371",
       }],
       ["SolarMax 3kW", "3 kW rooftop kit", "#F59E0B", false, {
         brand: "Luminous", category: "Solar", sku: "SM-3K",
@@ -202,6 +204,7 @@ const groups: MasterGroup[] = [
         hsn: "8541", warrantyMonths: 60, stock: 8, reorder: 3,
         specs: [["Peak", "3 kW"], ["Panels", "8 × 375W"], ["Inverter", "Grid-tie"]],
         referralRewardType: "Percentage", referralRewardValue: 5,
+        barcodeOption: "auto", barcode: "BC082739281729",
       }],
       ["ChillPro 1.5T Inverter", "1.5-ton inverter split AC", "#10B981", false, {
         brand: "Daikin", category: "HVAC", sku: "CP-1.5T-INV",
@@ -209,6 +212,7 @@ const groups: MasterGroup[] = [
         hsn: "8415", warrantyMonths: 12, stock: 24, reorder: 6,
         specs: [["Tonnage", "1.5 T"], ["Star", "5★"], ["Refrigerant", "R32"]],
         referralRewardType: "Fixed Amount", referralRewardValue: 1200,
+        barcodeOption: "auto", barcode: "BC091283749817",
       }],
       ["SecureCam Dome 4MP", "4MP indoor dome", "#8B5CF6", false, {
         brand: "Hikvision", category: "CCTV", sku: "SCD-4MP",
@@ -216,6 +220,7 @@ const groups: MasterGroup[] = [
         hsn: "8525", warrantyMonths: 24, stock: 156, reorder: 30,
         specs: [["Resolution", "4 MP"], ["Lens", "2.8 mm"], ["IR", "30 m"]],
         referralRewardType: "Percentage", referralRewardValue: 10,
+        barcodeOption: "auto", barcode: "BC072635481928",
       }],
     ])},
     { key: "model", name: "Product Model Master", description: "Model variants under each product", icon: Boxes, kind: "productModel", rows: mk("MDL", [
@@ -226,15 +231,19 @@ const groups: MasterGroup[] = [
     { key: "spare", name: "Spare Parts Master", description: "Consumables and spares", icon: Wrench, kind: "sparePart", rows: mk("SPR", [
       ["RO Membrane 75GPD", "Water — replaceable", "#3B82F6", false, {
         parentProduct: "AquaPure X7", sku: "SPR-ROM-75", price: 850, cost: 520, stock: 320, uom: "PCS", tax: "GST 18%", hsn: "8421",
+        barcodeOption: "auto", barcode: "BC019283746528",
       }],
       ["Sediment Filter", "Pre-filter", "#10B981", false, {
         parentProduct: "AquaPure X7", sku: "SPR-SED", price: 220, cost: 140, stock: 480, uom: "PCS", tax: "GST 18%", hsn: "8421",
+        barcodeOption: "auto", barcode: "BC028374619283",
       }],
       ["Compressor 1.5T", "HVAC critical spare", "#F59E0B", false, {
         parentProduct: "ChillPro 1.5T", sku: "SPR-CMP-15T", price: 14500, cost: 9800, stock: 18, uom: "PCS", tax: "GST 28%", hsn: "8415",
+        barcodeOption: "auto", barcode: "BC039485726192",
       }],
       ["Battery 12V 7Ah", "CCTV backup", "#8B5CF6", false, {
         parentProduct: "SecureCam", sku: "SPR-BAT-12V", price: 1200, cost: 780, stock: 92, uom: "PCS", tax: "GST 18%", hsn: "8507",
+        barcodeOption: "auto", barcode: "BC048572619283",
       }],
     ])},
     { key: "uom", name: "Unit of Measure Master", description: "Units used in inventory and pricing", icon: Ruler, kind: "uom", rows: mk("UOM", [
@@ -308,6 +317,12 @@ const groups: MasterGroup[] = [
       ["HYD-Regional", "Hyderabad regional", "#8B5CF6", false, { address: "Balanagar, Hyderabad 500037", incharge: "Sita R.", capacity: "5,400 sqft" }],
       ["CHN-Regional", "Chennai regional", "#EC4899", false, { address: "Ambattur, Chennai 600058", incharge: "Muthu S.", capacity: "4,800 sqft" }],
       ["Van-01", "Field service van 01", "#F59E0B", false, { address: "Mobile — BLR South", incharge: "Rahul S.", capacity: "80 sqft" }],
+    ])},
+    { key: "barcode", name: "Barcode Management Master", description: "Product & spare part barcode generation list", icon: Barcode, kind: "barcode", rows: mk("BCM", [
+      ["RO Membrane 100 GPD", "Water purifier spare", "#3B82F6", false, { productSku: "RM100", barcode: "890123456789", type: "Auto Generated" }],
+      ["Sediment Filter 20in", "Pre-filtration filter", "#10B981", false, { productSku: "SF20I", barcode: "890123456790", type: "Auto Generated" }],
+      ["AquaPure X7", "RO+UV 8L purifier", "#8B5CF6", false, { productSku: "AP-X7-8L", barcode: "890123456791", type: "Auto Generated" }],
+      ["SecureCam Dome 4MP", "Surveillance dome camera", "#EC4899", false, { productSku: "SCD-4MP", barcode: "890123456792", type: "Enter Manually" }]
     ])},
     { key: "stk-reason", name: "Stock Adjustment Reason", description: "Reasons for stock in/out", icon: RefreshCcw, kind: "stockAdjustmentReason", rows: mk("SAR", [
       ["Damaged", "Physical damage"],
@@ -465,6 +480,10 @@ export function MastersPage() {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [reviewRows, setReviewRows] = useState<MasterRow[]>([]);
 
+  const [designerOpen, setDesignerOpen] = useState(false);
+  const [designerRow, setDesignerRow] = useState<MasterRow | null>(null);
+  const [bulkDesignerOpen, setBulkDesignerOpen] = useState(false);
+
   const active = useMemo(
     () => localGroups.flatMap((g) => g.items).find((m) => m.key === activeKey)!,
     [activeKey, localGroups],
@@ -561,7 +580,7 @@ export function MastersPage() {
               <History className="h-4 w-4" />Audit
             </Button>
           )}
-          {active.kind !== "tax" && (
+          {active.kind !== "tax" && active.kind !== "barcode" && (
             <Button size="sm" onClick={() => setMode({ kind: "add" })}>
               <Plus className="h-4 w-4" />Add {shortName(active)}
             </Button>
@@ -673,12 +692,20 @@ export function MastersPage() {
                 <LayoutGrid className="h-4 w-4" />
               </Button>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
-              <Upload className="h-4 w-4" />Import
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
-              <Download className="h-4 w-4" />Download Template
-            </Button>
+            {active.kind !== "barcode" && (
+              <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
+                <Upload className="h-4 w-4" />Import
+              </Button>
+            )}
+            {active.kind === "barcode" ? (
+              <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
+                <Download className="h-4 w-4" />Bulk Download
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
+                <Download className="h-4 w-4" />Download Template
+              </Button>
+            )}
           </div>
 
           {/* Body */}
@@ -691,6 +718,7 @@ export function MastersPage() {
               onView={(r) => setMode({ kind: "view", row: r })}
               onEdit={(r) => setMode({ kind: "edit", row: r })}
               onDelete={(r) => setDeleteRow(r)}
+              onDesign={(r) => { setDesignerRow(r); setDesignerOpen(true); }}
             />
           ) : (
             <MasterGrid
@@ -699,6 +727,7 @@ export function MastersPage() {
               onView={(r) => setMode({ kind: "view", row: r })}
               onEdit={(r) => setMode({ kind: "edit", row: r })}
               onDelete={(r) => setDeleteRow(r)}
+              onDesign={(r) => { setDesignerRow(r); setDesignerOpen(true); }}
             />
           )}
         </div>
@@ -807,6 +836,20 @@ export function MastersPage() {
         onEdit={(r) => setMode({ kind: "edit", row: r })}
       />
 
+      {/* Barcode Designer Dialog */}
+      <BarcodeDesignerDialog
+        open={designerOpen}
+        row={designerRow}
+        onClose={() => { setDesignerOpen(false); setDesignerRow(null); }}
+      />
+
+      {/* Bulk Barcode Designer Dialog */}
+      <BulkBarcodeDesignerDialog
+        open={bulkDesignerOpen}
+        onClose={() => setBulkDesignerOpen(false)}
+        master={active}
+      />
+
       {/* Delete confirm */}
       <Dialog open={!!deleteRow} onOpenChange={(o) => !o && setDeleteRow(null)}>
         <DialogContent>
@@ -841,9 +884,10 @@ function Stat({ label, value, tone = "primary" }: { label: string; value: number
 
 /* ---------------- List / Grid renderers ---------------- */
 
-function MasterTable({ master, rows, onView, onEdit, onDelete }: {
+function MasterTable({ master, rows, onView, onEdit, onDelete, onDesign }: {
   master: MasterDef; rows: MasterRow[];
   onView: (r: MasterRow) => void; onEdit: (r: MasterRow) => void; onDelete: (r: MasterRow) => void;
+  onDesign?: (r: MasterRow) => void;
 }) {
   const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
   return (
@@ -862,6 +906,13 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
               {master.kind === "productModel" && <th className="px-3 py-2.5 font-medium">Product</th>}
               {master.kind === "productModel" && <th className="px-3 py-2.5 font-medium text-right">Price</th>}
+              {master.kind === "barcode" && (
+                <>
+                  <th className="px-3 py-2.5 font-medium">SKU</th>
+                  <th className="px-3 py-2.5 font-medium">Barcode</th>
+                  <th className="px-3 py-2.5 font-medium">Type</th>
+                </>
+              )}
               {master.kind === "tax" && <th className="px-3 py-2.5 font-medium text-right">Rate</th>}
               {master.kind === "tax" && <th className="px-3 py-2.5 font-medium">CGST / SGST / IGST</th>}
               {master.kind === "discount" && <th className="px-3 py-2.5 font-medium">Type / Value</th>}
@@ -896,7 +947,7 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                   <th className="px-3 py-2.5 font-medium">Description</th>
                 </>
               )}
-              {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && (
+              {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
                 <th className="px-3 py-2.5 font-medium">
                   {master.key === "location" ? "Main Area" : "Description"}
                 </th>
@@ -952,6 +1003,17 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                   <td className="px-3 py-3 text-sm">{r.meta?.product}</td>
                   <td className="px-3 py-3 text-right tabular-nums">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
                 </>)}
+                {master.kind === "barcode" && (
+                  <>
+                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">{r.meta?.productSku}</td>
+                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-700">{r.meta?.barcode}</td>
+                    <td className="px-3 py-3 text-sm">
+                      <Badge variant={r.meta?.type === "Auto Generated" ? "secondary" : "outline"} className="font-semibold text-[10px]">
+                        {r.meta?.type}
+                      </Badge>
+                    </td>
+                  </>
+                )}
                 {master.kind === "tax" && (<>
                   <td className="px-3 py-3 text-right tabular-nums font-semibold">{r.meta?.rate}%</td>
                   <td className="px-3 py-3 text-xs text-muted-foreground">{r.meta?.cgst}% / {r.meta?.sgst}% / {r.meta?.igst}%</td>
@@ -1011,7 +1073,7 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                     <td className="px-3 py-3 text-muted-foreground truncate max-w-[280px]">{r.description}</td>
                   </>
                 )}
-                {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && (
+                {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
                   <td className="px-3 py-3 text-sm">
                     {master.key === "location" ? (
                       <div className="flex flex-wrap gap-1 max-w-[400px]">
@@ -1032,11 +1094,19 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
                 <td className="px-3 py-3 text-xs text-muted-foreground">{r.updatedAt}</td>
                 <td className="px-3 py-3">
                   <div className="flex items-center justify-end gap-1">
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onView(r)} aria-label="View"><Eye className="h-3.5 w-3.5" /></Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onView(r)} aria-label="View" title="View Details"><Eye className="h-3.5 w-3.5" /></Button>
                     {master.kind !== "tax" && (
                       <>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => onDelete(r)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)} aria-label="Edit" title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+                        {master.kind === "barcode" && (
+                          <>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-primary hover:text-primary" onClick={() => onDesign?.(r)} title="Print Barcode"><Printer className="h-3.5 w-3.5" /></Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-emerald-600 hover:text-emerald-600" onClick={() => onDesign?.(r)} title="Download Barcode"><Download className="h-3.5 w-3.5" /></Button>
+                          </>
+                        )}
+                        {master.kind !== "barcode" && (
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => onDelete(r)} aria-label="Delete" title="Delete"><Trash2 className="h-3.5 w-3.5" /></Button>
+                        )}
                       </>
                     )}
                   </div>
@@ -1058,9 +1128,10 @@ function MasterTable({ master, rows, onView, onEdit, onDelete }: {
   );
 }
 
-function MasterGrid({ master, rows, onView, onEdit, onDelete }: {
+function MasterGrid({ master, rows, onView, onEdit, onDelete, onDesign }: {
   master: MasterDef; rows: MasterRow[];
   onView: (r: MasterRow) => void; onEdit: (r: MasterRow) => void; onDelete: (r: MasterRow) => void;
+  onDesign?: (r: MasterRow) => void;
 }) {
   const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
   return (
@@ -1103,6 +1174,19 @@ function MasterGrid({ master, rows, onView, onEdit, onDelete }: {
                 <MetaTile label="Parent" value={r.meta?.parentProduct} />
                 <MetaTile label="Price" value={`₹${r.meta?.price}`} />
                 <MetaTile label="Stock" value={r.meta?.stock} />
+              </div>
+            )}
+            {master.kind === "productModel" && (
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <MetaTile label="Product" value={r.meta?.product} />
+                <MetaTile label="Price" value={`₹${r.meta?.price?.toLocaleString("en-IN")}`} />
+              </div>
+            )}
+            {master.kind === "barcode" && (
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <MetaTile label="SKU" value={r.meta?.productSku} />
+                <MetaTile label="Barcode" value={r.meta?.barcode} />
+                <MetaTile label="Type" value={r.meta?.type} />
               </div>
             )}
             {master.kind === "tax" && (
@@ -1173,7 +1257,7 @@ function MasterGrid({ master, rows, onView, onEdit, onDelete }: {
                 <MetaTile label="Standard Price" value={`₹${r.meta?.price?.toLocaleString("en-IN")}`} tone="primary" />
               </div>
             )}
-            {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && (
+            {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
               <div className="mt-1">
                 {master.key === "location" ? (
                   <div className="flex flex-wrap gap-1">
@@ -1195,7 +1279,15 @@ function MasterGrid({ master, rows, onView, onEdit, onDelete }: {
                 {master.kind !== "tax" && (
                   <>
                     <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onEdit(r)}><Pencil className="h-3.5 w-3.5" /></Button>
-                    <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive" onClick={() => onDelete(r)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                    {master.kind === "barcode" && (
+                      <>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-primary" onClick={() => onDesign?.(r)}><Printer className="h-3.5 w-3.5" />Print</Button>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-emerald-600" onClick={() => onDesign?.(r)}><Download className="h-3.5 w-3.5" />Download</Button>
+                      </>
+                    )}
+                    {master.kind !== "barcode" && (
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive" onClick={() => onDelete(r)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                    )}
                   </>
                 )}
               </div>
@@ -1407,6 +1499,8 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
     case "product":
       return [...base,
         ["SKU", m.sku], ["Brand", m.brand], ["Category", m.category],
+        ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+        ["Barcode", m.barcode || "—"],
         ["MRP", `₹${m.mrp?.toLocaleString("en-IN")}`], ["Selling Price", `₹${m.sell?.toLocaleString("en-IN")}`],
         ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`], ["Tax", m.tax], ["HSN", m.hsn],
         ["UoM", m.uom], ["Warranty", `${m.warrantyMonths} months`],
@@ -1417,8 +1511,16 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
     case "sparePart":
       return [...base,
         ["SKU", m.sku], ["Parent Product", m.parentProduct],
+        ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+        ["Barcode", m.barcode || "—"],
         ["Selling Price", `₹${m.price?.toLocaleString("en-IN")}`], ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`],
         ["Stock", m.stock], ["UoM", m.uom], ["Tax", m.tax], ["HSN", m.hsn],
+      ];
+    case "barcode":
+      return [...base,
+        ["Product SKU", m.productSku],
+        ["Barcode", m.barcode],
+        ["Barcode Type", m.type],
       ];
     case "productModel":
       return [...base, ["Product", m.product], ["SKU", m.sku], ["Price", `₹${m.price?.toLocaleString("en-IN")}`], ["Capacity", m.capacity]];
@@ -1565,7 +1667,11 @@ function MasterFormSheet({ open, master, row, onClose }: {
               </TabsList>
 
               <TabsContent value="basics" className="mt-4">
-                <ProductBasicsForm master={master} row={row} />
+                {master.kind === "sparePart" ? (
+                  <SparePartBasicsForm master={master} row={row} />
+                ) : (
+                  <ProductBasicsForm master={master} row={row} />
+                )}
               </TabsContent>
               <TabsContent value="media" className="mt-4">
                 <ImageGallery />
@@ -1596,10 +1702,11 @@ function MasterFormSheet({ open, master, row, onClose }: {
                 <PaymentModeFormLayout row={row} master={master} />
               ) : (
                 <>
-                  {master.kind !== "paymentMode" && master.kind !== "warranty" && master.kind !== "supplier" && master.kind !== "amcPlan" && master.kind !== "serviceType" && master.kind !== "designation" && master.kind !== "customerCategory" && master.kind !== "customerType" && master.kind !== "customerTag" && master.kind !== "leadSource" && master.kind !== "leadStatus" && master.kind !== "brand" && master.kind !== "productCategory" && master.kind !== "uom" && master.kind !== "employeeRole" && master.kind !== "skill" && master.kind !== "warrantyType" && master.kind !== "stockAdjustmentReason" && master.kind !== "expenseCategory" && master.kind !== "color" && <GenericBasicsForm master={master} row={row} />}
+                  {master.kind !== "paymentMode" && master.kind !== "warranty" && master.kind !== "supplier" && master.kind !== "amcPlan" && master.kind !== "serviceType" && master.kind !== "designation" && master.kind !== "customerCategory" && master.kind !== "customerType" && master.kind !== "customerTag" && master.kind !== "leadSource" && master.kind !== "leadStatus" && master.kind !== "brand" && master.kind !== "productCategory" && master.kind !== "uom" && master.kind !== "employeeRole" && master.kind !== "skill" && master.kind !== "warrantyType" && master.kind !== "stockAdjustmentReason" && master.kind !== "expenseCategory" && master.kind !== "color" && master.kind !== "barcode" && <GenericBasicsForm master={master} row={row} />}
                 </>
               )}
               {master.kind === "tax" && <TaxForm row={row} />}
+              {master.kind === "barcode" && <BarcodeForm row={row} master={master} />}
               {master.kind === "discount" && <DiscountForm row={row} />}
               {master.kind === "warehouse" && <WarehouseForm row={row} />}
               {master.kind === "amcPlan" && <AmcPlanForm row={row} master={master} />}
@@ -1715,9 +1822,20 @@ function ToggleRow({ label, hint, defaultChecked }: { label: string; hint?: stri
 }
 
 function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow }) {
-  if (master.kind === "sparePart") {
-    return <SparePartBasicsForm master={master} row={row} />;
-  }
+
+  const generatedBarcode = useMemo(() => {
+    if (row?.meta?.barcode) return row.meta.barcode;
+    const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
+    return `BC${randomDigits}`;
+  }, [row]);
+
+  const [barcodeOption, setBarcodeOption] = useState<"auto" | "manual">(
+    row?.meta?.barcodeOption ?? "auto"
+  );
+  const [barcode, setBarcode] = useState(
+    row?.meta?.barcode ?? (row?.meta?.barcodeOption === "manual" ? "" : generatedBarcode)
+  );
+
   return (
     <div className="space-y-4">
       <Section title="Product identity" hint="Core naming and classification">
@@ -1729,6 +1847,35 @@ function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
         <Field label={(master.kind as string) === "sparePart" ? "Spare part name" : "Product name"} required>
           <Input placeholder="AquaPure X7" defaultValue={row?.name} />
         </Field>
+        <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
+          <Field label="Barcode Assignment">
+            <Select
+              value={barcodeOption}
+              onValueChange={(val: "auto" | "manual") => {
+                setBarcodeOption(val);
+                if (val === "auto") {
+                  setBarcode(generatedBarcode);
+                } else {
+                  setBarcode("");
+                }
+              }}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">Auto Generate (Unique ERP Code)</SelectItem>
+                <SelectItem value="manual">Enter Manually (Manufacturer Barcode)</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Barcode Value" required>
+            <Input
+              value={barcode}
+              onChange={(e) => setBarcode(e.target.value)}
+              disabled={barcodeOption === "auto"}
+              placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter manufacturer UPC/EAN"}
+            />
+          </Field>
+        </div>
         <div className={master.kind === "product" ? "grid grid-cols-3 gap-3" : "grid grid-cols-2 gap-3"}>
           {master.kind === "product" && (
             <>
@@ -3119,7 +3266,84 @@ function UomForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
   );
 }
 
+function BarcodeForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+  const generatedBarcode = useMemo(() => {
+    if (row?.meta?.barcode) return row.meta.barcode;
+    const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
+    return `BC${randomDigits}`;
+  }, [row]);
+
+  const [barcodeOption, setBarcodeOption] = useState<"auto" | "manual">(
+    row?.meta?.type === "Enter Manually" ? "manual" : "auto"
+  );
+  const [barcode, setBarcode] = useState(
+    row?.meta?.barcode ?? (row?.meta?.type === "Enter Manually" ? "" : generatedBarcode)
+  );
+
+  return (
+    <div className="space-y-4">
+      <Section title="Barcode Settings" hint="Configure barcode values for this inventory item">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Code" required>
+            <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `BCM${String(master.rows.length + 1).padStart(3, "0")}`} />
+          </Field>
+          <Field label="Product / Spare Name" required>
+            <Input placeholder="e.g. RO Membrane 100 GPD" defaultValue={row?.name} />
+          </Field>
+        </div>
+        
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Product SKU" required>
+            <Input placeholder="e.g. RM100" defaultValue={row?.meta?.productSku} />
+          </Field>
+          <Field label="Barcode Option" required>
+            <Select
+              value={barcodeOption}
+              onValueChange={(val: "auto" | "manual") => {
+                setBarcodeOption(val);
+                if (val === "auto") {
+                  setBarcode(generatedBarcode);
+                } else {
+                  setBarcode("");
+                }
+              }}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">Auto Generate (ERP)</SelectItem>
+                <SelectItem value="manual">Enter Manually</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+
+        <Field label="Barcode Value" required>
+          <Input
+            value={barcode}
+            onChange={(e) => setBarcode(e.target.value)}
+            disabled={barcodeOption === "auto"}
+            placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter barcode digit sequence"}
+          />
+        </Field>
+      </Section>
+    </div>
+  );
+}
+
 function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow }) {
+  const generatedBarcode = useMemo(() => {
+    if (row?.meta?.barcode) return row.meta.barcode;
+    const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
+    return `BC${randomDigits}`;
+  }, [row]);
+
+  const [barcodeOption, setBarcodeOption] = useState<"auto" | "manual">(
+    row?.meta?.barcodeOption ?? "auto"
+  );
+  const [barcode, setBarcode] = useState(
+    row?.meta?.barcode ?? (row?.meta?.barcodeOption === "manual" ? "" : generatedBarcode)
+  );
+
   return (
     <div className="space-y-4">
       <Section title="Spare Part Identity" hint="Core identity and classification">
@@ -3131,18 +3355,45 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
             <Input placeholder="e.g. RO Membrane 75GPD" defaultValue={row?.name} />
           </Field>
         </div>
+        <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
+          <Field label="Barcode Assignment">
+            <Select
+              value={barcodeOption}
+              onValueChange={(val: "auto" | "manual") => {
+                setBarcodeOption(val);
+                if (val === "auto") {
+                  setBarcode(generatedBarcode);
+                } else {
+                  setBarcode("");
+                }
+              }}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">Auto Generate (Unique ERP Code)</SelectItem>
+                <SelectItem value="manual">Enter Manually (Manufacturer Barcode)</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Barcode Value" required>
+            <Input
+              value={barcode}
+              onChange={(e) => setBarcode(e.target.value)}
+              disabled={barcodeOption === "auto"}
+              placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter manufacturer UPC/EAN"}
+            />
+          </Field>
+        </div>
 
         <div className="grid grid-cols-3 gap-3">
           <Field label="Brand (Optional)">
             <Select defaultValue={row?.meta?.brand ?? "—"}>
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["—","Kent","Livpure","Aquaguard","Daikin","Hikvision","Luminous"].map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          <Field label="Category (Optional)">
-            <Select defaultValue={row?.meta?.category ?? "—"}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["—","Water Purifier","Solar","HVAC","CCTV"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                {["—","Kent","Livpure","Aquaguard","Daikin","Hikvision","Luminous"].map(b => (
+                  <SelectItem key={b} value={b}>{b}</SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </Field>
           <Field label="Color (Optional)">
@@ -4311,3 +4562,1004 @@ function InvoiceTemplatesVisualPanel() {
     </div>
   );
 }
+
+function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: MasterRow | null; onClose: () => void }) {
+  const [templateName, setTemplateName] = useState("Standard Product Tag");
+  const [width, setWidth] = useState(50);
+  const [height, setHeight] = useState(30);
+  const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
+  const [alignment, setAlignment] = useState<"left" | "center" | "right">("center");
+
+  const [showLogo, setShowLogo] = useState(true);
+  const [showName, setShowName] = useState(true);
+  const [showSku, setShowSku] = useState(true);
+  const [showBarcode, setShowBarcode] = useState(true);
+  const [barcodeType, setBarcodeType] = useState<"code128" | "ean13" | "qr">("code128");
+  const [showPrice, setShowPrice] = useState(true);
+  const [showBatch, setShowBatch] = useState(false);
+  const [showSerial, setShowSerial] = useState(false);
+  const [showDates, setShowDates] = useState(true);
+  const [showWarranty, setShowWarranty] = useState(false);
+  const [customText, setCustomText] = useState("Nexus Quality Certified");
+
+  const [savedTemplates, setSavedTemplates] = useState<string[]>([
+    "Standard Product Tag",
+    "Compact Spares Label",
+    "Shipment Tag 100x150",
+  ]);
+
+  const handleSaveTemplate = () => {
+    if (!templateName.trim()) {
+      toast.error("Please enter a template name");
+      return;
+    }
+    if (!savedTemplates.includes(templateName)) {
+      setSavedTemplates([...savedTemplates, templateName]);
+    }
+    toast.success(`Template Layout "${templateName}" saved successfully!`);
+  };
+
+  const handleLoadTemplate = (name: string) => {
+    setTemplateName(name);
+    if (name === "Compact Spares Label") {
+      setWidth(40);
+      setHeight(25);
+      setFontSize("sm");
+      setAlignment("left");
+      setShowLogo(false);
+      setShowName(true);
+      setShowSku(true);
+      setShowBarcode(true);
+      setBarcodeType("code128");
+      setShowPrice(true);
+      setShowDates(false);
+      setShowWarranty(false);
+      setCustomText("");
+    } else if (name === "Shipment Tag 100x150") {
+      setWidth(100);
+      setHeight(150);
+      setFontSize("lg");
+      setAlignment("center");
+      setShowLogo(true);
+      setShowName(true);
+      setShowSku(true);
+      setShowBarcode(true);
+      setBarcodeType("qr");
+      setShowPrice(false);
+      setShowBatch(true);
+      setShowSerial(true);
+      setShowDates(true);
+      setShowWarranty(true);
+      setCustomText("Fragile - Handle With Care");
+    } else {
+      setWidth(50);
+      setHeight(30);
+      setFontSize("md");
+      setAlignment("center");
+      setShowLogo(true);
+      setShowName(true);
+      setShowSku(true);
+      setShowBarcode(true);
+      setBarcodeType("code128");
+      setShowPrice(true);
+      setShowBatch(false);
+      setShowSerial(false);
+      setShowDates(true);
+      setShowWarranty(false);
+      setCustomText("Nexus Quality Certified");
+    }
+    toast.success(`Layout template "${name}" loaded!`);
+  };
+
+  if (!row) return null;
+
+  const rowName = row.name;
+  const rowSku = row.meta?.productSku || row.meta?.sku || "RM100";
+  const rowBarcode = row.meta?.barcode || "890123456789";
+  const rowPrice = row.meta?.price || row.meta?.sell || 850;
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-0 border-border bg-card">
+        <DialogHeader className="px-6 py-4 border-b bg-muted/20">
+          <div className="flex items-center gap-2">
+            <Barcode className="h-5 w-5 text-primary" />
+            <div>
+              <DialogTitle className="text-lg font-bold">Barcode Designer & Label Customizer</DialogTitle>
+              <DialogDescription className="text-xs">
+                Design, preview, and save reusable label configurations for <b>{rowName}</b>.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border">
+          <div className="md:col-span-7 p-6 space-y-5 overflow-y-auto max-h-[calc(90vh-130px)] scrollbar-none">
+            <div className="bg-muted/30 p-3 rounded-lg border border-border space-y-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Layout Templates</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="col-span-2">
+                  <Select value={templateName} onValueChange={handleLoadTemplate}>
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Select template" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {savedTemplates.map((t) => (
+                        <SelectItem key={t} value={t}>{t}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex gap-1.5 col-span-2">
+                  <Input 
+                    value={templateName} 
+                    onChange={(e) => setTemplateName(e.target.value)} 
+                    placeholder="New layout name" 
+                    className="h-9 text-xs" 
+                  />
+                  <Button size="sm" onClick={handleSaveTemplate} className="h-9 px-3 text-xs gap-1">
+                    <Plus className="h-3 w-3" /> Save Layout
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Label Dimensions & Styles</div>
+              <div className="grid grid-cols-3 gap-3">
+                <Field label="Width (mm)">
+                  <Input type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-9" />
+                </Field>
+                <Field label="Height (mm)">
+                  <Input type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-9" />
+                </Field>
+                <Field label="Font Size">
+                  <Select value={fontSize} onValueChange={(val: any) => setFontSize(val)}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="sm">Small</SelectItem>
+                      <SelectItem value="md">Medium</SelectItem>
+                      <SelectItem value="lg">Large</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Text Alignment">
+                  <Select value={alignment} onValueChange={(val: any) => setAlignment(val)}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="left">Left Aligned</SelectItem>
+                      <SelectItem value="center">Centered</SelectItem>
+                      <SelectItem value="right">Right Aligned</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Barcode Type">
+                  <Select value={barcodeType} onValueChange={(val: any) => setBarcodeType(val)}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="code128">Code 128 (1D Barcode)</SelectItem>
+                      <SelectItem value="ean13">EAN-13 (Retail Standard)</SelectItem>
+                      <SelectItem value="qr">QR Code (2D DataMatrix)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Customize Printed Elements</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Company Logo</span>
+                  <Switch checked={showLogo} onCheckedChange={setShowLogo} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Product Name</span>
+                  <Switch checked={showName} onCheckedChange={setShowName} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Product SKU</span>
+                  <Switch checked={showSku} onCheckedChange={setShowSku} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Render Barcode</span>
+                  <Switch checked={showBarcode} onCheckedChange={setShowBarcode} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Price / MRP Info</span>
+                  <Switch checked={showPrice} onCheckedChange={setShowPrice} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Batch Number</span>
+                  <Switch checked={showBatch} onCheckedChange={setShowBatch} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Serial Number</span>
+                  <Switch checked={showSerial} onCheckedChange={setShowSerial} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Mfg & Expiry Dates</span>
+                  <Switch checked={showDates} onCheckedChange={setShowDates} />
+                </div>
+                <div className="flex items-center justify-between p-2 rounded border bg-muted/10">
+                  <span className="text-xs font-medium">Warranty Details</span>
+                  <Switch checked={showWarranty} onCheckedChange={setShowWarranty} />
+                </div>
+              </div>
+
+              <Field label="Custom Text (Footer / Tagline)">
+                <Input value={customText} onChange={(e) => setCustomText(e.target.value)} placeholder="Nexus Certified Quality tag" className="h-9 text-xs" />
+              </Field>
+            </div>
+          </div>
+
+          <div className="md:col-span-5 p-6 bg-muted/10 flex flex-col justify-between min-h-[400px]">
+            <div className="space-y-4 flex-1 flex flex-col">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Live Label Preview</span>
+                <span className="text-[10px] text-muted-foreground font-mono bg-muted px-2 py-0.5 rounded border">
+                  {width} x {height} mm
+                </span>
+              </div>
+
+              <div className="flex-1 flex items-center justify-center p-4 border border-dashed rounded-lg bg-slate-100/50">
+                <Card 
+                  className={cn(
+                    "bg-white text-black p-4 border border-slate-900 shadow-md transition-all flex flex-col justify-between select-none overflow-hidden",
+                    fontSize === "sm" ? "text-xs gap-1" : fontSize === "lg" ? "text-base gap-2" : "text-sm gap-1.5"
+                  )}
+                  style={{
+                    width: `${Math.min(Math.max(width * 3.5, 140), 280)}px`,
+                    minHeight: `${Math.min(Math.max(height * 2.5, 90), 380)}px`,
+                    textAlign: alignment,
+                  }}
+                >
+                  {showLogo && (
+                    <div className={cn("flex items-center gap-1 font-bold border-b pb-1 text-slate-800 text-[10px]", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                      <span className="h-3 w-3 rounded-full bg-slate-900 text-white flex items-center justify-center text-[7px]">N</span>
+                      <span>NEXUS ENTERPRISES</span>
+                    </div>
+                  )}
+
+                  {showName && (
+                    <div className="font-extrabold uppercase tracking-tight text-slate-900 leading-tight">
+                      {rowName}
+                    </div>
+                  )}
+
+                  {showSku && (
+                    <div className="text-[10px] font-mono font-semibold text-slate-600">
+                      SKU: <span className="text-slate-900">{rowSku}</span>
+                    </div>
+                  )}
+
+                  {(showBatch || showSerial) && (
+                    <div className={cn("flex flex-wrap gap-2 text-[9px] font-mono text-slate-500", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                      {showBatch && <span>BCH: <b className="text-slate-800">B26-89A</b></span>}
+                      {showSerial && <span>SRN: <b className="text-slate-800">NXS-00817</b></span>}
+                    </div>
+                  )}
+
+                  {showPrice && (
+                    <div className="text-xs font-bold text-slate-900">
+                      MRP: <span className="text-sm font-black">₹{rowPrice}</span> <span className="text-[9px] font-normal text-slate-500">(Incl. of taxes)</span>
+                    </div>
+                  )}
+
+                  {showDates && (
+                    <div className={cn("flex gap-2 text-[9px] font-mono text-slate-500", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                      <span>MFD: <span className="text-slate-800 font-semibold">08/2026</span></span>
+                      <span>EXP: <span className="text-slate-800 font-semibold">08/2029</span></span>
+                    </div>
+                  )}
+
+                  {showWarranty && (
+                    <div className="text-[9px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded inline-block max-w-max mx-auto border border-indigo-100">
+                      ★ 12 Months Warranty Shield
+                    </div>
+                  )}
+
+                  {showBarcode && (
+                    <div className="py-1">
+                      {barcodeType === "qr" ? (
+                        <div className="flex justify-center py-1">
+                          <div className="h-16 w-16 bg-slate-900 p-1.5 rounded flex flex-col justify-between relative">
+                            <div className="flex justify-between h-4 w-full">
+                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
+                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
+                            </div>
+                            <div className="absolute inset-0 m-auto h-8 w-8 bg-slate-900 flex flex-wrap gap-[2px] p-0.5 justify-center items-center opacity-85">
+                              {Array.from({ length: 16 }).map((_, i) => (
+                                <div key={i} className={cn("h-1 w-1 rounded-[0.5px]", i % 3 === 0 ? "bg-white" : "bg-slate-900")} />
+                              ))}
+                            </div>
+                            <div className="flex justify-between h-4 w-full items-end">
+                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
+                              <div className="h-1.5 w-1.5 bg-white rounded-[0.5px]" />
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5">
+                          <div className={cn("flex gap-[1px] h-9 w-full bg-white", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                            {Array.from({ length: 42 }).map((_, i) => {
+                              const widths = [1, 2, 1, 3, 1, 2, 4, 1, 2, 1];
+                              const isBar = i % 2 === 0;
+                              const w = widths[i % widths.length];
+                              return isBar ? (
+                                <div 
+                                  key={i} 
+                                  className="bg-slate-950 h-full shrink-0" 
+                                  style={{ width: `${w}px` }} 
+                                />
+                              ) : (
+                                <div 
+                                  key={i} 
+                                  className="bg-white h-full shrink-0" 
+                                  style={{ width: `${w}px` }} 
+                                />
+                              );
+                            })}
+                          </div>
+                          <div className="text-[9px] font-mono font-medium tracking-widest text-slate-800">
+                            {rowBarcode}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {customText && (
+                    <div className="text-[9px] text-slate-500 font-medium italic border-t pt-1 mt-0.5">
+                      {customText}
+                    </div>
+                  )}
+                </Card>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row gap-2">
+              <Button 
+                onClick={() => {
+                  toast.success(`Printing barcode label to standard POS label printer...`);
+                  onClose();
+                }} 
+                className="flex-1 text-xs gap-1.5 h-10 font-bold bg-slate-900 hover:bg-slate-800 text-white"
+              >
+                <Printer className="h-4 w-4" /> Print Label
+              </Button>
+              <Button 
+                onClick={() => {
+                  toast.success(`Exporting high-resolution PNG template standard-label.png...`);
+                  onClose();
+                }} 
+                variant="outline" 
+                className="flex-1 text-xs gap-1.5 h-10 border-slate-300 hover:bg-slate-50 font-bold"
+              >
+                <Download className="h-4 w-4" /> Download Label
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="px-6 py-3 border-t bg-muted/20">
+          <Button variant="outline" onClick={onClose} className="h-9 text-xs">
+            Close Designer
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; onClose: () => void; master: MasterDef }) {
+  const [templateName, setTemplateName] = useState("Standard Product Tag");
+  const [width, setWidth] = useState(50);
+  const [height, setHeight] = useState(30);
+  const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
+  const [alignment, setAlignment] = useState<"left" | "center" | "right">("center");
+
+  const [showLogo, setShowLogo] = useState(true);
+  const [showName, setShowName] = useState(true);
+  const [showSku, setShowSku] = useState(true);
+  const [showBarcode, setShowBarcode] = useState(true);
+  const [barcodeType, setBarcodeType] = useState<"code128" | "ean13" | "qr">("code128");
+  const [showPrice, setShowPrice] = useState(true);
+  const [showBatch, setShowBatch] = useState(false);
+  const [showSerial, setShowOpenSerial] = useState(false);
+  const [showDates, setShowDates] = useState(true);
+  const [showWarranty, setShowWarranty] = useState(false);
+  const [customText, setCustomText] = useState("Nexus Quality Certified");
+
+  const [savedTemplates, setSavedTemplates] = useState<string[]>([
+    "Standard Product Tag",
+    "Compact Spares Label",
+    "Shipment Tag 100x150",
+  ]);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | "auto" | "manual">("all");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [previewIndex, setPreviewIndex] = useState(0);
+
+  const handleLoadTemplate = (name: string) => {
+    setTemplateName(name);
+    if (name === "Compact Spares Label") {
+      setWidth(40);
+      setHeight(25);
+      setFontSize("sm");
+      setAlignment("left");
+      setShowLogo(false);
+      setShowName(true);
+      setShowSku(true);
+      setShowBarcode(true);
+      setBarcodeType("code128");
+      setShowPrice(true);
+      setShowDates(false);
+      setShowWarranty(false);
+      setCustomText("");
+    } else if (name === "Shipment Tag 100x150") {
+      setWidth(100);
+      setHeight(150);
+      setFontSize("lg");
+      setAlignment("center");
+      setShowLogo(true);
+      setShowName(true);
+      setShowSku(true);
+      setShowBarcode(true);
+      setBarcodeType("qr");
+      setShowPrice(false);
+      setShowBatch(true);
+      setShowOpenSerial(true);
+      setShowDates(true);
+      setShowWarranty(true);
+      setCustomText("Fragile - Handle With Care");
+    } else {
+      setWidth(50);
+      setHeight(30);
+      setFontSize("md");
+      setAlignment("center");
+      setShowLogo(true);
+      setShowName(true);
+      setShowSku(true);
+      setShowBarcode(true);
+      setBarcodeType("code128");
+      setShowPrice(true);
+      setShowBatch(false);
+      setShowOpenSerial(false);
+      setShowDates(true);
+      setShowWarranty(false);
+      setCustomText("Nexus Quality Certified");
+    }
+    toast.success(`Layout template "${name}" loaded!`);
+  };
+
+  const handleSaveTemplate = () => {
+    if (!templateName.trim()) {
+      toast.error("Please enter a template name");
+      return;
+    }
+    if (!savedTemplates.includes(templateName)) {
+      setSavedTemplates([...savedTemplates, templateName]);
+    }
+    toast.success(`Template Layout "${templateName}" saved successfully!`);
+  };
+
+  const barcodeRows = useMemo(() => {
+    if (master.kind !== "barcode") return [];
+    return master.rows;
+  }, [master]);
+
+  useEffect(() => {
+    if (open && barcodeRows.length) {
+      setSelectedIds(barcodeRows.map((r) => r.id));
+      setPreviewIndex(0);
+    }
+  }, [open, barcodeRows]);
+
+  const filteredRows = useMemo(() => {
+    return barcodeRows.filter((r) => {
+      const matchSearch = 
+        r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (r.meta?.productSku || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (r.meta?.barcode || "").toLowerCase().includes(searchQuery.toLowerCase());
+      
+      const type = r.meta?.type || "Auto Generated";
+      const matchType = 
+        typeFilter === "all" ||
+        (typeFilter === "auto" && type === "Auto Generated") ||
+        (typeFilter === "manual" && type === "Enter Manually");
+
+      return matchSearch && matchType;
+    });
+  }, [barcodeRows, searchQuery, typeFilter]);
+
+  const handleToggleSelectRow = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      if (previewIndex >= next.length && next.length > 0) {
+        setPreviewIndex(next.length - 1);
+      }
+      return next;
+    });
+  };
+
+  const isAllFilteredSelected = filteredRows.length > 0 && filteredRows.every((r) => selectedIds.includes(r.id));
+  const handleToggleSelectAllFiltered = () => {
+    if (isAllFilteredSelected) {
+      const filteredIds = filteredRows.map((r) => r.id);
+      setSelectedIds((prev) => {
+        const next = prev.filter((id) => !filteredIds.includes(id));
+        setPreviewIndex(0);
+        return next;
+      });
+    } else {
+      const filteredIds = filteredRows.map((r) => r.id);
+      setSelectedIds((prev) => {
+        const next = Array.from(new Set([...prev, ...filteredIds]));
+        return next;
+      });
+    }
+  };
+
+  if (master.kind !== "barcode" || !open) return null;
+
+  const selectedRows = barcodeRows.filter((r) => selectedIds.includes(r.id));
+  const previewRow = selectedRows[previewIndex] || selectedRows[0];
+
+  const previewName = previewRow?.name || "No Products Selected";
+  const previewSku = previewRow?.meta?.productSku || previewRow?.meta?.sku || "N/A";
+  const previewBarcode = previewRow?.meta?.barcode || "000000000000";
+  const previewPrice = previewRow?.meta?.price || previewRow?.meta?.sell || 0;
+
+  const handleNextPreview = () => {
+    if (selectedRows.length === 0) return;
+    setPreviewIndex((prev) => (prev + 1) % selectedRows.length);
+  };
+
+  const handlePrevPreview = () => {
+    if (selectedRows.length === 0) return;
+    setPreviewIndex((prev) => (prev - 1 + selectedRows.length) % selectedRows.length);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-[95vw] sm:max-w-6xl max-h-[92vh] overflow-y-auto p-0 border-border bg-card">
+        <DialogHeader className="px-6 py-4 border-b bg-muted/20">
+          <div className="flex items-center gap-2">
+            <Barcode className="h-5 w-5 text-primary" />
+            <div>
+              <DialogTitle className="text-lg font-bold">Bulk Barcode Designer & Label Customizer</DialogTitle>
+              <DialogDescription className="text-xs">
+                Design custom templates and perform batch printing or image export for multiple products.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-border">
+          {/* LEFT PANEL - Product Selector */}
+          <div className="lg:col-span-4 p-5 space-y-4 max-h-[calc(92vh-130px)] overflow-y-auto scrollbar-none">
+            <div className="space-y-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                1. Select Barcode Products
+              </div>
+              
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search by name, SKU or barcode…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-8 pl-8 text-xs bg-muted/20 border-border/80"
+                />
+              </div>
+
+              {/* Filtering Tabs */}
+              <div className="grid grid-cols-3 gap-1 rounded bg-muted/40 p-0.5 border text-center">
+                <button
+                  onClick={() => setTypeFilter("all")}
+                  className={cn(
+                    "text-[10px] font-semibold py-1 rounded transition",
+                    typeFilter === "all" ? "bg-background shadow-xs text-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  All Types
+                </button>
+                <button
+                  onClick={() => setTypeFilter("auto")}
+                  className={cn(
+                    "text-[10px] font-semibold py-1 rounded transition",
+                    typeFilter === "auto" ? "bg-background shadow-xs text-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  Auto Generated
+                </button>
+                <button
+                  onClick={() => setTypeFilter("manual")}
+                  className={cn(
+                    "text-[10px] font-semibold py-1 rounded transition",
+                    typeFilter === "manual" ? "bg-background shadow-xs text-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  Enter Manually
+                </button>
+              </div>
+            </div>
+
+            {/* Checkbox List */}
+            <div className="border rounded-lg bg-muted/10 overflow-hidden">
+              <div className="flex items-center justify-between border-b bg-muted/30 px-3 py-2 text-xs font-semibold">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isAllFilteredSelected}
+                    onChange={handleToggleSelectAllFiltered}
+                    className="rounded text-primary focus:ring-primary h-3.5 w-3.5"
+                  />
+                  <span>Select All ({filteredRows.length})</span>
+                </div>
+                <div className="text-primary font-bold">
+                  {selectedIds.length} Selected
+                </div>
+              </div>
+
+              <div className="divide-y divide-border/60 max-h-[300px] overflow-y-auto">
+                {filteredRows.length === 0 ? (
+                  <div className="text-center p-6 text-xs text-muted-foreground italic">
+                    No products found matching filters
+                  </div>
+                ) : (
+                  filteredRows.map((r) => {
+                    const isSelected = selectedIds.includes(r.id);
+                    const type = r.meta?.type || "Auto Generated";
+                    return (
+                      <div
+                        key={r.id}
+                        className={cn(
+                          "flex items-start gap-3 px-3 py-2 text-xs hover:bg-muted/30 transition cursor-pointer select-none",
+                          isSelected && "bg-primary/5"
+                        )}
+                        onClick={() => handleToggleSelectRow(r.id)}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          readOnly
+                          className="rounded text-primary focus:ring-primary h-3.5 w-3.5 mt-0.5"
+                        />
+                        <div className="flex-1 space-y-0.5">
+                          <div className="font-semibold text-foreground">{r.name}</div>
+                          <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
+                            <span>SKU: {r.meta?.productSku || "N/A"}</span>
+                            <span>•</span>
+                            <span>BC: {r.meta?.barcode || "N/A"}</span>
+                          </div>
+                          <div>
+                            <span className={cn(
+                              "inline-block text-[9px] font-semibold px-1 rounded",
+                              type === "Auto Generated" ? "bg-blue-50 text-blue-600 border border-blue-100" : "bg-purple-50 text-purple-600 border border-purple-100"
+                            )}>
+                              {type}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* CENTER PANEL - Designer Options */}
+          <div className="lg:col-span-4 p-5 space-y-5 max-h-[calc(92vh-130px)] overflow-y-auto border-t lg:border-t-0 divide-y divide-border/40 scrollbar-none">
+            <div className="space-y-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                2. Customize Layout Template
+              </div>
+
+              <div className="bg-muted/30 p-3 rounded-lg border space-y-3">
+                <div className="text-xs font-semibold text-muted-foreground">Layout Template Presets</div>
+                <Select value={templateName} onValueChange={handleLoadTemplate}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Select template" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {savedTemplates.map((t) => (
+                      <SelectItem key={t} value={t}>{t}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <div className="flex gap-1.5">
+                  <Input 
+                    value={templateName} 
+                    onChange={(e) => setTemplateName(e.target.value)} 
+                    placeholder="New layout name" 
+                    className="h-8 text-xs" 
+                  />
+                  <Button size="sm" onClick={handleSaveTemplate} className="h-8 px-3 text-xs gap-1">
+                    Save
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <Field label="Width (mm)">
+                  <Input type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-8 text-xs" />
+                </Field>
+                <Field label="Height (mm)">
+                  <Input type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-8 text-xs" />
+                </Field>
+                <Field label="Font Size">
+                  <Select value={fontSize} onValueChange={(val: any) => setFontSize(val)}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="sm">Small</SelectItem>
+                      <SelectItem value="md">Medium</SelectItem>
+                      <SelectItem value="lg">Large</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Alignment">
+                  <Select value={alignment} onValueChange={(val: any) => setAlignment(val)}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="left">Left</SelectItem>
+                      <SelectItem value="center">Center</SelectItem>
+                      <SelectItem value="right">Right</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Barcode Type">
+                  <Select value={barcodeType} onValueChange={(val: any) => setBarcodeType(val)}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="code128">Code 128 (1D)</SelectItem>
+                      <SelectItem value="ean13">EAN-13 (Retail)</SelectItem>
+                      <SelectItem value="qr">QR Code (2D)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-4">
+              <div className="text-xs font-semibold text-muted-foreground">Toggle Printed Elements</div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>Logo Header</span>
+                  <Switch checked={showLogo} onCheckedChange={setShowLogo} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>Product Name</span>
+                  <Switch checked={showName} onCheckedChange={setShowName} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>SKU Tag</span>
+                  <Switch checked={showSku} onCheckedChange={setShowSku} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>Render Barcode</span>
+                  <Switch checked={showBarcode} onCheckedChange={setShowBarcode} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>MRP/Price</span>
+                  <Switch checked={showPrice} onCheckedChange={setShowPrice} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>Batch No.</span>
+                  <Switch checked={showBatch} onCheckedChange={setShowBatch} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>Serial No.</span>
+                  <Switch checked={showSerial} onCheckedChange={setShowOpenSerial} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>Dates (MFD/EXP)</span>
+                  <Switch checked={showDates} onCheckedChange={setShowDates} />
+                </div>
+                <div className="flex items-center justify-between p-1.5 rounded border bg-muted/10">
+                  <span>Warranty Shield</span>
+                  <Switch checked={showWarranty} onCheckedChange={setShowWarranty} />
+                </div>
+              </div>
+
+              <Field label="Custom Tagline/Footer Text">
+                <Input value={customText} onChange={(e) => setCustomText(e.target.value)} placeholder="Nexus Certified Quality tag" className="h-8 text-xs" />
+              </Field>
+            </div>
+          </div>
+
+          {/* RIGHT PANEL - Preview & Actions */}
+          <div className="lg:col-span-4 p-5 bg-muted/10 flex flex-col justify-between max-h-[calc(92vh-130px)] overflow-y-auto">
+            <div className="space-y-4 flex-1 flex flex-col">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">3. Bulk Preview Verification</span>
+                <span className="text-[10px] text-muted-foreground font-mono bg-muted px-2 py-0.5 rounded border">
+                  {width} x {height} mm
+                </span>
+              </div>
+
+              {selectedRows.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-8 border border-dashed rounded-lg bg-slate-100/50 text-center space-y-2">
+                  <AlertOctagon className="h-8 w-8 text-yellow-500" />
+                  <span className="text-xs font-semibold">No Products Selected</span>
+                  <span className="text-[10px] text-muted-foreground">Select at least one product checkbox in the left panel to verify previews.</span>
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col justify-between items-center space-y-4">
+                  {/* Actual preview card */}
+                  <div className="w-full flex-1 flex items-center justify-center p-4 border border-dashed rounded-lg bg-slate-100/50">
+                    <Card 
+                      className={cn(
+                        "bg-white text-black p-4 border border-slate-900 shadow-md transition-all flex flex-col justify-between select-none overflow-hidden",
+                        fontSize === "sm" ? "text-xs gap-1" : fontSize === "lg" ? "text-base gap-2" : "text-sm gap-1.5"
+                      )}
+                      style={{
+                        width: `${Math.min(Math.max(width * 3.2, 130), 240)}px`,
+                        minHeight: `${Math.min(Math.max(height * 2.2, 85), 320)}px`,
+                        textAlign: alignment,
+                      }}
+                    >
+                      {showLogo && (
+                        <div className={cn("flex items-center gap-1 font-bold border-b pb-1 text-slate-800 text-[10px]", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                          <span className="h-3 w-3 rounded-full bg-slate-900 text-white flex items-center justify-center text-[7px]">N</span>
+                          <span>NEXUS ENTERPRISES</span>
+                        </div>
+                      )}
+
+                      {showName && (
+                        <div className="font-extrabold uppercase tracking-tight text-slate-900 leading-tight text-[11px]">
+                          {previewName}
+                        </div>
+                      )}
+
+                      {showSku && (
+                        <div className="text-[9px] font-mono font-semibold text-slate-600">
+                          SKU: <span className="text-slate-900">{previewSku}</span>
+                        </div>
+                      )}
+
+                      {(showBatch || showSerial) && (
+                        <div className={cn("flex flex-wrap gap-1.5 text-[8px] font-mono text-slate-500", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                          {showBatch && <span>BCH: <b className="text-slate-800">B26-89A</b></span>}
+                          {showSerial && <span>SRN: <b className="text-slate-800">NXS-00817</b></span>}
+                        </div>
+                      )}
+
+                      {showPrice && (
+                        <div className="text-[10px] font-bold text-slate-900">
+                          MRP: <span className="text-xs font-black">₹{previewPrice}</span>
+                        </div>
+                      )}
+
+                      {showDates && (
+                        <div className={cn("flex gap-1.5 text-[8px] font-mono text-slate-500", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                          <span>MFD: <span className="text-slate-800 font-semibold">08/2026</span></span>
+                          <span>EXP: <span className="text-slate-800 font-semibold">08/2029</span></span>
+                        </div>
+                      )}
+
+                      {showWarranty && (
+                        <div className="text-[8px] font-semibold text-indigo-700 bg-indigo-50 px-1 py-0.5 rounded inline-block max-w-max mx-auto border border-indigo-100">
+                          ★ 12 Months Warranty Shield
+                        </div>
+                      )}
+
+                      {showBarcode && (
+                        <div className="py-1">
+                          {barcodeType === "qr" ? (
+                            <div className="flex justify-center py-1">
+                              <div className="h-12 w-12 bg-slate-900 p-1 rounded flex flex-col justify-between relative">
+                                <div className="flex justify-between h-3.5 w-full">
+                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
+                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
+                                </div>
+                                <div className="absolute inset-0 m-auto h-6 w-6 bg-slate-900 flex flex-wrap gap-[1px] p-0.5 justify-center items-center opacity-85">
+                                  {Array.from({ length: 9 }).map((_, i) => (
+                                    <div key={i} className={cn("h-1 w-1 rounded-[0.5px]", i % 2 === 0 ? "bg-white" : "bg-slate-900")} />
+                                  ))}
+                                </div>
+                                <div className="flex justify-between h-3.5 w-full items-end">
+                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
+                                  <div className="h-1 w-1 bg-white rounded-[0.5px]" />
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-0.5">
+                              <div className={cn("flex gap-[1px] h-7 w-full bg-white", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                                {Array.from({ length: 32 }).map((_, i) => {
+                                  const widths = [1, 2, 1, 3, 1, 2];
+                                  const isBar = i % 2 === 0;
+                                  const w = widths[i % widths.length];
+                                  return isBar ? (
+                                    <div 
+                                      key={i} 
+                                      className="bg-slate-950 h-full shrink-0" 
+                                      style={{ width: `${w}px` }} 
+                                    />
+                                  ) : (
+                                    <div 
+                                      key={i} 
+                                      className="bg-white h-full shrink-0" 
+                                      style={{ width: `${w}px` }} 
+                                    />
+                                  );
+                                })}
+                              </div>
+                              <div className="text-[8px] font-mono font-medium tracking-widest text-slate-800">
+                                {previewBarcode}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {customText && (
+                        <div className="text-[8px] text-slate-500 font-medium italic border-t pt-1 mt-0.5">
+                          {customText}
+                        </div>
+                      )}
+                    </Card>
+                  </div>
+
+                  {/* Navigation footer */}
+                  <div className="flex items-center justify-between w-full bg-muted/30 px-3 py-1.5 rounded border">
+                    <Button variant="ghost" size="sm" onClick={handlePrevPreview} className="h-7 px-2 text-[11px] gap-1">
+                      <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                    </Button>
+                    <span className="text-[10px] font-semibold text-muted-foreground uppercase">
+                      Preview {previewIndex + 1} of {selectedRows.length}
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={handleNextPreview} className="h-7 px-2 text-[11px] gap-1">
+                      Next <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row gap-2">
+              <Button 
+                disabled={selectedRows.length === 0}
+                onClick={() => {
+                  toast.success(`Sent bulk job to standard POS printer for ${selectedRows.length} labels...`);
+                  onClose();
+                }} 
+                className="flex-1 text-xs gap-1.5 h-10 font-bold bg-slate-900 hover:bg-slate-800 text-white"
+              >
+                <Printer className="h-4 w-4" /> Bulk Print ({selectedRows.length})
+              </Button>
+              <Button 
+                disabled={selectedRows.length === 0}
+                onClick={() => {
+                  toast.success(`Generating bulk package nexus-labels-package.zip containing ${selectedRows.length} PNGs...`);
+                  onClose();
+                }} 
+                variant="outline" 
+                className="flex-1 text-xs gap-1.5 h-10 border-slate-300 hover:bg-slate-50 font-bold"
+              >
+                <Download className="h-4 w-4" /> Bulk Download ({selectedRows.length})
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="px-6 py-3 border-t bg-muted/20">
+          <Button variant="outline" onClick={onClose} className="h-9 text-xs">
+            Close Designer
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
