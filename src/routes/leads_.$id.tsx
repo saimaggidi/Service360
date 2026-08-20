@@ -46,13 +46,33 @@ const initialLeads = [
     address: "F-NO: 101, SAI SHAKTI TOWERS, GOWTHAM NAGAR, NIZAMABAD, 503165 Gowtham Nagar",
     product: "Aqua Peral Copper RO+CAA",
     followUp: "2026-01-01 10:00 AM",
-    status: "Interested" as const,
+    status: "New" as const,
     source: "Website Form",
     dealValue: 24000,
     createdDate: "2025-12-20",
     notes: [
-      { id: 1, type: "system", content: "Lead created via Website Form.", date: "2025-12-20 10:15 AM" },
-      { id: 2, type: "call", content: "Called customer, interested in demo on 1st Jan.", date: "2025-12-22 04:30 PM" },
+      {
+        activity_id: "ACT-L1-1",
+        lead_id: "L1",
+        activity_type: "SYSTEM" as const,
+        action: "CREATED" as const,
+        description: "Lead created via Website Form.",
+        reference_type: "LEAD_SOURCE" as const,
+        reference_id: "Website Form",
+        performed_by: "System",
+        created_at: "2025-12-20 10:15 AM",
+      },
+      {
+        activity_id: "ACT-L1-2",
+        lead_id: "L1",
+        activity_type: "CALL" as const,
+        action: "COMPLETED" as const,
+        description: "Called customer, interested in demo on 1st Jan.",
+        reference_type: "CALL_LOG" as const,
+        reference_id: "CALL-101",
+        performed_by: "Agent Anika",
+        created_at: "2025-12-22 04:30 PM",
+      }
     ],
     quotations: [] as any[],
   },
@@ -68,8 +88,28 @@ const initialLeads = [
     dealValue: 18500,
     createdDate: "2025-12-22",
     notes: [
-      { id: 1, type: "system", content: "Lead created from Customer Referral.", date: "2025-12-22 11:00 AM" },
-      { id: 2, type: "system", content: "Shared quotation QT-8091 for Aqua Grand+.", date: "2025-12-24 02:15 PM" },
+      {
+        activity_id: "ACT-L2-1",
+        lead_id: "L2",
+        activity_type: "SYSTEM" as const,
+        action: "CREATED" as const,
+        description: "Lead created from Customer Referral.",
+        reference_type: "LEAD_SOURCE" as const,
+        reference_id: "Customer Referral",
+        performed_by: "System",
+        created_at: "2025-12-22 11:00 AM",
+      },
+      {
+        activity_id: "ACT-L2-2",
+        lead_id: "L2",
+        activity_type: "QUOTATION" as const,
+        action: "CREATED" as const,
+        description: "Shared quotation QT-8091 for Aqua Grand+.",
+        reference_type: "QUOTATION" as const,
+        reference_id: "QT-8091",
+        performed_by: "Agent Rahul",
+        created_at: "2025-12-24 02:15 PM",
+      }
     ],
     quotations: [
       { id: "QT-8091", amount: 18500, date: "2025-12-24", status: "Sent" },
@@ -87,8 +127,28 @@ const initialLeads = [
     dealValue: 24000,
     createdDate: "2025-12-23",
     notes: [
-      { id: 1, type: "system", content: "Lead created via Instagram Campaign.", date: "2025-12-23 09:20 AM" },
-      { id: 2, type: "note", content: "Customer requested callbacks only after 6 PM.", date: "2025-12-24 06:10 PM" },
+      {
+        activity_id: "ACT-L3-1",
+        lead_id: "L3",
+        activity_type: "SYSTEM" as const,
+        action: "CREATED" as const,
+        description: "Lead created via Instagram Campaign.",
+        reference_type: "LEAD_SOURCE" as const,
+        reference_id: "Social Media",
+        performed_by: "System",
+        created_at: "2025-12-23 09:20 AM",
+      },
+      {
+        activity_id: "ACT-L3-2",
+        lead_id: "L3",
+        activity_type: "NOTE" as const,
+        action: "CREATED" as const,
+        description: "Customer requested callbacks only after 6 PM.",
+        reference_type: "NOTE" as const,
+        reference_id: "NOTE-101",
+        performed_by: "Agent Rahul",
+        created_at: "2025-12-24 06:10 PM",
+      }
     ],
     quotations: [] as any[],
   },
@@ -110,11 +170,13 @@ export const Route = createFileRoute("/leads_/$id")({
 });
 
 const statusToneMap: Record<string, StatusTone> = {
-  Interested: "info",
-  "Quotation Shared": "warning",
-  Converted: "success",
-  "Not Interested": "destructive",
+  New: "info",
   "Follow-up": "primary",
+  Interested: "warning",
+  "Quotation Shared": "info",
+  Converted: "success",
+  "Not Interested": "muted",
+  Lost: "destructive",
 };
 
 function LeadProfilePage() {
@@ -220,15 +282,21 @@ function LeadProfilePage() {
 
   // Action: Status Update
   const updateStatus = (newStatus: typeof lead.status) => {
+    const prevStatus = lead.status;
     const updatedLead = {
       ...lead,
       status: newStatus,
       notes: [
         {
-          id: Date.now(),
-          type: "system",
-          content: `Lead status updated to "${newStatus}".`,
-          date: new Date().toLocaleString(),
+          activity_id: `ACT-${lead.id}-${Date.now()}`,
+          lead_id: lead.id,
+          activity_type: "STATUS_CHANGE",
+          action: "UPDATED",
+          description: `Lead status changed from ${prevStatus} to ${newStatus}.`,
+          previous_value: prevStatus,
+          new_value: newStatus,
+          performed_by: "USER_ID",
+          created_at: new Date().toLocaleString(),
         },
         ...lead.notes,
       ]
@@ -267,10 +335,13 @@ function LeadProfilePage() {
       dealValue: Number(editDealValue) || 20000,
       notes: [
         {
-          id: Date.now(),
-          type: "system",
-          content: "Lead profile details were updated.",
-          date: new Date().toLocaleString(),
+          activity_id: `ACT-${lead.id}-${Date.now()}`,
+          lead_id: lead.id,
+          activity_type: "EDIT_PROFILE",
+          action: "UPDATED",
+          description: `Lead details updated by user. Name: ${editName.trim()}, Phone: ${editPhone.trim()}, Source: ${editSource.trim()}`,
+          performed_by: "USER_ID",
+          created_at: new Date().toLocaleString(),
         },
         ...lead.notes,
       ]
@@ -298,10 +369,16 @@ function LeadProfilePage() {
       product: productsString,
       notes: [
         {
-          id: Date.now(),
-          type: "system",
-          content: `Added product interest: "${selectedCatalogProduct}".`,
-          date: new Date().toLocaleString(),
+          activity_id: `ACT-${lead.id}-${Date.now()}`,
+          lead_id: lead.id,
+          activity_type: "PRODUCT_INTEREST",
+          action: "ADDED",
+          description: `Added product interest: "${selectedCatalogProduct}".`,
+          new_value: selectedCatalogProduct,
+          reference_type: "PRODUCT",
+          reference_id: selectedCatalogProduct,
+          performed_by: "USER_ID",
+          created_at: new Date().toLocaleString(),
         },
         ...lead.notes,
       ]
@@ -323,10 +400,16 @@ function LeadProfilePage() {
       product: productsString,
       notes: [
         {
-          id: Date.now(),
-          type: "system",
-          content: `Removed product interest: "${prodName}".`,
-          date: new Date().toLocaleString(),
+          activity_id: `ACT-${lead.id}-${Date.now()}`,
+          lead_id: lead.id,
+          activity_type: "PRODUCT_INTEREST",
+          action: "REMOVED",
+          description: `Removed product interest: "${prodName}".`,
+          previous_value: prodName,
+          reference_type: "PRODUCT",
+          reference_id: prodName,
+          performed_by: "USER_ID",
+          created_at: new Date().toLocaleString(),
         },
         ...lead.notes,
       ]
@@ -351,10 +434,16 @@ function LeadProfilePage() {
       followUp: scheduledDateTime,
       notes: [
         {
-          id: Date.now(),
-          type: "system",
-          content: `Scheduled follow-up callback on: ${scheduledDateTime}.`,
-          date: new Date().toLocaleString(),
+          activity_id: `ACT-${lead.id}-${Date.now()}`,
+          lead_id: lead.id,
+          activity_type: "CALL",
+          action: "UPDATED",
+          description: `Scheduled follow-up callback on: ${scheduledDateTime}.`,
+          new_value: scheduledDateTime,
+          reference_type: "CALL_LOG",
+          reference_id: `CALL-${Date.now()}`,
+          performed_by: "USER_ID",
+          created_at: new Date().toLocaleString(),
         },
         ...lead.notes,
       ]
@@ -383,16 +472,26 @@ function LeadProfilePage() {
       status: newStatus,
       notes: [
         {
-          id: Date.now(),
-          type: callHappened ? "call" : "system",
-          content: outcomeLogStr,
-          date: new Date().toLocaleString(),
+          activity_id: `ACT-${lead.id}-${Date.now()}`,
+          lead_id: lead.id,
+          activity_type: "CALL",
+          action: "COMPLETED",
+          description: outcomeLogStr,
+          reference_type: "CALL_LOG",
+          reference_id: `CALL-${Date.now()}`,
+          performed_by: "USER_ID",
+          created_at: new Date().toLocaleString(),
         },
         {
-          id: Date.now() + 1,
-          type: "system",
-          content: outcomeType === "submit" ? "Follow-up call details logged successfully." : "Lead marked as Rejected / Not Interested based on callback outcome.",
-          date: new Date().toLocaleString(),
+          activity_id: `ACT-${lead.id}-${Date.now() + 1}`,
+          lead_id: lead.id,
+          activity_type: "STATUS_CHANGE",
+          action: "UPDATED",
+          description: outcomeType === "submit" ? "Follow-up call details logged successfully." : "Lead marked as Rejected / Not Interested based on callback outcome.",
+          previous_value: lead.status,
+          new_value: newStatus,
+          performed_by: "USER_ID",
+          created_at: new Date().toLocaleString(),
         },
         ...lead.notes,
       ]
@@ -410,10 +509,15 @@ function LeadProfilePage() {
     if (!newNote.trim()) return;
 
     const entry = {
-      id: Date.now(),
-      type: newNoteType,
-      content: newNote.trim(),
-      date: new Date().toLocaleString(),
+      activity_id: `ACT-${lead.id}-${Date.now()}`,
+      lead_id: lead.id,
+      activity_type: newNoteType === "call" ? "CALL" : "NOTE",
+      action: "CREATED",
+      description: newNote.trim(),
+      reference_type: newNoteType === "call" ? "CALL_LOG" : "NOTE",
+      reference_id: `${newNoteType === "call" ? "CALL" : "NOTE"}-${Date.now()}`,
+      performed_by: "USER_ID",
+      created_at: new Date().toLocaleString(),
     };
 
     saveLead({
@@ -499,8 +603,16 @@ function LeadProfilePage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => updateStatus("Interested")}
+              onClick={() => updateStatus("New")}
               className="h-8 text-xs font-semibold border-info/30 hover:bg-info/10 text-info"
+            >
+              Mark New
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => updateStatus("Interested")}
+              className="h-8 text-xs font-semibold border-warning/30 hover:bg-warning/10 text-warning"
             >
               Mark Interested
             </Button>
@@ -516,7 +628,7 @@ function LeadProfilePage() {
               variant="outline"
               size="sm"
               asChild
-              className="h-8 text-xs font-semibold border-warning/30 hover:bg-warning/10 text-warning-foreground cursor-pointer"
+              className="h-8 text-xs font-semibold border-sky-300/30 hover:bg-sky-500/10 text-sky-600 cursor-pointer font-bold"
             >
               <Link
                 to="/quotations/new"
@@ -538,10 +650,19 @@ function LeadProfilePage() {
               variant="outline"
               size="sm"
               onClick={() => updateStatus("Not Interested")}
-              className="h-8 text-xs font-semibold border-destructive/30 hover:bg-destructive/10 text-destructive gap-1"
+              className="h-8 text-xs font-semibold border-muted-foreground/30 hover:bg-muted/10 text-muted-foreground gap-1"
             >
               <Ban className="h-3 w-3" />
               Not Interested
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => updateStatus("Lost")}
+              className="h-8 text-xs font-semibold border-destructive/30 hover:bg-destructive/10 text-destructive gap-1"
+            >
+              <X className="h-3 w-3" />
+              Lost
             </Button>
           </div>
         </div>
@@ -989,35 +1110,150 @@ function LeadProfilePage() {
                   
                   <CardContent className="p-4">
                     <div className="space-y-4 relative before:absolute before:left-5 before:top-2 before:bottom-2 before:w-[2px] before:bg-border/60">
-                      {lead.notes && lead.notes.map((item: any) => (
-                        <div key={item.id} className="flex gap-3.5 items-start relative animate-in fade-in slide-in-from-top-1 duration-150">
-                          
-                          {/* Icon */}
-                          <div className={`h-7 w-7 rounded-full border shrink-0 flex items-center justify-center bg-card shadow-sm z-10 ${
-                            item.type === "system"
-                              ? "border-primary/20 text-primary"
-                              : item.type === "call"
-                                ? "border-info/20 text-info"
-                                : "border-warning/20 text-warning-foreground"
-                          }`}>
-                            {item.type === "system" ? <Clock className="h-3 w-3" /> : item.type === "call" ? <Phone className="h-3 w-3" /> : <MessageSquare className="h-3 w-3" />}
-                          </div>
+                      {lead.notes && lead.notes.map((item: any) => {
+                        // Normalize back-compat for legacy note records
+                        let activityType = item.activity_type || (item.type === "system" ? "SYSTEM" : item.type === "call" ? "CALL" : "NOTE");
+                        const action = item.action || "CREATED";
+                        const description = item.description || item.content;
+                        const createdAt = item.created_at || item.date;
+                        const performedBy = item.performed_by || "System";
+                        const activityId = item.activity_id || `ACT-${item.id}`;
 
-                          {/* Log Box */}
-                          <div className="rounded-lg border bg-card p-3 shadow-sm flex-1 space-y-0.5">
-                            <div className="flex items-center justify-between text-[9px] font-bold">
-                              <span className="text-foreground">
-                                {item.type === "system" ? "SYSTEM AUDIT" : item.type === "call" ? "CALL LOG" : "INTERACTION NOTE"}
-                              </span>
-                              <span className="text-muted-foreground font-mono font-medium">{item.date}</span>
+                        if (activityType === "SYSTEM" && description.includes("status updated")) {
+                          activityType = "STATUS_CHANGE";
+                        }
+                        if (activityType === "SYSTEM" && description.includes("status changed")) {
+                          activityType = "STATUS_CHANGE";
+                        }
+                        if (activityType === "SYSTEM" && description.includes("quotation")) {
+                          activityType = "QUOTATION";
+                        }
+                        if (activityType === "SYSTEM" && description.includes("product interest")) {
+                          activityType = "PRODUCT_INTEREST";
+                        }
+
+                        let displayPrev = item.previous_value;
+                        let displayNew = item.new_value;
+                        let displayRefType = item.reference_type;
+                        let displayRefId = item.reference_id;
+
+                        // Parse legacy status updates
+                        if (!displayNew && description.includes('Lead status updated to "')) {
+                          const match = description.match(/Lead status updated to "([^"]+)"/);
+                          if (match) {
+                            displayNew = match[1];
+                          }
+                        }
+                        if (!displayNew && description.includes('Lead status changed from ')) {
+                          const match = description.match(/Lead status changed from (\S+) to (\S+)/);
+                          if (match) {
+                            displayPrev = match[1];
+                            displayNew = match[2];
+                          }
+                        }
+
+                        // Parse legacy product interest additions
+                        if (!displayNew && description.includes('Added product interest: "')) {
+                          const match = description.match(/Added product interest: "([^"]+)"/);
+                          if (match) {
+                            displayNew = match[1];
+                          }
+                        }
+                        if (!displayPrev && description.includes('Removed product interest: "')) {
+                          const match = description.match(/Removed product interest: "([^"]+)"/);
+                          if (match) {
+                            displayPrev = match[1];
+                          }
+                        }
+
+                        // Parse legacy quotations
+                        if (!displayRefId && description.includes("quotation ")) {
+                          const match = description.match(/quotation\s+([A-Z0-9-]+)/i);
+                          if (match) {
+                            displayRefType = "QUOTATION";
+                            displayRefId = match[1];
+                          }
+                        }
+
+                        // Icon mapping
+                        let Icon = Clock;
+                        let iconColor = "border-primary/20 text-primary bg-primary/5";
+                        if (activityType === "CALL") {
+                          Icon = Phone;
+                          iconColor = "border-info/20 text-info bg-info/5";
+                        } else if (activityType === "STATUS_CHANGE") {
+                          Icon = TrendingUp;
+                          iconColor = "border-emerald-500/20 text-emerald-600 bg-emerald-50";
+                        } else if (activityType === "QUOTATION") {
+                          Icon = FileText;
+                          iconColor = "border-amber-500/20 text-amber-600 bg-amber-50";
+                        } else if (activityType === "NOTE") {
+                          Icon = MessageSquare;
+                          iconColor = "border-warning/20 text-warning-foreground bg-warning/5";
+                        } else if (activityType === "PRODUCT_INTEREST") {
+                          Icon = Plus;
+                          iconColor = "border-sky-500/20 text-sky-600 bg-sky-50";
+                        } else if (activityType === "EDIT_PROFILE") {
+                          Icon = Edit2;
+                          iconColor = "border-indigo-500/20 text-indigo-600 bg-indigo-50";
+                        }
+
+                        return (
+                          <div key={activityId} className="flex gap-3.5 items-start relative animate-in fade-in slide-in-from-top-1 duration-150">
+                            
+                            {/* Icon */}
+                            <div className={`h-8 w-8 rounded-full border shrink-0 flex items-center justify-center bg-card shadow-sm z-10 ${iconColor}`}>
+                              <Icon className="h-3.5 w-3.5" />
                             </div>
-                            <p className="text-xs text-muted-foreground leading-relaxed mt-0.5 font-medium">
-                              {item.content}
-                            </p>
-                          </div>
 
-                        </div>
-                      ))}
+                            {/* Log Box */}
+                            <div className="rounded-lg border bg-card p-3 shadow-sm flex-1 space-y-2">
+                              <div className="flex items-center justify-between text-[9px] font-bold">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-foreground bg-muted px-1.5 py-0.5 rounded font-mono uppercase tracking-wide">
+                                    {activityType}
+                                  </span>
+                                  <span className="text-muted-foreground uppercase font-bold">
+                                    {action}
+                                  </span>
+                                </div>
+                                <div className="text-right text-muted-foreground font-mono font-medium flex flex-col items-end">
+                                  <span>{createdAt}</span>
+                                  <span className="text-[8px] text-muted-foreground/80 mt-0.5">by {performedBy}</span>
+                                </div>
+                              </div>
+                              
+                              <p className="text-xs text-muted-foreground leading-relaxed font-semibold">
+                                {description}
+                              </p>
+
+                              {/* Value changes */}
+                              {(displayPrev || displayNew) && (
+                                <div className="flex items-center gap-1.5 text-[10px] bg-muted/40 p-1.5 rounded border border-border/50 max-w-fit font-mono">
+                                  {displayPrev && (
+                                    <>
+                                      <span className="text-muted-foreground line-through">{displayPrev}</span>
+                                      <span className="text-muted-foreground px-0.5">→</span>
+                                    </>
+                                  )}
+                                  <span className="text-foreground font-bold">{displayNew}</span>
+                                </div>
+                              )}
+
+                              {/* Reference metadata */}
+                              {(displayRefType || displayRefId) && (
+                                <div className="text-[9px] text-muted-foreground/80 flex items-center gap-1 pt-1 border-t border-border/40">
+                                  <span className="font-bold uppercase">{displayRefType}:</span>
+                                  <span className="font-mono bg-slate-50 px-1 py-0.25 rounded border text-foreground font-bold">
+                                    {displayRefId}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+
+                          </div>
+                        );
+                      })}
                     </div>
                   </CardContent>
                 </Card>

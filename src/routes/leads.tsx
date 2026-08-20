@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge, AddDrawer, Field, type StatusTone } from "@/components/data-primitives";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -12,7 +13,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download, Upload, FileSpreadsheet } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download, Upload, FileSpreadsheet, Check, Info, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 
@@ -40,7 +49,7 @@ type LeadRow = {
   address: string;
   product: string;
   followUp: string;
-  status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
+  status: "New" | "Follow-up" | "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Lost";
 };
 
 export const leadRows: LeadRow[] = [
@@ -53,7 +62,7 @@ export const leadRows: LeadRow[] = [
       "F-NO: 101, SAI SHAKTI TOWERS, GOWTHAM NAGAR, GOWTHAM NAGAR, NIZAMABAD, 503165 Gowtham Nagar",
     product: "Aqua Peral Copper RO+CAA",
     followUp: "01/01/2026",
-    status: "Interested",
+    status: "New",
   },
   {
     id: "L2",
@@ -92,7 +101,7 @@ export const leadRows: LeadRow[] = [
     phone: "9885544332",
     address: "H.NO 5-6-77, SR NAGAR, KARIMNAGAR, 505001 SR Nagar",
     product: "Aqua Peral Copper RO+CAA",
-    followUp: "12/01/2026",
+    followUp: "—",
     status: "Interested",
   },
   {
@@ -103,7 +112,7 @@ export const leadRows: LeadRow[] = [
     address: "FLAT 202, PRASHANTH RESIDENCY, NIZAMABAD, 503001 Khaleelwadi",
     product: "Aqua Grand+ RO UV UF",
     followUp: "15/01/2026",
-    status: "Not Interested",
+    status: "Lost",
   },
   {
     id: "L7",
@@ -113,7 +122,7 @@ export const leadRows: LeadRow[] = [
     address: "PLOT 45, INDUSTRIAL AREA, MEDAK, 502110 IDA Medak",
     product: "Aqua Peral Copper RO+CAA",
     followUp: "18/01/2026",
-    status: "Quotation Shared",
+    status: "New",
   },
   {
     id: "L8",
@@ -122,17 +131,19 @@ export const leadRows: LeadRow[] = [
     phone: "9866778899",
     address: "H.NO 12-3-45, MAIN ROAD, ADILABAD, 504001 Main Road",
     product: "Aqua Bliss RO+UV",
-    followUp: "20/01/2026",
+    followUp: "—",
     status: "Follow-up",
   },
 ];
 
 const statusTone: Record<LeadRow["status"], StatusTone> = {
-  Interested: "info",
-  "Quotation Shared": "warning",
-  Converted: "success",
-  "Not Interested": "destructive",
+  New: "info",
   "Follow-up": "primary",
+  Interested: "warning",
+  "Quotation Shared": "info",
+  Converted: "success",
+  "Not Interested": "muted",
+  Lost: "destructive",
 };
 
 function StatBlock({ label, value }: { label: string; value: string }) {
@@ -231,8 +242,8 @@ function MultiSelectProducts({
   );
 }
 
-const parseDate = (dStr: string) => {
-  if (!dStr) return null;
+const parseDate = (dStr: any) => {
+  if (!dStr || typeof dStr !== "string") return null;
   if (dStr.includes("-")) {
     return new Date(dStr);
   }
@@ -248,6 +259,43 @@ const parseDate = (dStr: string) => {
   return new Date(dStr);
 };
 
+function LeadsImportReviewTable({ rows }: { rows: LeadRow[] }) {
+  return (
+    <div className="max-h-[300px] overflow-auto rounded-md border text-xs">
+      <table className="w-full border-collapse bg-white">
+        <thead className="sticky top-0 bg-muted/95 backdrop-blur z-10">
+          <tr className="border-b text-left font-medium text-muted-foreground uppercase tracking-wider text-[10px]">
+            <th className="p-2 border-r">Status</th>
+            <th className="p-2 border-r">Customer Name</th>
+            <th className="p-2 border-r">Phone</th>
+            <th className="p-2 border-r">Product Interest</th>
+            <th className="p-2 border-r">Next Follow-up</th>
+            <th className="p-2 border-r">Lead Status</th>
+            <th className="p-2">Location Address</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className="border-b hover:bg-muted/50">
+              <td className="p-2 border-r font-medium text-success flex items-center gap-1">
+                <Check className="h-3.5 w-3.5" /> Valid
+              </td>
+              <td className="p-2 border-r font-medium">{row.customer}</td>
+              <td className="p-2 border-r font-mono">{row.phone}</td>
+              <td className="p-2 border-r">{row.product}</td>
+              <td className="p-2 border-r font-mono">{row.followUp}</td>
+              <td className="p-2 border-r">
+                <Badge variant="outline" className="text-[10px] uppercase font-bold">{row.status}</Badge>
+              </td>
+              <td className="p-2 text-muted-foreground truncate max-w-[200px]" title={row.address}>{row.address}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function LeadsPage() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -257,6 +305,11 @@ function LeadsPage() {
   const [endDate, setEndDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [reviewRows, setReviewRows] = useState<LeadRow[]>([]);
+  const [reviewDetails, setReviewDetails] = useState<any[]>([]);
 
   // Leads list loaded from local storage
   const [rows, setRows] = useState<LeadRow[]>(() => {
@@ -273,7 +326,7 @@ function LeadsPage() {
   const [formAddress, setFormAddress] = useState("");
   const [formProducts, setFormProducts] = useState<string[]>(["Aqua Peral Copper RO+CAA"]);
   const [formFollowUp, setFormFollowUp] = useState(new Date().toISOString().split("T")[0]);
-  const [formStatus, setFormStatus] = useState<LeadRow["status"]>("Interested");
+  const [formStatus, setFormStatus] = useState<LeadRow["status"]>("New");
   const [formSource, setFormSource] = useState("WhatsApp");
   const [formRefName, setFormRefName] = useState("");
   const [formRefPhone, setFormRefPhone] = useState("");
@@ -291,53 +344,60 @@ function LeadsPage() {
 
     const matchesStatus =
       statusFilter === "all" ||
-      (statusFilter === "interested" && r.status === "Interested") ||
-      (statusFilter === "quotation" && r.status === "Quotation Shared") ||
-      (statusFilter === "followup" && r.status === "Follow-up") ||
-      (statusFilter === "converted" && r.status === "Converted") ||
-      (statusFilter === "not" && r.status === "Not Interested");
+      r.status === statusFilter;
 
     let matchesDate = true;
-    if (datePreset !== "all") {
-      const fDate = parseDate(r.followUp);
+    const fDate = parseDate(r.followUp);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (datePreset === "no_followup") {
+      if (fDate && r.followUp !== "—" && r.followUp !== "") {
+        matchesDate = false;
+      }
+    } else if (datePreset !== "all") {
       if (fDate) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const compDate = new Date(fDate);
+        compDate.setHours(0, 0, 0, 0);
 
         if (datePreset === "today") {
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
           if (compDate.getTime() !== today.getTime()) {
             matchesDate = false;
           }
-        } else if (datePreset === "yesterday") {
-          const yesterday = new Date(today);
-          yesterday.setDate(yesterday.getDate() - 1);
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() !== yesterday.getTime()) {
+        } else if (datePreset === "tomorrow") {
+          const tomorrow = new Date(today);
+          tomorrow.setDate(tomorrow.getDate() + 1);
+          if (compDate.getTime() !== tomorrow.getTime()) {
             matchesDate = false;
           }
-        } else if (datePreset === "last_7") {
-          const lastWeek = new Date(today);
-          lastWeek.setDate(lastWeek.getDate() - 7);
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() < lastWeek.getTime() || compDate.getTime() > today.getTime()) {
+        } else if (datePreset === "overdue") {
+          if (compDate.getTime() >= today.getTime()) {
+            matchesDate = false;
+          }
+        } else if (datePreset === "next_7") {
+          const next7 = new Date(today);
+          next7.setDate(next7.getDate() + 7);
+          if (compDate.getTime() < today.getTime() || compDate.getTime() > next7.getTime()) {
+            matchesDate = false;
+          }
+        } else if (datePreset === "next_30") {
+          const next30 = new Date(today);
+          next30.setDate(next30.getDate() + 30);
+          if (compDate.getTime() < today.getTime() || compDate.getTime() > next30.getTime()) {
             matchesDate = false;
           }
         } else if (datePreset === "custom") {
           if (startDate) {
             const sD = new Date(startDate);
             sD.setHours(0, 0, 0, 0);
-            if (fDate.getTime() < sD.getTime()) {
+            if (compDate.getTime() < sD.getTime()) {
               matchesDate = false;
             }
           }
           if (endDate) {
             const eD = new Date(endDate);
             eD.setHours(23, 59, 59, 999);
-            if (fDate.getTime() > eD.getTime()) {
+            if (compDate.getTime() > eD.getTime()) {
               matchesDate = false;
             }
           }
@@ -483,7 +543,19 @@ function LeadsPage() {
           source: "Bulk CSV Upload",
           dealValue: 20000,
           createdDate: new Date().toISOString().split("T")[0],
-          notes: [{ id: 1, type: "system", content: `Lead uploaded in bulk via CSV. Product: ${product}`, date: new Date().toLocaleString() }],
+          notes: [
+            {
+              activity_id: `ACT-${newId}-${Date.now()}`,
+              lead_id: newId,
+              activity_type: "SYSTEM",
+              action: "CREATED",
+              description: `Lead uploaded in bulk via CSV. Product: ${product}`,
+              reference_type: "LEAD_SOURCE",
+              reference_id: "Bulk CSV Upload",
+              performed_by: "System",
+              created_at: new Date().toLocaleString(),
+            }
+          ],
           quotations: [],
           tasks: [],
         };
@@ -497,16 +569,11 @@ function LeadsPage() {
         return;
       }
 
-      const updatedRows = [...rows, ...parsedLeads];
-      setRows(updatedRows);
-      localStorage.setItem("leads_list", JSON.stringify(updatedRows));
-      
-      newLeadDetails.forEach(detail => {
-        localStorage.setItem(`lead_${detail.id}`, JSON.stringify(detail));
-      });
-
+      setReviewRows(parsedLeads);
+      setReviewDetails(newLeadDetails);
+      setImportFile(file);
+      setImportDialogOpen(true);
       event.target.value = "";
-      toast.success(`Successfully uploaded and imported ${parsedLeads.length} leads in bulk!`);
     };
 
     reader.onerror = () => {
@@ -514,6 +581,23 @@ function LeadsPage() {
     };
 
     reader.readAsText(file);
+  };
+
+  const handleConfirmImport = () => {
+    if (reviewRows.length === 0) return;
+    const updatedRows = [...rows, ...reviewRows];
+    setRows(updatedRows);
+    localStorage.setItem("leads_list", JSON.stringify(updatedRows));
+    
+    reviewDetails.forEach(detail => {
+      localStorage.setItem(`lead_${detail.id}`, JSON.stringify(detail));
+    });
+
+    setImportDialogOpen(false);
+    setImportFile(null);
+    setReviewRows([]);
+    setReviewDetails([]);
+    toast.success(`Successfully uploaded and imported ${reviewRows.length} leads in bulk!`);
   };
 
   const today = new Date();
@@ -572,7 +656,19 @@ function LeadsPage() {
       source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
       dealValue: formSource === "Reference Person" ? 25000 : 20000,
       createdDate: new Date().toISOString().split("T")[0],
-      notes: [{ id: 1, type: "system", content: `Lead created via ${formSource}. Interested in: ${productsString}`, date: new Date().toLocaleString() }],
+      notes: [
+        {
+          activity_id: `ACT-${newId}-${Date.now()}`,
+          lead_id: newId,
+          activity_type: "SYSTEM",
+          action: "CREATED",
+          description: `Lead created via ${formSource}. Interested in: ${productsString}`,
+          reference_type: "LEAD_SOURCE",
+          reference_id: formSource,
+          performed_by: "System",
+          created_at: new Date().toLocaleString(),
+        }
+      ],
       quotations: [],
       tasks: [],
     };
@@ -589,7 +685,7 @@ function LeadsPage() {
     setFormAddress("");
     setFormProducts(["Aqua Peral Copper RO+CAA"]);
     setFormFollowUp(new Date().toISOString().split("T")[0]);
-    setFormStatus("Interested");
+    setFormStatus("New");
     setFormSource("WhatsApp");
     setFormRefName("");
     setFormRefPhone("");
@@ -606,8 +702,9 @@ function LeadsPage() {
     <AppShell
       title="Leads Management"
       actions={
-        <AddDrawer
-          title="Add New Lead"
+        <>
+          <AddDrawer
+            title="Add New Lead"
           open={isOpen}
           onOpenChange={setIsOpen}
           onSave={handleSaveLead}
@@ -700,17 +797,64 @@ function LeadsPage() {
           <Field label="Status">
             <Select value={formStatus} onValueChange={(val) => setFormStatus(val as any)}>
               <SelectTrigger>
-                <SelectValue placeholder="Interested" />
+                <SelectValue placeholder="New" />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="New">New</SelectItem>
+                <SelectItem value="Follow-up">Follow-up</SelectItem>
                 <SelectItem value="Interested">Interested</SelectItem>
                 <SelectItem value="Quotation Shared">Quotation Shared</SelectItem>
-                <SelectItem value="Follow-up">Follow-up</SelectItem>
+                <SelectItem value="Converted">Converted</SelectItem>
                 <SelectItem value="Not Interested">Not Interested</SelectItem>
+                <SelectItem value="Lost">Lost</SelectItem>
               </SelectContent>
             </Select>
           </Field>
         </AddDrawer>
+        {/* Import & Review Dialog */}
+        <Dialog open={importDialogOpen} onOpenChange={(o) => { if (!o) { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); setReviewDetails([]); } }}>
+          <DialogContent className="max-w-4xl">
+            <DialogHeader>
+              <DialogTitle>Import Leads</DialogTitle>
+              <DialogDescription>
+                Review the parsed lead rows from your CSV file before confirming the bulk import.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded bg-primary/10 text-primary flex items-center justify-center">
+                    <FileSpreadsheet className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium truncate max-w-[300px]">{importFile?.name}</div>
+                    <div className="text-xs text-muted-foreground">{(importFile?.size ? importFile.size / 1024 : 0).toFixed(1)} KB · {reviewRows.length} rows found</div>
+                  </div>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => { setImportFile(null); setReviewRows([]); setReviewDetails([]); setImportDialogOpen(false); }}><X className="h-4 w-4" /></Button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-sm font-semibold">Review Parsed Leads</div>
+                <LeadsImportReviewTable rows={reviewRows} />
+              </div>
+
+              <div className="flex items-center gap-2 p-3 rounded-lg border border-success/30 bg-success/5 text-success text-xs">
+                <Info className="h-4 w-4 shrink-0" />
+                <span>All parsed leads validated successfully. Ready for import.</span>
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); setReviewDetails([]); }}>Cancel</Button>
+              <Button onClick={handleConfirmImport} disabled={!importFile || reviewRows.length === 0} className="font-bold">
+                Confirm Import ({reviewRows.length})
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        </>
       }
     >
       {/* Stat cards */}
@@ -746,10 +890,13 @@ function LeadsPage() {
                 <SelectValue placeholder="Follow-up Date" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Follow-up Dates</SelectItem>
+                <SelectItem value="all">All Follow-ups</SelectItem>
                 <SelectItem value="today">Today</SelectItem>
-                <SelectItem value="yesterday">Yesterday</SelectItem>
-                <SelectItem value="last_7">Last 7 Days (Week)</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
+                <SelectItem value="tomorrow">Tomorrow</SelectItem>
+                <SelectItem value="next_7">Next 7 Days</SelectItem>
+                <SelectItem value="next_30">Next 30 Days</SelectItem>
+                <SelectItem value="no_followup">No Follow-up</SelectItem>
                 <SelectItem value="custom">Custom Date Range</SelectItem>
               </SelectContent>
             </Select>
@@ -781,10 +928,13 @@ function LeadsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="interested">Interested</SelectItem>
-                <SelectItem value="quotation">Quotation Shared</SelectItem>
-                <SelectItem value="followup">Follow-up</SelectItem>
-                <SelectItem value="not">Not Interested</SelectItem>
+                <SelectItem value="New">New</SelectItem>
+                <SelectItem value="Follow-up">Follow-up</SelectItem>
+                <SelectItem value="Interested">Interested</SelectItem>
+                <SelectItem value="Quotation Shared">Quotation Shared</SelectItem>
+                <SelectItem value="Converted">Converted</SelectItem>
+                <SelectItem value="Not Interested">Not Interested</SelectItem>
+                <SelectItem value="Lost">Lost</SelectItem>
               </SelectContent>
             </Select>
 

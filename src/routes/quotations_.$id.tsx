@@ -263,7 +263,17 @@ function QuotationDetailPage() {
           dealValue: quote.amount || 25000,
           createdDate: quote.date || new Date().toISOString().split("T")[0],
           notes: [
-            { id: 1, type: "system", content: `Lead automatically created from Quote ${quoteId}.`, date: new Date().toLocaleString() }
+            {
+              activity_id: `ACT-${newLeadId}-${Date.now()}`,
+              lead_id: newLeadId,
+              activity_type: "SYSTEM",
+              action: "CREATED",
+              description: `Lead automatically created from Quote ${quoteId}.`,
+              reference_type: "QUOTATION",
+              reference_id: quoteId,
+              performed_by: "System",
+              created_at: new Date().toLocaleString(),
+            }
           ],
           quotations: [
             { id: quoteId, amount: quote.amount, date: quote.date, status: quote.status }
@@ -390,6 +400,7 @@ function QuotationDetailPage() {
         if (savedLead) {
           const leadData = JSON.parse(savedLead);
           if (leadData.quotations) {
+            const prevStatus = leadData.status;
             leadData.quotations = leadData.quotations.map((q: any) => 
               q.id === quote.id ? { ...q, status: newStatus } : q
             );
@@ -397,6 +408,22 @@ function QuotationDetailPage() {
             if (newStatus === "Approved" || newStatus === "Converted to Sale") {
               leadData.status = "Converted";
             }
+            leadData.notes = [
+              {
+                activity_id: `ACT-${quote.leadId}-${Date.now()}`,
+                lead_id: quote.leadId,
+                activity_type: "QUOTATION",
+                action: "UPDATED",
+                description: `Quotation ${quote.id} status updated to "${newStatus}".`,
+                previous_value: prevStatus,
+                new_value: leadData.status,
+                reference_type: "QUOTATION",
+                reference_id: quote.id,
+                performed_by: "USER_ID",
+                created_at: new Date().toLocaleString(),
+              },
+              ...(leadData.notes || [])
+            ];
             localStorage.setItem(leadKey, JSON.stringify(leadData));
             
             // Sync back to leads list

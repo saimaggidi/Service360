@@ -441,10 +441,15 @@ function NewQuotationPage() {
           quotations: [...(leadDetails.quotations || []), newLeadQuoteEntry],
           notes: [
             {
-              id: Date.now(),
-              type: "system",
-              content: `Generated quotation ${newQuoteId} for ₹${grandTotal.toLocaleString("en-IN")}.`,
-              date: new Date().toLocaleString(),
+              activity_id: `ACT-${targetLeadId}-${Date.now()}`,
+              lead_id: targetLeadId,
+              activity_type: "QUOTATION",
+              action: "CREATED",
+              description: `Generated quotation ${newQuoteId} for ₹${grandTotal.toLocaleString("en-IN")}.`,
+              reference_type: "QUOTATION",
+              reference_id: newQuoteId,
+              performed_by: "USER_ID",
+              created_at: new Date().toLocaleString(),
             },
             ...leadDetails.notes,
           ]
@@ -476,10 +481,15 @@ function NewQuotationPage() {
           createdDate: quoteDate,
           notes: [
             {
-              id: Date.now(),
-              type: "system",
-              content: `Lead auto-created via quotation ${newQuoteId} generation.`,
-              date: new Date().toLocaleString(),
+              activity_id: `ACT-${autoLeadId}-${Date.now()}`,
+              lead_id: autoLeadId,
+              activity_type: "SYSTEM",
+              action: "CREATED",
+              description: `Lead auto-created via quotation ${newQuoteId} generation.`,
+              reference_type: "QUOTATION",
+              reference_id: newQuoteId,
+              performed_by: "System",
+              created_at: new Date().toLocaleString(),
             }
           ],
           quotations: [newLeadQuoteEntry],
