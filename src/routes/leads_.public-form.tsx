@@ -84,7 +84,8 @@ const promoCodes: Record<string, number> = {
 interface ProductRow {
   id: string;
   productName: string;
-  mrp: number;
+  mrp: number; // Unit MRP
+  quantity: number;
   offerPrice: string;
 }
 
@@ -93,7 +94,7 @@ function PublicLeadFormPage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [productRows, setProductRows] = useState<ProductRow[]>([
-    { id: "row-1", productName: "", mrp: 0, offerPrice: "" }
+    { id: "row-1", productName: "", mrp: 0, quantity: 1, offerPrice: "" }
   ]);
   const [promoCode, setPromoCode] = useState("");
   const [promoApplied, setPromoApplied] = useState(false);
@@ -103,12 +104,12 @@ function PublicLeadFormPage() {
   const [submittedLeadId, setSubmittedLeadId] = useState<string | null>(null);
 
   // Totals calculations
-  const totalMrp = productRows.reduce((sum, r) => sum + r.mrp, 0);
+  const totalMrp = productRows.reduce((sum, r) => sum + (r.mrp * r.quantity), 0);
   const discountedPrice = totalMrp ? Math.round(totalMrp * (1 - discountPercent)) : 0;
   
   const totalOfferedPrice = productRows.reduce((sum, r) => {
-    // If specific row has offer price, use it; otherwise fallback to row's mrp with promo discount
-    const priceVal = r.offerPrice ? Number(r.offerPrice) : Math.round(r.mrp * (1 - discountPercent));
+    // If specific row has offer price, use it; otherwise fallback to row's subtotal mrp with promo discount
+    const priceVal = r.offerPrice ? Number(r.offerPrice) : Math.round((r.mrp * r.quantity) * (1 - discountPercent));
     return sum + priceVal;
   }, 0);
 
@@ -128,7 +129,7 @@ function PublicLeadFormPage() {
   const handleAddRow = () => {
     setProductRows([
       ...productRows,
-      { id: `row-${Date.now()}`, productName: "", mrp: 0, offerPrice: "" }
+      { id: `row-${Date.now()}`, productName: "", mrp: 0, quantity: 1, offerPrice: "" }
     ]);
   };
 
@@ -143,6 +144,13 @@ function PublicLeadFormPage() {
     const mrp = selectedProd ? selectedProd.mrp : 0;
     setProductRows(productRows.map(row => 
       row.id === rowId ? { ...row, productName, mrp } : row
+    ));
+  };
+
+  const handleQuantityChange = (rowId: string, qtyVal: string) => {
+    const quantity = Math.max(1, parseInt(qtyVal, 10) || 1);
+    setProductRows(productRows.map(row => 
+      row.id === rowId ? { ...row, quantity } : row
     ));
   };
 
@@ -188,7 +196,10 @@ function PublicLeadFormPage() {
         currentLeads = [];
       }
 
-      const productsString = productRows.map(r => r.productName).join(", ");
+      const productsString = productRows.map(r => 
+        r.quantity > 1 ? `${r.productName} (x${r.quantity})` : r.productName
+      ).join(", ");
+      
       const finalPrice = totalOfferedPrice || discountedPrice || totalMrp;
 
       // Prepend new lead item
@@ -205,7 +216,7 @@ function PublicLeadFormPage() {
       };
 
       const rowsDetailNotes = productRows.map(r => 
-        `- ${r.productName}: Catalog MRP: ₹${r.mrp}, Budget: ₹${r.offerPrice || "Catalog Default"}`
+        `- ${r.productName} (Qty: ${r.quantity}): Unit MRP: ₹${r.mrp}, Row Total MRP: ₹${r.mrp * r.quantity}, Budget: ₹${r.offerPrice || "Catalog Default"}`
       ).join("\n");
 
       const newLeadDetail = {
@@ -251,14 +262,16 @@ function PublicLeadFormPage() {
     setName("");
     setPhone("");
     setAddress("");
-    setProductRows([{ id: "row-1", productName: "", mrp: 0, offerPrice: "" }]);
+    setProductRows([{ id: "row-1", productName: "", mrp: 0, quantity: 1, offerPrice: "" }]);
     setPromoCode("");
     setNotes("");
     setSubmittedLeadId(null);
   };
 
   if (submittedLeadId) {
-    const productsString = productRows.map(r => r.productName).join(", ");
+    const productsString = productRows.map(r => 
+      r.quantity > 1 ? `${r.productName} (x${r.quantity})` : r.productName
+    ).join(", ");
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans text-slate-800">
         <Card className="w-full max-w-lg border-slate-200 shadow-2xl bg-white animate-in zoom-in duration-300">
@@ -311,7 +324,7 @@ function PublicLeadFormPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 py-8 font-sans text-slate-800 relative">
-      <Card className="w-full max-w-2xl border-slate-200 shadow-2xl bg-white overflow-hidden relative">
+      <Card className="w-full max-w-3xl border-slate-200 shadow-2xl bg-white overflow-hidden relative">
         <div className="h-1.5 w-full bg-primary" />
         
         <CardHeader className="space-y-1.5 pb-6">
@@ -327,7 +340,7 @@ function PublicLeadFormPage() {
           </div>
           <CardTitle className="text-2xl font-extrabold text-slate-900 tracking-tight">Request a Quote & Demo</CardTitle>
           <CardDescription className="text-slate-500 text-sm">
-            Fill in your preferences, select purifier models and enter your offered budget details below.
+            Fill in your preferences, select purifier models, specify quantities, and enter offered budget details below.
           </CardDescription>
         </CardHeader>
 
@@ -395,70 +408,87 @@ function PublicLeadFormPage() {
               </div>
 
               <div className="space-y-3">
-                {productRows.map((row, index) => (
-                  <div key={row.id} className="flex flex-col md:flex-row md:items-end gap-3 p-3 bg-slate-50/50 border border-slate-100 rounded-lg animate-in slide-in-from-top-1 duration-155">
-                    
-                    {/* Model Select */}
-                    <div className="flex-1 space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-700">
-                        Product Model {productRows.length > 1 ? `#${index + 1}` : ""} <span className="text-rose-500">*</span>
-                      </Label>
-                      <Select 
-                        value={row.productName} 
-                        onValueChange={(val) => handleProductChange(row.id, val)}
-                      >
-                        <SelectTrigger className="bg-white border-slate-300 text-slate-900">
-                          <SelectValue placeholder="Select Product Model" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-white border-slate-200 text-slate-900">
-                          {productDatabase.map((p) => (
-                            <SelectItem key={p.name} value={p.name} className="hover:bg-slate-50 cursor-pointer">
-                              {p.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Readonly MRP */}
-                    <div className="w-full md:w-36 space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-700">
-                        Catalog MRP
-                      </Label>
-                      <div className="h-9 bg-slate-100 border border-slate-300 rounded-md px-3 flex items-center text-xs font-bold text-slate-550 select-none">
-                        {row.mrp ? `₹${row.mrp.toLocaleString()}` : "Select model"}
+                {productRows.map((row, index) => {
+                  const rowSubtotal = row.mrp * row.quantity;
+                  return (
+                    <div key={row.id} className="flex flex-col md:flex-row md:items-end gap-3 p-3 bg-slate-50/50 border border-slate-100 rounded-lg animate-in slide-in-from-top-1 duration-155">
+                      
+                      {/* Model Select */}
+                      <div className="flex-1 space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          Product Model {productRows.length > 1 ? `#${index + 1}` : ""} <span className="text-rose-500">*</span>
+                        </Label>
+                        <Select 
+                          value={row.productName} 
+                          onValueChange={(val) => handleProductChange(row.id, val)}
+                        >
+                          <SelectTrigger className="bg-white border-slate-300 text-slate-900">
+                            <SelectValue placeholder="Select Product Model" />
+                          </SelectTrigger>
+                          <SelectContent className="bg-white border-slate-200 text-slate-900">
+                            {productDatabase.map((p) => (
+                              <SelectItem key={p.name} value={p.name} className="hover:bg-slate-50 cursor-pointer">
+                                {p.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
-                    </div>
 
-                    {/* Offered Price */}
-                    <div className="w-full md:w-40 space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
-                        Offered Price (₹)
-                      </Label>
-                      <Input
-                        type="number"
-                        placeholder={row.mrp ? `Suggested: ₹${row.mrp}` : "Offered budget"}
-                        value={row.offerPrice}
-                        onChange={(e) => handleOfferPriceChange(row.id, e.target.value)}
-                        className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
-                      />
-                    </div>
+                      {/* Quantity input */}
+                      <div className="w-full md:w-20 space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          Qty
+                        </Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          value={row.quantity}
+                          onChange={(e) => handleQuantityChange(row.id, e.target.value)}
+                          className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
+                        />
+                      </div>
 
-                    {/* Delete button (rendered only if > 1 row) */}
-                    {productRows.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleRemoveRow(row.id)}
-                        className="h-9 w-9 shrink-0 hover:bg-rose-50 hover:text-rose-600 text-slate-400 self-end md:mb-0"
-                        title="Remove product row"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
+                      {/* Readonly Subtotal MRP */}
+                      <div className="w-full md:w-36 space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          Catalog MRP
+                        </Label>
+                        <div className="h-9 bg-slate-100 border border-slate-300 rounded-md px-3 flex items-center text-xs font-bold text-slate-550 select-none">
+                          {row.mrp ? `₹${rowSubtotal.toLocaleString()}` : "Select model"}
+                        </div>
+                      </div>
+
+                      {/* Offered Price */}
+                      <div className="w-full md:w-40 space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
+                          Offered Price (₹)
+                        </Label>
+                        <Input
+                          type="number"
+                          placeholder={row.mrp ? `Suggested: ₹${rowSubtotal}` : "Offered budget"}
+                          value={row.offerPrice}
+                          onChange={(e) => handleOfferPriceChange(row.id, e.target.value)}
+                          className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
+                        />
+                      </div>
+
+                      {/* Delete button (rendered only if > 1 row) */}
+                      {productRows.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoveRow(row.id)}
+                          className="h-9 w-9 shrink-0 hover:bg-rose-50 hover:text-rose-600 text-slate-400 self-end md:mb-0"
+                          title="Remove product row"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Add Product Button */}
