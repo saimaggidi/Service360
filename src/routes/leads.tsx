@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download, Upload, FileSpreadsheet, Check, Info, X } from "lucide-react";
+import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download, Upload, FileSpreadsheet, Check, Info, X, Copy, ExternalLink } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { customers as defaultCustomers } from "@/lib/mock-data";
@@ -321,6 +321,19 @@ function LeadsPage() {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [reviewRows, setReviewRows] = useState<LeadRow[]>([]);
   const [reviewDetails, setReviewDetails] = useState<any[]>([]);
+
+  const [leadFormDialogOpen, setLeadFormDialogOpen] = useState(false);
+  const [publicFormUrl, setPublicFormUrl] = useState("");
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setPublicFormUrl(`${window.location.origin}/leads/public-form`);
+    }
+  }, []);
+
+  const handleCopyUrl = () => {
+    navigator.clipboard.writeText(publicFormUrl);
+    toast.success("Public lead form link copied to clipboard!");
+  };
 
   // Leads list loaded from local storage
   const [rows, setRows] = useState<LeadRow[]>(() => {
@@ -788,6 +801,16 @@ function LeadsPage() {
       title="Leads Management"
       actions={
         <>
+          <Button 
+            size="sm" 
+            variant="outline" 
+            onClick={() => setLeadFormDialogOpen(true)}
+            className="mr-2 flex items-center gap-1.5 bg-background font-bold text-xs"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-primary" />
+            <span>Lead Form</span>
+          </Button>
+
           <AddDrawer
             title="Add New Lead"
           open={isOpen}
@@ -995,6 +1018,50 @@ function LeadsPage() {
               <Button variant="outline" onClick={() => { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); setReviewDetails([]); }}>Cancel</Button>
               <Button onClick={handleConfirmImport} disabled={!importFile || reviewRows.length === 0} className="font-bold">
                 Confirm Import ({reviewRows.length})
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Public Lead Form Link Dialog */}
+        <Dialog open={leadFormDialogOpen} onOpenChange={setLeadFormDialogOpen}>
+          <DialogContent className="max-w-md bg-card border-border">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-foreground font-bold">
+                <FileSpreadsheet className="h-5 w-5 text-primary animate-pulse" />
+                Public Lead Form Link
+              </DialogTitle>
+              <DialogDescription className="text-muted-foreground text-sm">
+                Share this link with customers so they can request product quotes or demos directly. Submissions will automatically register as new leads.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 my-3">
+              <div className="flex items-center gap-2 border bg-muted/40 p-2.5 rounded-lg border-border">
+                <span className="text-xs font-mono text-muted-foreground break-all select-all flex-1">
+                  {publicFormUrl}
+                </span>
+                <Button 
+                  size="sm" 
+                  variant="secondary" 
+                  onClick={handleCopyUrl}
+                  className="shrink-0 flex items-center gap-1 font-semibold"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy
+                </Button>
+              </div>
+            </div>
+
+            <DialogFooter className="sm:justify-between flex gap-2">
+              <Button variant="ghost" onClick={() => setLeadFormDialogOpen(false)}>
+                Close
+              </Button>
+              <Button asChild>
+                <a href="/leads/public-form" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-bold">
+                  <ExternalLink className="h-4 w-4" />
+                  Open Form
+                </a>
               </Button>
             </DialogFooter>
           </DialogContent>
