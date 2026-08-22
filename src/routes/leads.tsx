@@ -22,8 +22,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download, Upload, FileSpreadsheet, Check, Info, X } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
+import { customers as defaultCustomers } from "@/lib/mock-data";
 
 export const Route = createFileRoute("/leads")({
   head: () => ({
@@ -50,6 +51,7 @@ type LeadRow = {
   product: string;
   followUp: string;
   status: "New" | "Follow-up" | "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Lost";
+  source?: string;
 };
 
 export const leadRows: LeadRow[] = [
@@ -63,6 +65,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Peral Copper RO+CAA",
     followUp: "01/01/2026",
     status: "New",
+    source: "WhatsApp",
   },
   {
     id: "L2",
@@ -73,6 +76,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Grand+ RO UV UF",
     followUp: "05/01/2026",
     status: "Quotation Shared",
+    source: "Walk-in",
   },
   {
     id: "L3",
@@ -83,6 +87,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Peral Copper RO+CAA",
     followUp: "08/01/2026",
     status: "Follow-up",
+    source: "Facebook",
   },
   {
     id: "L4",
@@ -93,6 +98,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Bliss RO+UV",
     followUp: "10/01/2026",
     status: "Converted",
+    source: "Website",
   },
   {
     id: "L5",
@@ -103,6 +109,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Peral Copper RO+CAA",
     followUp: "—",
     status: "Interested",
+    source: "Instagram",
   },
   {
     id: "L6",
@@ -113,6 +120,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Grand+ RO UV UF",
     followUp: "15/01/2026",
     status: "Lost",
+    source: "Phone Call",
   },
   {
     id: "L7",
@@ -123,6 +131,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Peral Copper RO+CAA",
     followUp: "18/01/2026",
     status: "New",
+    source: "Referral: Rajesh Kumar (9845012345)",
   },
   {
     id: "L8",
@@ -133,6 +142,7 @@ export const leadRows: LeadRow[] = [
     product: "Aqua Bliss RO+UV",
     followUp: "—",
     status: "Follow-up",
+    source: "Staff Referral: Arjun Reddy",
   },
 ];
 
@@ -299,6 +309,7 @@ function LeadsImportReviewTable({ rows }: { rows: LeadRow[] }) {
 function LeadsPage() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [datePreset, setDatePreset] = useState("all");
   const [startDate, setStartDate] = useState("");
@@ -327,24 +338,67 @@ function LeadsPage() {
   const [formProducts, setFormProducts] = useState<string[]>(["Aqua Peral Copper RO+CAA"]);
   const [formFollowUp, setFormFollowUp] = useState(new Date().toISOString().split("T")[0]);
   const [formStatus, setFormStatus] = useState<LeadRow["status"]>("New");
-  const [formSource, setFormSource] = useState("WhatsApp");
+  const [formSource, setFormSource] = useState("Walk-in");
   const [formRefName, setFormRefName] = useState("");
   const [formRefPhone, setFormRefPhone] = useState("");
 
+  const [formStaffName, setFormStaffName] = useState("");
+  const [formCustomerName, setFormCustomerName] = useState("");
+  const [staffList, setStaffList] = useState<any[]>([]);
+  const [customerList, setCustomerList] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedStaff = localStorage.getItem("staff_list_data");
+      if (savedStaff) {
+        setStaffList(JSON.parse(savedStaff));
+      } else {
+        setStaffList([
+          { id: "S-01", name: "Arjun Reddy", designation: "Field Service Agent" },
+          { id: "S-02", name: "Priya Sharma", designation: "Office Administrator" },
+          { id: "S-03", name: "Vikram Singh", designation: "Senior Service Lead" },
+          { id: "S-04", name: "Amit Patel", designation: "Field Specialist" },
+          { id: "S-05", name: "Sneha Rao", designation: "Field Technician" },
+        ]);
+      }
+
+      const savedCustomers = localStorage.getItem("customers_list");
+      if (savedCustomers) {
+        setCustomerList(JSON.parse(savedCustomers));
+      } else {
+        setCustomerList(defaultCustomers.map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone || "+91 90000 12345",
+          address: c.address || c.city || "Bengaluru"
+        })));
+      }
+    }
+  }, []);
+
   useEffect(() => {
     setCurrentPage(1);
-  }, [q, statusFilter, datePreset, startDate, endDate]);
+  }, [q, statusFilter, sourceFilter, datePreset, startDate, endDate]);
 
   const filtered = rows.filter((r) => {
     const matchesSearch =
       !q ||
       r.customer.toLowerCase().includes(q.toLowerCase()) ||
       r.phone.includes(q) ||
-      r.product.toLowerCase().includes(q.toLowerCase());
+      r.product.toLowerCase().includes(q.toLowerCase()) ||
+      (r.source && r.source.toLowerCase().includes(q.toLowerCase()));
 
     const matchesStatus =
       statusFilter === "all" ||
       r.status === statusFilter;
+
+    const effectiveSource = r.source || "Walk-in";
+    const matchesSource =
+      sourceFilter === "all" ||
+      effectiveSource.toLowerCase().includes(sourceFilter.toLowerCase()) ||
+      (sourceFilter === "Referral" && effectiveSource.toLowerCase().startsWith("referral")) ||
+      (sourceFilter === "Staff Referral" && effectiveSource.toLowerCase().startsWith("staff")) ||
+      (sourceFilter === "Existing Customer" && effectiveSource.toLowerCase().startsWith("customer"));
 
     let matchesDate = true;
     const fDate = parseDate(r.followUp);
@@ -407,22 +461,30 @@ function LeadsPage() {
       }
     }
 
-    return matchesSearch && matchesStatus && matchesDate;
+    return matchesSearch && matchesStatus && matchesDate && matchesSource;
   });
 
-  const totalItems = filtered.length;
+  const sortedLeads = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      const numA = parseInt(a.id.replace(/\D/g, ""), 10) || 0;
+      const numB = parseInt(b.id.replace(/\D/g, ""), 10) || 0;
+      return numB - numA;
+    });
+  }, [filtered]);
+
+  const totalItems = sortedLeads.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const activePage = Math.min(currentPage, totalPages);
 
   const startIndex = (activePage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedLeads = filtered.slice(startIndex, endIndex);
+  const paginatedLeads = sortedLeads.slice(startIndex, endIndex);
 
   const handleExportCSV = () => {
     const headers = ["SL.No", "Lead ID", "Customer Name", "Phone", "Location Address", "Product Interest", "Next Follow-up", "Status"];
     const csvRows = [
       headers.join(","),
-      ...filtered.map((r) => [
+      ...sortedLeads.map((r) => [
         `"${r.sl}"`,
         `"${r.id}"`,
         `"${r.customer.replace(/"/g, '""')}"`,
@@ -623,8 +685,16 @@ function LeadsPage() {
       toast.error("Please select at least one Product Interest");
       return;
     }
-    if (formSource === "Reference Person" && (!formRefName.trim() || !formRefPhone.trim())) {
-      toast.error("Referrer Name and Phone are required when Source is Reference Person");
+    if (formSource === "Referral" && (!formRefName.trim() || !formRefPhone.trim())) {
+      toast.error("Referrer Name and Phone are required when Source is Referral");
+      return;
+    }
+    if (formSource === "Staff Referral" && !formStaffName.trim()) {
+      toast.error("Please select a staff member");
+      return;
+    }
+    if (formSource === "Existing Customer" && !formCustomerName.trim()) {
+      toast.error("Please select a customer");
       return;
     }
     if (!formAddress.trim()) {
@@ -643,6 +713,13 @@ function LeadsPage() {
       product: productsString,
       followUp: formFollowUp,
       status: formStatus,
+      source: formSource === "Referral" 
+        ? `Referral: ${formRefName.trim()} (${formRefPhone.trim()})` 
+        : formSource === "Staff Referral"
+        ? `Staff Referral: ${formStaffName}`
+        : formSource === "Existing Customer"
+        ? `Existing Customer: ${formCustomerName}`
+        : formSource,
     };
 
     const newLeadDetail = {
@@ -653,8 +730,14 @@ function LeadsPage() {
       product: productsString,
       followUp: formFollowUp,
       status: formStatus,
-      source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
-      dealValue: formSource === "Reference Person" ? 25000 : 20000,
+      source: formSource === "Referral" 
+        ? `Referral: ${formRefName.trim()} (${formRefPhone.trim()})` 
+        : formSource === "Staff Referral"
+        ? `Staff Referral: ${formStaffName}`
+        : formSource === "Existing Customer"
+        ? `Existing Customer: ${formCustomerName}`
+        : formSource,
+      dealValue: formSource === "Referral" ? 25000 : 20000,
       createdDate: new Date().toISOString().split("T")[0],
       notes: [
         {
@@ -686,9 +769,11 @@ function LeadsPage() {
     setFormProducts(["Aqua Peral Copper RO+CAA"]);
     setFormFollowUp(new Date().toISOString().split("T")[0]);
     setFormStatus("New");
-    setFormSource("WhatsApp");
+    setFormSource("Walk-in");
     setFormRefName("");
     setFormRefPhone("");
+    setFormStaffName("");
+    setFormCustomerName("");
     setIsOpen(false);
 
     toast.success("Lead created successfully!");
@@ -739,31 +824,91 @@ function LeadsPage() {
                   <SelectValue placeholder="Select Source" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="WhatsApp">WhatsApp</SelectItem>
-                  <SelectItem value="LinkedIn">LinkedIn</SelectItem>
                   <SelectItem value="Instagram">Instagram</SelectItem>
-                  <SelectItem value="Reference Person">Reference Person</SelectItem>
+                  <SelectItem value="WhatsApp">WhatsApp</SelectItem>
+                  <SelectItem value="Referral">Referral</SelectItem>
+                  <SelectItem value="Staff Referral">Staff Referral</SelectItem>
+                  <SelectItem value="Existing Customer">Existing Customer</SelectItem>
+                  <SelectItem value="Shared Lead Form">Shared Lead Form</SelectItem>
+                  <SelectItem value="Website">Website</SelectItem>
+                  <SelectItem value="Facebook">Facebook</SelectItem>
+                  <SelectItem value="Walk-in">Walk-in</SelectItem>
+                  <SelectItem value="Phone Call">Phone Call</SelectItem>
+                  <SelectItem value="Other">Other</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
           </div>
 
-          {/* Conditional Person Inputs */}
-          {formSource === "Reference Person" && (
+          {/* Conditional Referral Inputs */}
+          {formSource === "Referral" && (
             <div className="grid grid-cols-2 gap-3 border p-3 rounded-lg bg-muted/40 animate-in fade-in slide-in-from-top-2 duration-200">
               <Field label="Referrer Name" required>
                 <Input 
-                  placeholder="Enter Name" 
+                  placeholder="Enter Referrer Name" 
                   value={formRefName} 
                   onChange={(e) => setFormRefName(e.target.value)} 
                 />
               </Field>
               <Field label="Referrer Phone" required>
                 <Input 
-                  placeholder="Enter Phone" 
+                  placeholder="Enter Referrer Phone" 
                   value={formRefPhone} 
                   onChange={(e) => setFormRefPhone(e.target.value)} 
                 />
+              </Field>
+            </div>
+          )}
+
+          {/* Conditional Staff Referral Inputs */}
+          {formSource === "Staff Referral" && (
+            <div className="border p-3 rounded-lg bg-muted/40 animate-in fade-in slide-in-from-top-2 duration-200">
+              <Field label="Select Staff" required>
+                <Select value={formStaffName} onValueChange={setFormStaffName}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select working staff…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {staffList.map((s) => (
+                      <SelectItem key={s.id} value={s.name}>
+                        {s.name} ({s.designation || "Staff"})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+          )}
+
+          {/* Conditional Existing Customer Inputs */}
+          {formSource === "Existing Customer" && (
+            <div className="border p-3 rounded-lg bg-muted/40 animate-in fade-in slide-in-from-top-2 duration-200">
+              <Field label="Select Customer" required>
+                <Select 
+                  value={formCustomerName} 
+                  onValueChange={(val) => {
+                    setFormCustomerName(val);
+                    const selectedCust = customerList.find(c => c.name === val);
+                    if (selectedCust) {
+                      setFormName(selectedCust.name);
+                      setFormPhone(selectedCust.phone);
+                      if (selectedCust.address) {
+                        setFormAddress(selectedCust.address);
+                      }
+                    }
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select existing customer…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {customerList.map((c) => (
+                      <SelectItem key={c.id} value={c.name}>
+                        {c.name} {c.phone ? `(${c.phone})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
             </div>
           )}
@@ -872,7 +1017,7 @@ function LeadsPage() {
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search customer, phone..."
+              placeholder="Search customer, phone, source..."
               className="h-10 rounded-full border-border/70 pl-9"
             />
           </div>
@@ -935,6 +1080,26 @@ function LeadsPage() {
                 <SelectItem value="Converted">Converted</SelectItem>
                 <SelectItem value="Not Interested">Not Interested</SelectItem>
                 <SelectItem value="Lost">Lost</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={sourceFilter} onValueChange={setSourceFilter}>
+              <SelectTrigger className="h-10 w-full sm:w-40 bg-background">
+                <SelectValue placeholder="Source" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Sources</SelectItem>
+                <SelectItem value="Walk-in">Walk-in</SelectItem>
+                <SelectItem value="Instagram">Instagram</SelectItem>
+                <SelectItem value="Facebook">Facebook</SelectItem>
+                <SelectItem value="WhatsApp">WhatsApp</SelectItem>
+                <SelectItem value="Website">Website</SelectItem>
+                <SelectItem value="Referral">Referral</SelectItem>
+                <SelectItem value="Staff Referral">Staff Referral</SelectItem>
+                <SelectItem value="Existing Customer">Existing Customer</SelectItem>
+                <SelectItem value="Shared Lead Form">Shared Lead Form</SelectItem>
+                <SelectItem value="Phone Call">Phone Call</SelectItem>
+                <SelectItem value="Other">Other</SelectItem>
               </SelectContent>
             </Select>
 
@@ -1014,8 +1179,8 @@ function LeadsPage() {
                 <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3">SL.No</th>
                   <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Address</th>
                   <th className="px-4 py-3">Product Info</th>
+                  <th className="px-4 py-3">Source</th>
                   <th className="px-4 py-3">Next Follow-up</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
@@ -1029,8 +1194,8 @@ function LeadsPage() {
                       <div className="font-semibold">{r.customer}</div>
                       <div className="text-xs text-muted-foreground">{r.phone}</div>
                     </td>
-                    <td className="px-4 py-4 max-w-[280px] text-muted-foreground">{r.address}</td>
-                    <td className="px-4 py-4">{r.product}</td>
+                    <td className="px-4 py-4 max-w-[280px] text-muted-foreground">{r.product}</td>
+                    <td className="px-4 py-4 text-muted-foreground">{r.source || "Walk-in"}</td>
                     <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.followUp}</td>
                     <td className="px-4 py-4">
                       <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
@@ -1074,8 +1239,8 @@ function LeadsPage() {
                     {/* Product & Followup info */}
                     <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
                       <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Product Interest</span>
-                        <span className="font-medium text-slate-850 dark:text-slate-200">{r.product}</span>
+                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Source</span>
+                        <span className="font-medium text-slate-850 dark:text-slate-200">{r.source || "Walk-in"}</span>
                       </div>
                       <div>
                         <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Next Follow-up</span>
