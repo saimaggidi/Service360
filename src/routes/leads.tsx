@@ -337,10 +337,16 @@ function LeadsPage() {
 
   // Leads list loaded from local storage
   const [rows, setRows] = useState<LeadRow[]>(() => {
-    if (typeof window === "undefined") return leadRows.filter((x: any) => x.status !== "Converted");
+    if (typeof window === "undefined") return leadRows.filter((x: any) => x && x.status !== "Converted");
     const saved = localStorage.getItem("leads_list");
-    const parsed = saved ? JSON.parse(saved) : leadRows;
-    return parsed.filter((x: any) => x.status !== "Converted");
+    let parsed = leadRows;
+    try {
+      parsed = saved ? JSON.parse(saved) : leadRows;
+    } catch (e) {
+      parsed = leadRows;
+    }
+    const finalArray = Array.isArray(parsed) ? parsed : leadRows;
+    return finalArray.filter((x: any) => x && x.status !== "Converted");
   });
 
   // Drawer Form States

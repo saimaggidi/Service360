@@ -34,6 +34,7 @@ import {
   PhoneCall,
   CheckCircle,
   History,
+  Tag,
 } from "lucide-react";
 import { customers } from "@/lib/mock-data";
 
@@ -162,6 +163,41 @@ const productCatalog = [
   "Aqua Fresh EP RO+UV"
 ];
 
+// Helper to parse product interest list strings containing optional quantities (e.g. "Aqua Bliss (x2)")
+const parseProductString = (prodStr: string) => {
+  if (!prodStr) return [];
+  return prodStr.split(",").map(p => {
+    const trimP = p.trim();
+    const match = trimP.match(/^(.*?)\s*\(x(\d+)\)$/);
+    if (match) {
+      return { name: match[1], quantity: parseInt(match[2], 10) };
+    }
+    return { name: trimP, quantity: 1 };
+  }).filter(item => item.name);
+};
+
+// Helper to convert parsed product rows back to a string list
+const stringifyProducts = (products: { name: string; quantity: number }[]) => {
+  return products.map(p => p.quantity > 1 ? `${p.name} (x${p.quantity})` : p.name).join(", ");
+};
+
+const productDatabase = [
+  { name: "Aqua Peral Copper RO+CAA", mrp: 18500 },
+  { name: "Aqua Grand+ RO UV UF", mrp: 16000 },
+  { name: "Aqua Bliss RO+UV", mrp: 14500 },
+  { name: "Aqua Active Copper RO+UV", mrp: 17500 },
+  { name: "Aqua Fresh EP RO+UV", mrp: 15500 }
+];
+
+const calculateTotalMrp = (prodStr: string) => {
+  const parsed = parseProductString(prodStr);
+  return parsed.reduce((sum, item) => {
+    const dbProd = productDatabase.find(p => p.name === item.name);
+    const unitMrp = dbProd ? dbProd.mrp : 0;
+    return sum + (unitMrp * item.quantity);
+  }, 0);
+};
+
 export const Route = createFileRoute("/leads_/$id")({
   loader: ({ params }) => {
     return { leadId: params.id };
@@ -189,6 +225,8 @@ function LeadProfilePage() {
   // Workspace Tab selection
   const [workspaceTab, setWorkspaceTab] = useState<"actions" | "history">("actions");
 
+  const totalCatalogMrp = lead ? calculateTotalMrp(lead.product) : 0;
+
   // Note Form State
   const [newNote, setNewNote] = useState("");
   const [newNoteType, setNewNoteType] = useState<"note" | "call">("note");
@@ -202,6 +240,7 @@ function LeadProfilePage() {
   const [editAddress, setEditAddress] = useState("");
   const [editSource, setEditSource] = useState("WhatsApp");
   const [editDealValue, setEditDealValue] = useState("");
+  const [editSpecialRequirements, setEditSpecialRequirements] = useState("");
 
   // Follow-up Scheduler States
   const [schedulerDate, setSchedulerDate] = useState("");
@@ -213,6 +252,7 @@ function LeadProfilePage() {
 
   // Product addition dropdown state
   const [selectedCatalogProduct, setSelectedCatalogProduct] = useState(productCatalog[0]);
+  const [selectedCatalogQty, setSelectedCatalogQty] = useState(1);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -247,10 +287,16 @@ function LeadProfilePage() {
   const syncToLeadsList = (updatedLead: any) => {
     if (typeof window === "undefined") return;
     const savedList = localStorage.getItem("leads_list");
-    let list = savedList ? JSON.parse(savedList) : [];
+    let parsed = [];
+    try {
+      parsed = savedList ? JSON.parse(savedList) : [];
+    } catch (e) {
+      parsed = [];
+    }
+    let list = Array.isArray(parsed) ? parsed : [];
     
     // Find index or create placeholder
-    const idx = list.findIndex((x: any) => x.id === updatedLead.id);
+    const idx = list.findIndex((x: any) => x && x.id === updatedLead.id);
     const listItem = {
       id: updatedLead.id,
       sl: idx !== -1 ? list[idx].sl : String(list.length + 1).padStart(2, "0"),
@@ -313,6 +359,7 @@ function LeadProfilePage() {
     setEditAddress(lead.address);
     setEditSource(lead.source);
     setEditDealValue(String(lead.dealValue || 20000));
+    setEditSpecialRequirements(lead.specialRequirements || "");
     setIsEditingDetails(true);
   };
 
@@ -333,6 +380,7 @@ function LeadProfilePage() {
       address: editAddress.trim(),
       source: editSource.trim(),
       dealValue: Number(editDealValue) || 20000,
+      specialRequirements: editSpecialRequirements.trim(),
       notes: [
         {
           activity_id: `ACT-${lead.id}-${Date.now()}`,
@@ -352,17 +400,22 @@ function LeadProfilePage() {
     setIsEditingDetails(false);
     toast.success("Profile information updated");
   };
-
   // Action: Add Product Tag
   const handleAddProduct = () => {
-    const currentProducts = lead.product ? lead.product.split(",").map((x: any) => x.trim()).filter(Boolean) : [];
-    if (currentProducts.includes(selectedCatalogProduct)) {
-      toast.warning("Product interest is already added");
-      return;
+    const parsed = parseProductString(lead.product);
+    const existingIndex = parsed.findIndex(p => p.name === selectedCatalogProduct);
+    
+    if (existingIndex !== -1) {
+      // Update quantity
+      parsed[existingIndex].quantity = selectedCatalogQty;
+      toast.success(`Updated "${selectedCatalogProduct}" quantity to ${selectedCatalogQty}`);
+    } else {
+      // Add new
+      parsed.push({ name: selectedCatalogProduct, quantity: selectedCatalogQty });
+      toast.success(`Added "${selectedCatalogProduct}" with quantity ${selectedCatalogQty}`);
     }
 
-    const updatedProducts = [...currentProducts, selectedCatalogProduct];
-    const productsString = updatedProducts.join(", ");
+    const productsString = stringifyProducts(parsed);
 
     const updatedLead = {
       ...lead,
@@ -373,8 +426,8 @@ function LeadProfilePage() {
           lead_id: lead.id,
           activity_type: "PRODUCT_INTEREST",
           action: "ADDED",
-          description: `Added product interest: "${selectedCatalogProduct}".`,
-          new_value: selectedCatalogProduct,
+          description: `Updated product interest: "${selectedCatalogProduct}" (Qty: ${selectedCatalogQty}).`,
+          new_value: `${selectedCatalogProduct} (x${selectedCatalogQty})`,
           reference_type: "PRODUCT",
           reference_id: selectedCatalogProduct,
           performed_by: "USER_ID",
@@ -386,14 +439,13 @@ function LeadProfilePage() {
 
     saveLead(updatedLead);
     syncToLeadsList(updatedLead);
-    toast.success("Product interest added");
   };
 
   // Action: Remove Product Tag
   const handleRemoveProduct = (prodName: string) => {
-    const currentProducts = lead.product ? lead.product.split(",").map((x: any) => x.trim()).filter(Boolean) : [];
-    const updatedProducts = currentProducts.filter((x: string) => x !== prodName);
-    const productsString = updatedProducts.join(", ");
+    const parsed = parseProductString(lead.product);
+    const updatedProducts = parsed.filter(p => p.name !== prodName);
+    const productsString = stringifyProducts(updatedProducts);
 
     const updatedLead = {
       ...lead,
@@ -417,7 +469,7 @@ function LeadProfilePage() {
 
     saveLead(updatedLead);
     syncToLeadsList(updatedLead);
-    toast.info("Product interest removed");
+    toast.info(`Removed "${prodName}" from interests`);
   };
 
   // Action: Schedule Follow-up Call
@@ -715,6 +767,11 @@ function LeadProfilePage() {
                       <Textarea value={editAddress} onChange={(e) => setEditAddress(e.target.value)} rows={2} className="text-xs resize-none" />
                     </div>
 
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase text-muted-foreground">Special Requirements</label>
+                      <Textarea value={editSpecialRequirements} onChange={(e) => setEditSpecialRequirements(e.target.value)} rows={2} className="text-xs resize-none" />
+                    </div>
+
                     <div className="flex gap-2 justify-end pt-2 border-t">
                       <Button variant="outline" size="sm" onClick={() => setIsEditingDetails(false)} className="h-8 text-xs">
                         Cancel
@@ -734,6 +791,16 @@ function LeadProfilePage() {
                         <a href={`tel:${lead.phone}`} className="text-xs font-bold text-foreground hover:underline">
                           {lead.phone}
                         </a>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <Tag className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Total Catalog MRP (Worth)</span>
+                        <span className="text-xs font-black text-slate-800">
+                          ₹ {totalCatalogMrp ? totalCatalogMrp.toLocaleString("en-IN") : "0"}
+                        </span>
                       </div>
                     </div>
 
@@ -763,6 +830,16 @@ function LeadProfilePage() {
                       </div>
                     </div>
 
+                    <div className="flex items-start gap-3 border-t pt-3">
+                      <FileText className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                      <div className="space-y-0.5 w-full">
+                        <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Special Requirements / Prefs</span>
+                        <p className="text-xs text-slate-700 leading-relaxed font-medium bg-slate-50 p-2.5 rounded-lg border border-slate-200 mt-1">
+                          {lead.specialRequirements || "—"}
+                        </p>
+                      </div>
+                    </div>
+
                     <div className="flex justify-between items-center text-[10px] text-muted-foreground border-t pt-2 px-1">
                       <span>Created Date</span>
                       <span className="font-mono font-bold text-slate-700">{lead.createdDate}</span>
@@ -786,13 +863,18 @@ function LeadProfilePage() {
                   <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">Current Interest List:</span>
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {lead.product ? (
-                      lead.product.split(",").map((p: string) => p.trim()).filter(Boolean).map((p: string, idx: number) => (
-                        <Badge key={idx} variant="secondary" className="pr-1 gap-1 text-[11px] font-semibold py-1 border border-border shadow-sm">
-                          {p}
+                      parseProductString(lead.product).map((item: { name: string; quantity: number }, idx: number) => (
+                        <Badge key={idx} variant="secondary" className="pr-1 gap-1 text-[11px] font-semibold py-1 border border-border shadow-sm flex items-center">
+                          <span>{item.name}</span>
+                          {item.quantity > 1 && (
+                            <span className="bg-primary/10 text-primary text-[9px] font-extrabold px-1.5 py-0.5 rounded-full">
+                              x{item.quantity}
+                            </span>
+                          )}
                           <button
                             type="button"
-                            onClick={() => handleRemoveProduct(p)}
-                            className="p-0.5 rounded-full hover:bg-destructive hover:text-white transition-colors"
+                            onClick={() => handleRemoveProduct(item.name)}
+                            className="p-0.5 rounded-full hover:bg-destructive hover:text-white transition-colors ml-0.5"
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -810,12 +892,20 @@ function LeadProfilePage() {
                     <select
                       value={selectedCatalogProduct}
                       onChange={(e) => setSelectedCatalogProduct(e.target.value)}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+                      className="flex h-9 flex-1 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
                     >
                       {productCatalog.map((p) => (
                         <option key={p} value={p}>{p}</option>
                       ))}
                     </select>
+                    <Input
+                      type="number"
+                      min="1"
+                      value={selectedCatalogQty}
+                      onChange={(e) => setSelectedCatalogQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      className="w-16 h-9 text-xs"
+                      title="Quantity"
+                    />
                     <Button size="sm" onClick={handleAddProduct} className="h-9 shrink-0 gap-1 font-bold">
                       <Plus className="h-3.5 w-3.5" />
                       Add
