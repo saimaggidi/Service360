@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -26,7 +27,12 @@ import {
   Clock,
   HelpCircle,
   Plus,
-  Trash2
+  Trash2,
+  ZoomIn,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Eye
 } from "lucide-react";
 
 export const Route = createFileRoute("/leads_/public-form")({
@@ -42,36 +48,103 @@ export const Route = createFileRoute("/leads_/public-form")({
   component: PublicLeadFormPage,
 });
 
+
+
 const productDatabase = [
   { 
     name: "Aqua Peral Copper RO+CAA", 
     mrp: 18500, 
     description: "Advanced active copper charger with alkaline pH balancing booster.",
-    badge: "Best Seller"
+    badge: "Best Seller",
+    images: [
+      "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1523362628745-0c100150b504?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=80"
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV + UF + CAA" },
+      { label: "Storage Capacity", value: "8 Litres" },
+      { label: "Body Material", value: "ABS Food-Grade Plastic" },
+      { label: "Filter Stages", value: "7 Stages of Purification" },
+      { label: "Copper Charger", value: "Active Copper Alkaline Booster" }
+    ]
   },
   { 
     name: "Aqua Grand+ RO UV UF", 
     mrp: 16000, 
     description: "Double purification technology with active mineral retention control.",
-    badge: "Popular"
+    badge: "Popular",
+    images: [
+      "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1618575135303-a2d0046bbdcb?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1542013936693-8848e57423e3?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1576086213369-97a306d36557?w=800&auto=format&fit=crop&q=80"
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV + UF" },
+      { label: "Storage Capacity", value: "9 Litres" },
+      { label: "Body Material", value: "High-Grade Engineered Plastic" },
+      { label: "Filter Stages", value: "6 Stages of Purification" },
+      { label: "Mineral Guard", value: "Active Mineral Retention Control" }
+    ]
   },
   { 
     name: "Aqua Bliss RO+UV", 
     mrp: 14500, 
     description: "Compact wall-mount design optimal for low TDS input sources.",
-    badge: "Eco-friendly"
+    badge: "Eco-friendly",
+    images: [
+      "https://images.unsplash.com/photo-1527018601619-a508a2be00cd?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1585518419759-7fe2e0f34e25?w=800&auto=format&fit=crop&q=80"
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV" },
+      { label: "Storage Capacity", value: "7 Litres" },
+      { label: "Body Material", value: "ABS Food-Grade Plastic" },
+      { label: "Filter Stages", value: "5 Stages of Purification" },
+      { label: "Mount Type", value: "Wall Mount / Countertop" }
+    ]
   },
   { 
     name: "Aqua Active Copper RO+UV", 
     mrp: 17500, 
     description: "Triple active copper charging nodes for enriched mineral health.",
-    badge: "New"
+    badge: "New",
+    images: [
+      "https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1600585154363-67eb9e2e2099?w=800&auto=format&fit=crop&q=80"
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV + Active Copper" },
+      { label: "Storage Capacity", value: "8 Litres" },
+      { label: "Body Material", value: "ABS Food-Grade Plastic" },
+      { label: "Filter Stages", value: "6 Stages of Purification" },
+      { label: "Copper Charger", value: "Triple Active Copper Nodes" }
+    ]
   },
   { 
     name: "Aqua Fresh EP RO+UV", 
     mrp: 15500, 
     description: "High-capacity purification membrane for large family volumes.",
-    badge: "Heavy Duty"
+    badge: "Heavy Duty",
+    images: [
+      "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1576086213369-97a306d36557?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
+      "https://images.unsplash.com/photo-1585518419759-7fe2e0f34e25?w=800&auto=format&fit=crop&q=80"
+    ],
+    specs: [
+      { label: "Purification Tech", value: "Double RO + UV" },
+      { label: "Storage Capacity", value: "10 Litres" },
+      { label: "Body Material", value: "Heavy-Duty ABS Plastic" },
+      { label: "Filter Stages", value: "6 Stages of Purification" },
+      { label: "Flow Rate", value: "15 Litres / Hour" }
+    ]
   }
 ];
 
@@ -84,7 +157,8 @@ const promoCodes: Record<string, number> = {
 interface ProductRow {
   id: string;
   productName: string;
-  mrp: number;
+  mrp: number; // Unit MRP
+  quantity: number;
   offerPrice: string;
 }
 
@@ -93,7 +167,7 @@ function PublicLeadFormPage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [productRows, setProductRows] = useState<ProductRow[]>([
-    { id: "row-1", productName: "", mrp: 0, offerPrice: "" }
+    { id: "row-1", productName: "", mrp: 0, quantity: 1, offerPrice: "" }
   ]);
   const [promoCode, setPromoCode] = useState("");
   const [promoApplied, setPromoApplied] = useState(false);
@@ -102,13 +176,29 @@ function PublicLeadFormPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedLeadId, setSubmittedLeadId] = useState<string | null>(null);
 
+  const [activeLightboxProduct, setActiveLightboxProduct] = useState<{
+    name: string;
+    images: string[];
+    activeIndex: number;
+  } | null>(null);
+
+  const [infoModalProduct, setInfoModalProduct] = useState<{
+    name: string;
+    images: string[];
+    description: string;
+    mrp: number;
+    badge: string;
+    specs: { label: string; value: string }[];
+    activeIndex: number;
+  } | null>(null);
+
   // Totals calculations
-  const totalMrp = productRows.reduce((sum, r) => sum + r.mrp, 0);
+  const totalMrp = productRows.reduce((sum, r) => sum + (r.mrp * r.quantity), 0);
   const discountedPrice = totalMrp ? Math.round(totalMrp * (1 - discountPercent)) : 0;
   
   const totalOfferedPrice = productRows.reduce((sum, r) => {
-    // If specific row has offer price, use it; otherwise fallback to row's mrp with promo discount
-    const priceVal = r.offerPrice ? Number(r.offerPrice) : Math.round(r.mrp * (1 - discountPercent));
+    // If specific row has offer price, use it; otherwise fallback to row's subtotal mrp with promo discount
+    const priceVal = r.offerPrice ? Number(r.offerPrice) : Math.round((r.mrp * r.quantity) * (1 - discountPercent));
     return sum + priceVal;
   }, 0);
 
@@ -128,7 +218,7 @@ function PublicLeadFormPage() {
   const handleAddRow = () => {
     setProductRows([
       ...productRows,
-      { id: `row-${Date.now()}`, productName: "", mrp: 0, offerPrice: "" }
+      { id: `row-${Date.now()}`, productName: "", mrp: 0, quantity: 1, offerPrice: "" }
     ]);
   };
 
@@ -143,6 +233,13 @@ function PublicLeadFormPage() {
     const mrp = selectedProd ? selectedProd.mrp : 0;
     setProductRows(productRows.map(row => 
       row.id === rowId ? { ...row, productName, mrp } : row
+    ));
+  };
+
+  const handleQuantityChange = (rowId: string, qtyVal: string) => {
+    const quantity = Math.max(1, parseInt(qtyVal, 10) || 1);
+    setProductRows(productRows.map(row => 
+      row.id === rowId ? { ...row, quantity } : row
     ));
   };
 
@@ -183,12 +280,16 @@ function PublicLeadFormPage() {
       let currentLeads = [];
       try {
         const saved = localStorage.getItem("leads_list");
-        currentLeads = saved ? JSON.parse(saved) : [];
+        const parsed = saved ? JSON.parse(saved) : [];
+        currentLeads = Array.isArray(parsed) ? parsed : [];
       } catch (err) {
         currentLeads = [];
       }
 
-      const productsString = productRows.map(r => r.productName).join(", ");
+      const productsString = productRows.map(r => 
+        r.quantity > 1 ? `${r.productName} (x${r.quantity})` : r.productName
+      ).join(", ");
+      
       const finalPrice = totalOfferedPrice || discountedPrice || totalMrp;
 
       // Prepend new lead item
@@ -205,7 +306,7 @@ function PublicLeadFormPage() {
       };
 
       const rowsDetailNotes = productRows.map(r => 
-        `- ${r.productName}: Catalog MRP: ₹${r.mrp}, Budget: ₹${r.offerPrice || "Catalog Default"}`
+        `- ${r.productName} (Qty: ${r.quantity}): Unit MRP: ₹${r.mrp}, Row Total MRP: ₹${r.mrp * r.quantity}, Budget: ₹${r.offerPrice || "Catalog Default"}`
       ).join("\n");
 
       const newLeadDetail = {
@@ -219,6 +320,7 @@ function PublicLeadFormPage() {
         source: "Shared Lead Form",
         dealValue: finalPrice,
         createdDate: new Date().toISOString().split("T")[0],
+        specialRequirements: notes.trim(),
         notes: [
           {
             activity_id: `ACT-${newId}-${Date.now()}`,
@@ -251,14 +353,16 @@ function PublicLeadFormPage() {
     setName("");
     setPhone("");
     setAddress("");
-    setProductRows([{ id: "row-1", productName: "", mrp: 0, offerPrice: "" }]);
+    setProductRows([{ id: "row-1", productName: "", mrp: 0, quantity: 1, offerPrice: "" }]);
     setPromoCode("");
     setNotes("");
     setSubmittedLeadId(null);
   };
 
   if (submittedLeadId) {
-    const productsString = productRows.map(r => r.productName).join(", ");
+    const productsString = productRows.map(r => 
+      r.quantity > 1 ? `${r.productName} (x${r.quantity})` : r.productName
+    ).join(", ");
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans text-slate-800">
         <Card className="w-full max-w-lg border-slate-200 shadow-2xl bg-white animate-in zoom-in duration-300">
@@ -311,7 +415,7 @@ function PublicLeadFormPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 py-8 font-sans text-slate-800 relative">
-      <Card className="w-full max-w-2xl border-slate-200 shadow-2xl bg-white overflow-hidden relative">
+      <Card className="w-full max-w-3xl border-slate-200 shadow-2xl bg-white overflow-hidden relative">
         <div className="h-1.5 w-full bg-primary" />
         
         <CardHeader className="space-y-1.5 pb-6">
@@ -327,7 +431,7 @@ function PublicLeadFormPage() {
           </div>
           <CardTitle className="text-2xl font-extrabold text-slate-900 tracking-tight">Request a Quote & Demo</CardTitle>
           <CardDescription className="text-slate-500 text-sm">
-            Fill in your preferences, select purifier models and enter your offered budget details below.
+            Fill in your preferences, select purifier models, specify quantities, and enter offered budget details below.
           </CardDescription>
         </CardHeader>
 
@@ -395,70 +499,161 @@ function PublicLeadFormPage() {
               </div>
 
               <div className="space-y-3">
-                {productRows.map((row, index) => (
-                  <div key={row.id} className="flex flex-col md:flex-row md:items-end gap-3 p-3 bg-slate-50/50 border border-slate-100 rounded-lg animate-in slide-in-from-top-1 duration-155">
-                    
-                    {/* Model Select */}
-                    <div className="flex-1 space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-700">
-                        Product Model {productRows.length > 1 ? `#${index + 1}` : ""} <span className="text-rose-500">*</span>
-                      </Label>
-                      <Select 
-                        value={row.productName} 
-                        onValueChange={(val) => handleProductChange(row.id, val)}
-                      >
-                        <SelectTrigger className="bg-white border-slate-300 text-slate-900">
-                          <SelectValue placeholder="Select Product Model" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-white border-slate-200 text-slate-900">
-                          {productDatabase.map((p) => (
-                            <SelectItem key={p.name} value={p.name} className="hover:bg-slate-50 cursor-pointer">
-                              {p.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                {productRows.map((row, index) => {
+                  const rowSubtotal = row.mrp * row.quantity;
+                  const dbProd = productDatabase.find(p => p.name === row.productName);
+                  const firstImage = dbProd && dbProd.images ? dbProd.images[0] : null;
 
-                    {/* Readonly MRP */}
-                    <div className="w-full md:w-36 space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-700">
-                        Catalog MRP
-                      </Label>
-                      <div className="h-9 bg-slate-100 border border-slate-300 rounded-md px-3 flex items-center text-xs font-bold text-slate-550 select-none">
-                        {row.mrp ? `₹${row.mrp.toLocaleString()}` : "Select model"}
+                  return (
+                    <div key={row.id} className="flex flex-col gap-4 p-4 bg-slate-50/60 border border-slate-200/80 rounded-xl animate-in slide-in-from-top-1 duration-155">
+                      
+                      {/* Row 1: Dropdown + View Details Button */}
+                      <div className="w-full space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                          Product Model {productRows.length > 1 ? `#${index + 1}` : ""} <span className="text-rose-500">*</span>
+                        </Label>
+                        <div className="flex items-center gap-2.5 w-full">
+                          {/* Image preview box next to select trigger */}
+                          <div className="flex-shrink-0">
+                            {firstImage ? (
+                              <div
+                                onClick={() => {
+                                  if (dbProd && dbProd.images) {
+                                    setActiveLightboxProduct({
+                                      name: dbProd.name,
+                                      images: dbProd.images,
+                                      activeIndex: 0
+                                    });
+                                  }
+                                }}
+                                className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white cursor-pointer hover:border-primary/50 group transition-all"
+                                title="Click to view product image gallery"
+                              >
+                                <img
+                                  src={firstImage}
+                                  alt={row.productName}
+                                  className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                  <ZoomIn className="h-3 w-3 text-white" />
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="w-10 h-10 rounded-lg border border-dashed border-slate-300 bg-slate-100/50 flex flex-col items-center justify-center text-[8px] text-slate-400 font-semibold select-none">
+                                <ShoppingBag className="h-4.5 w-4.5 mb-0.5 text-slate-450" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex-1">
+                            <Select 
+                              value={row.productName} 
+                              onValueChange={(val) => handleProductChange(row.id, val)}
+                            >
+                              <SelectTrigger className="bg-white border-slate-300 text-slate-900 h-9 w-full">
+                                <SelectValue placeholder="Select Product Model">
+                                  {row.productName ? (
+                                    <div className="flex items-center gap-2">
+                                      <img 
+                                        src={productDatabase.find(p => p.name === row.productName)?.images[0]} 
+                                        className="w-5.5 h-5.5 rounded-md object-cover border border-slate-200" 
+                                      />
+                                      <span className="truncate font-semibold text-xs text-slate-800">{row.productName}</span>
+                                    </div>
+                                  ) : null}
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent className="bg-white border-slate-200 text-slate-900">
+                                {productDatabase.map((p) => (
+                                  <SelectItem key={p.name} value={p.name} className="hover:bg-slate-50 cursor-pointer">
+                                    <div className="flex items-center gap-2.5 py-0.5">
+                                      <img src={p.images[0]} className="w-7 h-7 rounded-md object-cover border border-slate-200" />
+                                      <span className="font-semibold text-xs text-slate-800">{p.name}</span>
+                                    </div>
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {row.productName && dbProd && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setInfoModalProduct({
+                                  name: dbProd.name,
+                                  images: dbProd.images,
+                                  description: dbProd.description,
+                                  mrp: dbProd.mrp,
+                                  badge: dbProd.badge,
+                                  specs: dbProd.specs || [],
+                                  activeIndex: 0
+                                });
+                              }}
+                              className="h-9 gap-1 font-bold shrink-0 text-xs border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Eye className="h-3.5 w-3.5 text-primary" />
+                              View Info
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Row 2: Quantity + Catalog MRP + Offered Price + Actions */}
+                      <div className="grid grid-cols-12 gap-3 items-end w-full pt-3 border-t border-slate-200/50">
+                        {/* Quantity input */}
+                        <div className="col-span-4 md:col-span-3 space-y-1.5">
+                          <Label className="text-xs font-semibold text-slate-700">Qty</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={row.quantity}
+                            onChange={(e) => handleQuantityChange(row.id, e.target.value)}
+                            className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
+                          />
+                        </div>
+
+                        {/* Readonly Subtotal MRP */}
+                        <div className="col-span-4 md:col-span-3 space-y-1.5">
+                          <Label className="text-xs font-semibold text-slate-700">Catalog MRP</Label>
+                          <div className="h-9 bg-slate-100 border border-slate-300 rounded-md px-3 flex items-center text-xs font-bold text-slate-600 select-none">
+                            {row.mrp ? `₹${rowSubtotal.toLocaleString()}` : "Select model"}
+                          </div>
+                        </div>
+
+                        {/* Offered Price */}
+                        <div className="col-span-4 md:col-span-4 space-y-1.5">
+                          <Label className="text-xs font-semibold text-slate-700">Offered Price (₹)</Label>
+                          <Input
+                            type="number"
+                            placeholder={row.mrp ? `Suggested: ₹${rowSubtotal}` : "Offered budget"}
+                            value={row.offerPrice}
+                            onChange={(e) => handleOfferPriceChange(row.id, e.target.value)}
+                            className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
+                          />
+                        </div>
+
+                        {/* Delete row action button */}
+                        {productRows.length > 1 && (
+                          <div className="col-span-12 md:col-span-2 flex justify-end">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleRemoveRow(row.id)}
+                              className="h-9 w-9 text-rose-500 hover:bg-rose-50 hover:text-rose-600 border border-transparent hover:border-rose-100 rounded-lg transition-all cursor-pointer"
+                              title="Delete row"
+                            >
+                              <Trash2 className="h-4.5 w-4.5" />
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     </div>
-
-                    {/* Offered Price */}
-                    <div className="w-full md:w-40 space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
-                        Offered Price (₹)
-                      </Label>
-                      <Input
-                        type="number"
-                        placeholder={row.mrp ? `Suggested: ₹${row.mrp}` : "Offered budget"}
-                        value={row.offerPrice}
-                        onChange={(e) => handleOfferPriceChange(row.id, e.target.value)}
-                        className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
-                      />
-                    </div>
-
-                    {/* Delete button (rendered only if > 1 row) */}
-                    {productRows.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleRemoveRow(row.id)}
-                        className="h-9 w-9 shrink-0 hover:bg-rose-50 hover:text-rose-600 text-slate-400 self-end md:mb-0"
-                        title="Remove product row"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Add Product Button */}
@@ -558,6 +753,231 @@ function PublicLeadFormPage() {
           </form>
         </CardContent>
       </Card>
+
+      {/* Lightbox Slider Modal */}
+      {activeLightboxProduct && (
+        <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex flex-col items-center justify-center p-4 md:p-6 animate-in fade-in duration-200">
+          
+          {/* Modal Header */}
+          <div className="w-full max-w-4xl flex items-center justify-between text-white pb-4 border-b border-white/10 mb-4 shrink-0">
+            <div>
+              <h3 className="text-lg font-bold tracking-tight">{activeLightboxProduct.name}</h3>
+              <p className="text-xs text-white/60">Image Gallery ({activeLightboxProduct.activeIndex + 1} of {activeLightboxProduct.images.length})</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setActiveLightboxProduct(null)}
+              className="text-white/80 hover:text-white hover:bg-white/15 h-9 w-9 rounded-full"
+            >
+              <X className="h-5 w-5" />
+            </Button>
+          </div>
+
+          {/* Main Slider Display Area */}
+          <div className="relative w-full max-w-4xl flex-1 flex items-center justify-center bg-black/40 rounded-2xl overflow-hidden border border-white/5">
+            
+            {/* Left arrow */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveLightboxProduct(prev => {
+                  if (!prev) return null;
+                  const newIndex = (prev.activeIndex - 1 + prev.images.length) % prev.images.length;
+                  return { ...prev, activeIndex: newIndex };
+                });
+              }}
+              className="absolute left-4 z-10 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white/90 hover:text-white transition-all border border-white/10 backdrop-blur-sm"
+            >
+              <ChevronLeft className="h-6 w-6" />
+            </button>
+
+            {/* Main Image */}
+            <img
+              src={activeLightboxProduct.images[activeLightboxProduct.activeIndex]}
+              alt={`${activeLightboxProduct.name} - slide ${activeLightboxProduct.activeIndex + 1}`}
+              className="max-h-[60vh] max-w-full object-contain rounded-xl shadow-2xl transition-all duration-300"
+            />
+
+            {/* Right arrow */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveLightboxProduct(prev => {
+                  if (!prev) return null;
+                  const newIndex = (prev.activeIndex + 1) % prev.images.length;
+                  return { ...prev, activeIndex: newIndex };
+                });
+              }}
+              className="absolute right-4 z-10 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white/90 hover:text-white transition-all border border-white/10 backdrop-blur-sm"
+            >
+              <ChevronRight className="h-6 w-6" />
+            </button>
+            
+          </div>
+
+          {/* Bottom Thumbnails and Pagination */}
+          <div className="w-full max-w-4xl py-4 shrink-0 flex flex-col items-center gap-3">
+            
+            {/* Dot Pagination indicators */}
+            <div className="flex gap-1.5">
+              {activeLightboxProduct.images.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => {
+                    setActiveLightboxProduct(prev => prev ? { ...prev, activeIndex: i } : null);
+                  }}
+                  className={cn(
+                    "w-2 h-2 rounded-full transition-all",
+                    activeLightboxProduct.activeIndex === i ? "bg-primary w-6" : "bg-white/40"
+                  )}
+                />
+              ))}
+            </div>
+
+            {/* Mini thumbnails selector */}
+            <div className="flex gap-2.5 pt-1 overflow-x-auto max-w-full pb-2">
+              {activeLightboxProduct.images.map((img, i) => (
+                <div
+                  key={i}
+                  onClick={() => {
+                    setActiveLightboxProduct(prev => prev ? { ...prev, activeIndex: i } : null);
+                  }}
+                  className={cn(
+                    "w-14 h-14 rounded-lg overflow-hidden border-2 cursor-pointer transition-all bg-white flex-shrink-0",
+                    activeLightboxProduct.activeIndex === i ? "border-primary scale-105" : "border-transparent opacity-60 hover:opacity-100"
+                  )}
+                >
+                  <img src={img} className="w-full h-full object-cover" />
+                </div>
+              ))}
+            </div>
+
+          </div>
+
+        </div>
+      )}
+
+      {/* Product Info / Specifications Modal */}
+      {infoModalProduct && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 md:p-6 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
+            
+            {/* Modal Header */}
+            <div className="p-4 border-b border-slate-105 flex items-center justify-between bg-slate-50/50">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-extrabold text-slate-900 tracking-tight">{infoModalProduct.name}</h3>
+                {infoModalProduct.badge && (
+                  <span className="bg-primary/10 text-primary text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">
+                    {infoModalProduct.badge}
+                  </span>
+                )}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setInfoModalProduct(null)}
+                className="h-8 w-8 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-full"
+              >
+                <X className="h-4.5 w-4.5" />
+              </Button>
+            </div>
+
+            {/* Scrollable Content */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              
+              {/* Top Banner Image Slider */}
+              <div className="relative w-full h-56 bg-slate-100 rounded-xl overflow-hidden border border-slate-200/60 group">
+                <img
+                  src={infoModalProduct.images[infoModalProduct.activeIndex]}
+                  alt={`${infoModalProduct.name} - spec ${infoModalProduct.activeIndex + 1}`}
+                  className="w-full h-full object-cover"
+                />
+                
+                {/* Arrow navigation */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInfoModalProduct(prev => {
+                      if (!prev) return null;
+                      const idx = (prev.activeIndex - 1 + prev.images.length) % prev.images.length;
+                      return { ...prev, activeIndex: idx };
+                    });
+                  }}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/80 hover:bg-white text-slate-800 border border-slate-200/50 shadow-sm backdrop-blur-sm transition-all"
+                >
+                  <ChevronLeft className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInfoModalProduct(prev => {
+                      if (!prev) return null;
+                      const idx = (prev.activeIndex + 1) % prev.images.length;
+                      return { ...prev, activeIndex: idx };
+                    });
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/80 hover:bg-white text-slate-800 border border-slate-200/50 shadow-sm backdrop-blur-sm transition-all"
+                >
+                  <ChevronRight className="h-4.5 w-4.5" />
+                </button>
+
+                {/* Dots indicator inside banner */}
+                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex gap-1 bg-black/25 px-2 py-1 rounded-full backdrop-blur-sm">
+                  {infoModalProduct.images.map((_, i) => (
+                    <div
+                      key={i}
+                      className={cn(
+                        "w-1.5 h-1.5 rounded-full transition-all",
+                        infoModalProduct.activeIndex === i ? "bg-white w-3" : "bg-white/50"
+                      )}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Description */}
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Description</span>
+                <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                  {infoModalProduct.description}
+                </p>
+              </div>
+
+              {/* Dynamic Specifications */}
+              <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Specifications (From Inventory)</span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {infoModalProduct.specs.map((s, idx) => (
+                    <div key={idx} className="bg-slate-50 border border-slate-150/70 p-2.5 rounded-lg flex flex-col gap-0.5">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase">{s.label}</span>
+                      <span className="text-xs font-semibold text-slate-800">{s.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex justify-between items-center shrink-0">
+              <div className="text-xs">
+                <span className="text-slate-400 font-medium">Standard MRP:</span>{" "}
+                <span className="font-extrabold text-slate-900 text-sm">₹{infoModalProduct.mrp.toLocaleString()}</span>
+              </div>
+              <Button
+                type="button"
+                onClick={() => setInfoModalProduct(null)}
+                className="bg-primary hover:bg-primary/95 text-white font-bold h-9 text-xs"
+              >
+                Done
+              </Button>
+            </div>
+
+          </div>
+        </div>
+      )}
     </div>
   );
 }
