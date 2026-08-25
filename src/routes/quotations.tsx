@@ -208,20 +208,13 @@ function QuotesPage() {
         </Button>
       }
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard
           label="Total Quotes"
           value={String(quotationRows.length)}
           hint="This month"
           icon={FileText}
           tone="primary"
-        />
-        <StatCard 
-          label="Sent" 
-          value={String(quotationRows.filter(r => r.status === "Sent").length)} 
-          hint="Active pipeline" 
-          icon={Send} 
-          tone="info" 
         />
         <StatCard 
           label="Approved" 
