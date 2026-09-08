@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState, useRouter } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   Users,
@@ -32,6 +32,10 @@ import {
   ClipboardList,
   FileCheck,
   AlertCircle,
+  Warehouse,
+  Gift,
+  Target,
+  ReceiptText,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -42,9 +46,9 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
+  SidebarMenuItem,
   SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
   SidebarInset,
@@ -66,10 +70,25 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-const nav = [
+interface NavItem {
+  title: string;
+  url: string;
+  icon: any;
+  permission?: PermissionKey;
+}
+
+interface NavSection {
+  label: string;
+  items: NavItem[];
+}
+
+const nav: NavSection[] = [
   {
     label: "Overview",
-    items: [{ title: "Dashboard", url: "/", icon: LayoutDashboard }],
+    items: [
+      { title: "Dashboard", url: "/", icon: LayoutDashboard },
+      { title: "Summary", url: "/summary", icon: TrendingUp }
+    ],
   },
   {
     label: "Sales & CRM",
@@ -79,6 +98,9 @@ const nav = [
       { title: "Sales", url: "/sales", icon: BarChart3, permission: "view_leads" },
       { title: "Quotations", url: "/quotations", icon: FileText, permission: "view_leads" },
       { title: "Billing", url: "/billing", icon: Receipt, permission: "generate_invoices" },
+      { title: "Credit Notes", url: "/credit-notes", icon: ReceiptText, permission: "generate_invoices" },
+      { title: "Referrals", url: "/referrals", icon: Gift, permission: "view_leads" },
+      { title: "Follow ups", url: "/follow-ups", icon: PhoneCall, permission: "view_leads" },
     ],
   },
   {
@@ -108,16 +130,18 @@ const nav = [
       { title: "EMI", url: "/emi", icon: Banknote, permission: "view_ledger" },
       { title: "Expenses", url: "/expenses", icon: Wallet, permission: "approve_expenses" },
       { title: "Purchase", url: "/purchase", icon: ShoppingCart, permission: "view_stock" },
+      { title: "Suppliers", url: "/suppliers", icon: Warehouse, permission: "view_stock" },
       { title: "Request Order", url: "/request-order", icon: FileCheck, permission: "view_stock" },
     ],
   },
   {
     label: "Admin",
     items: [
-      { title: "Technicians", url: "/technicians", icon: HardHat, permission: "manage_users" },
+      { title: "Staff List", url: "/staff-list", icon: Users, permission: "manage_users" },
       { title: "Users & Roles", url: "/users", icon: UserCog, permission: "manage_users" },
       { title: "Masters", url: "/masters", icon: Database, permission: "edit_masters" },
       { title: "Reports", url: "/reports", icon: BarChart3, permission: "view_audit_trail" },
+      { title: "Staff Performance", url: "/performance", icon: Target, permission: "view_audit_trail" },
       { title: "Audit Trail", url: "/audit", icon: History, permission: "view_audit_trail" },
       { title: "Settings", url: "/settings", icon: Settings, permission: "erp_config" },
     ],
@@ -220,7 +244,18 @@ export function AppShell({
   subtitle?: string;
   actions?: React.ReactNode;
 }) {
+  const router = useRouter();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
+  const [isAuthChecking, setIsAuthChecking] = useState(true);
+
+  useEffect(() => {
+    const isLoggedIn = localStorage.getItem("service360_is_logged_in") === "true";
+    if (!isLoggedIn) {
+      router.navigate({ to: "/login" });
+    } else {
+      setIsAuthChecking(false);
+    }
+  }, [router]);
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -233,6 +268,14 @@ export function AppShell({
       window.removeEventListener("rbac-user-changed", handleUpdate);
     };
   }, []);
+
+  if (isAuthChecking) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-background">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
@@ -314,6 +357,18 @@ export function AppShell({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     onClick={() => {
+                      localStorage.setItem("service360_is_logged_in", "false");
+                      toast.info("Logged out successfully");
+                      router.navigate({ to: "/login" });
+                    }}
+                    className="text-destructive font-semibold text-xs cursor-pointer justify-center"
+                  >
+                    Log Out
+                  </DropdownMenuItem>
+                  
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem 
+                    onClick={() => {
                       setActiveUser({
                         id: "USR-001",
                         name: "Anand Krishnan",
@@ -323,7 +378,7 @@ export function AppShell({
                       });
                       toast.info("Emulation context reset to default system Administrator.");
                     }}
-                    className="text-destructive font-medium text-xs cursor-pointer justify-center"
+                    className="text-muted-foreground font-medium text-[10px] cursor-pointer justify-center"
                   >
                     Reset to Administrator
                   </DropdownMenuItem>
