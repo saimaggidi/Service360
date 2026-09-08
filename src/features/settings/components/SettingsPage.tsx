@@ -1,0 +1,243 @@
+import { useRouter, useSearch } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
+import { AppShell } from "@/components/app-shell";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import {
+  Settings,
+  Building,
+  CreditCard,
+  Lock,
+  LogOut,
+  Sliders,
+  BellRing,
+  Globe,
+  Database,
+  CloudLightning,
+  UserCheck,
+} from "lucide-react";
+import { getActiveUser } from "@/lib/permissions";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+
+
+export function SettingsPage() {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState(() => getActiveUser());
+
+  // Company states
+  const [companyName, setCompanyName] = useState("Service360 Pvt. Ltd.");
+  const [companyGst, setCompanyGst] = useState("29AAACS1234F1Z5");
+  const [companyEmail, setCompanyEmail] = useState("ops@service360.in");
+  const [companyPhone, setCompanyPhone] = useState("+91 80 4567 8901");
+  const [invoicePrefix, setInvoicePrefix] = useState("INV-");
+  const [gstRate, setGstRate] = useState("18");
+
+  // Toggle states
+  const [enableSms, setEnableSms] = useState(true);
+  const [enableWhatsApp, setEnableWhatsApp] = useState(true);
+  const [auditLogs, setAuditLogs] = useState(true);
+  const [autoBackup, setAutoBackup] = useState(false);
+
+  const handleSaveSettings = () => {
+    toast.success("ERP system parameters updated successfully!");
+  };
+
+  const handleLogout = () => {
+    localStorage.setItem("service360_is_logged_in", "false");
+    toast.info("Logged out successfully");
+    router.navigate({ to: "/login" });
+  };
+
+  return (
+    <AppShell
+      title="ERP System Settings"
+      subtitle="Configure enterprise parameters, taxation, branch billing patterns, and session controls"
+    >
+      <div className="mt-4">
+        <Tabs defaultValue="general" className="w-full">
+          <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 p-1 border">
+            <TabsTrigger value="general" className="gap-1.5 py-2 px-3 text-xs"><Building className="h-3.5 w-3.5" /> General Organization</TabsTrigger>
+            <TabsTrigger value="billing" className="gap-1.5 py-2 px-3 text-xs"><CreditCard className="h-3.5 w-3.5" /> Billing & GST</TabsTrigger>
+            <TabsTrigger value="notifications" className="gap-1.5 py-2 px-3 text-xs"><BellRing className="h-3.5 w-3.5" /> SMS & Alert Triggers</TabsTrigger>
+            <TabsTrigger value="security" className="gap-1.5 py-2 px-3 text-xs"><Lock className="h-3.5 w-3.5" /> Access & Security</TabsTrigger>
+          </TabsList>
+
+          {/* TAB 1: General Settings */}
+          <TabsContent value="general" className="mt-4 space-y-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardHeader>
+                <CardTitle className="text-base font-bold">Company Profile Settings</CardTitle>
+                <CardDescription className="text-xs">Setup organization identity used across billings and correspondence.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="org-name" className="text-xs font-semibold">Registered Company Name</Label>
+                    <Input id="org-name" value={companyName} onChange={e => setCompanyName(e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="org-gst" className="text-xs font-semibold">GSTIN Identification Code</Label>
+                    <Input id="org-gst" value={companyGst} onChange={e => setCompanyGst(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="org-email" className="text-xs font-semibold">Support Desk Email</Label>
+                    <Input id="org-email" type="email" value={companyEmail} onChange={e => setCompanyEmail(e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="org-phone" className="text-xs font-semibold">Office Hotlines</Label>
+                    <Input id="org-phone" value={companyPhone} onChange={e => setCompanyPhone(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <Button size="sm" onClick={handleSaveSettings}>Save General Config</Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 2: Billing & GST settings */}
+          <TabsContent value="billing" className="mt-4 space-y-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardHeader>
+                <CardTitle className="text-base font-bold">Taxation & Transaction Parameters</CardTitle>
+                <CardDescription className="text-xs">Define invoice sequences and tax percentages globally.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Default Billing GST Rate (%)</Label>
+                    <Select value={gstRate} onValueChange={setGstRate}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="GST Rate" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="0">0% (Exempt)</SelectItem>
+                        <SelectItem value="5">5% (Essential Spares)</SelectItem>
+                        <SelectItem value="12">12% (Standard Services)</SelectItem>
+                        <SelectItem value="18">18% (Standard CGST/SGST)</SelectItem>
+                        <SelectItem value="28">28% (Luxury Parts)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="inv-prefix" className="text-xs font-semibold">Invoice Sequence Prefix</Label>
+                    <Input id="inv-prefix" value={invoicePrefix} onChange={e => setInvoicePrefix(e.target.value)} />
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <Button size="sm" onClick={handleSaveSettings}>Apply Billing Changes</Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 3: SMS alerts & notifications */}
+          <TabsContent value="notifications" className="mt-4 space-y-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardHeader>
+                <CardTitle className="text-base font-bold">Dispatch & Alert Triggers</CardTitle>
+                <CardDescription className="text-xs">Manage automated customer notifications on ticket assign or completion.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/20">
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold block">Auto SMS Notifications</span>
+                    <span className="text-[10px] text-muted-foreground">Send SMS status to customer when dispatching technicians.</span>
+                  </div>
+                  <Switch checked={enableSms} onCheckedChange={setEnableSms} />
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/20">
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold block">WhatsApp PDF Invoice share</span>
+                    <span className="text-[10px] text-muted-foreground">Automatically trigger WhatsApp alerts with Invoice copy link on payment receipt.</span>
+                  </div>
+                  <Switch checked={enableWhatsApp} onCheckedChange={setEnableWhatsApp} />
+                </div>
+
+                <div className="pt-2">
+                  <Button size="sm" onClick={handleSaveSettings}>Save Alert Preferences</Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 4: Security & Logout settings */}
+          <TabsContent value="security" className="mt-4 space-y-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardHeader>
+                <CardTitle className="text-base font-bold">Role-Based Session Details</CardTitle>
+                <CardDescription className="text-xs">Verify your active credentials and ERP database backups.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4 text-xs bg-muted/30 border p-3 rounded-lg">
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Logged In Staff</span>
+                    <span className="font-semibold text-foreground">{currentUser.name}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">System Role Profile</span>
+                    <Badge variant="outline" className="mt-0.5 text-[9px] font-bold bg-primary/5 text-primary border-primary/20">
+                      {currentUser.role}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/20">
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold block">Security Audit Trails</span>
+                    <span className="text-[10px] text-muted-foreground">Keep timestamps audit history logs enabled for security compliance.</span>
+                  </div>
+                  <Switch checked={auditLogs} onCheckedChange={setAuditLogs} />
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/20">
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold block">Daily Automated Database Backups</span>
+                    <span className="text-[10px] text-muted-foreground">Export and backup ledger/customer tables to Cloud Storage at 11:59 PM.</span>
+                  </div>
+                  <Switch checked={autoBackup} onCheckedChange={setAutoBackup} />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Logout Box requested by the user */}
+            <Card className="border-destructive/30 shadow-[var(--shadow-elegant)] bg-rose-500/5">
+              <CardHeader>
+                <CardTitle className="text-base font-bold text-destructive flex items-center gap-1.5">
+                  <LogOut className="h-4 w-4" />
+                  ERP Session Actions
+                </CardTitle>
+                <CardDescription className="text-slate-600 dark:text-slate-400 text-xs">
+                  Terminate your active login session and log out of the command center application.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-2">
+                <Button 
+                  variant="destructive" 
+                  onClick={handleLogout} 
+                  className="font-bold flex items-center gap-1.5 cursor-pointer shadow-md shadow-destructive/15"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Log Out of Session
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </AppShell>
+  );
+}

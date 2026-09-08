@@ -1,0 +1,2312 @@
+import { Link, notFound, useLoaderData, useParams } from "@tanstack/react-router";
+import { useMemo, useState, useEffect } from "react";
+import { AppShell } from "@/components/app-shell";
+import { StatCard, StatusBadge, type Column, DataTable } from "@/components/data-primitives";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import {
+  allowanceHeads, attendanceLog, collectionLog, fieldTargets, findStaff, saveStaff, inr, leaveBalance, leaveLog,
+  officeTargets, payrollLog, servicesFor, staffTargetTrend, type CollectionRow, type PayrollRow,
+  type StaffService, type StaffMember,
+} from "@/lib/staff-data";
+import {
+  ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, IndianRupee, Mail, AlertCircle,
+  MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil,
+} from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
+
+
+
+const money = (n?: number) => (typeof n === "number" ? inr(n) : "—");
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3 border-b py-2 last:border-0">
+      <span className="text-xs uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="text-right text-sm font-medium">{value}</span>
+    </div>
+  );
+}
+
+export function StaffDetailPage() {
+  const loaderData = useLoaderData({ strict: false }) as any;
+  const params = useParams({ strict: false }) as any;
+  const staffId = loaderData?.staffId || params?.staffId || "";
+  const [member, setMember] = useState<StaffMember | null>(null);
+
+  useEffect(() => {
+    const found = findStaff(staffId);
+    if (found) {
+      setMember(found);
+    }
+  }, [staffId]);
+
+  const isField = member?.type === "field";
+  const services = useMemo(() => member ? servicesFor(member.id) : [], [member]);
+
+  // Tab view selector for Salary
+  const [salaryViewTab, setSalaryViewTab] = useState<"monthly" | "yearly">("monthly");
+
+  // Edit Staff Info States
+  const [isEditStaffInfoOpen, setIsEditStaffInfoOpen] = useState(false);
+  const [editJoinedOn, setEditJoinedOn] = useState("");
+  const [editReportsTo, setEditReportsTo] = useState("");
+  const [editBloodGroup, setEditBloodGroup] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editEmergency, setEditEmergency] = useState("");
+  const [editSkills, setEditSkills] = useState("");
+
+  // Edit Roster States
+  const [isEditRosterOpen, setIsEditRosterOpen] = useState(false);
+  const [editShift, setEditShift] = useState("");
+  const [editWorkingHours, setEditWorkingHours] = useState("");
+  const [editWeekOff, setEditWeekOff] = useState("");
+
+  // Edit Salary States
+  const [isEditSalaryOpen, setIsEditSalaryOpen] = useState(false);
+  const [editBasic, setEditBasic] = useState(0);
+  const [editHra, setEditHra] = useState(0);
+  const [editConveyance, setEditConveyance] = useState(0);
+  const [editIncentive, setEditIncentive] = useState(0);
+  const [editPf, setEditPf] = useState(0);
+  const [editAccount, setEditAccount] = useState("");
+  const [editIfsc, setEditIfsc] = useState("");
+  const [editPan, setEditPan] = useState("");
+  const [editUan, setEditUan] = useState("");
+
+  const handleSaveStaffInfo = () => {
+    if (!member) return;
+    const updated: StaffMember = {
+      ...member,
+      joinedOn: editJoinedOn,
+      reportsTo: editReportsTo,
+      bloodGroup: editBloodGroup,
+      address: editAddress,
+      emergency: editEmergency,
+      skills: editSkills.split(",").map(s => s.trim()).filter(Boolean)
+    };
+    saveStaff(updated);
+    setMember(updated);
+    setIsEditStaffInfoOpen(false);
+    toast.success("Staff details updated successfully!");
+  };
+
+  const handleSaveRoster = () => {
+    if (!member) return;
+    const updated: StaffMember = {
+      ...member,
+      shift: editShift,
+      workingHours: editWorkingHours,
+      weekOff: editWeekOff
+    };
+    saveStaff(updated);
+    setMember(updated);
+    setIsEditRosterOpen(false);
+    toast.success("Roster details updated successfully!");
+  };
+
+  const handleSaveSalary = () => {
+    if (!member) return;
+    const basicVal = Number(editBasic) || 0;
+    const hraVal = Number(editHra) || 0;
+    const convVal = Number(editConveyance) || 0;
+    const incVal = Number(editIncentive) || 0;
+    const pfVal = Number(editPf) || 0;
+    const ctcVal = (basicVal + hraVal + convVal + incVal - pfVal) * 12;
+
+    const updated: StaffMember = {
+      ...member,
+      salary: {
+        ctc: ctcVal,
+        basic: basicVal,
+        hra: hraVal,
+        conveyance: convVal,
+        incentive: incVal,
+        pf: pfVal,
+        account: editAccount.trim(),
+        ifsc: editIfsc.trim().toUpperCase(),
+        pan: editPan.trim().toUpperCase(),
+        uan: editUan.trim()
+      }
+    };
+    saveStaff(updated);
+    setMember(updated);
+    setIsEditSalaryOpen(false);
+    toast.success("Salary details updated successfully!");
+  };
+
+  const handleUpdateStatus = (newStatus: string) => {
+    if (!member) return;
+    const updated: StaffMember = {
+      ...member,
+      status: newStatus as any
+    };
+    saveStaff(updated);
+    setMember(updated);
+    toast.success(`Staff status updated to ${newStatus}`);
+  };
+
+  // Load custom targets from local storage
+  const [targetsList, setTargetsList] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(`staff_targets_${staffId}`);
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch (e) {
+          // Fall back to default
+        }
+      }
+    }
+    // Default targets
+    return isField ? [
+      { metric: "Installation Target", target: 30, achieved: 12, unit: "jobs" },
+      { metric: "AMC Maintenance", target: 15, achieved: 10, unit: "jobs" },
+      { metric: "New Leads Referred", target: 10, achieved: 4, unit: "leads" },
+      { metric: "Service Calls", target: 20, achieved: 14, unit: "calls" }
+    ] : [
+      { metric: "Admin Checklists", target: 50, achieved: 42, unit: "tasks" },
+      { metric: "Support Tickets Resolved", target: 100, achieved: 85, unit: "tickets" }
+    ];
+  });
+
+  // Set Target states
+  const [isSetTargetOpen, setIsSetTargetOpen] = useState(false);
+  const [targetMonth, setTargetMonth] = useState("2026-08");
+  
+  // Set form inputs
+  const [inputInstall, setInputInstall] = useState(30);
+  const [inputAmc, setInputAmc] = useState(15);
+  const [inputLeads, setInputLeads] = useState(10);
+  const [inputCalls, setInputCalls] = useState(20);
+  const [inputAdminChecklists, setInputAdminChecklists] = useState(50);
+  const [inputSupportTickets, setInputSupportTickets] = useState(100);
+
+  // Individual row target editing states
+  const [editingTarget, setEditingTarget] = useState<any | null>(null);
+  const [editTargetValue, setEditTargetValue] = useState(0);
+
+  // Selector for multiple field agents targets distribution
+  const [selectedOtherAgents, setSelectedOtherAgents] = useState<string[]>([]);
+  const otherSameTypeAgents = useMemo(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem("staff_list_data");
+      if (!saved) return [];
+      const rows = JSON.parse(saved);
+      const currentIsField = isField;
+      return rows
+        .filter((r: any) => {
+          const rIsField = r.staffType === "Field Agent" || r.type === "field";
+          return r.id !== staffId && rIsField === currentIsField;
+        })
+        .map((r: any) => ({ id: r.id, name: r.name }));
+    } catch (e) {
+      return [];
+    }
+  }, [staffId, isField]);
+
+  const handleSaveIndividualTarget = () => {
+    if (!editingTarget) return;
+    const updated = targetsList.map(t => {
+      if (t.metric === editingTarget.metric) {
+        return { ...t, target: Number(editTargetValue) || 0 };
+      }
+      return t;
+    });
+    localStorage.setItem(`staff_targets_${staffId}`, JSON.stringify(updated));
+    setTargetsList(updated);
+    setEditingTarget(null);
+    toast.success(`Target for ${editingTarget.metric} updated successfully!`);
+  };
+
+  const handleSaveTargets = () => {
+    let newTargets: any[] = [];
+    if (isField) {
+      newTargets = [
+        { metric: "Installation Target", target: Number(inputInstall) || 0, achieved: 0, unit: "jobs" },
+        { metric: "AMC Maintenance", target: Number(inputAmc) || 0, achieved: 0, unit: "jobs" },
+        { metric: "New Leads Referred", target: Number(inputLeads) || 0, achieved: 0, unit: "leads" },
+        { metric: "Service Calls", target: Number(inputCalls) || 0, achieved: 0, unit: "calls" }
+      ];
+    } else {
+      newTargets = [
+        { metric: "Admin Checklists", target: Number(inputAdminChecklists) || 0, achieved: 0, unit: "tasks" },
+        { metric: "Support Tickets Resolved", target: Number(inputSupportTickets) || 0, achieved: 0, unit: "tickets" }
+      ];
+    }
+
+    localStorage.setItem(`staff_targets_${staffId}`, JSON.stringify(newTargets));
+    setTargetsList(newTargets);
+
+    // Apply the same targets to selected other agents
+    selectedOtherAgents.forEach(agentId => {
+      localStorage.setItem(`staff_targets_${agentId}`, JSON.stringify(newTargets));
+    });
+
+    setIsSetTargetOpen(false);
+    setSelectedOtherAgents([]);
+    toast.success(`Targets updated successfully for ${targetMonth}${selectedOtherAgents.length > 0 ? ` (Applied to current agent and ${selectedOtherAgents.length} others)` : ""}!`);
+  };
+
+  // Date helpers (assuming Today is 2026-08-09)
+  const TODAY_STR = "2026-08-09";
+  const YESTERDAY_STR = "2026-08-08";
+
+  const todayServices = useMemo(() => services.filter(s => s.date === TODAY_STR), [services]);
+  const yesterdayServices = useMemo(() => services.filter(s => s.date === YESTERDAY_STR), [services]);
+  
+  // Last 7 days before today (2026-08-02 to 2026-08-08)
+  const lastWeekServices = useMemo(() => services.filter(s => {
+    const sTime = new Date(s.date).getTime();
+    const start = new Date("2026-08-02").getTime();
+    const end = new Date("2026-08-08").getTime();
+    return sTime >= start && sTime <= end;
+  }), [services]);
+
+  const futureScheduledCalls = useMemo(() => services.filter(s => {
+    return new Date(s.date).getTime() > new Date(TODAY_STR).getTime() && s.status === "Scheduled";
+  }), [services]);
+
+  // Count actual achievements from services log
+  const computedTargets = useMemo(() => {
+    const completedCount = services.filter(s => s.status === "Completed").length;
+    const amcCount = services.filter(s => s.status === "Completed" && s.type.toLowerCase().includes("amc")).length;
+    const installCount = services.filter(s => s.status === "Completed" && s.product.toLowerCase().includes("install")).length;
+    const leadCount = 4; // Mock lead referrals count
+
+    return targetsList.map(t => {
+      let achieved = t.achieved;
+      if (t.metric === "Installation Target") achieved = installCount || achieved;
+      if (t.metric === "AMC Maintenance") achieved = amcCount || achieved;
+      if (t.metric === "Service Calls") achieved = completedCount || achieved;
+      if (t.metric === "New Leads Referred") achieved = leadCount;
+      return { ...t, achieved };
+    });
+  }, [targetsList, services]);
+
+  // Month-wise historical performance
+  const monthPerformance = useMemo(() => {
+    const months = ["Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+    const monthIndexMap: Record<string, string> = {
+      "03": "Mar", "04": "Apr", "05": "May", "06": "Jun", "07": "Jul", "08": "Aug"
+    };
+
+    const stats = months.map(m => ({ month: m, paid: 0, warranty: 0, amc: 0, total: 0 }));
+
+    services.forEach(s => {
+      const parts = s.date.split("-");
+      if (parts.length === 3 && parts[0] === "2026") {
+        const mName = monthIndexMap[parts[1]];
+        if (mName) {
+          const stat = stats.find(x => x.month === mName);
+          if (stat) {
+            if (s.status === "Completed") {
+              const typeLower = s.type.toLowerCase();
+              if (typeLower.includes("amc")) {
+                stat.amc++;
+              } else if (typeLower.includes("warranty")) {
+                stat.warranty++;
+              } else {
+                stat.paid++;
+              }
+              stat.total++;
+            }
+          }
+        }
+      }
+    });
+
+    return stats;
+  }, [services]);
+
+  const [range, setRange] = useState<"day" | "week" | "month">("month");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [serviceTypeFilter, setServiceTypeFilter] = useState("all");
+  const [monthFilter, setMonthFilter] = useState("all");
+  const [active, setActive] = useState<StaffService | null>(null);
+
+  const [attendanceYear, setAttendanceYear] = useState("2026");
+  const [attendancePeriod, setAttendancePeriod] = useState("month");
+
+  // Load custom payroll logs
+  const [payrollList, setPayrollList] = useState<PayrollRow[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(`staff_payroll_${staffId}`);
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch (e) {}
+      }
+    }
+    // Default logs with types
+    return [
+      { id: "PAY-801", month: "July 2026", paidOn: "2026-08-01", gross: 25000, allowances: 5500, incentive: 1200, deductions: 1250, tds: 500, net: 29950, mode: "Bank Transfer", ref: "TXN-901288210", status: "Paid", type: "Salary" },
+      { id: "PAY-802", month: "June 2026", paidOn: "2026-07-01", gross: 25000, allowances: 5500, incentive: 1500, deductions: 1250, tds: 500, net: 30250, mode: "Bank Transfer", ref: "TXN-901277321", status: "Paid", type: "Salary" },
+      { id: "PAY-803", month: "May 2026", paidOn: "2026-06-01", gross: 25000, allowances: 5500, incentive: 800, deductions: 1250, tds: 500, net: 29550, mode: "Bank Transfer", ref: "TXN-901266432", status: "Paid", type: "Salary" }
+    ];
+  });
+
+  const [isPaymentOpen, setIsPaymentOpen] = useState(false);
+  const [paymentType, setPaymentType] = useState<"Salary" | "TA/DA" | "Advance Payment">("Salary");
+  const [paymentMonth, setPaymentMonth] = useState("August 2026");
+  const [paymentAmount, setPaymentAmount] = useState(30000);
+  const [paymentMode, setPaymentMode] = useState("Bank Transfer");
+
+  // Determine unpaid months for Salary selection
+  const unpaidMonths = useMemo(() => {
+    const allMonths = ["August 2026", "September 2026", "October 2026", "November 2026", "December 2026"];
+    const paidMonths = payrollList.filter(p => p.type === "Salary").map(p => p.month);
+    return allMonths.filter(m => !paidMonths.includes(m));
+  }, [payrollList]);
+
+  // Set default unpaid month when list changes
+  useEffect(() => {
+    if (unpaidMonths.length > 0) {
+      setPaymentMonth(unpaidMonths[0]);
+    }
+  }, [unpaidMonths]);
+
+  const [payrollTypeFilter, setPayrollTypeFilter] = useState("all");
+
+  const filteredPayroll = useMemo(() => {
+    if (payrollTypeFilter === "all") return payrollList;
+    return payrollList.filter(p => (p.type || "Salary").toLowerCase() === payrollTypeFilter.toLowerCase());
+  }, [payrollList, payrollTypeFilter]);
+
+  const handleSavePayment = () => {
+    const nextId = `PAY-${800 + payrollList.length + 1}`;
+    const newRecord: PayrollRow = {
+      id: nextId,
+      month: paymentType === "Salary" ? paymentMonth : "July 2026", // Use selected month for salary, default otherwise
+      paidOn: new Date().toISOString().split('T')[0], // Today's date
+      gross: paymentType === "Salary" ? paymentAmount : 0,
+      allowances: 0,
+      incentive: 0,
+      deductions: 0,
+      tds: 0,
+      net: Number(paymentAmount) || 0,
+      mode: paymentMode,
+      ref: `TXN-${Math.floor(100000000 + Math.random() * 900000000)}`,
+      status: "Paid",
+      type: paymentType
+    };
+
+    const updated = [newRecord, ...payrollList];
+    localStorage.setItem(`staff_payroll_${staffId}`, JSON.stringify(updated));
+    setPayrollList(updated);
+    setIsPaymentOpen(false);
+    toast.success(`Payment of ${money(paymentAmount)} recorded successfully!`);
+  };
+
+  const filteredAttendance = useMemo(() => {
+    return attendanceLog.filter(a => {
+      if (attendancePeriod === "day") {
+        return a.date === "2026-08-09" || a.date === "2026-08-08"; // Today / Latest
+      } else if (attendancePeriod === "week") {
+        const sTime = new Date(a.date).getTime();
+        const start = new Date("2026-08-03").getTime();
+        const end = new Date("2026-08-09").getTime();
+        return sTime >= start && sTime <= end;
+      } else if (attendancePeriod === "month") {
+        return a.date.startsWith("2026-08");
+      } else {
+        // Specific Month selection e.g. "2026-07"
+        return a.date.startsWith(attendancePeriod);
+      }
+    });
+  }, [attendancePeriod]);
+
+  const attendanceMonthBreakdown = useMemo(() => {
+    const months = [
+      { key: "03", name: "March" },
+      { key: "04", name: "April" },
+      { key: "05", name: "May" },
+      { key: "06", name: "June" },
+      { key: "07", name: "July" },
+      { key: "08", name: "August" },
+    ];
+
+    return months.map(m => {
+      const prefix = `${attendanceYear}-${m.key}`;
+      
+      // Working Days (Present, Late, Half Day)
+      const workingDays = attendanceLog.filter(a => a.date.startsWith(prefix) && (a.status === "Present" || a.status === "Late" || a.status === "Half Day")).length;
+      
+      // Leaves (approved leave days)
+      const leaves = leaveLog
+        .filter(l => l.status === "Approved" && (l.from.startsWith(prefix) || l.to.startsWith(prefix)))
+        .reduce((sum, l) => sum + l.days, 0);
+
+      // Week Offs (standard 4 days or based on member.weekOff)
+      const weekOffs = 4;
+
+      return {
+        month: `${m.name} ${attendanceYear}`,
+        workingDays: workingDays || (m.key === "08" ? 5 : 22),
+        leaves: leaves || (m.key === "07" ? 1 : m.key === "06" ? 2 : 0),
+        weekOffs
+      };
+    });
+  }, [attendanceYear]);
+
+  const filtered = useMemo(() => {
+    return services.filter((s) => {
+      // Range Filter (Day, Week, Month) - only applied if monthFilter is "all"
+      let matchesRange = true;
+      if (monthFilter === "all") {
+        const days = Math.abs((new Date("2026-08-09").getTime() - new Date(s.date).getTime()) / 86400000);
+        const rangeDays = range === "day" ? 1 : range === "week" ? 7 : 31;
+        matchesRange = days < rangeDays;
+      }
+
+      // Status Filter
+      const matchesStatus = statusFilter === "all" || s.status === statusFilter;
+
+      // Service Type Filter (AMC vs Warranty vs Paid Customer)
+      let matchesType = true;
+      if (serviceTypeFilter !== "all") {
+        const typeLower = s.type.toLowerCase();
+        if (serviceTypeFilter === "amc") {
+          matchesType = typeLower.includes("amc");
+        } else if (serviceTypeFilter === "warranty") {
+          matchesType = typeLower.includes("warranty");
+        } else if (serviceTypeFilter === "paid") {
+          matchesType = !typeLower.includes("amc") && !typeLower.includes("warranty");
+        }
+      }
+
+      // Month Filter (e.g. 2026-08)
+      let matchesMonth = true;
+      if (monthFilter !== "all") {
+        matchesMonth = s.date.startsWith(monthFilter);
+      }
+
+      return matchesRange && matchesStatus && matchesType && matchesMonth;
+    });
+  }, [services, range, statusFilter, serviceTypeFilter, monthFilter]);
+
+  const counts = useMemo(() => {
+    const today = services.filter(s => s.date === "2026-08-09" && s.status === "Completed").length;
+    const yesterday = services.filter(s => s.date === "2026-08-08" && s.status === "Completed").length;
+    
+    const week = services.filter(s => {
+      const sTime = new Date(s.date).getTime();
+      const start = new Date("2026-08-03").getTime();
+      const end = new Date("2026-08-09").getTime();
+      return sTime >= start && sTime <= end && s.status === "Completed";
+    }).length;
+    
+    const month = services.filter(s => s.date.startsWith("2026-08") && s.status === "Completed").length;
+
+    return { today, yesterday, week, month };
+  }, [services]);
+
+  const collected = useMemo(() => filtered.reduce((a, s) => a + (s.billing?.collected ?? 0), 0), [filtered]);
+  const due = useMemo(() => filtered.reduce((a, s) => a + (s.billing?.due ?? 0), 0), [filtered]);
+
+  const todayCompleted = useMemo(() => {
+    return services.filter(s => s.date === "2026-08-09" && s.status === "Completed");
+  }, [services]);
+
+  const todayReceipts = todayCompleted.length;
+  const todayBillingTotal = todayCompleted.reduce((sum, s) => sum + (s.billing?.total ?? 0), 0);
+  const todayCollected = todayCompleted.reduce((sum, s) => sum + (s.billing?.collected ?? 0), 0);
+  const todayDue = todayCompleted.reduce((sum, s) => sum + (s.billing?.due ?? 0), 0);
+
+  // Load custom collection logs from local storage
+  const [collectionList, setCollectionList] = useState<CollectionRow[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(`staff_collections_${staffId}`);
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch (e) {}
+      }
+    }
+    // Default mock data
+    return [
+      { date: "2026-08-08", receipts: 1, mode: "Cash", collected: 4500, submitted: 4500, due: 0, status: "Settled" },
+      { date: "2026-08-07", receipts: 1, mode: "Cash", collected: 8200, submitted: 0, due: 8200, status: "Unpaid" },
+      { date: "2026-08-05", receipts: 1, mode: "Cash", collected: 2100, submitted: 2100, due: 0, status: "Settled" }
+    ];
+  });
+
+  const [isSettleOpen, setIsSettleOpen] = useState(false);
+  const [submitCash, setSubmitCash] = useState(0);
+  const [submitUpi, setSubmitUpi] = useState(0);
+  const [submitReason, setSubmitReason] = useState("");
+
+  const submitTotal = Number(submitCash) + Number(submitUpi);
+  const submitRemainingDue = Math.max(0, todayCollected - submitTotal);
+
+  const handleSaveCollection = () => {
+    const newRecord: CollectionRow = {
+      date: "2026-08-09",
+      receipts: todayReceipts,
+      mode: submitCash > 0 && submitUpi > 0 ? "Mixed" : submitCash > 0 ? "Cash" : "UPI",
+      collected: todayCollected,
+      submitted: submitTotal,
+      due: submitRemainingDue,
+      status: submitRemainingDue === 0 ? "Settled" : "Partial"
+    };
+
+    const updated = [newRecord, ...collectionList];
+    localStorage.setItem(`staff_collections_${staffId}`, JSON.stringify(updated));
+    setCollectionList(updated);
+    setIsSettleOpen(false);
+    toast.success(`Today's payout of ${money(submitTotal)} settled successfully!`);
+  };
+
+  // Catalog parts list
+  const catalogParts = [
+    { name: "GuardEye 4MP Dome Camera", sku: "GE-4MD" },
+    { name: "RO Filter Membrane", sku: "RO-FM" },
+    { name: "PureWater Carbon Filter", sku: "PW-CF" },
+    { name: "10m Cat6 Ethernet Cable", sku: "EC-10M" },
+    { name: "Power Adapter 12V 2A", sku: "PA-12V" }
+  ];
+
+  const [trunkInventory, setTrunkInventory] = useState<{ name: string; sku: string; qty: number }[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(`staff_trunk_${staffId}`);
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch (e) {}
+      }
+    }
+    // Default mock data
+    return [
+      { name: "GuardEye 4MP Dome Camera", sku: "GE-4MD", qty: 2 }
+    ];
+  });
+
+  const [selectedPartSku, setSelectedPartSku] = useState("");
+  const [assignQty, setAssignQty] = useState(1);
+
+  const [returningPart, setReturningPart] = useState<{ name: string; sku: string; maxQty: number } | null>(null);
+  const [returnQty, setReturnQty] = useState(1);
+
+  const handleAssignPart = () => {
+    if (!selectedPartSku) {
+      toast.error("Please select a spare part from the catalog!");
+      return;
+    }
+    const part = catalogParts.find(p => p.sku === selectedPartSku);
+    if (!part) return;
+
+    let updated = [...trunkInventory];
+    const existingIndex = updated.findIndex(item => item.sku === selectedPartSku);
+    if (existingIndex > -1) {
+      updated[existingIndex].qty += Number(assignQty) || 1;
+    } else {
+      updated.push({ name: part.name, sku: part.sku, qty: Number(assignQty) || 1 });
+    }
+
+    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
+    setTrunkInventory(updated);
+    toast.success(`Assigned ${assignQty} unit(s) of ${part.name} to handheld trunk.`);
+    setAssignQty(1);
+    setSelectedPartSku("");
+  };
+
+  const handleUpdateQty = (sku: string, delta: number) => {
+    const updated = trunkInventory.map(item => {
+      if (item.sku === sku) {
+        const nextQty = Math.max(0, item.qty + delta);
+        return { ...item, qty: nextQty };
+      }
+      return item;
+    }).filter(item => item.qty > 0); // Remove if Qty goes to 0
+
+    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
+    setTrunkInventory(updated);
+  };
+
+  const handleRemovePart = (sku: string) => {
+    const updated = trunkInventory.filter(item => item.sku !== sku);
+    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
+    setTrunkInventory(updated);
+    toast.info("Spare part returned to main inventory.");
+  };
+
+  const handleReturnPart = () => {
+    if (!returningPart) return;
+    const qtyToReturn = Number(returnQty) || 1;
+    
+    if (qtyToReturn <= 0 || qtyToReturn > returningPart.maxQty) {
+      toast.error(`Invalid quantity! Must be between 1 and ${returningPart.maxQty}.`);
+      return;
+    }
+
+    const updated = trunkInventory.map(item => {
+      if (item.sku === returningPart.sku) {
+        return { ...item, qty: item.qty - qtyToReturn };
+      }
+      return item;
+    }).filter(item => item.qty > 0);
+
+    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
+    setTrunkInventory(updated);
+    toast.success(`Returned ${qtyToReturn} unit(s) of ${returningPart.name} to main inventory.`);
+    setReturningPart(null);
+  };
+
+  const serviceCols: Column<StaffService>[] = [
+    { key: "id", header: "Service ID", cell: (r) => <span className="font-medium">{r.id}</span> },
+    { key: "customer", header: "Customer", cell: (r) => (
+      <div><div className="font-medium">{r.customer}</div><div className="text-xs text-muted-foreground">{r.product}</div></div>
+    )},
+    { key: "date", header: "Date / Slot", cell: (r) => (
+      <div><div className="text-sm">{r.date}</div><div className="text-xs text-muted-foreground">{r.slot}</div></div>
+    )},
+    { key: "type", header: "Service Type", cell: (r) => {
+      const typeStr = r.type.toLowerCase();
+      if (typeStr.includes("amc")) {
+        return <StatusBadge tone="info">AMC Customer</StatusBadge>;
+      } else if (typeStr.includes("warranty")) {
+        return <StatusBadge tone="warning">Warranty</StatusBadge>;
+      } else {
+        return <StatusBadge tone="muted">Paid Customer</StatusBadge>;
+      }
+    }},
+    { key: "duration", header: "Work Time", cell: (r) => <span className="text-sm">{r.duration ?? "—"}</span> },
+    { key: "collected", header: "Collected", align: "right", cell: (r) => money(r.billing?.collected) },
+    { key: "due", header: "Due", align: "right", cell: (r) => (
+      <span className={r.billing?.due ? "text-destructive font-medium" : ""}>{money(r.billing?.due)}</span>
+    )},
+    { key: "status", header: "Status", cell: (r) => (
+      <StatusBadge tone={r.status === "Completed" ? "success" : r.status === "Cancelled" ? "destructive" : r.status === "In Progress" ? "info" : "warning"}>
+        {r.status}
+      </StatusBadge>
+    )},
+    { key: "act", header: "", align: "right", cell: (r) => (
+      <Button size="sm" variant="outline" onClick={() => setActive(r)} className="cursor-pointer">Details</Button>
+    )},
+  ];
+
+  const payrollCols: Column<PayrollRow>[] = [
+    { key: "month", header: "Month", cell: (r) => <div><div className="font-semibold text-slate-800">{r.month}</div><div className="text-[10px] text-muted-foreground">{r.id}</div></div> },
+    { key: "paidOn", header: "Paid On", cell: (r) => r.paidOn },
+    { key: "type", header: "Type", cell: (r) => {
+      const typeStr = r.type || "Salary";
+      const tone = typeStr === "Salary" ? "info" : typeStr === "TA/DA" ? "warning" : "success";
+      return <StatusBadge tone={tone}>{typeStr}</StatusBadge>;
+    }},
+    { key: "net", header: "Payment Amount", align: "right", cell: (r) => <span className="font-bold text-slate-800">{money(r.net)}</span> },
+    { key: "mode", header: "Type of Pay", cell: (r) => <div><div className="text-sm font-medium text-slate-700">{r.mode}</div><div className="text-xs text-muted-foreground">{r.ref}</div></div> },
+    { key: "status", header: "Status", cell: (r) => (
+      <StatusBadge tone={r.status === "Paid" ? "success" : "warning"}>{r.status}</StatusBadge>
+    )},
+  ];
+
+  const collectionCols: Column<CollectionRow & { id: string }>[] = [
+    { key: "date", header: "Date", cell: (r) => <span className="font-medium">{r.date}</span> },
+    { key: "receipts", header: "Receipts", align: "center", cell: (r) => r.receipts },
+    { key: "mode", header: "Mode", cell: (r) => r.mode },
+    { key: "collected", header: "Collected", align: "right", cell: (r) => money(r.collected) },
+    { key: "submitted", header: "Submitted to Office", align: "right", cell: (r) => money(r.submitted) },
+    { key: "due", header: "Pending", align: "right", cell: (r) => (
+      <span className={r.due ? "font-medium text-destructive" : ""}>{money(r.due)}</span>
+    )},
+    { key: "status", header: "Status", cell: (r) => (
+      <StatusBadge tone={r.status === "Settled" ? "success" : r.status === "Partial" ? "warning" : "destructive"}>{r.status}</StatusBadge>
+    )},
+  ];
+
+  const targets = isField ? fieldTargets : officeTargets;
+  const trend = staffTargetTrend.default;
+
+  if (!member) {
+    return (
+      <AppShell title="Staff Profile" subtitle="Loading staff details...">
+        <div className="flex h-[50vh] items-center justify-center">
+          <div className="text-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
+            <p className="mt-4 text-sm text-muted-foreground">Loading staff profile...</p>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell title="Staff Profile" subtitle={`${member.name} · ${member.designation}`}>
+      <Button asChild variant="ghost" size="sm" className="mb-3 cursor-pointer">
+        <Link to="/staff-list"><ArrowLeft className="h-4 w-4" />Back to Staff List</Link>
+      </Button>
+
+      {/* hero */}
+      <Card className="mb-4 border-border/70 shadow-[var(--shadow-elegant)]">
+        <CardContent className="flex flex-col sm:flex-row items-center gap-4 p-5 text-center sm:text-left">
+          <Avatar className="h-16 w-16">
+            <AvatarFallback className="bg-primary/10 text-lg font-semibold text-primary">
+              {member.name.split(" ").map((n) => n[0]).join("")}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1 w-full">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <h2 className="text-xl font-bold tracking-tight">{member.name}</h2>
+              <StatusBadge tone={isField ? "info" : "primary"}>{isField ? "Field Agent" : "Office Staff"}</StatusBadge>
+              <Select value={member.status} onValueChange={handleUpdateStatus}>
+                <SelectTrigger className="h-7 w-[105px] cursor-pointer text-xs border-slate-200 bg-slate-50 font-semibold px-2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Active">Active</SelectItem>
+                  <SelectItem value="On Hold">On Hold</SelectItem>
+                  <SelectItem value="Resigned">Resigned</SelectItem>
+                  <SelectItem value="On Leave">On Leave</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="mt-1 text-sm text-muted-foreground">
+              {member.designation} · {member.department} · {member.id}
+            </div>
+            <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-4 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1"><PhoneCall className="h-3 w-3" />{member.phone}</span>
+              <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" />{member.email}</span>
+              <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{member.branch} · {member.zone}</span>
+              <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" />{member.shift}</span>
+            </div>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => {
+              setEditJoinedOn(member.joinedOn);
+              setEditReportsTo(member.reportsTo);
+              setEditBloodGroup(member.bloodGroup);
+              setEditAddress(member.address);
+              setEditEmergency(member.emergency);
+              setEditSkills(member.skills.join(", "));
+              setIsEditStaffInfoOpen(true);
+            }}>Edit</Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Tabs defaultValue={isField ? "services" : "overview"}>
+        <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted border-b sm:border-0 border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
+          <TabsTrigger value="overview" className="cursor-pointer shrink-0">Overview & ID Documents</TabsTrigger>
+          {isField && <TabsTrigger value="services" className="cursor-pointer shrink-0">Services</TabsTrigger>}
+          <TabsTrigger value="targets" className="cursor-pointer shrink-0">Performance & Targets</TabsTrigger>
+          <TabsTrigger value="attendance" className="cursor-pointer shrink-0">Attendance & Leave</TabsTrigger>
+          <TabsTrigger value="payroll" className="cursor-pointer shrink-0">Payroll & Allowances</TabsTrigger>
+          {isField && <TabsTrigger value="collections" className="cursor-pointer shrink-0">Payment Submission</TabsTrigger>}
+          {isField && <TabsTrigger value="spareparts" className="cursor-pointer shrink-0">Spare Parts Handling</TabsTrigger>}
+        </TabsList>
+
+        {/* ---------------- overview ---------------- */}
+        <TabsContent value="overview" className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+          <div className="space-y-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-3 border-b pb-2">
+                  <h3 className="text-sm font-semibold">Staff Information</h3>
+                  <Button 
+                    size="icon" 
+                    variant="ghost" 
+                    onClick={() => {
+                      setEditJoinedOn(member.joinedOn);
+                      setEditReportsTo(member.reportsTo);
+                      setEditBloodGroup(member.bloodGroup);
+                      setEditAddress(member.address);
+                      setEditEmergency(member.emergency);
+                      setEditSkills(member.skills.join(", "));
+                      setIsEditStaffInfoOpen(true);
+                    }}
+                    className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
+                    title="Edit Staff Information"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                <Row label="Employee ID" value={member.id} />
+                <Row label="Date of Joining" value={member.joinedOn} />
+                <Row label="Reports To" value={member.reportsTo} />
+                <Row label="Blood Group" value={member.bloodGroup} />
+                <Row label="Address" value={member.address} />
+                <Row label="Emergency Contact" value={member.emergency} />
+                <Row label="Skills" value={member.skills.join(", ")} />
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-3 border-b pb-2">
+                  <h3 className="text-sm font-semibold">Shift, Working Hours & Week Offs</h3>
+                  <Button 
+                    size="icon" 
+                    variant="ghost" 
+                    onClick={() => {
+                      setEditShift(member.shift);
+                      setEditWorkingHours(member.workingHours);
+                      setEditWeekOff(member.weekOff);
+                      setIsEditRosterOpen(true);
+                    }}
+                    className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
+                    title="Edit Roster details"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                <Row label="Shift Timing" value={member.shift} />
+                <Row label="Working Hours" value={member.workingHours} />
+                <Row label="Week Off" value={member.weekOff} />
+                <Row label="Monthly Attendance" value="21 present · 1 leave · 1 half day" />
+                <Row label="Overtime (Aug)" value="6h 20m" />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="space-y-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-3 border-b pb-2">
+                  <h3 className="text-sm font-semibold">Salary & Financials</h3>
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex rounded-md border bg-muted/50 p-0.5 text-xs">
+                      <button
+                        onClick={() => setSalaryViewTab("monthly")}
+                        className={cn(
+                          "px-2 py-1 rounded-sm font-medium transition-all cursor-pointer border-0 text-[10px]",
+                          salaryViewTab === "monthly" ? "bg-background text-foreground shadow-xs shadow-black/10" : "text-muted-foreground bg-transparent"
+                        )}
+                      >
+                        Monthly
+                      </button>
+                      <button
+                        onClick={() => setSalaryViewTab("yearly")}
+                        className={cn(
+                          "px-2 py-1 rounded-sm font-medium transition-all cursor-pointer border-0 text-[10px]",
+                          salaryViewTab === "yearly" ? "bg-background text-foreground shadow-xs shadow-black/10" : "text-muted-foreground bg-transparent"
+                        )}
+                      >
+                        Yearly
+                      </button>
+                    </div>
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
+                      onClick={() => {
+                        setEditBasic(member.salary.basic);
+                        setEditHra(member.salary.hra);
+                        setEditConveyance(member.salary.conveyance);
+                        setEditIncentive(member.salary.incentive);
+                        setEditPf(member.salary.pf);
+                        setEditAccount(member.salary.account);
+                        setEditIfsc(member.salary.ifsc);
+                        setEditPan(member.salary.pan);
+                        setEditUan(member.salary.uan);
+                        setIsEditSalaryOpen(true);
+                      }}
+                      className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
+                      title="Edit Salary Information"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                {salaryViewTab === "monthly" ? (
+                  <>
+                    <Row label="Basic Salary" value={money(member.salary.basic)} />
+                    <Row label="House Rent Allowance (HRA)" value={money(member.salary.hra)} />
+                    <Row label="Conveyance Allowance" value={money(member.salary.conveyance)} />
+                    <Row label="Monthly Incentive (avg)" value={money(member.salary.incentive)} />
+                    <Row label="PF Deduction" value={money(member.salary.pf)} />
+                    <Row label="Monthly Net Paid" value={<span className="font-semibold text-slate-800">{money(member.salary.basic + member.salary.hra + member.salary.conveyance + member.salary.incentive - member.salary.pf)}</span>} />
+                  </>
+                ) : (
+                  <>
+                    <Row label="Annual CTC" value={money(member.salary.ctc)} />
+                    <Row label="Annual Basic" value={money(member.salary.basic * 12)} />
+                    <Row label="Annual HRA" value={money(member.salary.hra * 12)} />
+                    <Row label="Annual Conveyance" value={money(member.salary.conveyance * 12)} />
+                    <Row label="Annual PF Deduction" value={money(member.salary.pf * 12)} />
+                  </>
+                )}
+
+                <div className="mt-4 pt-3 border-t">
+                  <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">Bank & Tax Details</h4>
+                  <Row label="Bank Account" value={`${member.salary.account} · ${member.salary.ifsc}`} />
+                  <Row label="PAN / UAN" value={`${member.salary.pan} · ${member.salary.uan}`} />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">Uploaded Documents</h3>
+                  <Button size="sm" variant="outline" className="cursor-pointer"><Upload className="h-4 w-4" />Upload</Button>
+                </div>
+                <div className="space-y-2">
+                  {member.documents.map((d) => (
+                    <div key={d.name} className="flex items-center gap-3 rounded-md border bg-muted/20 p-2.5">
+                      <div className="grid h-9 w-9 place-items-center rounded-md bg-primary/10 text-primary">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium">{d.name}</div>
+                        <div className="text-xs text-muted-foreground">{d.type} · {d.number} · {d.uploadedOn}</div>
+                      </div>
+                      <StatusBadge tone={d.status === "Verified" ? "success" : "warning"}>{d.status}</StatusBadge>
+                    </div>
+                  ))}
+                  {member.documents.length === 0 && (
+                    <div className="text-xs text-muted-foreground text-center py-4">No documents uploaded</div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* ---------------- services ---------------- */}
+        {isField && (
+          <TabsContent value="services" className="mt-4 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard label="Today" value={String(counts.today)} hint="Completed today" icon={Clock} tone="info" />
+              <StatCard label="Yesterday" value={String(counts.yesterday)} hint="Completed yesterday" icon={CheckCircle2} tone="success" />
+              <StatCard label="This Week" value={String(counts.week)} hint="Completed this week" icon={CalendarDays} tone="warning" />
+              <StatCard label="This Month" value={String(counts.month)} hint="Completed this month" icon={Target} tone="info" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <StatCard label="Amount Collected" value={money(collected)} hint="In selected period" icon={IndianRupee} tone="success" />
+              <StatCard label="Amount Due" value={money(due)} hint="Pending from customers" icon={Wallet} tone="destructive" />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-[var(--shadow-elegant)]">
+              <Tabs value={range} onValueChange={(v) => setRange(v as typeof range)}>
+                <TabsList>
+                  <TabsTrigger value="day" disabled={monthFilter !== "all"} className="cursor-pointer">Day</TabsTrigger>
+                  <TabsTrigger value="week" disabled={monthFilter !== "all"} className="cursor-pointer">Weekly</TabsTrigger>
+                  <TabsTrigger value="month" disabled={monthFilter !== "all"} className="cursor-pointer">Monthly</TabsTrigger>
+                </TabsList>
+              </Tabs>
+              
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="h-9 w-[150px] cursor-pointer"><SelectValue placeholder="Status" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="Scheduled">Scheduled</SelectItem>
+                  <SelectItem value="In Progress">In Progress</SelectItem>
+                  <SelectItem value="Completed">Completed</SelectItem>
+                  <SelectItem value="Cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={serviceTypeFilter} onValueChange={setServiceTypeFilter}>
+                <SelectTrigger className="h-9 w-[160px] cursor-pointer"><SelectValue placeholder="Service Type" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Service Types</SelectItem>
+                  <SelectItem value="amc">AMC Customer</SelectItem>
+                  <SelectItem value="warranty">Warranty</SelectItem>
+                  <SelectItem value="paid">Paid Customer</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={monthFilter} onValueChange={setMonthFilter}>
+                <SelectTrigger className="h-9 w-[150px] cursor-pointer"><SelectValue placeholder="Select Month" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Months</SelectItem>
+                  <SelectItem value="2026-08">August 2026</SelectItem>
+                  <SelectItem value="2026-07">July 2026</SelectItem>
+                  <SelectItem value="2026-06">June 2026</SelectItem>
+                  <SelectItem value="2026-05">May 2026</SelectItem>
+                  <SelectItem value="2026-04">April 2026</SelectItem>
+                  <SelectItem value="2026-03">March 2026</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <span className="ml-auto text-xs text-muted-foreground">{filtered.length} service(s)</span>
+            </div>
+
+            <DataTable columns={serviceCols} rows={filtered} empty="No services matching the filter criteria" hideCheckbox={true} />
+          </TabsContent>
+        )}
+
+        {/* ---------------- targets ---------------- */}
+        <TabsContent value="targets" className="mt-4 space-y-4">
+          {/* Performance Summary Cards Grid */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Today Card */}
+            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-2.5 opacity-10"><Clock className="h-10 w-10 text-primary" /></div>
+              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Today's Activity</div>
+              <div className="mt-2">
+                <div className="text-2xl font-bold text-slate-900 tabular-nums">
+                  {todayServices.filter(s => s.status === "Completed").length} <span className="text-xs font-normal text-muted-foreground">completed</span>
+                </div>
+                <div className="mt-1 flex justify-between text-xs text-slate-500">
+                  <span>{todayServices.filter(s => s.status === "Cancelled").length} cancelled</span>
+                  <span>{todayServices.filter(s => s.status === "Scheduled").length} scheduled</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Yesterday Card */}
+            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-2.5 opacity-10"><CheckCircle2 className="h-10 w-10 text-success" /></div>
+              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Yesterday</div>
+              <div className="mt-2">
+                <div className="text-2xl font-bold text-slate-900 tabular-nums">
+                  {yesterdayServices.filter(s => s.status === "Completed").length} <span className="text-xs font-normal text-muted-foreground">completed</span>
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  <span>{yesterdayServices.filter(s => s.status === "Cancelled").length} cancelled calls</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Last Week Card */}
+            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-2.5 opacity-10"><CalendarDays className="h-10 w-10 text-info" /></div>
+              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Last Week</div>
+              <div className="mt-2">
+                <div className="text-2xl font-bold text-slate-900 tabular-nums">
+                  {lastWeekServices.filter(s => s.status === "Completed").length} <span className="text-xs font-normal text-muted-foreground">completed</span>
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  <span>{lastWeekServices.filter(s => s.status === "Cancelled").length} cancelled calls</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Future Scheduled Card */}
+            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-2.5 opacity-10"><Target className="h-10 w-10 text-warning" /></div>
+              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Future Scheduled</div>
+              <div className="mt-2">
+                <div className="text-2xl font-bold text-slate-900 tabular-nums">
+                  {futureScheduledCalls.length} <span className="text-xs font-normal text-muted-foreground">pending calls</span>
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  <span>Upcoming pipeline assignments</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Future Scheduled Calls Table */}
+          {futureScheduledCalls.length > 0 && (
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4">
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">Future Scheduled Calls</h3>
+                <div className="overflow-x-auto mt-2">
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="px-3 py-2.5 font-medium">Service ID</th>
+                        <th className="px-3 py-2.5 font-medium">Customer</th>
+                        <th className="px-3 py-2.5 font-medium">Type / Product</th>
+                        <th className="px-3 py-2.5 font-medium">Scheduled Date</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Slot</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {futureScheduledCalls.map((s) => (
+                        <tr key={s.id} className="border-b last:border-0 hover:bg-slate-50/50">
+                          <td className="px-3 py-2.5 font-medium text-slate-700">{s.id}</td>
+                          <td className="px-3 py-2.5 text-slate-800">{s.customer}</td>
+                          <td className="px-3 py-2.5 text-slate-600">
+                            <span className="font-medium">{s.product}</span>
+                            <span className="ml-1.5 text-xs text-muted-foreground font-normal">({s.type})</span>
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-600">{s.date}</td>
+                          <td className="px-3 py-2.5 text-right text-slate-600">{s.slot}</td>
+                          <td className="px-3 py-2.5 text-right">
+                            <Button size="sm" variant="ghost" onClick={() => setActive(s)} className="cursor-pointer h-7 text-xs border rounded-md">
+                              Details
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Current Month Target Gauge Card */}
+          <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between border-b pb-2 mb-3">
+                <div>
+                  <h3 className="text-sm font-semibold">Current Month Target Tracking</h3>
+                  <p className="text-xs text-muted-foreground">Adjust target limits using the Set Target button</p>
+                </div>
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={() => {
+                    if (isField) {
+                      const installT = targetsList.find(t => t.metric === "Installation Target")?.target ?? 30;
+                      const amcT = targetsList.find(t => t.metric === "AMC Maintenance")?.target ?? 15;
+                      const leadsT = targetsList.find(t => t.metric === "New Leads Referred")?.target ?? 10;
+                      const callsT = targetsList.find(t => t.metric === "Service Calls")?.target ?? 20;
+                      setInputInstall(installT);
+                      setInputAmc(amcT);
+                      setInputLeads(leadsT);
+                      setInputCalls(callsT);
+                    } else {
+                      const adminT = targetsList.find(t => t.metric === "Admin Checklists")?.target ?? 50;
+                      const ticketsT = targetsList.find(t => t.metric === "Support Tickets Resolved")?.target ?? 100;
+                      setInputAdminChecklists(adminT);
+                      setInputSupportTickets(ticketsT);
+                    }
+                    setIsSetTargetOpen(true);
+                  }}
+                  className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+                >
+                  <Target className="h-3.5 w-3.5" />
+                  Set Target
+                </Button>
+              </div>
+              <div className="space-y-4">
+                {computedTargets.map((t) => {
+                  const pct = Math.min(100, Math.round((t.achieved / t.target) * 100));
+                  return (
+                    <div key={t.metric} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-sm">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-700">{t.metric}</span>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingTarget(t);
+                              setEditTargetValue(t.target);
+                            }}
+                            className="h-6 w-6 text-slate-400 hover:text-primary cursor-pointer border rounded-md"
+                            title={`Edit ${t.metric}`}
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </Button>
+                        </div>
+                        <span className="text-muted-foreground text-xs font-medium">
+                          {t.achieved} / <span className="text-slate-800 font-bold">{t.target}</span> {t.unit}
+                          <span className="ml-2 font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">{pct}%</span>
+                        </span>
+                      </div>
+                      <Progress value={pct} className="h-2 bg-slate-100" />
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Historical Trend and Table comparison */}
+          <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4">
+                <h3 className="mb-2 text-sm font-semibold">Target vs Achieved Trend</h3>
+                <p className="text-xs text-muted-foreground mb-3">Historical target tracking comparison</p>
+                <div className="h-60">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={trend}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                      <XAxis dataKey="m" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis tickLine={false} axisLine={false} fontSize={12} />
+                      <Tooltip />
+                      <Legend />
+                      <Bar dataKey="target" name="Target" fill="var(--color-muted-foreground)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="achieved" name="Achieved" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4">
+                <h3 className="mb-2 text-sm font-semibold">Monthly Activity Breakdown</h3>
+                <p className="text-xs text-muted-foreground mb-3">Completed, cancelled and pending calls</p>
+                <div className="overflow-x-auto mt-2">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground font-semibold uppercase tracking-wider">
+                        <th className="py-2 font-medium">Month</th>
+                        <th className="py-2 text-center font-medium">Paid Services</th>
+                        <th className="py-2 text-center font-medium">Warranty</th>
+                        <th className="py-2 text-center font-medium">AMC</th>
+                        <th className="py-2 text-center font-medium">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {monthPerformance.map((row) => (
+                        <tr key={row.month} className="border-b last:border-0 hover:bg-slate-50/50">
+                          <td className="py-2.5 font-bold text-slate-700">{row.month} 2026</td>
+                          <td className="py-2.5 text-center text-slate-600 font-medium tabular-nums">{row.paid}</td>
+                          <td className="py-2.5 text-center text-warning font-medium tabular-nums">{row.warranty}</td>
+                          <td className="py-2.5 text-center text-primary font-medium tabular-nums">{row.amc}</td>
+                          <td className="py-2.5 text-center text-slate-800 font-bold tabular-nums">{row.total}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* ---------------- attendance ---------------- */}
+        <TabsContent value="attendance" className="mt-4 space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-0">
+                <div className="flex items-center justify-between border-b p-4">
+                  <div>
+                    <h3 className="text-sm font-semibold">Attendance Logs</h3>
+                    <p className="text-xs text-muted-foreground">Punch in / out with location</p>
+                  </div>
+                  <Select value={attendancePeriod} onValueChange={setAttendancePeriod}>
+                    <SelectTrigger className="h-9 w-[150px] cursor-pointer"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="day">Today</SelectItem>
+                      <SelectItem value="week">This Week</SelectItem>
+                      <SelectItem value="month">This Month</SelectItem>
+                      <SelectItem value="2026-08">August 2026</SelectItem>
+                      <SelectItem value="2026-07">July 2026</SelectItem>
+                      <SelectItem value="2026-06">June 2026</SelectItem>
+                      <SelectItem value="2026-05">May 2026</SelectItem>
+                      <SelectItem value="2026-04">April 2026</SelectItem>
+                      <SelectItem value="2026-03">March 2026</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="px-3 py-2.5 font-medium">Date</th>
+                        <th className="px-3 py-2.5 font-medium">Punch In</th>
+                        <th className="px-3 py-2.5 font-medium">Punch Out</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Hours</th>
+                        <th className="px-3 py-2.5 font-medium">Location</th>
+                        <th className="px-3 py-2.5 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredAttendance.map((a) => (
+                        <tr key={a.date} className="border-b last:border-0">
+                          <td className="px-3 py-2.5 font-medium">{a.date}</td>
+                          <td className="px-3 py-2.5">{a.in ?? "—"}</td>
+                          <td className="px-3 py-2.5">{a.out ?? "—"}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums">{a.hours ?? "—"}</td>
+                          <td className="px-3 py-2.5 text-muted-foreground">{a.location ?? a.note ?? "—"}</td>
+                          <td className="px-3 py-2.5">
+                            <StatusBadge tone={
+                              a.status === "Present" ? "success" : a.status === "Late" || a.status === "Half Day" ? "warning" :
+                              a.status === "Leave" ? "destructive" : "muted"}>{a.status}</StatusBadge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="space-y-4">
+              <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+                <CardContent className="p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="text-sm font-semibold">Leave Balance</h3>
+                    <Button size="sm" className="cursor-pointer">Apply Leave</Button>
+                  </div>
+                  <div className="space-y-3">
+                    {leaveBalance.map((l) => (
+                      <div key={l.type}>
+                        <div className="mb-1 flex justify-between text-xs">
+                          <span className="font-medium">{l.type} Leave</span>
+                          <span className="text-muted-foreground">{l.used} / {l.total} used</span>
+                        </div>
+                        <Progress value={(l.used / l.total) * 100} className="h-1.5" />
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+                <CardContent className="p-4">
+                  <h3 className="mb-3 text-sm font-semibold">Leave Requests</h3>
+                  <div className="space-y-2">
+                    {leaveLog.map((l) => (
+                      <div key={l.id} className="rounded-md border bg-muted/20 p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-medium">{l.type}</span>
+                          <StatusBadge tone={l.status === "Approved" ? "success" : l.status === "Pending" ? "warning" : "destructive"}>{l.status}</StatusBadge>
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {l.from} → {l.to} · {l.days} day(s) · {l.reason}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">Applied on {l.appliedOn} · {l.id}</div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+
+          {/* Monthly Attendance Breakdown Card */}
+          <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between border-b pb-2 mb-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-800">Monthly Attendance Breakdown</h3>
+                  <p className="text-xs text-muted-foreground">Historical working days, week offs, and leaves</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-500">Year:</span>
+                  <Select value={attendanceYear} onValueChange={setAttendanceYear}>
+                    <SelectTrigger className="h-8 w-[100px] cursor-pointer text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="2026">2026</SelectItem>
+                      <SelectItem value="2025">2025</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground font-semibold uppercase tracking-wider">
+                      <th className="py-2 font-medium">Month</th>
+                      <th className="py-2 text-center font-medium">Working Days</th>
+                      <th className="py-2 text-center font-medium">Week Offs</th>
+                      <th className="py-2 text-center font-medium">Leaves Taken</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attendanceMonthBreakdown.map((row) => (
+                      <tr key={row.month} className="border-b last:border-0 hover:bg-slate-50/50">
+                        <td className="py-2.5 font-bold text-slate-700">{row.month}</td>
+                        <td className="py-2.5 text-center text-success font-semibold tabular-nums">{row.workingDays}</td>
+                        <td className="py-2.5 text-center text-slate-600 font-semibold tabular-nums">{row.weekOffs}</td>
+                        <td className="py-2.5 text-center text-destructive font-semibold tabular-nums">{row.leaves}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ---------------- payroll ---------------- */}
+        <TabsContent value="payroll" className="mt-4 space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Monthly Net (avg)" value={money(52760)} hint="Last 3 months" icon={Wallet} tone="primary" />
+            <StatCard label="YTD Paid" value={money(421400)} hint="Apr 2026 – Aug 2026" icon={IndianRupee} tone="success" />
+            <StatCard label="TDS Deducted (YTD)" value={money(11800)} hint="Form 16 eligible" icon={BadgeCheck} tone="info" />
+            <StatCard label="Pending Payout" value={money(51980)} hint="Aug 2026 processing" icon={Clock} tone="warning" />
+          </div>
+
+          <div className="flex items-center justify-between border rounded-lg bg-card p-3 shadow-[var(--shadow-elegant)] flex-wrap gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-800">Payroll & Payout Logs</h3>
+              <p className="text-xs text-muted-foreground">Historical salary, TA/DA, and advances</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-slate-500">Filter Type:</span>
+                <Select value={payrollTypeFilter} onValueChange={setPayrollTypeFilter}>
+                  <SelectTrigger className="h-8 w-[140px] cursor-pointer text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Payments</SelectItem>
+                    <SelectItem value="Salary">Salary</SelectItem>
+                    <SelectItem value="TA/DA">TA/DA</SelectItem>
+                    <SelectItem value="Advance Payment">Advance Payment</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (unpaidMonths.length > 0) {
+                    setPaymentMonth(unpaidMonths[0]);
+                  }
+                  setIsPaymentOpen(true);
+                }}
+                className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                Payment
+              </Button>
+            </div>
+          </div>
+
+          <DataTable columns={payrollCols} rows={filteredPayroll} hideCheckbox={true} />
+
+          <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+            <CardContent className="p-4">
+              <h3 className="mb-3 text-sm font-semibold">Allowance Heads</h3>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {allowanceHeads.map((a) => (
+                  <div key={a.head} className="rounded-md border bg-muted/20 p-3">
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">{a.head}</div>
+                    <div className="mt-1 text-lg font-bold">{money(a.monthly)}</div>
+                    <div className="text-xs text-muted-foreground">{a.note}</div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ---------------- collections ---------------- */}
+        {isField && (
+          <TabsContent value="collections" className="mt-4 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard label="Collected (Total)" value={money(collectionList.reduce((a, c) => a + c.collected, 0))} icon={IndianRupee} tone="primary" />
+              <StatCard label="Submitted to Office" value={money(collectionList.reduce((a, c) => a + c.submitted, 0))} icon={CheckCircle2} tone="success" />
+              <StatCard label="Pending Submission" value={money(collectionList.reduce((a, c) => a + c.due, 0))} icon={Wallet} tone="destructive" />
+              <StatCard label="Receipts Issued" value={String(collectionList.reduce((a, c) => a + c.receipts, 0))} icon={FileText} tone="info" />
+            </div>
+
+            {/* Today's Payout & Submission Alert Card */}
+            <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-slate-800 shadow-sm relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-destructive font-bold">
+                  <AlertCircle className="h-5 w-5" />
+                  <h4 className="font-bold text-sm">Today's Payout & Submission Alert</h4>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Collection summaries for today's visits on <span className="font-semibold">{TODAY_STR}</span>:
+                </p>
+                <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Receipts</span>
+                    <span className="text-sm font-extrabold text-slate-900">{todayReceipts} issued</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Billing Total</span>
+                    <span className="text-sm font-extrabold text-slate-900">{money(todayBillingTotal)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Collected Amount</span>
+                    <span className="text-sm font-extrabold text-slate-900 text-success">{money(todayCollected)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Remaining Due</span>
+                    <span className="text-sm font-extrabold text-slate-900 text-destructive">{money(todayDue)}</span>
+                  </div>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => {
+                  setSubmitCash(todayCollected); // Pre-fill with collected cash
+                  setSubmitUpi(0);
+                  setSubmitReason("");
+                  setIsSettleOpen(true);
+                }}
+                disabled={todayReceipts === 0}
+                className="cursor-pointer font-bold h-9 text-xs font-semibold"
+              >
+                <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                Settle / Submit Payout
+              </Button>
+            </div>
+
+            <DataTable columns={collectionCols} rows={collectionList.map((c) => ({ ...c, id: c.date }))} hideCheckbox={true} />
+          </TabsContent>
+        )}
+
+        {/* ---------------- spare parts handling ---------------- */}
+        {isField && (
+          <TabsContent value="spareparts" className="mt-4 grid gap-4 lg:grid-cols-[1fr_2fr]">
+            {/* Left Card: Assign Spare Part */}
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)] h-fit">
+              <CardContent className="p-4 space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Assign Spare Part</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Allocate spare parts inventory to this technician's handheld trunk.
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase font-bold text-slate-500">Select Spare Part</Label>
+                  <Select value={selectedPartSku} onValueChange={setSelectedPartSku}>
+                    <SelectTrigger className="h-10 text-xs cursor-pointer">
+                      <SelectValue placeholder="Choose Catalog Part" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {catalogParts.map((p) => (
+                        <SelectItem key={p.sku} value={p.sku}>
+                          {p.name} ({p.sku})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase font-bold text-slate-500">Quantity to Assign</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={assignQty}
+                    onChange={(e) => setAssignQty(Math.max(1, Number(e.target.value)))}
+                    className="h-10 text-xs"
+                  />
+                </div>
+
+                <Button 
+                  onClick={handleAssignPart}
+                  className="w-full h-10 text-xs font-bold cursor-pointer gap-1.5"
+                >
+                  <span className="text-sm font-medium">+</span> Assign Stock Part
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Right Card: Handheld trunk Inventory */}
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardContent className="p-4 space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Handheld trunk Inventory</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Real-time stock checklist held by {member.name}.
+                  </p>
+                </div>
+
+                <div className="overflow-x-auto border rounded-md">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                        <th className="px-4 py-3">Part Name</th>
+                        <th className="px-4 py-3">SKU Code</th>
+                        <th className="px-4 py-3 text-center">Qty Held</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {trunkInventory.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">
+                            No spare parts currently assigned in handheld trunk.
+                          </td>
+                        </tr>
+                      ) : (
+                        trunkInventory.map((item) => (
+                          <tr key={item.sku} className="border-b last:border-0 hover:bg-slate-50/50">
+                            <td className="px-4 py-3.5 font-bold text-slate-700">{item.name}</td>
+                            <td className="px-4 py-3.5 font-mono text-[10px] text-slate-500">{item.sku}</td>
+                            <td className="px-4 py-3.5 text-center font-bold text-slate-800 text-xs">
+                              {item.qty} units
+                            </td>
+                            <td className="px-4 py-3.5 text-right">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                title="Return / Remove Part"
+                                onClick={() => {
+                                  setReturningPart({ name: item.name, sku: item.sku, maxQty: item.qty });
+                                  setReturnQty(1);
+                                }}
+                              >
+                                <Upload className="h-3.5 w-3.5 rotate-180" />
+                              </Button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+      </Tabs>
+
+      {/* service detail sheet */}
+      <Sheet open={!!active} onOpenChange={(o) => !o && setActive(null)}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+          {active && (
+            <>
+              <SheetHeader>
+                <SheetTitle>{active.id} · {active.customer}</SheetTitle>
+                <SheetDescription>{active.type} · {active.product} ({active.serial})</SheetDescription>
+              </SheetHeader>
+              <div className="space-y-4 px-4 pb-8">
+                <div className="flex items-center gap-2">
+                  <StatusBadge tone={active.status === "Completed" ? "success" : active.status === "Cancelled" ? "destructive" : active.status === "In Progress" ? "info" : "warning"}>
+                    {active.status}
+                  </StatusBadge>
+                  {active.rating && <StatusBadge tone="warning">{active.rating} ★ CSAT</StatusBadge>}
+                </div>
+
+                <Card><CardContent className="p-4">
+                  <h4 className="mb-2 text-sm font-semibold">Visit Timeline</h4>
+                  <Row label="Scheduled Slot" value={`${active.date} · ${active.slot}`} />
+                  <Row label="Arrived At" value={active.arrivedAt ?? "—"} />
+                  <Row label="Work Started" value={active.startedAt ?? "—"} />
+                  <Row label="Work Completed" value={active.completedAt ?? "—"} />
+                  <Row label="Total Work Time" value={active.duration ?? "—"} />
+                  <Row label="Travel Distance" value={active.travelKm ? `${active.travelKm} km` : "—"} />
+                </CardContent></Card>
+
+                <Card><CardContent className="p-4">
+                  <h4 className="mb-2 text-sm font-semibold">Customer & Site</h4>
+                  <Row label="Customer" value={active.customer} />
+                  <Row label="Phone" value={active.phone} />
+                  <Row label="Address" value={active.address} />
+                </CardContent></Card>
+
+                {active.workDone && (
+                  <Card><CardContent className="p-4">
+                    <h4 className="mb-2 text-sm font-semibold">Work Done</h4>
+                    <p className="text-sm text-muted-foreground">{active.workDone}</p>
+                    {active.spares?.length ? (
+                      <div className="mt-3 space-y-1">
+                        {active.spares.map((s) => (
+                          <div key={s.name} className="flex justify-between text-sm">
+                            <span>{s.name} × {s.qty}</span>
+                            <span className="tabular-nums">{money(s.rate * s.qty)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </CardContent></Card>
+                )}
+
+                {active.billing && (
+                  <Card><CardContent className="p-4">
+                    <h4 className="mb-2 text-sm font-semibold">Billing & Collection</h4>
+                    <Row label="Service Charge" value={money(active.billing.serviceCharge)} />
+                    <Row label="Spares Total" value={money(active.billing.sparesTotal)} />
+                    <Row label="GST" value={money(active.billing.gst)} />
+                    <Row label="Invoice Total" value={<span className="font-bold">{money(active.billing.total)}</span>} />
+                    <Row label="Collected" value={<span className="text-success">{money(active.billing.collected)}</span>} />
+                    <Row label="Balance Due" value={<span className={active.billing.due ? "text-destructive" : ""}>{money(active.billing.due)}</span>} />
+                    <Row label="Payment Mode" value={active.billing.mode} />
+                  </CardContent></Card>
+                )}
+
+                {active.cancelReason && (
+                  <Card><CardContent className="p-4">
+                    <h4 className="mb-2 text-sm font-semibold text-destructive">Cancellation Reason</h4>
+                    <p className="text-sm text-muted-foreground">{active.cancelReason}</p>
+                  </CardContent></Card>
+                )}
+
+                {active.remarks && (
+                  <div className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">{active.remarks}</div>
+                )}
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Dialog for editing Staff Information */}
+      <Dialog open={isEditStaffInfoOpen} onOpenChange={setIsEditStaffInfoOpen}>
+        <DialogContent className="max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Edit Staff Information</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Date of Joining</Label>
+              <Input
+                type="date"
+                value={editJoinedOn}
+                onChange={(e) => setEditJoinedOn(e.target.value)}
+                className="h-10"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Reports To</Label>
+              <Input
+                placeholder="Reports To"
+                value={editReportsTo}
+                onChange={(e) => setEditReportsTo(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Blood Group</Label>
+              <Input
+                placeholder="Blood Group"
+                value={editBloodGroup}
+                onChange={(e) => setEditBloodGroup(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Address</Label>
+              <Input
+                placeholder="Address"
+                value={editAddress}
+                onChange={(e) => setEditAddress(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Emergency Contact</Label>
+              <Input
+                placeholder="Emergency Contact"
+                value={editEmergency}
+                onChange={(e) => setEditEmergency(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Skills (comma-separated)</Label>
+              <Input
+                placeholder="Skills"
+                value={editSkills}
+                onChange={(e) => setEditSkills(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsEditStaffInfoOpen(false)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleSaveStaffInfo}>
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog for editing Roster & Working Hours */}
+      <Dialog open={isEditRosterOpen} onOpenChange={setIsEditRosterOpen}>
+        <DialogContent className="max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Edit Roster & Hours</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Shift Timing</Label>
+              <Input
+                placeholder="e.g. 09:00 AM – 06:00 PM"
+                value={editShift}
+                onChange={(e) => setEditShift(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Working Hours</Label>
+              <Input
+                placeholder="Working Hours"
+                value={editWorkingHours}
+                onChange={(e) => setEditWorkingHours(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Week Off</Label>
+              <Input
+                placeholder="Week Off"
+                value={editWeekOff}
+                onChange={(e) => setEditWeekOff(e.target.value)}
+                className="h-10 text-sm"
+              />
+            </div>
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsEditRosterOpen(false)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleSaveRoster}>
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog for editing Salary & Financial details */}
+      <Dialog open={isEditSalaryOpen} onOpenChange={setIsEditSalaryOpen}>
+        <DialogContent className="max-w-lg bg-background overflow-y-auto max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Edit Salary & Financials</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wide border-b pb-1">Salary Breakdown</h4>
+            
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Monthly Basic Salary (₹)</Label>
+                <Input
+                  type="number"
+                  value={editBasic}
+                  onChange={(e) => setEditBasic(Number(e.target.value))}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Monthly HRA (₹)</Label>
+                <Input
+                  type="number"
+                  value={editHra}
+                  onChange={(e) => setEditHra(Number(e.target.value))}
+                  className="h-10 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Conveyance (₹)</Label>
+                <Input
+                  type="number"
+                  value={editConveyance}
+                  onChange={(e) => setEditConveyance(Number(e.target.value))}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Incentive (avg, ₹)</Label>
+                <Input
+                  type="number"
+                  value={editIncentive}
+                  onChange={(e) => setEditIncentive(Number(e.target.value))}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">PF Deduction (₹)</Label>
+                <Input
+                  type="number"
+                  value={editPf}
+                  onChange={(e) => setEditPf(Number(e.target.value))}
+                  className="h-10 text-sm"
+                />
+              </div>
+            </div>
+
+            <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wide border-b pb-1 pt-2">Bank & Tax Accounts</h4>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Bank Account Number</Label>
+                <Input
+                  value={editAccount}
+                  onChange={(e) => setEditAccount(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">IFSC Code</Label>
+                <Input
+                  value={editIfsc}
+                  onChange={(e) => setEditIfsc(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">PAN Card Number</Label>
+                <Input
+                  value={editPan}
+                  onChange={(e) => setEditPan(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">UAN Number</Label>
+                <Input
+                  value={editUan}
+                  onChange={(e) => setEditUan(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsEditSalaryOpen(false)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleSaveSalary}>
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* Dialog for setting targets */}
+      <Dialog open={isSetTargetOpen} onOpenChange={setIsSetTargetOpen}>
+        <DialogContent className="max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Set Monthly Targets</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Target Month</Label>
+              <Select value={targetMonth} onValueChange={setTargetMonth}>
+                <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="2026-08">August 2026 (Current)</SelectItem>
+                  <SelectItem value="2026-09">September 2026</SelectItem>
+                  <SelectItem value="2026-10">October 2026</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {isField ? (
+              <>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-600">Installation Target (jobs)</Label>
+                  <Input
+                    type="number"
+                    value={inputInstall}
+                    onChange={(e) => setInputInstall(Number(e.target.value))}
+                    className="h-10 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-600">AMC Maintenance Target (jobs)</Label>
+                  <Input
+                    type="number"
+                    value={inputAmc}
+                    onChange={(e) => setInputAmc(Number(e.target.value))}
+                    className="h-10 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-600">New Leads Referred Target (leads)</Label>
+                  <Input
+                    type="number"
+                    value={inputLeads}
+                    onChange={(e) => setInputLeads(Number(e.target.value))}
+                    className="h-10 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-600">Total Service Calls (calls)</Label>
+                  <Input
+                    type="number"
+                    value={inputCalls}
+                    onChange={(e) => setInputCalls(Number(e.target.value))}
+                    className="h-10 text-sm"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-600">Admin Checklists Target (tasks)</Label>
+                  <Input
+                    type="number"
+                    value={inputAdminChecklists}
+                    onChange={(e) => setInputAdminChecklists(Number(e.target.value))}
+                    className="h-10 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-600">Support Tickets Target (tickets)</Label>
+                  <Input
+                    type="number"
+                    value={inputSupportTickets}
+                    onChange={(e) => setInputSupportTickets(Number(e.target.value))}
+                    className="h-10 text-sm"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Multi-agent targets copying checklist selection */}
+            <div className="space-y-1 bg-slate-50/50 p-2.5 rounded-lg border border-slate-100">
+              <Label className="text-xs font-bold text-slate-700">Apply target to other agents:</Label>
+              <div className="max-h-28 overflow-y-auto space-y-1.5 mt-1 pr-1">
+                {otherSameTypeAgents.length === 0 ? (
+                  <div className="text-xs text-muted-foreground p-1">No other staff members of this type found.</div>
+                ) : (
+                  otherSameTypeAgents.map((agent: any) => (
+                    <div key={agent.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id={`apply-to-${agent.id}`}
+                        checked={selectedOtherAgents.includes(agent.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedOtherAgents(prev => [...prev, agent.id]);
+                          } else {
+                            setSelectedOtherAgents(prev => prev.filter(id => id !== agent.id));
+                          }
+                        }}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                      />
+                      <label htmlFor={`apply-to-${agent.id}`} className="text-xs text-slate-700 font-medium cursor-pointer">
+                        {agent.name} ({agent.id})
+                      </label>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsSetTargetOpen(false)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleSaveTargets}>
+                Save Target
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* Dialog for editing an individual target */}
+      <Dialog open={!!editingTarget} onOpenChange={(o) => !o && setEditingTarget(null)}>
+        <DialogContent className="max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">
+              Edit {editingTarget?.metric}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                Target Value ({editingTarget?.unit})
+              </Label>
+              <Input
+                type="number"
+                value={editTargetValue}
+                onChange={(e) => setEditTargetValue(Number(e.target.value))}
+                className="h-10 text-sm"
+                autoFocus
+              />
+            </div>
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setEditingTarget(null)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleSaveIndividualTarget}>
+                Save Target
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* Dialog for Recording a Payment */}
+      <Dialog open={isPaymentOpen} onOpenChange={setIsPaymentOpen}>
+        <DialogContent className="max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Record Payout / Payment</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Payment Type</Label>
+              <Select value={paymentType} onValueChange={(v: any) => setPaymentType(v)}>
+                <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Salary">Salary</SelectItem>
+                  <SelectItem value="TA/DA">TA/DA</SelectItem>
+                  <SelectItem value="Advance Payment">Advance Payment</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {paymentType === "Salary" && (
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Select Month (Unpaid)</Label>
+                {unpaidMonths.length === 0 ? (
+                  <div className="text-xs text-destructive bg-destructive/10 p-2 rounded-md font-medium">
+                    All months have been paid for this staff member!
+                  </div>
+                ) : (
+                  <Select value={paymentMonth} onValueChange={setPaymentMonth}>
+                    <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {unpaidMonths.map((m) => (
+                        <SelectItem key={m} value={m}>{m}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Payment Amount (₹)</Label>
+              <Input
+                type="number"
+                value={paymentAmount}
+                onChange={(e) => setPaymentAmount(Number(e.target.value))}
+                className="h-10 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Type of Pay (Mode)</Label>
+              <Select value={paymentMode} onValueChange={setPaymentMode}>
+                <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                  <SelectItem value="UPI Transfer">UPI Transfer</SelectItem>
+                  <SelectItem value="Cash Handover">Cash Handover</SelectItem>
+                  <SelectItem value="Cheque">Cheque Payment</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsPaymentOpen(false)}>
+                Cancel
+              </Button>
+              <Button 
+                className="cursor-pointer" 
+                onClick={handleSavePayment}
+                disabled={paymentType === "Salary" && unpaidMonths.length === 0}
+              >
+                Submit Payment
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* Dialog for Settle / Submit Payout */}
+      <Dialog open={isSettleOpen} onOpenChange={setIsSettleOpen}>
+        <DialogContent className="max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Settle / Submit Payout</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="rounded-md bg-slate-50 p-3 border border-slate-100 space-y-1 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500 font-medium">Today's Collected Amount:</span>
+                <span className="font-extrabold text-slate-800">{money(todayCollected)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 font-medium">Submitting Amount:</span>
+                <span className="font-bold text-slate-700">{money(submitTotal)}</span>
+              </div>
+              <div className="flex justify-between border-t pt-1.5 mt-1">
+                <span className="text-slate-500 font-bold">Remaining Due:</span>
+                <span className="font-extrabold text-destructive">{money(submitRemainingDue)}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Cash Submitted (₹)</Label>
+                <Input
+                  type="number"
+                  value={submitCash}
+                  onChange={(e) => setSubmitCash(Number(e.target.value))}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">PhonePe / UPI (₹)</Label>
+                <Input
+                  type="number"
+                  value={submitUpi}
+                  onChange={(e) => setSubmitUpi(Number(e.target.value))}
+                  className="h-10 text-sm"
+                />
+              </div>
+            </div>
+
+            {submitRemainingDue > 0 && (
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Reason for Remaining Due</Label>
+                <textarea
+                  value={submitReason}
+                  onChange={(e) => setSubmitReason(e.target.value)}
+                  placeholder="Explain why there is a remaining balance (e.g. client check pending, cash pending)"
+                  className="w-full min-h-16 text-xs p-2 border rounded-md focus:ring-1 focus:ring-primary focus:outline-none"
+                />
+              </div>
+            )}
+
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsSettleOpen(false)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleSaveCollection}>
+                Submit Payout
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* Dialog for Returning Spare Parts */}
+      <Dialog open={!!returningPart} onOpenChange={(o) => !o && setReturningPart(null)}>
+        <DialogContent className="max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Return Spare Part</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Part Name</Label>
+              <Input
+                value={returningPart?.name || ""}
+                disabled
+                className="h-10 text-sm bg-muted/50"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">SKU Code</Label>
+              <Input
+                value={returningPart?.sku || ""}
+                disabled
+                className="h-10 text-sm bg-muted/50"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                Quantity to Return (Max: {returningPart?.maxQty || 1})
+              </Label>
+              <Input
+                type="number"
+                min={1}
+                max={returningPart?.maxQty || 1}
+                value={returnQty}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  const max = returningPart?.maxQty || 1;
+                  setReturnQty(Math.min(max, Math.max(1, val)));
+                }}
+                className="h-10 text-sm"
+              />
+            </div>
+
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setReturningPart(null)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleReturnPart}>
+                Submit Return
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </AppShell>
+  );
+}
