@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import {
   Search,
@@ -10,6 +11,7 @@ import {
   Plus,
   MoreHorizontal,
   ArrowUpDown,
+  Eye,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -97,54 +99,129 @@ export function StatCard({
   );
 }
 
-export function FilterBar({
-  placeholder = "Search…",
-  extraFilters,
-  primaryAction,
-  onSearch,
-}: {
+export interface FilterOption {
+  label: string;
+  value: string;
+}
+
+export interface FilterConfig {
+  key: string;
+  label?: string;
+  value: string;
+  options: FilterOption[];
+}
+
+export interface FilterBarProps {
+  // Legacy / Config-array style props
+  searchQuery?: string;
+  onSearchChange?: (v: string) => void;
+  searchPlaceholder?: string;
+  filters?: React.ReactNode | FilterConfig[];
+  onFilterChange?: (key: string, value: string) => void;
+  onReset?: () => void;
+  children?: React.ReactNode;
+
+  // ReactNode style props
   placeholder?: string;
-  extraFilters?: React.ReactNode;
-  primaryAction?: { label: string; onClick?: () => void; icon?: LucideIcon };
+  value?: string;
   onSearch?: (v: string) => void;
-}) {
+  extraFilters?: React.ReactNode;
+  actions?: React.ReactNode;
+  primaryAction?: { label: string; onClick?: () => void; icon?: LucideIcon };
+}
+
+export function FilterBar({
+  placeholder,
+  searchPlaceholder,
+  value,
+  searchQuery,
+  onSearch,
+  onSearchChange,
+  filters,
+  extraFilters,
+  actions,
+  primaryAction,
+  onFilterChange,
+  onReset,
+  children,
+}: FilterBarProps) {
+  const searchValue = value ?? searchQuery ?? "";
+  const handleSearchChange = (v: string) => {
+    onSearch?.(v);
+    onSearchChange?.(v);
+  };
+  const inputPlaceholder = placeholder ?? searchPlaceholder ?? "Search by customer, phone, ID...";
+
+  const isFilterArray = Array.isArray(filters);
+
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-[var(--shadow-elegant)]">
-      <div className="relative min-w-[220px] flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder={placeholder}
-          onChange={(e) => onSearch?.(e.target.value)}
-          className="h-9 pl-8 bg-background border-transparent"
-        />
-      </div>
-      {extraFilters}
-      <Button variant="outline" size="sm" className="ml-auto">
-        <Filter className="h-4 w-4" />
-        Filters
-      </Button>
-      <Button variant="outline" size="sm">
-        <Download className="h-4 w-4" />
-        Export
-      </Button>
-      {primaryAction && (
-        <Button size="sm" onClick={primaryAction.onClick}>
-          {primaryAction.icon ? (
-            <primaryAction.icon className="h-4 w-4" />
-          ) : (
-            <Plus className="h-4 w-4" />
+    <div className="rounded-xl border bg-card p-3.5 shadow-xs border-border/70">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full lg:max-w-xs shrink-0 flex-1 max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchValue}
+            placeholder={inputPlaceholder}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="h-10 border-transparent bg-muted/40 focus:border-border/50 pl-9 rounded-md text-sm placeholder:text-muted-foreground"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+          {isFilterArray
+            ? (filters as FilterConfig[]).map((f) => (
+                <Select
+                  key={f.key}
+                  value={f.value}
+                  onValueChange={(val) => onFilterChange?.(f.key, val)}
+                >
+                  <SelectTrigger className="w-[180px] h-10 text-xs">
+                    <SelectValue placeholder={f.label || "Select..."} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {f.options.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ))
+            : (filters as React.ReactNode)}
+          {extraFilters}
+          {onReset && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onReset}
+              className="h-10 text-xs font-semibold"
+            >
+              Reset
+            </Button>
           )}
-          {primaryAction.label}
-        </Button>
-      )}
+          {children}
+          {actions}
+          {primaryAction && (
+            <Button size="sm" onClick={primaryAction.onClick} className="h-10 gap-1.5 font-bold">
+              {primaryAction.icon ? (
+                <primaryAction.icon className="h-4 w-4" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              {primaryAction.label}
+            </Button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
 export type Column<T> = {
-  key: string;
-  header: string;
-  cell: (row: T) => React.ReactNode;
+  key?: string;
+  id?: string;
+  accessorKey?: string;
+  header: any;
+  cell: (info: any) => React.ReactNode;
   className?: string;
   align?: "left" | "right" | "center";
   sortable?: boolean;
@@ -153,24 +230,28 @@ export type Column<T> = {
 export function DataTable<T extends { id: string | number }>({
   columns,
   rows,
+  data,
   onRowClick,
   onView,
   onEdit,
   onDuplicate,
   onDelete,
   empty,
-  hideCheckbox = false,
+  emptyMessage,
+  hideCheckbox = true,
   showSlNo = false,
   minWidth = "md:min-w-full min-w-[800px]",
 }: {
   columns: Column<T>[];
-  rows: T[];
+  rows?: T[];
+  data?: T[];
   onRowClick?: (row: T) => void;
   onView?: (row: T) => void;
   onEdit?: (row: T) => void;
   onDuplicate?: (row: T) => void;
   onDelete?: (row: T) => void;
   empty?: React.ReactNode;
+  emptyMessage?: React.ReactNode;
   hideCheckbox?: boolean;
   showSlNo?: boolean;
   minWidth?: string;
@@ -178,58 +259,79 @@ export function DataTable<T extends { id: string | number }>({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
+  const listData = rows ?? data ?? [];
+  const emptyContent = empty ?? emptyMessage ?? "No results";
+
   useEffect(() => {
     setCurrentPage(1);
-  }, [rows.length]);
+  }, [listData.length]);
 
-  const totalItems = rows.length;
+  const totalItems = listData.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const activePage = Math.min(currentPage, totalPages);
 
   const startIndex = (activePage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedRows = rows.slice(startIndex, endIndex);
+  const paginatedRows = listData.slice(startIndex, endIndex);
+
+  const normalizedColumns = columns.map((c, idx) => ({
+    key: c.key ?? c.id ?? c.accessorKey ?? `col-${idx}`,
+    header: c.header,
+    align: c.align,
+    className: c.className,
+    sortable: c.sortable,
+    renderCell: (row: T) => {
+      if (!c.cell) return null;
+      const context = { row: { original: row }, ...row };
+      return c.cell(context);
+    },
+  }));
+
+  const hasActionColumn = normalizedColumns.some((c) => c.key === "action" || c.key === "actions");
+  const showFallbackAction = !hasActionColumn && Boolean(onView || onRowClick);
 
   return (
-    <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+    <Card className="overflow-hidden border border-border/70 rounded-xl bg-card shadow-xs">
       <div className="overflow-x-auto">
         <table className={cn("w-full text-sm", minWidth)}>
           <thead>
-            <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground font-medium tracking-wide">
               {!hideCheckbox && (
-                <th className="w-10 px-3 py-2.5">
+                <th className="w-10 px-4 py-3 font-medium">
                   <input type="checkbox" className="rounded border-border" />
                 </th>
               )}
               {showSlNo && (
-                <th className="w-12 px-3 py-2.5 font-semibold text-center">
+                <th className="w-12 px-4 py-3 font-medium text-center">
                   Sl. No.
                 </th>
               )}
-              {columns.map((c) => (
+              {normalizedColumns.map((c) => (
                 <th
                   key={c.key}
                   className={cn(
-                    "px-3 py-2.5 font-medium",
+                    "px-4 py-3 font-medium",
                     c.align === "right" && "text-right",
                     c.align === "center" && "text-center",
                     c.className,
                   )}
                 >
                   <span className="inline-flex items-center gap-1">
-                    {c.header}
+                    {typeof c.header === "function" ? c.header({ column: c }) : c.header}
                     {c.sortable && <ArrowUpDown className="h-3 w-3 opacity-50" />}
                   </span>
                 </th>
               ))}
-              <th className="w-10 px-3 py-2.5" />
+              {showFallbackAction && (
+                <th className="px-4 py-3 font-medium text-right">Action</th>
+              )}
             </tr>
           </thead>
           <tbody>
             {paginatedRows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length + (hideCheckbox ? 1 : 2) + (showSlNo ? 1 : 0)} className="p-10 text-center text-muted-foreground">
-                  {empty ?? "No results"}
+                <td colSpan={normalizedColumns.length + (hideCheckbox ? 0 : 1) + (showSlNo ? 1 : 0) + (showFallbackAction ? 1 : 0)} className="p-10 text-center text-muted-foreground italic text-xs">
+                  {emptyContent}
                 </td>
               </tr>
             ) : (
@@ -238,64 +340,46 @@ export function DataTable<T extends { id: string | number }>({
                   key={row.id}
                   onClick={() => onRowClick?.(row)}
                   className={cn(
-                    "border-b last:border-0 transition-colors",
-                    onRowClick && "cursor-pointer hover:bg-muted/40",
+                    "border-b last:border-0 hover:bg-muted/10 transition-colors",
+                    onRowClick && "cursor-pointer",
                   )}
                 >
                   {!hideCheckbox && (
-                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" className="rounded border-border" />
                     </td>
                   )}
                   {showSlNo && (
-                    <td className="px-3 py-3 text-center font-mono text-xs text-muted-foreground">
+                    <td className="px-4 py-3 text-center font-mono text-xs text-muted-foreground">
                       {startIndex + index + 1}
                     </td>
                   )}
-                  {columns.map((c) => (
+                  {normalizedColumns.map((c) => (
                     <td
                       key={c.key}
                       className={cn(
-                        "px-3 py-3",
+                        "px-4 py-3 text-xs",
                         c.align === "right" && "text-right tabular-nums",
                         c.align === "center" && "text-center",
                         c.className,
                       )}
                     >
-                      {c.cell(row)}
+                      {c.renderCell(row)}
                     </td>
                   ))}
-                  <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          aria-label="Row actions"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {onView && (
-                          <DropdownMenuItem onClick={() => onView(row)}>View</DropdownMenuItem>
-                        )}
-                        {onEdit && (
-                          <DropdownMenuItem onClick={() => onEdit(row)}>Edit</DropdownMenuItem>
-                        )}
-                        {onDuplicate && (
-                          <DropdownMenuItem onClick={() => onDuplicate(row)}>Duplicate</DropdownMenuItem>
-                        )}
-                        {onDelete && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem className="text-destructive" onClick={() => onDelete(row)}>Delete</DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
+                  {showFallbackAction && (
+                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20"
+                        onClick={() => (onView ? onView(row) : onRowClick ? onRowClick(row) : null)}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Button>
+                    </td>
+                  )}
                 </tr>
               ))
             )}
@@ -450,3 +534,109 @@ export function EmptyState({
     </div>
   );
 }
+
+export function EntityCell({
+  title,
+  subtitle,
+  children,
+  avatarFallback,
+}: {
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  children?: React.ReactNode;
+  avatarFallback?: string;
+}) {
+  return (
+    <div className="flex items-center gap-2.5">
+      {avatarFallback && (
+        <Avatar className="h-8 w-8 shrink-0">
+          <AvatarFallback className="bg-primary/10 text-primary text-[11px] font-semibold">
+            {avatarFallback}
+          </AvatarFallback>
+        </Avatar>
+      )}
+      <div>
+        <span className="font-semibold text-slate-900 dark:text-slate-100 block text-sm">
+          {title}
+        </span>
+        {subtitle && (
+          <span className="text-xs text-muted-foreground block font-mono">
+            {subtitle}
+          </span>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function IdCell({
+  id,
+  subtitle,
+}: {
+  id: React.ReactNode;
+  subtitle?: React.ReactNode;
+}) {
+  return (
+    <div>
+      <span className="font-mono font-bold text-primary text-xs">{id}</span>
+      {subtitle && <span className="text-[11px] text-muted-foreground block font-sans">{subtitle}</span>}
+    </div>
+  );
+}
+
+export function DateCell({ date }: { date: React.ReactNode }) {
+  return <span className="text-muted-foreground font-medium text-xs">{date}</span>;
+}
+
+export function AmountCell({ amount }: { amount: React.ReactNode }) {
+  return <span className="font-mono font-bold text-slate-900 dark:text-slate-100 text-xs">{amount}</span>;
+}
+
+export function ActionCell({
+  onView,
+  label = "View",
+  icon: Icon = Eye,
+  extra,
+  actions,
+}: {
+  onView?: () => void;
+  label?: string;
+  icon?: LucideIcon;
+  extra?: React.ReactNode;
+  actions?: Array<{ label: string; icon?: LucideIcon; onClick: () => void }>;
+}) {
+  return (
+    <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+      {actions ? (
+        actions.map((action, i) => {
+          const ActionIcon = action.icon || Eye;
+          return (
+            <Button
+              key={i}
+              variant="outline"
+              size="sm"
+              onClick={action.onClick}
+              className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20 cursor-pointer"
+            >
+              <ActionIcon className="h-3.5 w-3.5" />
+              {action.label}
+            </Button>
+          );
+        })
+      ) : onView ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onView}
+          className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20 cursor-pointer"
+        >
+          <Icon className="h-3.5 w-3.5" />
+          {label}
+        </Button>
+      ) : null}
+      {extra}
+    </div>
+  );
+}
+
