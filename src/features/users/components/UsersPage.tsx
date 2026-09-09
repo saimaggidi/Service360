@@ -33,8 +33,8 @@ import {
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { getActiveUser } from "@/lib/permissions";
 
 
 
@@ -183,9 +183,31 @@ const permissionMeta = {
 export function UsersPage() {
   const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>(() => {
-    if (typeof window === "undefined") return initialUsers;
-    const saved = localStorage.getItem("service360_users");
-    return saved ? JSON.parse(saved) : initialUsers;
+    let list: UserRow[] = initialUsers;
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("service360_users");
+      if (saved) {
+        try {
+          list = JSON.parse(saved);
+        } catch {
+          list = initialUsers;
+        }
+      }
+      const active = getActiveUser();
+      if (active && active.email && !list.some((u) => u.email.toLowerCase() === active.email.toLowerCase())) {
+        const newUserRow: UserRow = {
+          id: active.userId || active.id || `USR-${Date.now()}`,
+          name: active.name,
+          email: active.email,
+          role: active.role || "Administrator",
+          branch: active.branch || "HQ / Main Branch",
+          status: "Active",
+          lastLogin: "Active Now",
+        };
+        list = [newUserRow, ...list];
+      }
+    }
+    return list;
   });
 
   const [roles, setRoles] = useState<RoleItem[]>(() => {

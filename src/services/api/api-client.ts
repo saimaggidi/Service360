@@ -1,6 +1,5 @@
 import { APP_CONFIG } from "@/app/config/app.config";
 import { ApiError } from "./api-error";
-import type { ApiSuccessResponse } from "@/types/api.types";
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
@@ -13,6 +12,10 @@ class ApiClient {
     this.baseUrl = baseUrl;
   }
 
+  public getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
   private getHeaders(customHeaders?: HeadersInit): HeadersInit {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -20,15 +23,20 @@ class ApiClient {
     };
 
     if (typeof window !== "undefined") {
-      const activeUser = localStorage.getItem("service360_active_user");
-      if (activeUser) {
-        try {
-          const user = JSON.parse(activeUser);
-          if (user.token) {
-            headers["Authorization"] = `Bearer ${user.token}`;
+      const explicitToken = localStorage.getItem("service360_auth_token");
+      if (explicitToken) {
+        headers["Authorization"] = `Bearer ${explicitToken}`;
+      } else {
+        const activeUser = localStorage.getItem("service360_active_user");
+        if (activeUser) {
+          try {
+            const user = JSON.parse(activeUser);
+            if (user.token) {
+              headers["Authorization"] = `Bearer ${user.token}`;
+            }
+          } catch (e) {
+            // ignore JSON parse error
           }
-        } catch (e) {
-          // ignore error
         }
       }
     }
@@ -37,7 +45,11 @@ class ApiClient {
   }
 
   private buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
-    const url = path.startsWith("http") ? new URL(path) : new URL(`${this.baseUrl}${path.startsWith("/") ? "" : "/"}${path}`, window.location.origin);
+    const isAbsolute = path.startsWith("http://") || path.startsWith("https://");
+    const base = this.baseUrl || (typeof window !== "undefined" ? window.location.origin : "http://localhost:9000");
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const url = isAbsolute ? new URL(path) : new URL(`${base}${normalizedPath}`);
+
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
         if (value !== undefined && value !== null) {
@@ -48,7 +60,20 @@ class ApiClient {
     return url.toString();
   }
 
-  public async request<T>(path: string, options: RequestOptions = {}): Promise<ApiSuccessResponse<T>> {
+  private extractErrorMessage(data: any, statusText: string): string {
+    if (!data) return statusText || "Request failed";
+    if (typeof data === "string") return data;
+    if (data.errors?.message) return String(data.errors.message);
+    if (data.error?.message) return String(data.error.message);
+    if (data.message) return String(data.message);
+    if (typeof data.error === "string") return data.error;
+    if (Array.isArray(data.errors)) {
+      return data.errors.map((e: any) => e.message || String(e)).join(", ");
+    }
+    return statusText || "Request failed";
+  }
+
+  public async request<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
     const { params, headers, ...init } = options;
     const url = this.buildUrl(path, params);
 
@@ -58,18 +83,34 @@ class ApiClient {
         headers: this.getHeaders(headers),
       });
 
-      const data = await response.json();
-
-      if (!response.ok || data.success === false) {
-        throw new ApiError(
-          data.error?.message || response.statusText || "Request failed",
-          response.status,
-          data.error?.code || "HTTP_ERROR",
-          data.error?.details
-        );
+      let data: any;
+      const contentType = response.headers.get("content-type");
+      if (contentType && contentType.includes("application/json")) {
+        data = await response.json();
+      } else {
+        const text = await response.text();
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = text;
+        }
       }
 
-      return data as ApiSuccessResponse<T>;
+      if (!response.ok || (data && data.success === false)) {
+        const errorMsg = this.extractErrorMessage(data, response.statusText);
+        const errorCode = data?.errors?.type || data?.error?.code || data?.code || `HTTP_${response.status}`;
+
+        // Global 401 Unauthorized handling for protected API routes (excluding auth login/register)
+        if (response.status === 401 && !path.includes("/auth/login") && !path.includes("/auth/register")) {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { path, message: errorMsg } }));
+          }
+        }
+
+        throw new ApiError(errorMsg, response.status, errorCode, data?.errors?.details || data?.error?.details);
+      }
+
+      return data as T;
     } catch (error) {
       if (ApiError.isApiError(error)) {
         throw error;
@@ -78,37 +119,38 @@ class ApiClient {
     }
   }
 
-  public get<T>(path: string, params?: Record<string, any>, options?: RequestOptions): Promise<ApiSuccessResponse<T>> {
+  public get<T = any>(path: string, params?: Record<string, any>, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, { ...options, method: "GET", params });
   }
 
-  public post<T>(path: string, body?: any, options?: RequestOptions): Promise<ApiSuccessResponse<T>> {
+  public post<T = any>(path: string, body?: any, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "POST",
-      body: body ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined,
     });
   }
 
-  public put<T>(path: string, body?: any, options?: RequestOptions): Promise<ApiSuccessResponse<T>> {
+  public put<T = any>(path: string, body?: any, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "PUT",
-      body: body ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined,
     });
   }
 
-  public patch<T>(path: string, body?: any, options?: RequestOptions): Promise<ApiSuccessResponse<T>> {
+  public patch<T = any>(path: string, body?: any, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "PATCH",
-      body: body ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined,
     });
   }
 
-  public delete<T>(path: string, options?: RequestOptions): Promise<ApiSuccessResponse<T>> {
+  public delete<T = any>(path: string, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
 }
 
 export const apiClient = new ApiClient();
+

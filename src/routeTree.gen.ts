@@ -30,6 +30,7 @@ import { Route as PerformanceRouteImport } from './routes/performance'
 import { Route as PurchaseRouteImport } from './routes/purchase'
 import { Route as QuotationsRouteImport } from './routes/quotations'
 import { Route as ReferralsRouteImport } from './routes/referrals'
+import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestOrderRouteImport } from './routes/request-order'
 import { Route as RoutePlanningRouteImport } from './routes/route-planning'
@@ -168,6 +169,11 @@ const QuotationsRoute = QuotationsRouteImport.update({
 const ReferralsRoute = ReferralsRouteImport.update({
   id: '/referrals',
   path: '/referrals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReportsRoute = ReportsRouteImport.update({
@@ -363,6 +369,7 @@ export interface FileRoutesByFullPath {
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
+  '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -420,6 +427,7 @@ export interface FileRoutesByTo {
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
+  '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -478,6 +486,7 @@ export interface FileRoutesById {
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
+  '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
@@ -537,6 +546,7 @@ export interface FileRouteTypes {
     | '/purchase'
     | '/quotations'
     | '/referrals'
+    | '/register'
     | '/reports'
     | '/request-order'
     | '/route-planning'
@@ -594,6 +604,7 @@ export interface FileRouteTypes {
     | '/purchase'
     | '/quotations'
     | '/referrals'
+    | '/register'
     | '/reports'
     | '/request-order'
     | '/route-planning'
@@ -651,6 +662,7 @@ export interface FileRouteTypes {
     | '/purchase'
     | '/quotations'
     | '/referrals'
+    | '/register'
     | '/reports'
     | '/request-order'
     | '/route-planning'
@@ -709,6 +721,7 @@ export interface RootRouteChildren {
   PurchaseRoute: typeof PurchaseRoute
   QuotationsRoute: typeof QuotationsRoute
   ReferralsRoute: typeof ReferralsRoute
+  RegisterRoute: typeof RegisterRoute
   ReportsRoute: typeof ReportsRoute
   RequestOrderRoute: typeof RequestOrderRoute
   RoutePlanningRoute: typeof RoutePlanningRoute
@@ -892,6 +905,13 @@ declare module '@tanstack/react-router' {
       path: '/referrals'
       fullPath: '/referrals'
       preLoaderRoute: typeof ReferralsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reports': {
@@ -1157,6 +1177,7 @@ const rootRouteChildren: RootRouteChildren = {
   PurchaseRoute: PurchaseRoute,
   QuotationsRoute: QuotationsRoute,
   ReferralsRoute: ReferralsRoute,
+  RegisterRoute: RegisterRoute,
   ReportsRoute: ReportsRoute,
   RequestOrderRoute: RequestOrderRoute,
   RoutePlanningRoute: RoutePlanningRoute,

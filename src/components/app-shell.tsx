@@ -36,8 +36,10 @@ import {
   Gift,
   Target,
   ReceiptText,
+  LogOut,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { authService, useSessionTimeout } from "@/features/auth";
 
 import {
   Sidebar,
@@ -172,7 +174,9 @@ function AppSidebar() {
             S
           </div>
           <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <div className="text-sm font-semibold text-sidebar-foreground truncate">Service360</div>
+            <div className="text-sm font-semibold text-sidebar-foreground truncate">
+              {currentUser.organizationName || "Service360"}
+            </div>
             <div className="text-[11px] text-sidebar-foreground/60 truncate">
               {currentUser.role} Context
             </div>
@@ -248,8 +252,11 @@ export function AppShell({
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
   const [isAuthChecking, setIsAuthChecking] = useState(true);
 
+  // Monitor user inactivity (15-minute auto-logout) and global auth events
+  useSessionTimeout();
+
   useEffect(() => {
-    const isLoggedIn = localStorage.getItem("service360_is_logged_in") === "true";
+    const isLoggedIn = authService.isAuthenticated();
     if (!isLoggedIn) {
       router.navigate({ to: "/login" });
     } else {
@@ -306,7 +313,12 @@ export function AppShell({
                   <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0 flex items-center justify-center">
                     <Avatar className="h-8 w-8 border hover:ring-2 hover:ring-primary/60 transition">
                       <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
-                        {currentUser.name.split(" ").map(w => w[0]).join("").substring(0, 2)}
+                        {(currentUser.firstName && currentUser.lastName
+                          ? `${currentUser.firstName[0]}${currentUser.lastName[0]}`
+                          : currentUser.name
+                          ? currentUser.name.split(" ").map((w) => w[0]).join("").substring(0, 2)
+                          : "U"
+                        ).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
                   </Button>
@@ -316,71 +328,34 @@ export function AppShell({
                     <div className="flex flex-col space-y-1">
                       <p className="text-sm font-semibold leading-none">{currentUser.name}</p>
                       <p className="text-xs leading-none text-muted-foreground">{currentUser.email}</p>
-                      <Badge variant="outline" className="w-fit text-[9px] mt-1 font-bold bg-primary/5 text-primary border-primary/20">
-                        {currentUser.role}
-                      </Badge>
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <Badge variant="outline" className="w-fit text-[9px] font-bold bg-primary/5 text-primary border-primary/20">
+                          {currentUser.role}
+                        </Badge>
+                        {currentUser.organizationName && (
+                          <Badge variant="secondary" className="w-fit text-[9px] font-medium text-slate-400 bg-slate-800/60 max-w-[130px] truncate">
+                            {currentUser.organizationName}
+                          </Badge>
+                        )}
+                      </div>
+                      {currentUser.organizationId && (
+                        <p className="text-[10px] text-muted-foreground font-mono pt-0.5">
+                          Org: {currentUser.organizationId.slice(0, 8)}...
+                        </p>
+                      )}
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  
-                  <DropdownMenuLabel className="text-xs font-bold text-muted-foreground uppercase py-1 px-2.5">
-                    Simulation Switcher
-                  </DropdownMenuLabel>
-                  
-                  {[
-                    { id: "USR-001", name: "Anand Krishnan", email: "anand.k@service360.in", role: "Administrator", branch: "BLR-Main" },
-                    { id: "USR-002", name: "Rajesh Gupta", email: "rajesh.g@service360.in", role: "Branch Manager", branch: "HYD-Regional" },
-                    { id: "USR-003", name: "Meera Nair", email: "meera.n@service360.in", role: "Sales Executive", branch: "BLR-Main" },
-                    { id: "USR-004", name: "Vikram Malhotra", email: "vikram.m@service360.in", role: "Service Technician", branch: "CHN-Regional" },
-                    { id: "USR-005", name: "Priya Sharma", email: "priya.s@service360.in", role: "Accounts", branch: "BLR-Main" },
-                    { id: "USR-006", name: "Suresh Pillai", email: "suresh.p@service360.in", role: "Support Agent", branch: "HYD-Regional" }
-                  ].map((u) => (
-                    <DropdownMenuItem 
-                      key={u.id} 
-                      onClick={() => {
-                        setActiveUser(u);
-                        toast.success(`Switched workspace emulation context to: ${u.name} (${u.role})`);
-                      }}
-                      className={cn(
-                        "flex flex-col items-start gap-0.5 cursor-pointer py-1.5 px-2.5",
-                        currentUser.id === u.id && "bg-muted"
-                      )}
-                    >
-                      <span className="font-semibold text-xs flex items-center justify-between w-full">
-                        {u.name}
-                        {currentUser.id === u.id && <Check className="h-3 w-3 text-primary" />}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">{u.role} · {u.branch}</span>
-                    </DropdownMenuItem>
-                  ))}
-                  
-                  <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     onClick={() => {
-                      localStorage.setItem("service360_is_logged_in", "false");
+                      authService.logout();
                       toast.info("Logged out successfully");
                       router.navigate({ to: "/login" });
                     }}
-                    className="text-destructive font-semibold text-xs cursor-pointer justify-center"
+                    className="text-destructive font-semibold text-xs cursor-pointer flex items-center gap-2"
                   >
-                    Log Out
-                  </DropdownMenuItem>
-                  
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem 
-                    onClick={() => {
-                      setActiveUser({
-                        id: "USR-001",
-                        name: "Anand Krishnan",
-                        email: "anand.k@service360.in",
-                        role: "Administrator",
-                        branch: "BLR-Main"
-                      });
-                      toast.info("Emulation context reset to default system Administrator.");
-                    }}
-                    className="text-muted-foreground font-medium text-[10px] cursor-pointer justify-center"
-                  >
-                    Reset to Administrator
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Log Out</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
