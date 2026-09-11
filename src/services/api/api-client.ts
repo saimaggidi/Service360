@@ -46,9 +46,29 @@ class ApiClient {
 
   private buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
     const isAbsolute = path.startsWith("http://") || path.startsWith("https://");
-    const base = this.baseUrl || (typeof window !== "undefined" ? window.location.origin : "http://localhost:9000");
-    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-    const url = isAbsolute ? new URL(path) : new URL(`${base}${normalizedPath}`);
+    if (isAbsolute) {
+      const url = new URL(path);
+      if (params) {
+        Object.entries(params).forEach(([key, value]) => {
+          if (value !== undefined && value !== null) {
+            url.searchParams.append(key, String(value));
+          }
+        });
+      }
+      return url.toString();
+    }
+
+    let base = this.baseUrl?.trim() || (typeof window !== "undefined" ? window.location.origin : "https://service-api.paychey.in");
+    base = base.replace(/\/+$/, "");
+
+    let normalizedPath = path.startsWith("/") ? path : `/${path}`;
+
+    // Avoid double /api when base contains /api and path also starts with /api
+    if (base.endsWith("/api") && normalizedPath.startsWith("/api")) {
+      normalizedPath = normalizedPath.slice(4);
+    }
+
+    const url = new URL(`${base}${normalizedPath}`);
 
     if (params) {
       Object.entries(params).forEach(([key, value]) => {

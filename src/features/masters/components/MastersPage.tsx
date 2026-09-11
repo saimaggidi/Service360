@@ -14,6 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useMasters } from "../hooks/useMasters";
+import { mastersService, type MasterRow } from "../services/masters.service";
+import type { MasterAuditRecord } from "@/types/masters.types";
 import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
   PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Boxes, Ruler,
@@ -22,29 +25,13 @@ import {
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
-  Barcode, Printer,
+  Barcode, Printer, Loader2, RefreshCw, Globe, Database,
   type LucideIcon,
 } from "lucide-react";
 
 
 
 /* ---------------- Types & data ---------------- */
-
-type MasterRow = {
-  id: string;
-  code: string;
-  name: string;
-  description: string;
-  order: number;
-  color?: string;
-  isDefault?: boolean;
-  status: "Active" | "Inactive";
-  createdAt: string;
-  updatedAt: string;
-  /** type-specific extension */
-  meta?: Record<string, any>;
-  images?: string[];
-};
 
 type MasterKind =
   | "generic" | "product" | "productCategory" | "productModel" | "sparePart"
@@ -460,9 +447,8 @@ type Mode = { kind: "closed" } | { kind: "add" } | { kind: "view"; row: MasterRo
 
 export function MastersPage() {
   const [localGroups, setLocalGroups] = useState<MasterGroup[]>(groups);
-  const [activeKey, setActiveKey] = useState("product"); // Product Master by default
+  const [activeKey, setActiveKey] = useState("location"); // Zone & Main Area by default (API resource)
   const [query, setQuery] = useState("");
-  const [rowQuery, setRowQuery] = useState("");
   const [view, setView] = useState<"list" | "grid">("list");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mode, setMode] = useState<Mode>({ kind: "closed" });
@@ -477,9 +463,31 @@ export function MastersPage() {
   const [bulkDesignerOpen, setBulkDesignerOpen] = useState(false);
 
   const active = useMemo(
-    () => localGroups.flatMap((g) => g.items).find((m) => m.key === activeKey)!,
+    () => localGroups.flatMap((g) => g.items).find((m) => m.key === activeKey) || localGroups[0].items[0],
     [activeKey, localGroups],
   );
+
+  const {
+    rows,
+    loading,
+    error,
+    isApi,
+    resourceKey,
+    totalPages,
+    totalElements,
+    page,
+    setPage,
+    pageSize,
+    searchQuery: rowQuery,
+    setSearchQuery: setRowQuery,
+    refresh,
+    createMaster,
+    updateMaster,
+    deleteMaster,
+    getAuditHistory,
+  } = useMasters(activeKey, {
+    initialFallbackRows: active?.rows || [],
+  });
 
   const filteredGroups = useMemo(() => {
     if (!query.trim()) return localGroups;
@@ -489,16 +497,21 @@ export function MastersPage() {
       .filter((g) => g.items.length);
   }, [query, localGroups]);
 
-  const rows = useMemo(() => {
-    if (!rowQuery.trim()) return active.rows;
-    const q = rowQuery.toLowerCase();
-    return active.rows.filter(
-      (r) => r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q) || r.description.toLowerCase().includes(q),
-    );
-  }, [rowQuery, active]);
-
   const totalMasters = localGroups.reduce((n, g) => n + g.items.length, 0);
-  const activeCount = active.rows.filter((r) => r.status === "Active").length;
+
+  const { activeCount, defaultCount, inactiveCount } = useMemo(() => {
+    let act = 0;
+    let def = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].status === "Active") act++;
+      if (rows[i].isDefault) def++;
+    }
+    return {
+      activeCount: act,
+      defaultCount: def,
+      inactiveCount: Math.max(0, totalElements - act),
+    };
+  }, [rows, totalElements]);
 
   const handleDownloadTemplate = () => {
     let headers: string[] = ["Code", "Name", "Description", "Status", "IsDefault"];
@@ -567,14 +580,25 @@ export function MastersPage() {
       subtitle={`${totalMasters} masters powering every dropdown across the ERP`}
       actions={
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refresh()}
+            title="Refresh live data"
+            disabled={loading}
+            className="h-8 gap-1.5"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
           {active.kind !== "tax" && (
-            <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
-              <History className="h-4 w-4" />Audit
+            <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)} className="h-8 gap-1.5">
+              <History className="h-3.5 w-3.5" />Audit
             </Button>
           )}
           {active.kind !== "tax" && active.kind !== "barcode" && (
-            <Button size="sm" onClick={() => setMode({ kind: "add" })}>
-              <Plus className="h-4 w-4" />Add {shortName(active)}
+            <Button size="sm" onClick={() => setMode({ kind: "add" })} className="h-8 gap-1.5">
+              <Plus className="h-3.5 w-3.5" />Add {shortName(active)}
             </Button>
           )}
         </div>
@@ -607,25 +631,31 @@ export function MastersPage() {
                 <div className="space-y-0.5">
                   {g.items.map((m) => {
                     const isActive = m.key === activeKey;
+                    const isItemApi = mastersService.isApiResource(m.key);
                     return (
                       <button
                         key={m.key}
                         onClick={() => setActiveKey(m.key)}
                         className={cn(
                           "group flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm transition-colors",
-                          isActive ? "bg-primary/10 text-primary" : "hover:bg-muted/60 text-foreground/80",
+                          isActive ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted/60 text-foreground/80",
                         )}
                       >
                         <span
                           className={cn(
-                            "grid h-7 w-7 shrink-0 place-items-center rounded-md border",
+                            "grid h-7 w-7 shrink-0 place-items-center rounded-md border relative",
                             isActive ? "bg-primary text-primary-foreground border-primary" : "bg-muted/40 border-transparent",
                           )}
                         >
                           <m.icon className="h-3.5 w-3.5" />
+                          {isItemApi && (
+                            <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background" title="Connected to API" />
+                          )}
                         </span>
                         <span className="min-w-0 flex-1 truncate">{m.name.replace(" Master", "")}</span>
-                        <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">{m.rows.length}</Badge>
+                        <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
+                          {isActive ? totalElements : m.rows.length}
+                        </Badge>
                         <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 opacity-40 transition", isActive && "opacity-100 text-primary")} />
                       </button>
                     );
@@ -646,21 +676,32 @@ export function MastersPage() {
                   <active.icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-semibold tracking-tight">{active.name}</h2>
                     <Badge variant="outline" className="text-[10px] uppercase tracking-wide">{active.kind}</Badge>
+                    {isApi ? (
+                      <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border-emerald-500/30 text-[10px] gap-1 font-semibold">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Live API (/api/masters/{resourceKey})
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Local Store
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-sm text-muted-foreground">{active.description}</p>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
-                <Stat label="Total" value={active.rows.length} />
+                <Stat label="Total" value={totalElements} />
                 <span className="text-border">|</span>
                 <Stat label="Active" value={activeCount} tone="success" />
                 <span className="text-border">|</span>
-                <Stat label="Inactive" value={active.rows.length - activeCount} tone="muted" />
+                <Stat label="Inactive" value={inactiveCount} tone="muted" />
                 <span className="text-border">|</span>
-                <Stat label="Default" value={active.rows.filter(r => r.isDefault).length} tone="info" />
+                <Stat label="Default" value={defaultCount} tone="info" />
+                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary ml-1" />}
               </div>
             </div>
           </Card>
@@ -707,6 +748,12 @@ export function MastersPage() {
             <MasterTable
               master={active}
               rows={rows}
+              loading={loading}
+              page={page}
+              totalPages={totalPages}
+              totalElements={totalElements}
+              pageSize={pageSize}
+              onPageChange={setPage}
               onView={(r) => setMode({ kind: "view", row: r })}
               onEdit={(r) => setMode({ kind: "edit", row: r })}
               onDelete={(r) => setDeleteRow(r)}
@@ -716,6 +763,7 @@ export function MastersPage() {
             <MasterGrid
               master={active}
               rows={rows}
+              loading={loading}
               onView={(r) => setMode({ kind: "view", row: r })}
               onEdit={(r) => setMode({ kind: "edit", row: r })}
               onDelete={(r) => setDeleteRow(r)}
@@ -726,32 +774,13 @@ export function MastersPage() {
       </div>
 
       {/* Audit history sheet */}
-      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-        <SheetContent className="w-full sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>Audit history</SheetTitle>
-            <SheetDescription>{active.name}</SheetDescription>
-          </SheetHeader>
-          <div className="mt-4 space-y-3 px-4 pb-4">
-            {[
-              { who: "Anika K.", what: `Updated "${active.rows[0]?.name}"`, when: "2h ago" },
-              { who: "Rahul M.", what: `Created "${active.rows[1]?.name}"`, when: "Yesterday" },
-              { who: "System",   what: "Bulk import — 12 rows", when: "3 days ago" },
-              { who: "Anika K.", what: `Deactivated "${active.rows.at(-1)?.name}"`, when: "5 days ago" },
-            ].map((e, i) => (
-              <div key={i} className="flex gap-3 rounded-md border p-3">
-                <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
-                  {e.who[0]}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm"><span className="font-medium">{e.who}</span> — {e.what}</div>
-                  <div className="text-xs text-muted-foreground">{e.when}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </SheetContent>
-      </Sheet>
+      <AuditHistorySheet
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        master={active}
+        rows={rows}
+        getAuditHistory={getAuditHistory}
+      />
 
       {/* Import & Review Dialog */}
       <Dialog open={importDialogOpen} onOpenChange={(o) => { if (!o) { setImportDialogOpen(false); setImportFile(null); setReviewRows([]); } }}>
@@ -817,6 +846,14 @@ export function MastersPage() {
         master={active}
         row={mode.kind === "edit" ? mode.row : undefined}
         onClose={() => setMode({ kind: "closed" })}
+        onSave={async (formData) => {
+          if (mode.kind === "edit" && mode.row) {
+            await updateMaster(mode.row.id, formData);
+          } else {
+            await createMaster(formData);
+          }
+          setMode({ kind: "closed" });
+        }}
       />
 
       {/* View sheet */}
@@ -854,11 +891,147 @@ export function MastersPage() {
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteRow(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => setDeleteRow(null)}>Delete</Button>
+            <Button 
+              variant="destructive" 
+              onClick={async () => {
+                if (deleteRow) {
+                  await deleteMaster(deleteRow.id, deleteRow.name);
+                  setDeleteRow(null);
+                }
+              }}
+            >
+              Delete
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </AppShell>
+  );
+}
+
+function AuditHistorySheet({
+  open,
+  onClose,
+  master,
+  rows,
+  getAuditHistory,
+}: {
+  open: boolean;
+  onClose: () => void;
+  master: MasterDef;
+  rows: MasterRow[];
+  getAuditHistory: (id: string) => Promise<MasterAuditRecord[]>;
+}) {
+  const [selectedId, setSelectedId] = useState<string>(rows[0]?.id || "");
+  const [logs, setLogs] = useState<MasterAuditRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (open && rows.length > 0) {
+      const targetId = selectedId && rows.some(r => r.id === selectedId) ? selectedId : rows[0]?.id;
+      if (targetId) {
+        setSelectedId(targetId);
+        setLoading(true);
+        getAuditHistory(targetId)
+          .then((res) => setLogs(res || []))
+          .catch(() => setLogs([]))
+          .finally(() => setLoading(false));
+      }
+    }
+  }, [open, selectedId, rows, getAuditHistory]);
+
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            <History className="h-5 w-5 text-primary" />
+            Audit Trail
+          </SheetTitle>
+          <SheetDescription>{master.name} change logs & tracking</SheetDescription>
+        </SheetHeader>
+
+        <div className="mt-4 space-y-4 px-1 pb-4">
+          {rows.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground uppercase">Inspect Entry</label>
+              <Select value={selectedId} onValueChange={setSelectedId}>
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Select entry to inspect..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {rows.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      <span className="font-mono text-xs text-muted-foreground mr-2">{r.code}</span>
+                      {r.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="flex flex-col items-center justify-center p-10 text-muted-foreground gap-2">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span className="text-xs">Fetching audit logs from server...</span>
+            </div>
+          ) : logs.length > 0 ? (
+            <div className="space-y-3">
+              {logs.map((log) => {
+                const actionTone =
+                  log.action === "INSERT"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400"
+                    : log.action === "UPDATE"
+                    ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
+                    : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
+                
+                const formattedDate = log.performedDate
+                  ? new Date(log.performedDate > 1e11 ? log.performedDate : log.performedDate * 1000).toLocaleString()
+                  : "Just now";
+
+                const changes = log.fieldChanges ? Object.entries(log.fieldChanges) : [];
+
+                return (
+                  <Card key={log.auditId} className="p-3 border text-xs space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className={cn("text-[10px] font-bold uppercase", actionTone)}>
+                          {log.action}
+                        </Badge>
+                        <span className="font-medium text-foreground">{log.performedBy || "Administrator"}</span>
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">{formattedDate}</span>
+                    </div>
+
+                    {changes.length > 0 && (
+                      <div className="rounded bg-muted/40 p-2 space-y-1 font-mono text-[11px]">
+                        {changes.map(([field, diff]) => (
+                          <div key={field} className="flex items-start justify-between gap-2 border-b border-border/40 pb-1 last:border-0 last:pb-0">
+                            <span className="font-semibold text-muted-foreground">{field}:</span>
+                            <div className="text-right truncate max-w-[240px]">
+                              {diff?.old !== null && diff?.old !== undefined && (
+                                <span className="line-through text-red-500 mr-1.5">{String(diff.old)}</span>
+                              )}
+                              <span className="text-emerald-600 font-semibold">{String(diff?.new ?? diff)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground space-y-2">
+              <History className="h-8 w-8 mx-auto text-muted-foreground/50" />
+              <div>No audit events recorded yet for this entry.</div>
+            </div>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -876,9 +1049,30 @@ function Stat({ label, value, tone = "primary" }: { label: string; value: number
 
 /* ---------------- List / Grid renderers ---------------- */
 
-function MasterTable({ master, rows, onView, onEdit, onDelete, onDesign }: {
-  master: MasterDef; rows: MasterRow[];
-  onView: (r: MasterRow) => void; onEdit: (r: MasterRow) => void; onDelete: (r: MasterRow) => void;
+function MasterTable({
+  master,
+  rows,
+  loading,
+  page = 1,
+  totalPages = 1,
+  totalElements,
+  onPageChange,
+  onView,
+  onEdit,
+  onDelete,
+  onDesign,
+}: {
+  master: MasterDef;
+  rows: MasterRow[];
+  loading?: boolean;
+  page?: number;
+  totalPages?: number;
+  totalElements?: number;
+  pageSize?: number;
+  onPageChange?: (page: number) => void;
+  onView: (r: MasterRow) => void;
+  onEdit: (r: MasterRow) => void;
+  onDelete: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
   const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
@@ -950,22 +1144,31 @@ function MasterTable({ master, rows, onView, onEdit, onDelete, onDesign }: {
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
-              <tr><td colSpan={10} className="p-10 text-center text-muted-foreground">No entries yet</td></tr>
+            {loading && rows.length === 0 ? (
+              <tr>
+                <td colSpan={14} className="p-12 text-center text-muted-foreground">
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <span className="text-xs font-medium">Loading {master.name} records from server...</span>
+                  </div>
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr><td colSpan={14} className="p-10 text-center text-muted-foreground">No entries found</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40 transition-colors">
-                <td className="px-3 py-3"><span className="font-mono text-xs">{r.code}</span></td>
+                <td className="px-3 py-3"><span className="font-mono text-xs font-semibold">{r.code}</span></td>
                 <td className="px-3 py-3">
                   <div className="flex items-center gap-2.5">
                     {isProductish ? (
                       <ProductThumb color={r.color} name={r.name} />
                     ) : r.color && (
-                      <span className="h-3.5 w-3.5 shrink-0 rounded-full border" style={{ background: r.color }} />
+                      <span className="h-3.5 w-3.5 shrink-0 rounded-full border shadow-sm" style={{ background: r.color }} />
                     )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="font-medium truncate">{r.name}</span>
-                        {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px]">DEFAULT</Badge>}
+                        {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
                       </div>
                       {isProductish && r.meta?.sku && (
                         <div className="text-[11px] text-muted-foreground font-mono">{r.meta.sku}</div>
@@ -1109,23 +1312,58 @@ function MasterTable({ master, rows, onView, onEdit, onDelete, onDesign }: {
         </table>
       </div>
       <div className="flex items-center justify-between border-t bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-        <span>Showing {rows.length} of {master.rows.length}</span>
+        <span>Showing {rows.length} of {totalElements ?? rows.length}</span>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" disabled>Prev</Button>
-          <Button variant="ghost" size="sm" className="bg-primary/10 text-primary">1</Button>
-          <Button variant="ghost" size="sm">Next</Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={page <= 1 || loading}
+            onClick={() => onPageChange?.(page - 1)}
+          >
+            Prev
+          </Button>
+          {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((p) => (
+            <Button
+              key={p}
+              variant="ghost"
+              size="sm"
+              className={cn(p === page && "bg-primary/10 text-primary font-bold")}
+              onClick={() => onPageChange?.(p)}
+            >
+              {p}
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={page >= totalPages || loading}
+            onClick={() => onPageChange?.(page + 1)}
+          >
+            Next
+          </Button>
         </div>
       </div>
     </Card>
   );
 }
 
-function MasterGrid({ master, rows, onView, onEdit, onDelete, onDesign }: {
+function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign }: {
   master: MasterDef; rows: MasterRow[];
+  loading?: boolean;
   onView: (r: MasterRow) => void; onEdit: (r: MasterRow) => void; onDelete: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
   const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
+
+  if (loading && rows.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center p-16 border rounded-lg bg-card text-muted-foreground gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="text-sm font-medium">Loading {master.name} entries...</span>
+      </div>
+    );
+  }
+
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {rows.map((r) => (
@@ -1617,13 +1855,122 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
 
 /* ---------------- Add / Edit sheet with type-specific fields ---------------- */
 
-function MasterFormSheet({ open, master, row, onClose }: {
-  open: boolean; master: MasterDef; row?: MasterRow; onClose: () => void;
+interface MasterFormData {
+  code: string;
+  name: string;
+  description: string;
+  order: number;
+  color?: string;
+  icon?: string;
+  isDefault?: boolean;
+  status: "Active" | "Inactive";
+  mainAreas?: string[];
+  referencePerson?: string;
+  referencePhone?: string;
+  meta: Record<string, any>;
+  images?: string[];
+}
+
+function MasterFormSheet({ open, master, row, onClose, onSave }: {
+  open: boolean;
+  master: MasterDef;
+  row?: MasterRow;
+  onClose: () => void;
+  onSave: (data: Partial<MasterRow>) => Promise<void>;
 }) {
   const isEdit = !!row;
   const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
+  const [submitting, setSubmitting] = useState(false);
+
+  const getInitialData = (): MasterFormData => {
+    let mainAreas: string[] = [];
+    if (row?.meta?.mainAreas && Array.isArray(row.meta.mainAreas)) {
+      mainAreas = row.meta.mainAreas;
+    } else if (row?.description && master.key === "location") {
+      mainAreas = row.description.replace(/^Covers:\s*/i, "").split(/\s*[\+,]\s*/).filter(Boolean);
+    } else if (master.key === "location") {
+      mainAreas = ["Central Area"];
+    }
+
+    const defaultPrefix = master.rows[0]?.code ? master.rows[0].code.replace(/\d+/, "") : "CD";
+    const nextCode = `${defaultPrefix}${String(master.rows.length + 1).padStart(3, "0")}`;
+
+    return {
+      code: row?.code || nextCode,
+      name: row?.name || "",
+      description: row?.description && row.description !== "—" ? row.description : "",
+      order: row?.order ?? (master.rows.length + 1) * 10,
+      color: row?.color || "#3B82F6",
+      icon: (row?.meta?.icon as string) || "",
+      isDefault: Boolean(row?.isDefault),
+      status: row?.status || "Active",
+      mainAreas,
+      referencePerson: row?.meta?.referencePerson || "",
+      referencePhone: row?.meta?.referencePhone || "",
+      meta: { ...(row?.meta || {}) },
+      images: row?.images || [],
+    };
+  };
+
+  const [formData, setFormData] = useState<MasterFormData>(getInitialData);
+
+  useEffect(() => {
+    if (open) {
+      setFormData(getInitialData());
+    }
+  }, [open, row, master]);
+
+  const updateField = <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => {
+    setFormData((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateMeta = (key: string, value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      meta: { ...prev.meta, [key]: value },
+    }));
+  };
+
+  const handleSave = async () => {
+    if (!formData.name.trim()) {
+      toast.error("Please enter a name");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      let desc = formData.description;
+      if (master.key === "location" && formData.mainAreas && formData.mainAreas.length > 0) {
+        desc = `Covers: ${formData.mainAreas.join(", ")}`;
+      }
+      await onSave({
+        code: formData.code.trim(),
+        name: formData.name.trim(),
+        description: desc,
+        order: Number(formData.order) || 10,
+        color: formData.color,
+        isDefault: Boolean(formData.isDefault),
+        status: formData.status,
+        mainAreas: formData.mainAreas,
+        referencePerson: formData.referencePerson,
+        referencePhone: formData.referencePhone,
+        meta: {
+          ...formData.meta,
+          icon: formData.icon,
+          ...(formData.mainAreas ? { mainAreas: formData.mainAreas } : {}),
+          ...(formData.referencePerson ? { referencePerson: formData.referencePerson } : {}),
+          ...(formData.referencePhone ? { referencePhone: formData.referencePhone } : {}),
+        },
+        images: formData.images,
+      });
+    } catch (err) {
+      // Error handled in hook toast
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+    <Sheet open={open} onOpenChange={(o) => !o && !submitting && onClose()}>
       <SheetContent className="w-full sm:max-w-3xl overflow-y-auto p-0">
         <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur">
           <div className="flex items-center justify-between">
@@ -1636,8 +1983,11 @@ function MasterFormSheet({ open, master, row, onClose }: {
               </h2>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button onClick={onClose}>{isEdit ? "Save changes" : `Create ${shortName(master)}`}</Button>
+              <Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
+              <Button onClick={handleSave} disabled={submitting} className="gap-1.5 font-semibold">
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isEdit ? "Save changes" : `Create ${shortName(master)}`}
+              </Button>
             </div>
           </div>
         </div>
@@ -1660,67 +2010,69 @@ function MasterFormSheet({ open, master, row, onClose }: {
 
               <TabsContent value="basics" className="mt-4">
                 {master.kind === "sparePart" ? (
-                  <SparePartBasicsForm master={master} row={row} />
+                  <SparePartBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
                 ) : (
-                  <ProductBasicsForm master={master} row={row} />
+                  <ProductBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
                 )}
               </TabsContent>
               <TabsContent value="media" className="mt-4">
                 <ImageGallery />
               </TabsContent>
               <TabsContent value="pricing" className="mt-4">
-                {master.kind === "product" ? <ProductPricingForm row={row} /> :
-                 master.kind === "sparePart" ? <SparePricingForm row={row} /> :
-                 <ModelPricingForm row={row} />}
+                {master.kind === "product" ? <ProductPricingForm row={row} formData={formData} updateMeta={updateMeta} /> :
+                 master.kind === "sparePart" ? <SparePricingForm row={row} formData={formData} updateMeta={updateMeta} /> :
+                 <ModelPricingForm row={row} formData={formData} updateMeta={updateMeta} />}
               </TabsContent>
               {(master.kind === "product" || master.kind === "sparePart") && (
-                <TabsContent value="inventory" className="mt-4"><ProductInventoryForm row={row} master={master} /></TabsContent>
+                <TabsContent value="inventory" className="mt-4"><ProductInventoryForm row={row} master={master} formData={formData} updateMeta={updateMeta} /></TabsContent>
               )}
               {master.kind === "product" && (
-                <TabsContent value="specs" className="mt-4"><ProductSpecsForm row={row} /></TabsContent>
+                <TabsContent value="specs" className="mt-4"><ProductSpecsForm row={row} formData={formData} updateMeta={updateMeta} /></TabsContent>
               )}
               {master.kind === "product" && (
-                <TabsContent value="referral" className="mt-4"><ReferralForm row={row} /></TabsContent>
+                <TabsContent value="referral" className="mt-4"><ReferralForm row={row} formData={formData} updateMeta={updateMeta} /></TabsContent>
               )}
               {master.kind === "sparePart" && (
-                <TabsContent value="specs" className="mt-4"><SparePartSpecsForm row={row} /></TabsContent>
+                <TabsContent value="specs" className="mt-4"><SparePartSpecsForm row={row} formData={formData} updateMeta={updateMeta} /></TabsContent>
               )}
             </Tabs>
           ) : (
             <div className="space-y-6">
               {master.key === "location" ? (
-                <LocationForm row={row} master={master} />
+                <LocationForm row={row} master={master} formData={formData} updateField={updateField} />
               ) : master.key === "pay-mode" ? (
-                <PaymentModeFormLayout row={row} master={master} />
+                <PaymentModeFormLayout row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
               ) : (
                 <>
-                  {master.kind !== "paymentMode" && master.kind !== "warranty" && master.kind !== "supplier" && master.kind !== "amcPlan" && master.kind !== "serviceType" && master.kind !== "designation" && master.kind !== "customerCategory" && master.kind !== "customerType" && master.kind !== "customerTag" && master.kind !== "leadSource" && master.kind !== "leadStatus" && master.kind !== "brand" && master.kind !== "productCategory" && master.kind !== "uom" && master.kind !== "employeeRole" && master.kind !== "skill" && master.kind !== "warrantyType" && master.kind !== "stockAdjustmentReason" && master.kind !== "expenseCategory" && master.kind !== "color" && master.kind !== "barcode" && <GenericBasicsForm master={master} row={row} />}
+                  {master.kind !== "paymentMode" && master.kind !== "warranty" && master.kind !== "supplier" && master.kind !== "amcPlan" && master.kind !== "serviceType" && master.kind !== "designation" && master.kind !== "customerCategory" && master.kind !== "customerType" && master.kind !== "customerTag" && master.kind !== "leadSource" && master.kind !== "leadStatus" && master.kind !== "brand" && master.kind !== "productCategory" && master.kind !== "uom" && master.kind !== "employeeRole" && master.kind !== "skill" && master.kind !== "warrantyType" && master.kind !== "stockAdjustmentReason" && master.kind !== "expenseCategory" && master.kind !== "color" && master.kind !== "barcode" && (
+                    <GenericBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+                  )}
                 </>
               )}
-              {master.kind === "tax" && <TaxForm row={row} />}
-              {master.kind === "barcode" && <BarcodeForm row={row} master={master} />}
-              {master.kind === "discount" && <DiscountForm row={row} />}
-              {master.kind === "warehouse" && <WarehouseForm row={row} />}
-              {master.kind === "amcPlan" && <AmcPlanForm row={row} master={master} />}
-              {master.kind === "template" && <TemplateForm row={row} />}
-              {master.kind === "productCategory" && <CategoryForm row={row} master={master} />}
-              {master.kind === "supplier" && <SupplierForm row={row} master={master} />}
-              {master.kind === "warranty" && <WarrantyForm row={row} master={master} />}
-              {master.kind === "serviceType" && <ServiceTypeForm row={row} master={master} />}
-              {master.kind === "designation" && <DesignationForm row={row} master={master} />}
-              {master.kind === "customerCategory" && <CustomerCategoryForm row={row} master={master} />}
-              {master.kind === "customerType" && <CustomerTypeForm row={row} master={master} />}
-              {master.kind === "customerTag" && <CustomerTagForm row={row} master={master} />}
-              {master.kind === "leadSource" && <LeadSourceForm row={row} master={master} />}
-              {master.kind === "leadStatus" && <LeadStatusForm row={row} master={master} />}
-              {master.kind === "brand" && <BrandForm row={row} master={master} />}
-              {master.kind === "uom" && <UomForm row={row} master={master} />}
-              {master.kind === "employeeRole" && <EmployeeRoleForm row={row} master={master} />}
-              {master.kind === "skill" && <SkillForm row={row} master={master} />}
-              {master.kind === "warrantyType" && <WarrantyTypeForm row={row} master={master} />}
-              {master.kind === "stockAdjustmentReason" && <StockAdjustmentReasonForm row={row} master={master} />}
-              {master.kind === "expenseCategory" && <ExpenseCategoryForm row={row} master={master} />}
-              {master.kind === "color" && <ColorForm row={row} master={master} />}
+              {master.kind === "tax" && <TaxForm row={row} formData={formData} updateMeta={updateMeta} />}
+              {master.kind === "barcode" && <BarcodeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "discount" && <DiscountForm row={row} formData={formData} updateMeta={updateMeta} />}
+              {master.kind === "warehouse" && <WarehouseForm row={row} formData={formData} updateMeta={updateMeta} />}
+              {master.kind === "amcPlan" && <AmcPlanForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "template" && <TemplateForm row={row} formData={formData} updateMeta={updateMeta} />}
+              {master.kind === "productCategory" && <CategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "supplier" && <SupplierForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "warranty" && <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "serviceType" && <ServiceTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "designation" && <DesignationForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "customerCategory" && <CustomerCategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "customerType" && <CustomerTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "customerTag" && <CustomerTagForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "leadSource" && <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "leadStatus" && <LeadStatusForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "brand" && <BrandForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "uom" && <UomForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "employeeRole" && <EmployeeRoleForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "skill" && <SkillForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "warrantyType" && <WarrantyTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "stockAdjustmentReason" && <StockAdjustmentReasonForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "expenseCategory" && <ExpenseCategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "color" && <ColorForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
             </div>
           )}
         </div>
@@ -1743,7 +2095,47 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function GenericBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow }) {
+function ToggleRow({
+  label,
+  hint,
+  defaultChecked,
+  checked,
+  onCheckedChange,
+}: {
+  label: string;
+  hint?: string;
+  defaultChecked?: boolean;
+  checked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3">
+      <div>
+        <div className="text-sm font-medium">{label}</div>
+        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
+      </div>
+      <Switch
+        defaultChecked={defaultChecked}
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+      />
+    </div>
+  );
+}
+
+function GenericBasicsForm({
+  master,
+  row,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  master: MasterDef;
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   const isFuType = master.key === "fu-type";
   const isSideBySide =
     master.key === "fu-result" ||
@@ -1760,19 +2152,54 @@ function GenericBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
   return (
     <Section title="Basics" hint="Required for every master entry">
       <div className={cn("grid gap-3", isFuType ? "grid-cols-1" : "grid-cols-2")}>
-        <Field label="Code" required><Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} /></Field>
+        <Field label="Code" required>
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
+        </Field>
         {isDiscount ? (
-          <Field label="Discount Name" required><Input placeholder="e.g. Festive Offer" defaultValue={row?.name} /></Field>
+          <Field label="Discount Name" required>
+            <Input
+              placeholder="e.g. Festive Offer"
+              value={formData.name}
+              onChange={(e) => updateField("name", e.target.value)}
+            />
+          </Field>
         ) : isSideBySide ? (
-          <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>
+          <Field label="Name" required>
+            <Input
+              placeholder={`New ${shortName(master).toLowerCase()}`}
+              value={formData.name}
+              onChange={(e) => updateField("name", e.target.value)}
+            />
+          </Field>
         ) : !hideDisplayOrder ? (
-          <Field label="Display Order"><Input type="number" defaultValue={row?.order ?? (master.rows.length + 1) * 10} /></Field>
+          <Field label="Display Order">
+            <Input
+              type="number"
+              value={formData.order}
+              onChange={(e) => updateField("order", Number(e.target.value))}
+            />
+          </Field>
         ) : null}
       </div>
-      {!isSideBySide && !isDiscount && <Field label="Name" required><Input placeholder={`New ${shortName(master).toLowerCase()}`} defaultValue={row?.name} /></Field>}
+      {!isSideBySide && !isDiscount && (
+        <Field label="Name" required>
+          <Input
+            placeholder={`New ${shortName(master).toLowerCase()}`}
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+      )}
       {master.key === "num-series" && (
         <Field label="Invoice Type">
-          <Select defaultValue={row?.meta?.invoiceType ?? "Invoice"}>
+          <Select
+            value={formData.meta?.invoiceType || "Invoice"}
+            onValueChange={(val) => updateMeta("invoiceType", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {["Invoice", "Quotation", "Service", "Purchase"].map((t) => (
@@ -1782,73 +2209,123 @@ function GenericBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
           </Select>
         </Field>
       )}
-      <Field label="Description"><Textarea rows={3} placeholder="Short description shown in dropdowns" defaultValue={row?.description} /></Field>
+      <Field label="Description">
+        <Textarea
+          rows={3}
+          placeholder="Short description shown in dropdowns"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
+      </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
-        <Field label="Icon"><Input placeholder="lucide icon name" /></Field>
+        <Field label="Icon">
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || ""}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
+        </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Set as default" hint="Auto-selected in every new form" defaultChecked={row?.isDefault} />
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function ToggleRow({ label, hint, defaultChecked }: { label: string; hint?: string; defaultChecked?: boolean }) {
-  return (
-    <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3">
-      <div>
-        <div className="text-sm font-medium">{label}</div>
-        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
-      </div>
-      <Switch defaultChecked={defaultChecked} />
-    </div>
-  );
-}
-
-function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow }) {
-
+function ProductBasicsForm({
+  master,
+  row,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  master: MasterDef;
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   const generatedBarcode = useMemo(() => {
-    if (row?.meta?.barcode) return row.meta.barcode;
+    if (formData.meta?.barcode) return formData.meta.barcode;
     const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
     return `BC${randomDigits}`;
-  }, [row]);
+  }, [formData.meta?.barcode]);
 
-  const [barcodeOption, setBarcodeOption] = useState<"auto" | "manual">(
-    row?.meta?.barcodeOption ?? "auto"
-  );
-  const [barcode, setBarcode] = useState(
-    row?.meta?.barcode ?? (row?.meta?.barcodeOption === "manual" ? "" : generatedBarcode)
-  );
+  const barcodeOption = formData.meta?.barcodeOption || "auto";
+  const barcode = formData.meta?.barcode || (barcodeOption === "manual" ? "" : generatedBarcode);
 
   return (
     <div className="space-y-4">
       <Section title="Product identity" hint="Core naming and classification">
         <div className={master.kind === "product" ? "grid grid-cols-2 gap-3" : "grid grid-cols-3 gap-3"}>
-          <Field label="SKU" required><Input placeholder="AP-X7-8L" defaultValue={row?.meta?.sku} /></Field>
-          <Field label="Code" required><Input defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} /></Field>
-          {master.kind !== "product" && <Field label="Display Order"><Input type="number" defaultValue={row?.order ?? (master.rows.length + 1) * 10} /></Field>}
+          <Field label="SKU" required>
+            <Input
+              placeholder="AP-X7-8L"
+              value={formData.meta?.sku || ""}
+              onChange={(e) => updateMeta("sku", e.target.value)}
+            />
+          </Field>
+          <Field label="Code" required>
+            <Input
+              value={formData.code}
+              onChange={(e) => updateField("code", e.target.value)}
+            />
+          </Field>
+          {master.kind !== "product" && (
+            <Field label="Display Order">
+              <Input
+                type="number"
+                value={formData.order}
+                onChange={(e) => updateField("order", Number(e.target.value))}
+              />
+            </Field>
+          )}
         </div>
         <Field label={(master.kind as string) === "sparePart" ? "Spare part name" : "Product name"} required>
-          <Input placeholder="AquaPure X7" defaultValue={row?.name} />
+          <Input
+            placeholder="AquaPure X7"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
         <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
           <Field label="Barcode Assignment">
             <Select
               value={barcodeOption}
               onValueChange={(val: "auto" | "manual") => {
-                setBarcodeOption(val);
+                updateMeta("barcodeOption", val);
                 if (val === "auto") {
-                  setBarcode(generatedBarcode);
+                  updateMeta("barcode", generatedBarcode);
                 } else {
-                  setBarcode("");
+                  updateMeta("barcode", "");
                 }
               }}
             >
@@ -1862,7 +2339,7 @@ function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
           <Field label="Barcode Value" required>
             <Input
               value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
+              onChange={(e) => updateMeta("barcode", e.target.value)}
               disabled={barcodeOption === "auto"}
               placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter manufacturer UPC/EAN"}
             />
@@ -1872,19 +2349,32 @@ function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
           {master.kind === "product" && (
             <>
               <Field label="Brand" required>
-                <Select defaultValue={row?.meta?.brand ?? "Kent"}>
+                <Select
+                  value={formData.meta?.brand || "Kent"}
+                  onValueChange={(val) => updateMeta("brand", val)}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{["Kent","Livpure","Aquaguard","Daikin","Hikvision","Luminous"].map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent>
+                  <SelectContent>
+                    {["Kent","Livpure","Aquaguard","Daikin","Hikvision","Luminous"].map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}
+                  </SelectContent>
                 </Select>
               </Field>
               <Field label="Category" required>
-                <Select defaultValue={row?.meta?.category ?? "Water Purifier"}>
+                <Select
+                  value={formData.meta?.category || "Water Purifier"}
+                  onValueChange={(val) => updateMeta("category", val)}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{["Water Purifier","Solar","HVAC","CCTV"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                  <SelectContent>
+                    {["Water Purifier","Solar","HVAC","CCTV"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  </SelectContent>
                 </Select>
               </Field>
               <Field label="Color">
-                <Select defaultValue={row?.meta?.color ?? "White"}>
+                <Select
+                  value={formData.meta?.color || "White"}
+                  onValueChange={(val) => updateMeta("color", val)}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(() => {
@@ -1899,25 +2389,52 @@ function ProductBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow
           )}
           {(master.kind as string) === "sparePart" && (
             <Field label="Parent product" required>
-              <Select defaultValue={row?.meta?.parentProduct ?? "AquaPure X7"}>
+              <Select
+                value={formData.meta?.parentProduct || "AquaPure X7"}
+                onValueChange={(val) => updateMeta("parentProduct", val)}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{["AquaPure X7","SolarMax 3kW","ChillPro 1.5T","SecureCam"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                <SelectContent>
+                  {["AquaPure X7","SolarMax 3kW","ChillPro 1.5T","SecureCam"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
               </Select>
             </Field>
           )}
           {master.kind === "productModel" && (
             <Field label="Product" required>
-              <Select defaultValue={row?.meta?.product ?? "AquaPure X7"}>
+              <Select
+                value={formData.meta?.product || "AquaPure X7"}
+                onValueChange={(val) => updateMeta("product", val)}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{["AquaPure X7","SolarMax 3kW","ChillPro 1.5T"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                <SelectContent>
+                  {["AquaPure X7","SolarMax 3kW","ChillPro 1.5T"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
               </Select>
             </Field>
           )}
         </div>
-        <Field label="Short description"><Textarea rows={3} defaultValue={row?.description} placeholder="Marketing tagline shown on cards and quotes" /></Field>
+        <Field label="Short description">
+          <Textarea
+            rows={3}
+            value={formData.description}
+            onChange={(e) => updateField("description", e.target.value)}
+            placeholder="Marketing tagline shown on cards and quotes"
+          />
+        </Field>
         <div className={master.kind === "product" ? "grid grid-cols-1 gap-3" : "grid grid-cols-2 gap-3"}>
-          {master.kind !== "product" && <ToggleRow label="Set as default" defaultChecked={row?.isDefault} />}
-          <ToggleRow label="Active" defaultChecked={row ? row.status === "Active" : true} />
+          {master.kind !== "product" && (
+            <ToggleRow
+              label="Set as default"
+              checked={formData.isDefault}
+              onCheckedChange={(checked) => updateField("isDefault", checked)}
+            />
+          )}
+          <ToggleRow
+            label="Active"
+            checked={formData.status === "Active"}
+            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+          />
         </div>
       </Section>
     </div>
@@ -1965,34 +2482,79 @@ function ImageGallery({ readOnly }: { readOnly?: boolean } = {}) {
   );
 }
 
-function ProductPricingForm({ row }: { row?: MasterRow }) {
+function ProductPricingForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
+  const mrp = formData.meta?.mrp ?? 22500;
+  const sell = formData.meta?.sell ?? 18500;
+  const cost = formData.meta?.cost ?? 12200;
+
   return (
     <div className="space-y-4">
       <Section title="Pricing" hint="MRP, selling price and cost drive margins and quotes">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="MRP (₹)" required><Input type="number" defaultValue={row?.meta?.mrp ?? 22500} /></Field>
-          <Field label="Selling Price (₹)" required><Input type="number" defaultValue={row?.meta?.sell ?? 18500} /></Field>
-          <Field label="Cost (₹)" required><Input type="number" defaultValue={row?.meta?.cost ?? 12200} /></Field>
+          <Field label="MRP (₹)" required>
+            <Input
+              type="number"
+              value={mrp}
+              onChange={(e) => updateMeta("mrp", Number(e.target.value))}
+            />
+          </Field>
+          <Field label="Selling Price (₹)" required>
+            <Input
+              type="number"
+              value={sell}
+              onChange={(e) => updateMeta("sell", Number(e.target.value))}
+            />
+          </Field>
+          <Field label="Cost (₹)" required>
+            <Input
+              type="number"
+              value={cost}
+              onChange={(e) => updateMeta("cost", Number(e.target.value))}
+            />
+          </Field>
         </div>
         <div className="rounded-md border bg-muted/20 p-3 text-xs">
           Estimated margin: <span className="font-semibold text-success">
-            ₹{((row?.meta?.sell ?? 18500) - (row?.meta?.cost ?? 12200)).toLocaleString("en-IN")}
-          </span> · {Math.round((((row?.meta?.sell ?? 18500) - (row?.meta?.cost ?? 12200)) / (row?.meta?.sell ?? 18500)) * 100)}%
+            ₹{(sell - cost).toLocaleString("en-IN")}
+          </span> · {sell > 0 ? Math.round(((sell - cost) / sell) * 100) : 0}%
         </div>
       </Section>
       <Section title="Tax & HSN">
         <div className="grid grid-cols-3 gap-3">
           <Field label="Tax slab" required>
-            <Select defaultValue={row?.meta?.tax ?? "GST 18%"}>
+            <Select
+              value={formData.meta?.tax || "GST 18%"}
+              onValueChange={(val) => updateMeta("tax", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["GST 0%","GST 5%","GST 12%","GST 18%","GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                {["GST 0%","GST 5%","GST 12%","GST 18%","GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
             </Select>
           </Field>
-          <Field label="HSN code"><Input defaultValue={row?.meta?.hsn ?? "8421"} /></Field>
+          <Field label="HSN code">
+            <Input
+              value={formData.meta?.hsn || "8421"}
+              onChange={(e) => updateMeta("hsn", e.target.value)}
+            />
+          </Field>
           <Field label="UoM">
-            <Select defaultValue={row?.meta?.uom ?? "PCS"}>
+            <Select
+              value={formData.meta?.uom || "PCS"}
+              onValueChange={(val) => updateMeta("uom", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["PCS","BOX","KG","LTR","SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                {["PCS","BOX","KG","LTR","SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+              </SelectContent>
             </Select>
           </Field>
         </div>
@@ -2001,54 +2563,112 @@ function ProductPricingForm({ row }: { row?: MasterRow }) {
   );
 }
 
-function ProductInventoryForm({ row, master }: { row?: MasterRow; master?: MasterDef }) {
+function ProductInventoryForm({
+  row,
+  master,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master?: MasterDef;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
   const isSpare = master?.kind === "sparePart";
   return (
     <Section title="Inventory" hint="Opening stock and reorder configuration">
       <div className={isSpare ? "grid grid-cols-2 gap-3" : "grid grid-cols-3 gap-3"}>
-        <Field label="Opening stock"><Input type="number" defaultValue={row?.meta?.stock ?? 0} /></Field>
-        <Field label="Reorder level"><Input type="number" defaultValue={row?.meta?.reorder ?? 5} /></Field>
+        <Field label="Opening stock">
+          <Input
+            type="number"
+            value={formData.meta?.stock ?? 0}
+            onChange={(e) => updateMeta("stock", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="Reorder level">
+          <Input
+            type="number"
+            value={formData.meta?.reorder ?? 5}
+            onChange={(e) => updateMeta("reorder", Number(e.target.value))}
+          />
+        </Field>
         {!isSpare && (
           <Field label="Default warehouse">
-            <Select defaultValue="BLR-Main">
+            <Select
+              value={formData.meta?.warehouse || "BLR-Main"}
+              onValueChange={(val) => updateMeta("warehouse", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["BLR-Main","HYD-Regional","CHN-Regional","Van-01"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                {["BLR-Main","HYD-Regional","CHN-Regional","Van-01"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}
+              </SelectContent>
             </Select>
           </Field>
         )}
       </div>
       {!isSpare && (
-        <ToggleRow label="Track serial numbers" hint="Enable serial-wise sales, warranty and service" />
+        <ToggleRow
+          label="Track serial numbers"
+          hint="Enable serial-wise sales, warranty and service"
+          checked={formData.meta?.trackSerial}
+          onCheckedChange={(checked) => updateMeta("trackSerial", checked)}
+        />
       )}
-      <ToggleRow label="Allow negative stock" />
+      <ToggleRow
+        label="Allow negative stock"
+        checked={formData.meta?.allowNegative}
+        onCheckedChange={(checked) => updateMeta("allowNegative", checked)}
+      />
     </Section>
   );
 }
 
-function ProductSpecsForm({ row }: { row?: MasterRow }) {
-  const [specs, setSpecs] = useState<Array<[string, string]>>(row?.meta?.specs ?? [["", ""]]);
-  const [spares, setSpares] = useState<Array<[string, number, number]>>(() => {
-    const raw = row?.meta?.spares;
-    if (!raw || raw.length === 0) return [["", 1, 12]];
-    return raw.map((item: any) => {
-      const name = item[0] || "";
-      const qty = typeof item[1] === "number" ? item[1] : 1;
-      const warranty = typeof item[2] === "number" ? item[2] : 12;
-      return [name, qty, warranty] as [string, number, number];
-    });
-  });
+function ProductSpecsForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
+  const specs = (formData.meta?.specs as Array<[string, string]>) || [["", ""]];
+  const setSpecs = (newSpecs: Array<[string, string]>) => updateMeta("specs", newSpecs);
+
+  const rawSpares = formData.meta?.spares;
+  const spares: Array<[string, number, number]> = rawSpares && rawSpares.length > 0
+    ? rawSpares
+    : [["", 1, 12]];
+  const setSpares = (newSpares: Array<[string, number, number]>) => updateMeta("spares", newSpares);
+
   return (
     <div className="space-y-4">
       <Section title="Specifications" hint="Repeatable key-value pairs shown on quotes and product page">
         <div className="space-y-2">
           {specs.map((s, i) => (
             <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] gap-2">
-              <Input placeholder="Key (e.g. Capacity)" value={s[0]} onChange={(e) => setSpecs((p) => p.map((x, j) => j === i ? [e.target.value, x[1]] : x))} />
-              <Input placeholder="Value (e.g. 8 L)" value={s[1]} onChange={(e) => setSpecs((p) => p.map((x, j) => j === i ? [x[0], e.target.value] : x))} />
-              <Button variant="ghost" size="icon" onClick={() => setSpecs((p) => p.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
+              <Input
+                placeholder="Key (e.g. Capacity)"
+                value={s[0]}
+                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [e.target.value, x[1]] : x))}
+              />
+              <Input
+                placeholder="Value (e.g. 8 L)"
+                value={s[1]}
+                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [x[0], e.target.value] : x))}
+              />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSpecs(specs.filter((_, j) => j !== i))}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => setSpecs((p) => [...p, ["", ""]])}><Plus className="h-4 w-4" />Add spec</Button>
+          <Button variant="outline" size="sm" onClick={() => setSpecs([...specs, ["", ""]])}>
+            <Plus className="h-4 w-4" />Add spec
+          </Button>
         </div>
       </Section>
 
@@ -2059,7 +2679,7 @@ function ProductSpecsForm({ row }: { row?: MasterRow }) {
               <Field label="Spare Part">
                 <Select
                   value={sp[0] || "—"}
-                  onValueChange={(val) => setSpares((p) => p.map((x, j) => j === i ? [val, x[1], x[2]] : x))}
+                  onValueChange={(val) => setSpares(spares.map((x, j) => j === i ? [val, x[1], x[2]] : x))}
                 >
                   <SelectTrigger><SelectValue placeholder="Select spare part" /></SelectTrigger>
                   <SelectContent>
@@ -2076,7 +2696,7 @@ function ProductSpecsForm({ row }: { row?: MasterRow }) {
                   min="1"
                   placeholder="Qty"
                   value={sp[1]}
-                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], Number(e.target.value), x[2]] : x))}
+                  onChange={(e) => setSpares(spares.map((x, j) => j === i ? [x[0], Number(e.target.value), x[2]] : x))}
                 />
               </Field>
               <Field label="Warranty (Months)">
@@ -2085,21 +2705,21 @@ function ProductSpecsForm({ row }: { row?: MasterRow }) {
                   min="0"
                   placeholder="Warranty (Months)"
                   value={sp[2]}
-                  onChange={(e) => setSpares((p) => p.map((x, j) => j === i ? [x[0], x[1], Number(e.target.value)] : x))}
+                  onChange={(e) => setSpares(spares.map((x, j) => j === i ? [x[0], x[1], Number(e.target.value)] : x))}
                 />
               </Field>
               <div className="pb-1.5">
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setSpares((p) => p.filter((_, j) => j !== i))}
+                  onClick={() => setSpares(spares.filter((_, j) => j !== i))}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => setSpares((p) => [...p, ["", 1, 12]])}>
+          <Button variant="outline" size="sm" onClick={() => setSpares([...spares, ["", 1, 12]])}>
             <Plus className="h-4 w-4 mr-1" /> Add spare part
           </Button>
         </div>
@@ -2107,10 +2727,22 @@ function ProductSpecsForm({ row }: { row?: MasterRow }) {
 
       <Section title="Warranty">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Warranty (months)"><Input type="number" defaultValue={row?.meta?.warrantyMonths ?? 12} /></Field>
+          <Field label="Warranty (months)">
+            <Input
+              type="number"
+              value={formData.meta?.warrantyMonths ?? 12}
+              onChange={(e) => updateMeta("warrantyMonths", Number(e.target.value))}
+            />
+          </Field>
           <Field label="Warranty type">
-            <Select defaultValue="Manufacturer"><SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["Manufacturer","Extended","Comprehensive"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}</SelectContent>
+            <Select
+              value={formData.meta?.warrantyType || "Manufacturer"}
+              onValueChange={(val) => updateMeta("warrantyType", val)}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {["Manufacturer","Extended","Comprehensive"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}
+              </SelectContent>
             </Select>
           </Field>
         </div>
@@ -2119,20 +2751,27 @@ function ProductSpecsForm({ row }: { row?: MasterRow }) {
   );
 }
 
-function ReferralForm({ row }: { row?: MasterRow }) {
-  const [rewardType, setRewardType] = useState(row?.meta?.referralRewardType || "Fixed Amount");
-  
+function ReferralForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
+  const rewardType = formData.meta?.referralRewardType || "Fixed Amount";
+  const rewardValue = formData.meta?.referralRewardValue ?? 0;
+
   return (
     <Section title="Referral Settings" hint="Configure referral reward details for this product">
       <div className="grid grid-cols-2 gap-4">
         <Field label="Reward Type" required>
-          <Select 
-            defaultValue={rewardType} 
-            onValueChange={setRewardType}
+          <Select
+            value={rewardType}
+            onValueChange={(val) => updateMeta("referralRewardType", val)}
           >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
+            <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="Fixed Amount">Fixed Amount</SelectItem>
               <SelectItem value="Percentage">Percentage (%)</SelectItem>
@@ -2145,10 +2784,11 @@ function ReferralForm({ row }: { row?: MasterRow }) {
             {rewardType !== "Percentage" && (
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
             )}
-            <Input 
-              type="number" 
-              className={rewardType !== "Percentage" ? "pl-7" : "pr-7"} 
-              defaultValue={row?.meta?.referralRewardValue} 
+            <Input
+              type="number"
+              className={rewardType !== "Percentage" ? "pl-7" : "pr-7"}
+              value={rewardValue}
+              onChange={(e) => updateMeta("referralRewardValue", Number(e.target.value))}
               placeholder="0"
             />
             {rewardType === "Percentage" && (
@@ -2161,17 +2801,47 @@ function ReferralForm({ row }: { row?: MasterRow }) {
   );
 }
 
-function SparePricingForm({ row }: { row?: MasterRow }) {
-  const mrp = row?.meta?.mrp ?? 1200;
-  const sell = row?.meta?.price ?? row?.meta?.sell ?? 850;
-  const cost = row?.meta?.cost ?? 520;
+function SparePricingForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
+  const mrp = formData.meta?.mrp ?? 1200;
+  const sell = formData.meta?.price ?? formData.meta?.sell ?? 850;
+  const cost = formData.meta?.cost ?? 520;
+
   return (
     <div className="space-y-4">
       <Section title="Pricing" hint="MRP, selling price and cost drive margins and quotes">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="MRP (₹)" required><Input type="number" defaultValue={mrp} /></Field>
-          <Field label="Selling Price (₹)" required><Input type="number" defaultValue={sell} /></Field>
-          <Field label="Cost (₹)"><Input type="number" defaultValue={cost} /></Field>
+          <Field label="MRP (₹)" required>
+            <Input
+              type="number"
+              value={mrp}
+              onChange={(e) => updateMeta("mrp", Number(e.target.value))}
+            />
+          </Field>
+          <Field label="Selling Price (₹)" required>
+            <Input
+              type="number"
+              value={sell}
+              onChange={(e) => {
+                updateMeta("price", Number(e.target.value));
+                updateMeta("sell", Number(e.target.value));
+              }}
+            />
+          </Field>
+          <Field label="Cost (₹)">
+            <Input
+              type="number"
+              value={cost}
+              onChange={(e) => updateMeta("cost", Number(e.target.value))}
+            />
+          </Field>
         </div>
         <div className="rounded-md border bg-muted/20 p-3 text-xs">
           Estimated margin: <span className="font-semibold text-success">
@@ -2183,16 +2853,31 @@ function SparePricingForm({ row }: { row?: MasterRow }) {
       <Section title="Tax & HSN">
         <div className="grid grid-cols-3 gap-3">
           <Field label="Tax slab" required>
-            <Select defaultValue={row?.meta?.tax ?? "GST 18%"}>
+            <Select
+              value={formData.meta?.tax || "GST 18%"}
+              onValueChange={(val) => updateMeta("tax", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["GST 0%","GST 5%","GST 12%","GST 18%","GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                {["GST 0%","GST 5%","GST 12%","GST 18%","GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
             </Select>
           </Field>
-          <Field label="HSN code"><Input defaultValue={row?.meta?.hsn ?? "8421"} /></Field>
+          <Field label="HSN code">
+            <Input
+              value={formData.meta?.hsn || "8421"}
+              onChange={(e) => updateMeta("hsn", e.target.value)}
+            />
+          </Field>
           <Field label="UoM">
-            <Select defaultValue={row?.meta?.uom ?? "PCS"}>
+            <Select
+              value={formData.meta?.uom || "PCS"}
+              onValueChange={(val) => updateMeta("uom", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["PCS","BOX","KG","LTR","SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                {["PCS","BOX","KG","LTR","SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+              </SelectContent>
             </Select>
           </Field>
         </div>
@@ -2201,125 +2886,254 @@ function SparePricingForm({ row }: { row?: MasterRow }) {
   );
 }
 
-function ModelPricingForm({ row }: { row?: MasterRow }) {
+function ModelPricingForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Pricing">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Price (₹)" required><Input type="number" defaultValue={row?.meta?.price ?? 18500} /></Field>
-        <Field label="SKU"><Input defaultValue={row?.meta?.sku} /></Field>
-        <Field label="Capacity"><Input defaultValue={row?.meta?.capacity ?? "8 L"} /></Field>
+        <Field label="Price (₹)" required>
+          <Input
+            type="number"
+            value={formData.meta?.price ?? 18500}
+            onChange={(e) => updateMeta("price", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="SKU">
+          <Input
+            value={formData.meta?.sku || ""}
+            onChange={(e) => updateMeta("sku", e.target.value)}
+          />
+        </Field>
+        <Field label="Capacity">
+          <Input
+            value={formData.meta?.capacity || "8 L"}
+            onChange={(e) => updateMeta("capacity", e.target.value)}
+          />
+        </Field>
       </div>
     </Section>
   );
 }
 
-function TaxForm({ row }: { row?: MasterRow }) {
+function TaxForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Tax composition" hint="CGST + SGST must equal the total rate for intra-state; IGST for inter-state">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Tax type" required>
-          <Select defaultValue={row?.meta?.type ?? "GST"}>
+          <Select
+            value={formData.meta?.type || "GST"}
+            onValueChange={(val) => updateMeta("type", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["GST","VAT","Cess","TDS"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              {["GST","VAT","Cess","TDS"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+            </SelectContent>
           </Select>
         </Field>
-        <Field label="Total rate (%)" required><Input type="number" step="0.01" defaultValue={row?.meta?.rate ?? 18} /></Field>
+        <Field label="Total rate (%)" required>
+          <Input
+            type="number"
+            step="0.01"
+            value={formData.meta?.rate ?? 18}
+            onChange={(e) => updateMeta("rate", Number(e.target.value))}
+          />
+        </Field>
       </div>
       <div className="grid grid-cols-3 gap-3">
-        <Field label="CGST %"><Input type="number" step="0.01" defaultValue={row?.meta?.cgst ?? 9} /></Field>
-        <Field label="SGST %"><Input type="number" step="0.01" defaultValue={row?.meta?.sgst ?? 9} /></Field>
-        <Field label="IGST %"><Input type="number" step="0.01" defaultValue={row?.meta?.igst ?? 18} /></Field>
+        <Field label="CGST %">
+          <Input
+            type="number"
+            step="0.01"
+            value={formData.meta?.cgst ?? 9}
+            onChange={(e) => updateMeta("cgst", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="SGST %">
+          <Input
+            type="number"
+            step="0.01"
+            value={formData.meta?.sgst ?? 9}
+            onChange={(e) => updateMeta("sgst", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="IGST %">
+          <Input
+            type="number"
+            step="0.01"
+            value={formData.meta?.igst ?? 18}
+            onChange={(e) => updateMeta("igst", Number(e.target.value))}
+          />
+        </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="HSN / SAC"><Input defaultValue={row?.meta?.hsn ?? "Various"} /></Field>
-        <Field label="Effective from"><Input type="date" defaultValue={d(4, 1)} /></Field>
+        <Field label="HSN / SAC">
+          <Input
+            value={formData.meta?.hsn || "Various"}
+            onChange={(e) => updateMeta("hsn", e.target.value)}
+          />
+        </Field>
+        <Field label="Effective from">
+          <Input
+            type="date"
+            value={formData.meta?.effectiveFrom || d(4, 1)}
+            onChange={(e) => updateMeta("effectiveFrom", e.target.value)}
+          />
+        </Field>
       </div>
-      <ToggleRow label="Apply on shipping charges" />
+      <ToggleRow
+        label="Apply on shipping charges"
+        checked={formData.meta?.applyShipping}
+        onCheckedChange={(checked) => updateMeta("applyShipping", checked)}
+      />
     </Section>
   );
 }
 
-function DiscountForm({ row }: { row?: MasterRow }) {
+function DiscountForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Discount rule">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Type" required>
-          <Select defaultValue={row?.meta?.type ?? "Percentage"}>
+          <Select
+            value={formData.meta?.type || "Percentage"}
+            onValueChange={(val) => updateMeta("type", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["Percentage","Flat","Bulk"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              {["Percentage","Flat","Bulk"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+            </SelectContent>
           </Select>
         </Field>
-        <Field label="Value" required><Input type="number" defaultValue={row?.meta?.value ?? 10} /></Field>
+        <Field label="Value" required>
+          <Input
+            type="number"
+            value={formData.meta?.value ?? 10}
+            onChange={(e) => updateMeta("value", Number(e.target.value))}
+          />
+        </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Minimum quantity"><Input type="number" defaultValue={row?.meta?.minQty ?? 1} /></Field>
-        <Field label="Max discount amount (₹)"><Input type="number" defaultValue={row?.meta?.maxAmount ?? 5000} /></Field>
+        <Field label="Minimum quantity">
+          <Input
+            type="number"
+            value={formData.meta?.minQty ?? 1}
+            onChange={(e) => updateMeta("minQty", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="Max discount amount (₹)">
+          <Input
+            type="number"
+            value={formData.meta?.maxAmount ?? 5000}
+            onChange={(e) => updateMeta("maxAmount", Number(e.target.value))}
+          />
+        </Field>
       </div>
       <Field label="Applies to">
-        <Select defaultValue={row?.meta?.appliesTo ?? "All Products"}>
+        <Select
+          value={formData.meta?.appliesTo || "All Products"}
+          onValueChange={(val) => updateMeta("appliesTo", val)}
+        >
           <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>{["All Products","Water Purifier","Solar","HVAC","CCTV","Spare Parts"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+          <SelectContent>
+            {["All Products","Water Purifier","Solar","HVAC","CCTV","Spare Parts"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+          </SelectContent>
         </Select>
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Valid from"><Input type="date" defaultValue={row?.meta?.validFrom ?? d(4,1)} /></Field>
-        <Field label="Valid to"><Input type="date" defaultValue={row?.meta?.validTo ?? d(6,30)} /></Field>
+        <Field label="Valid from">
+          <Input
+            type="date"
+            value={formData.meta?.validFrom || d(4,1)}
+            onChange={(e) => updateMeta("validFrom", e.target.value)}
+          />
+        </Field>
+        <Field label="Valid to">
+          <Input
+            type="date"
+            value={formData.meta?.validTo || d(6,30)}
+            onChange={(e) => updateMeta("validTo", e.target.value)}
+          />
+        </Field>
       </div>
-      <ToggleRow label="Stackable with other discounts" />
-      <ToggleRow label="Auto-apply at checkout" defaultChecked />
+      <ToggleRow
+        label="Stackable with other discounts"
+        checked={formData.meta?.stackable}
+        onCheckedChange={(checked) => updateMeta("stackable", checked)}
+      />
+      <ToggleRow
+        label="Auto-apply at checkout"
+        checked={formData.meta?.autoApply ?? true}
+        onCheckedChange={(checked) => updateMeta("autoApply", checked)}
+      />
     </Section>
   );
 }
 
-function PaymentModeFormLayout({ row, master }: { row?: MasterRow; master: MasterDef }) {
-  const [paymentType, setPaymentType] = useState<"Cash" | "UPI" | "Bank" | "Card">(
-    (row?.name as any) === "Cash" || (row?.name as any) === "UPI" || (row?.name as any) === "Bank" || (row?.name as any) === "Card"
-      ? (row?.name as any)
-      : "Cash"
-  );
-  const [nameOptional, setNameOptional] = useState(row?.meta?.nameOptional ?? "");
-  const [description, setDescription] = useState(row?.description ?? "");
-  const [color, setColor] = useState(row?.color ?? "#3B82F6");
-  const [icon, setIcon] = useState(row?.meta?.icon ?? "Wallet");
-  
-  // Config states
-  const [currency, setCurrency] = useState(row?.meta?.currency ?? "INR");
-  const [upiId, setUpiId] = useState(row?.meta?.upiId ?? "");
-  const [bankName, setBankName] = useState(row?.meta?.bankName ?? "");
-  const [accountNo, setAccountNo] = useState(row?.meta?.accountNo ?? "");
-  const [ifsc, setIfsc] = useState(row?.meta?.ifsc ?? "");
-  
-  const [gateway, setGateway] = useState(row?.meta?.gateway ?? "Razorpay");
-  const [charge, setCharge] = useState(row?.meta?.charge ?? 0);
-  const [account, setAccount] = useState(row?.meta?.account ?? "");
-  const [instant, setInstant] = useState(row?.meta?.instant ?? true);
+function PaymentModeFormLayout({
+  row,
+  master,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
+  const paymentType = (["Cash", "UPI", "Bank", "Card"].includes(formData.name) ? formData.name : "Cash") as "Cash" | "UPI" | "Bank" | "Card";
 
   return (
     <div className="space-y-6">
-      {/* Basics Card */}
       <Section title="Basics" hint="Configure core payment mode parameters">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Code" required>
-            <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `PMD${String(master.rows.length + 1).padStart(3, "0")}`} />
+            <Input
+              placeholder="AUTO-GEN"
+              value={formData.code}
+              onChange={(e) => updateField("code", e.target.value)}
+            />
           </Field>
           <Field label="Name (Optional)">
-            <Input 
-              placeholder="e.g. HDFC Current Account" 
-              value={nameOptional}
-              onChange={(e) => setNameOptional(e.target.value)}
+            <Input
+              placeholder="e.g. HDFC Current Account"
+              value={formData.meta?.nameOptional || ""}
+              onChange={(e) => updateMeta("nameOptional", e.target.value)}
             />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Payment Type" required>
-            <Select 
-              value={paymentType} 
-              onValueChange={(val: any) => setPaymentType(val)}
+            <Select
+              value={paymentType}
+              onValueChange={(val) => updateField("name", val)}
             >
-              <SelectTrigger>
-                <SelectValue placeholder="Select type" />
-              </SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="Cash">Cash</SelectItem>
                 <SelectItem value="UPI">UPI</SelectItem>
@@ -2329,20 +3143,20 @@ function PaymentModeFormLayout({ row, master }: { row?: MasterRow; master: Maste
             </Select>
           </Field>
           <Field label="Icon">
-            <Input 
-              placeholder="lucide icon name (e.g. Wallet)" 
-              value={icon}
-              onChange={(e) => setIcon(e.target.value)}
+            <Input
+              placeholder="lucide icon name (e.g. Wallet)"
+              value={formData.icon || "Wallet"}
+              onChange={(e) => updateField("icon", e.target.value)}
             />
           </Field>
         </div>
 
         <Field label="Description">
-          <Textarea 
-            rows={2} 
-            placeholder="Short description shown in dropdowns" 
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+          <Textarea
+            rows={2}
+            placeholder="Short description shown in dropdowns"
+            value={formData.description}
+            onChange={(e) => updateField("description", e.target.value)}
           />
         </Field>
 
@@ -2350,162 +3164,167 @@ function PaymentModeFormLayout({ row, master }: { row?: MasterRow; master: Maste
           <Field label="Color">
             <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
               <Palette className="h-4 w-4 text-muted-foreground" />
-              <input 
-                type="color" 
-                value={color} 
-                onChange={(e) => setColor(e.target.value)}
-                className="h-6 w-10 cursor-pointer bg-transparent" 
+              <input
+                type="color"
+                value={formData.color || "#3B82F6"}
+                onChange={(e) => updateField("color", e.target.value)}
+                className="h-6 w-10 cursor-pointer bg-transparent"
               />
-              <Input 
-                value={color} 
-                onChange={(e) => setColor(e.target.value)}
-                className="h-7 border-0 bg-transparent p-0 text-xs font-mono" 
+              <Input
+                value={formData.color || "#3B82F6"}
+                onChange={(e) => updateField("color", e.target.value)}
+                className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
               />
             </div>
           </Field>
           <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
             <div className="text-sm font-medium">Active</div>
-            <Switch defaultChecked={row ? row.status === "Active" : true} />
+            <Switch
+              checked={formData.status === "Active"}
+              onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+            />
           </div>
         </div>
 
         <div className="my-1">
-          <ToggleRow 
-            label="Set as default" 
-            hint="Auto-selected in every new form" 
-            defaultChecked={row?.isDefault} 
+          <ToggleRow
+            label="Set as default"
+            hint="Auto-selected in every new form"
+            checked={formData.isDefault}
+            onCheckedChange={(checked) => updateField("isDefault", checked)}
           />
         </div>
       </Section>
 
-      {/* Payment Configuration Card (State-Dependent) */}
       <Section title="Payment configuration" hint="Define pricing, accounting, and integration details">
-        {/* cash select: currency only */}
         {paymentType === "Cash" && (
           <div className="grid grid-cols-1 gap-3">
             <Field label="Currency" required>
-              <Select value={currency} onValueChange={setCurrency}>
+              <Select
+                value={formData.meta?.currency || "INR"}
+                onValueChange={(val) => updateMeta("currency", val)}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {["INR", "USD", "AED", "EUR"].map(c => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
-                  ))}
+                  {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
             </Field>
           </div>
         )}
 
-        {/* upi select: currency and upi id */}
         {paymentType === "UPI" && (
           <div className="grid grid-cols-2 gap-3">
             <Field label="Currency" required>
-              <Select value={currency} onValueChange={setCurrency}>
+              <Select
+                value={formData.meta?.currency || "INR"}
+                onValueChange={(val) => updateMeta("currency", val)}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {["INR", "USD", "AED", "EUR"].map(c => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
-                  ))}
+                  {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
             </Field>
             <Field label="UPI ID" required>
-              <Input 
-                placeholder="e.g. companyname@hdfc" 
-                value={upiId} 
-                onChange={(e) => setUpiId(e.target.value)}
+              <Input
+                placeholder="e.g. companyname@hdfc"
+                value={formData.meta?.upiId || ""}
+                onChange={(e) => updateMeta("upiId", e.target.value)}
               />
             </Field>
           </div>
         )}
 
-        {/* bank select: currency and bank details */}
         {paymentType === "Bank" && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Currency" required>
-                <Select value={currency} onValueChange={setCurrency}>
+                <Select
+                  value={formData.meta?.currency || "INR"}
+                  onValueChange={(val) => updateMeta("currency", val)}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["INR", "USD", "AED", "EUR"].map(c => (
-                      <SelectItem key={c} value={c}>{c}</SelectItem>
-                    ))}
+                    {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
               <Field label="Bank Name" required>
-                <Input 
-                  placeholder="e.g. HDFC Bank Ltd" 
-                  value={bankName} 
-                  onChange={(e) => setBankName(e.target.value)}
+                <Input
+                  placeholder="e.g. HDFC Bank Ltd"
+                  value={formData.meta?.bankName || ""}
+                  onChange={(e) => updateMeta("bankName", e.target.value)}
                 />
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Account Number" required>
-                <Input 
-                  placeholder="e.g. 502000881240" 
-                  value={accountNo} 
-                  onChange={(e) => setAccountNo(e.target.value)}
+                <Input
+                  placeholder="e.g. 502000881240"
+                  value={formData.meta?.accountNo || ""}
+                  onChange={(e) => updateMeta("accountNo", e.target.value)}
                 />
               </Field>
               <Field label="IFSC Code" required>
-                <Input 
-                  placeholder="e.g. HDFC0000003" 
-                  value={ifsc} 
-                  onChange={(e) => setIfsc(e.target.value)}
+                <Input
+                  placeholder="e.g. HDFC0000003"
+                  value={formData.meta?.ifsc || ""}
+                  onChange={(e) => updateMeta("ifsc", e.target.value)}
                 />
               </Field>
             </div>
           </div>
         )}
 
-        {/* card select: currency, gateway, charge %, ledger account, instant settlement */}
         {paymentType === "Card" && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Currency" required>
-                <Select value={currency} onValueChange={setCurrency}>
+                <Select
+                  value={formData.meta?.currency || "INR"}
+                  onValueChange={(val) => updateMeta("currency", val)}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["INR", "USD", "AED", "EUR"].map(c => (
-                      <SelectItem key={c} value={c}>{c}</SelectItem>
-                    ))}
+                    {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
               <Field label="Gateway">
-                <Select value={gateway} onValueChange={setGateway}>
+                <Select
+                  value={formData.meta?.gateway || "Razorpay"}
+                  onValueChange={(val) => updateMeta("gateway", val)}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["Razorpay", "Stripe", "Cashfree", "—"].map(g => (
-                      <SelectItem key={g} value={g}>{g}</SelectItem>
-                    ))}
+                    {["Razorpay", "Stripe", "Cashfree", "—"].map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Charge (%)">
-                <Input 
-                  type="number" 
-                  step="0.01" 
-                  value={charge} 
-                  onChange={(e) => setCharge(Number(e.target.value))}
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={formData.meta?.charge ?? 0}
+                  onChange={(e) => updateMeta("charge", Number(e.target.value))}
                 />
               </Field>
               <Field label="Ledger account">
-                <Input 
-                  placeholder="e.g. HDFC 4421" 
-                  value={account} 
-                  onChange={(e) => setAccount(e.target.value)}
+                <Input
+                  placeholder="e.g. HDFC 4421"
+                  value={formData.meta?.account || ""}
+                  onChange={(e) => updateMeta("account", e.target.value)}
                 />
               </Field>
             </div>
             <div className="my-1">
-              <ToggleRow 
-                label="Instant settlement" 
-                defaultChecked={instant} 
+              <ToggleRow
+                label="Instant settlement"
+                checked={formData.meta?.instant ?? true}
+                onCheckedChange={(checked) => updateMeta("instant", checked)}
               />
             </div>
           </div>
@@ -2515,20 +3334,60 @@ function PaymentModeFormLayout({ row, master }: { row?: MasterRow; master: Maste
   );
 }
 
-function WarehouseForm({ row }: { row?: MasterRow }) {
+function WarehouseForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Warehouse details">
-      <Field label="Address"><Textarea rows={2} defaultValue={row?.meta?.address} /></Field>
+      <Field label="Address">
+        <Textarea
+          rows={2}
+          value={formData.meta?.address || ""}
+          onChange={(e) => updateMeta("address", e.target.value)}
+        />
+      </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="In-charge"><Input defaultValue={row?.meta?.incharge} /></Field>
-        <Field label="Capacity"><Input defaultValue={row?.meta?.capacity} /></Field>
+        <Field label="In-charge">
+          <Input
+            value={formData.meta?.incharge || ""}
+            onChange={(e) => updateMeta("incharge", e.target.value)}
+          />
+        </Field>
+        <Field label="Capacity">
+          <Input
+            value={formData.meta?.capacity || ""}
+            onChange={(e) => updateMeta("capacity", e.target.value)}
+          />
+        </Field>
       </div>
-      <ToggleRow label="Allow negative stock" />
+      <ToggleRow
+        label="Allow negative stock"
+        checked={formData.meta?.allowNegativeStock}
+        onCheckedChange={(checked) => updateMeta("allowNegativeStock", checked)}
+      />
     </Section>
   );
 }
 
-function AmcPlanForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function AmcPlanForm({
+  row,
+  master,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   const validityOptions = [
     { label: "6 Months", value: "6" },
     { label: "1 Year", value: "12" },
@@ -2542,25 +3401,45 @@ function AmcPlanForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
     <Section title="AMC Plan Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="AMC Plan Name" required>
-          <Input placeholder="e.g. Gold — 4 Visits/yr" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Gold — 4 Visits/yr"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Visits / year (Optional)">
-          <Input type="number" defaultValue={row?.meta?.visits} placeholder="e.g. 4" />
+          <Input
+            type="number"
+            value={formData.meta?.visits ?? ""}
+            onChange={(e) => updateMeta("visits", Number(e.target.value))}
+            placeholder="e.g. 4"
+          />
         </Field>
         <Field label="Price (₹)" required>
-          <Input type="number" defaultValue={row?.meta?.price ?? 4800} />
+          <Input
+            type="number"
+            value={formData.meta?.price ?? 4800}
+            onChange={(e) => updateMeta("price", Number(e.target.value))}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Validity" required>
-          <Select defaultValue={row?.meta?.validityMonths ? String(row.meta.validityMonths) : "12"}>
+          <Select
+            value={formData.meta?.validityMonths ? String(formData.meta.validityMonths) : "12"}
+            onValueChange={(val) => updateMeta("validityMonths", Number(val))}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {validityOptions.map(opt => (
@@ -2570,7 +3449,10 @@ function AmcPlanForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
           </Select>
         </Field>
         <Field label="Coverage" required>
-          <Select defaultValue={row?.meta?.coverage ?? "Labor"}>
+          <Select
+            value={formData.meta?.coverage || "Labor"}
+            onValueChange={(val) => updateMeta("coverage", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {["Spare Parts", "Labor", "Both"].map(c => (
@@ -2582,72 +3464,131 @@ function AmcPlanForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
       </div>
 
       <Field label="Description">
-        <Textarea rows={2} placeholder="AMC plan description/details" defaultValue={row?.description} />
+        <Textarea
+          rows={2}
+          placeholder="AMC plan description/details"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="my-2 border rounded-md p-3 bg-muted/10">
-        <ToggleRow label="Include parts under warranty" defaultChecked={row?.meta?.includeUnderWarranty ?? true} />
+        <ToggleRow
+          label="Include parts under warranty"
+          checked={formData.meta?.includeUnderWarranty ?? true}
+          onCheckedChange={(checked) => updateMeta("includeUnderWarranty", checked)}
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
           <div className="text-sm font-medium">Active</div>
-          <Switch defaultChecked={row ? row.status === "Active" : true} />
+          <Switch
+            checked={formData.status === "Active"}
+            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+          />
         </div>
       </div>
     </Section>
   );
 }
 
-function TemplateForm({ row }: { row?: MasterRow }) {
+function TemplateForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Template content" hint="Use {{tokens}} for dynamic values like {{customer}}, {{invoice_no}}">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Channel">
-          <Select defaultValue={row?.meta?.channel ?? "Email"}>
+          <Select
+            value={formData.meta?.channel || "Email"}
+            onValueChange={(val) => updateMeta("channel", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["Email","SMS","WhatsApp"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              {["Email","SMS","WhatsApp"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
           </Select>
         </Field>
         <Field label="Language">
-          <Select defaultValue="English"><SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["English","Hindi","Kannada","Tamil","Telugu"].map(l => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
+          <Select
+            value={formData.meta?.language || "English"}
+            onValueChange={(val) => updateMeta("language", val)}
+          >
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {["English","Hindi","Kannada","Tamil","Telugu"].map(l => <SelectItem key={l} value={l}>{l}</SelectItem>)}
+            </SelectContent>
           </Select>
         </Field>
       </div>
-      <Field label="Subject"><Input defaultValue={row?.meta?.subject} placeholder="Only for Email" /></Field>
-      <Field label="Body"><Textarea rows={6} defaultValue={row?.meta?.body} /></Field>
+      <Field label="Subject">
+        <Input
+          value={formData.meta?.subject || ""}
+          onChange={(e) => updateMeta("subject", e.target.value)}
+          placeholder="Only for Email"
+        />
+      </Field>
+      <Field label="Body">
+        <Textarea
+          rows={6}
+          value={formData.meta?.body || ""}
+          onChange={(e) => updateMeta("body", e.target.value)}
+        />
+      </Field>
     </Section>
   );
 }
 
-function LocationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
-  const [zone, setZone] = useState(row?.name ?? "");
+function LocationForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   const [newArea, setNewArea] = useState("");
-  const [mainAreas, setMainAreas] = useState<string[]>(() => {
-    if (row?.meta?.mainAreas) return row.meta.mainAreas;
-    if (row?.description) {
-      return row.description.split(/\s*[\+,]\s*/).filter(Boolean);
-    }
-    return [];
-  });
+  const mainAreas = formData.mainAreas || [];
 
   const handleAddArea = () => {
     if (newArea.trim() && !mainAreas.includes(newArea.trim())) {
-      setMainAreas([...mainAreas, newArea.trim()]);
+      const updated = [...mainAreas, newArea.trim()];
+      updateField("mainAreas", updated);
+      updateField("description", `Covers: ${updated.join(", ")}`);
       setNewArea("");
     }
   };
 
   const handleRemoveArea = (area: string) => {
-    setMainAreas(mainAreas.filter(a => a !== area));
+    const updated = mainAreas.filter((a) => a !== area);
+    updateField("mainAreas", updated);
+    updateField("description", updated.length > 0 ? `Covers: ${updated.join(", ")}` : "");
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -2661,13 +3602,17 @@ function LocationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
     <Section title="Zone & Main Area Configuration" hint="Configure service territories and zones">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Zone" required>
-          <Input 
-            placeholder="e.g. North Zone" 
-            value={zone} 
-            onChange={(e) => setZone(e.target.value)} 
+          <Input
+            placeholder="e.g. North Zone"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
           />
         </Field>
       </div>
@@ -2675,8 +3620,8 @@ function LocationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
       <div className="space-y-2">
         <label className="text-xs font-semibold text-muted-foreground">Main Areas (Multi-chip set)</label>
         <div className="flex gap-2">
-          <Input 
-            placeholder="Type main area and press Enter" 
+          <Input
+            placeholder="Type main area and press Enter"
             value={newArea}
             onChange={(e) => setNewArea(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -2692,8 +3637,8 @@ function LocationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
           {mainAreas.map((area) => (
             <Badge key={area} className="bg-primary/10 text-primary hover:bg-primary/20 gap-1 pr-1 font-semibold text-xs border border-primary/20">
               {area}
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={() => handleRemoveArea(area)}
                 className="text-primary hover:text-red-650 font-bold ml-1 rounded-full h-4 w-4 inline-flex items-center justify-center cursor-pointer"
               >
@@ -2708,11 +3653,11 @@ function LocationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
       </div>
 
       <Field label="Description">
-        <Textarea 
-          rows={2} 
-          placeholder="Zone description" 
-          value={row?.description ?? `Covers: ${mainAreas.join(", ")}`} 
-          readOnly
+        <Textarea
+          rows={2}
+          placeholder="Zone description"
+          value={formData.description || (mainAreas.length > 0 ? `Covers: ${mainAreas.join(", ")}` : "")}
+          onChange={(e) => updateField("description", e.target.value)}
           className="bg-muted/10"
         />
       </Field>
@@ -2721,93 +3666,219 @@ function LocationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
           <div className="text-sm font-medium">Active</div>
-          <Switch defaultChecked={row ? row.status === "Active" : true} />
+          <Switch
+            checked={formData.status === "Active"}
+            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+          />
         </div>
+      </div>
+
+      <div className="my-1">
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function CategoryForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function CategoryForm({
+  row,
+  master,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Product Category Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Category Name" required>
-          <Input placeholder="e.g. Water Purifier" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Water Purifier"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="HSN code"><Input defaultValue={row?.meta?.hsn ?? "8421"} placeholder="e.g. 8421" /></Field>
+        <Field label="HSN code">
+          <Input
+            value={formData.meta?.hsn || "8421"}
+            onChange={(e) => updateMeta("hsn", e.target.value)}
+            placeholder="e.g. 8421"
+          />
+        </Field>
         <Field label="Default tax">
-          <Select defaultValue={row?.meta?.taxSlab ?? "18%"}>
+          <Select
+            value={formData.meta?.taxSlab || "18%"}
+            onValueChange={(val) => updateMeta("taxSlab", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["0%","5%","12%","18%","28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              {["0%","5%","12%","18%","28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+            </SelectContent>
           </Select>
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Default warranty (months)"><Input type="number" defaultValue={row?.meta?.warrantyMonths ?? 12} /></Field>
+        <Field label="Default warranty (months)">
+          <Input
+            type="number"
+            value={formData.meta?.warrantyMonths ?? 12}
+            onChange={(e) => updateMeta("warrantyMonths", Number(e.target.value))}
+          />
+        </Field>
         <Field label="Default services">
-          <Input placeholder="e.g. Installation, Maintenance" defaultValue={row?.meta?.defaultServices} />
+          <Input
+            placeholder="e.g. Installation, Maintenance"
+            value={formData.meta?.defaultServices || ""}
+            onChange={(e) => updateMeta("defaultServices", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Category description" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Category description"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Layers"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Layers"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function SupplierForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function SupplierForm({
+  row,
+  master,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Supplier Information">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Supplier Name" required>
-          <Input placeholder="e.g. A-1 Purifier Spares" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. A-1 Purifier Spares"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Contact Person"><Input defaultValue={row?.meta?.contactPerson} placeholder="e.g. Ramesh Sharma" /></Field>
-        <Field label="Phone"><Input defaultValue={row?.meta?.phone} placeholder="e.g. 9876543210" /></Field>
+        <Field label="Contact Person">
+          <Input
+            value={formData.meta?.contactPerson || ""}
+            onChange={(e) => updateMeta("contactPerson", e.target.value)}
+            placeholder="e.g. Ramesh Sharma"
+          />
+        </Field>
+        <Field label="Phone">
+          <Input
+            value={formData.meta?.phone || ""}
+            onChange={(e) => updateMeta("phone", e.target.value)}
+            placeholder="e.g. 9876543210"
+          />
+        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Email"><Input defaultValue={row?.meta?.email} placeholder="e.g. contact@supplier.com" /></Field>
+        <Field label="Email">
+          <Input
+            value={formData.meta?.email || ""}
+            onChange={(e) => updateMeta("email", e.target.value)}
+            placeholder="e.g. contact@supplier.com"
+          />
+        </Field>
         <Field label="Supplier Type">
-          <Select defaultValue={row?.meta?.supplierType ?? "Distributor"}>
+          <Select
+            value={formData.meta?.supplierType || "Distributor"}
+            onValueChange={(val) => updateMeta("supplierType", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {["Manufacturer", "Distributor", "Wholesaler", "Importer", "Sub-contractor"].map(t => (
@@ -2819,33 +3890,81 @@ function SupplierForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="GSTIN"><Input defaultValue={row?.meta?.gstin} placeholder="e.g. 29AAAAA1111A1Z1" /></Field>
+        <Field label="GSTIN">
+          <Input
+            value={formData.meta?.gstin || ""}
+            onChange={(e) => updateMeta("gstin", e.target.value)}
+            placeholder="e.g. 29AAAAA1111A1Z1"
+          />
+        </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Truck"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Truck"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
-      <Field label="Address"><Textarea rows={2} defaultValue={row?.meta?.address} placeholder="Supplier office/warehouse address" /></Field>
-      <Field label="Description"><Textarea rows={2} defaultValue={row?.description} placeholder="Supplier notes/remarks" /></Field>
+      <Field label="Address">
+        <Textarea
+          rows={2}
+          value={formData.meta?.address || ""}
+          onChange={(e) => updateMeta("address", e.target.value)}
+          placeholder="Supplier office/warehouse address"
+        />
+      </Field>
+      <Field label="Description">
+        <Textarea
+          rows={2}
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+          placeholder="Supplier notes/remarks"
+        />
+      </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
           <div className="text-sm font-medium">Active</div>
-          <Switch defaultChecked={row ? row.status === "Active" : true} />
+          <Switch
+            checked={formData.status === "Active"}
+            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+          />
         </div>
       </div>
     </Section>
   );
 }
 
-function WarrantyForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function WarrantyForm({
+  row,
+  master,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   const durations = [
     "3 months",
     "6 months",
@@ -2856,16 +3975,27 @@ function WarrantyForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
     <Section title="Warranty Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Warranty Name" required>
-          <Input placeholder="e.g. Standard 1 Year" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Standard 1 Year"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Duration Warranty" required>
-          <Select defaultValue={row?.meta?.duration ?? "1 year"}>
+          <Select
+            value={formData.meta?.duration || "1 year"}
+            onValueChange={(val) => updateMeta("duration", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {durations.map((d) => (
@@ -2875,7 +4005,10 @@ function WarrantyForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
           </Select>
         </Field>
         <Field label="Warranty Category" required>
-          <Select defaultValue={row?.meta?.coverage ?? "parts plus labor"}>
+          <Select
+            value={formData.meta?.coverage || "parts plus labor"}
+            onValueChange={(val) => updateMeta("coverage", val)}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {["parts only", "labor only", "parts plus labor"].map((c) => (
@@ -2888,7 +4021,10 @@ function WarrantyForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Service Visit (Optional)">
-          <Select defaultValue={row?.meta?.visits ? String(row.meta.visits) : "none"}>
+          <Select
+            value={formData.meta?.visits ? String(formData.meta.visits) : "none"}
+            onValueChange={(val) => updateMeta("visits", val === "none" ? 0 : Number(val))}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">No free visits</SelectItem>
@@ -2899,404 +4035,864 @@ function WarrantyForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
           </Select>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "BadgeCheck"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "BadgeCheck"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Warranty terms and scope description" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Warranty terms and scope description"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
           <div className="text-sm font-medium">Active</div>
-          <Switch defaultChecked={row ? row.status === "Active" : true} />
+          <Switch
+            checked={formData.status === "Active"}
+            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+          />
         </div>
       </div>
     </Section>
   );
 }
 
-function ServiceTypeForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function ServiceTypeForm({
+  row,
+  master,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   return (
     <Section title="Service Type Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Service Name" required>
-          <Input placeholder="e.g. Standard Installation" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Standard Installation"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Standard Price (₹)" required>
-          <Input type="number" defaultValue={row?.meta?.price ?? 0} />
+          <Input
+            type="number"
+            value={formData.meta?.price ?? 0}
+            onChange={(e) => updateMeta("price", Number(e.target.value))}
+          />
         </Field>
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Describe standard scope of service" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Describe standard scope of service"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 h-[46px] w-[50%]">
         <div className="text-sm font-medium">Active</div>
-        <Switch defaultChecked={row ? row.status === "Active" : true} />
+        <Switch
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function DesignationForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function DesignationForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Designation Details">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Designation Name" required>
-          <Input placeholder="e.g. Sales Manager" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Sales Manager"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Describe responsibilities and scope" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Describe responsibilities and scope"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "IdCard"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "IdCard"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function CustomerCategoryForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function CustomerCategoryForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Customer Category Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Category Name" required>
-          <Input placeholder="e.g. Corporate" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Corporate"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Customer category description" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Customer category description"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Tag"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Tag"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function CustomerTypeForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function CustomerTypeForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Customer Type Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Customer Type Name" required>
-          <Input placeholder="e.g. Dealer" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Dealer"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Customer type description" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Customer type description"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Users"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Users"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function CustomerTagForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function CustomerTagForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Customer Tag Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Customer Tag Name" required>
-          <Input placeholder="e.g. VIP" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. VIP"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Customer tag description" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Customer tag description"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Tags"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Tags"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function LeadSourceForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function LeadSourceForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Lead Source Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Lead Source Name" required>
-          <Input placeholder="e.g. Referral" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Referral"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Reference Person">
-          <Input placeholder="Name of referrer" defaultValue={row?.meta?.referencePerson} />
+          <Input
+            placeholder="Name of referrer"
+            value={formData.referencePerson || ""}
+            onChange={(e) => updateField("referencePerson", e.target.value)}
+          />
         </Field>
         <Field label="Contact Number">
-          <Input placeholder="Phone number" defaultValue={row?.meta?.referencePhone} />
+          <Input
+            placeholder="Phone number"
+            value={formData.referencePhone || ""}
+            onChange={(e) => updateField("referencePhone", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Lead source details" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Lead source details"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "FilterIcon"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "FilterIcon"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function LeadStatusForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function LeadStatusForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Lead Status Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Lead Status Name" required>
-          <Input placeholder="e.g. Qualified" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Qualified"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Lead status description" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Lead status description"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Activity"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Activity"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function BrandForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function BrandForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Brand Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
-        <Field label="Lead Brand Name" required>
-          <Input placeholder="e.g. Kent" defaultValue={row?.name} />
+        <Field label="Brand Name" required>
+          <Input
+            placeholder="e.g. Kent"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Brand details and comments" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Brand details and comments"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "BadgeCheck"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "BadgeCheck"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function UomForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function UomForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Unit of Measure Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
-        <Field label="Lead Unit Type" required>
-          <Input placeholder="e.g. PCS" defaultValue={row?.name} />
+        <Field label="Unit Name" required>
+          <Input
+            placeholder="e.g. PCS"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Unit of measure details" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Unit of measure details"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Ruler"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Ruler"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
 }
 
-function BarcodeForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function BarcodeForm({
+  row,
+  master,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   const generatedBarcode = useMemo(() => {
-    if (row?.meta?.barcode) return row.meta.barcode;
+    if (formData.meta?.barcode) return formData.meta.barcode;
     const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
     return `BC${randomDigits}`;
-  }, [row]);
+  }, [formData.meta?.barcode]);
 
-  const [barcodeOption, setBarcodeOption] = useState<"auto" | "manual">(
-    row?.meta?.type === "Enter Manually" ? "manual" : "auto"
-  );
-  const [barcode, setBarcode] = useState(
-    row?.meta?.barcode ?? (row?.meta?.type === "Enter Manually" ? "" : generatedBarcode)
-  );
+  const barcodeOption = formData.meta?.type === "Enter Manually" ? "manual" : "auto";
+  const barcode = formData.meta?.barcode || (barcodeOption === "manual" ? "" : generatedBarcode);
 
   return (
     <div className="space-y-4">
       <Section title="Barcode Settings" hint="Configure barcode values for this inventory item">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Code" required>
-            <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `BCM${String(master.rows.length + 1).padStart(3, "0")}`} />
+            <Input
+              placeholder="AUTO-GEN"
+              value={formData.code}
+              onChange={(e) => updateField("code", e.target.value)}
+            />
           </Field>
           <Field label="Product / Spare Name" required>
-            <Input placeholder="e.g. RO Membrane 100 GPD" defaultValue={row?.name} />
+            <Input
+              placeholder="e.g. RO Membrane 100 GPD"
+              value={formData.name}
+              onChange={(e) => updateField("name", e.target.value)}
+            />
           </Field>
         </div>
         
         <div className="grid grid-cols-2 gap-3">
           <Field label="Product SKU" required>
-            <Input placeholder="e.g. RM100" defaultValue={row?.meta?.productSku} />
+            <Input
+              placeholder="e.g. RM100"
+              value={formData.meta?.productSku || ""}
+              onChange={(e) => updateMeta("productSku", e.target.value)}
+            />
           </Field>
           <Field label="Barcode Option" required>
             <Select
               value={barcodeOption}
               onValueChange={(val: "auto" | "manual") => {
-                setBarcodeOption(val);
+                updateMeta("type", val === "auto" ? "Auto Generated" : "Enter Manually");
                 if (val === "auto") {
-                  setBarcode(generatedBarcode);
+                  updateMeta("barcode", generatedBarcode);
                 } else {
-                  setBarcode("");
+                  updateMeta("barcode", "");
                 }
               }}
             >
@@ -3312,7 +4908,7 @@ function BarcodeForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
         <Field label="Barcode Value" required>
           <Input
             value={barcode}
-            onChange={(e) => setBarcode(e.target.value)}
+            onChange={(e) => updateMeta("barcode", e.target.value)}
             disabled={barcodeOption === "auto"}
             placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter barcode digit sequence"}
           />
@@ -3322,29 +4918,45 @@ function BarcodeForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
   );
 }
 
-function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterRow }) {
+function SparePartBasicsForm({
+  master,
+  row,
+  formData,
+  updateField,
+  updateMeta,
+}: {
+  master: MasterDef;
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+  updateMeta: (key: string, value: any) => void;
+}) {
   const generatedBarcode = useMemo(() => {
-    if (row?.meta?.barcode) return row.meta.barcode;
+    if (formData.meta?.barcode) return formData.meta.barcode;
     const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
     return `BC${randomDigits}`;
-  }, [row]);
+  }, [formData.meta?.barcode]);
 
-  const [barcodeOption, setBarcodeOption] = useState<"auto" | "manual">(
-    row?.meta?.barcodeOption ?? "auto"
-  );
-  const [barcode, setBarcode] = useState(
-    row?.meta?.barcode ?? (row?.meta?.barcodeOption === "manual" ? "" : generatedBarcode)
-  );
+  const barcodeOption = formData.meta?.barcodeOption || "auto";
+  const barcode = formData.meta?.barcode || (barcodeOption === "manual" ? "" : generatedBarcode);
 
   return (
     <div className="space-y-4">
       <Section title="Spare Part Identity" hint="Core identity and classification">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Code" required>
-            <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+            <Input
+              placeholder="AUTO-GEN"
+              value={formData.code}
+              onChange={(e) => updateField("code", e.target.value)}
+            />
           </Field>
           <Field label="Spare Part Name" required>
-            <Input placeholder="e.g. RO Membrane 75GPD" defaultValue={row?.name} />
+            <Input
+              placeholder="e.g. RO Membrane 75GPD"
+              value={formData.name}
+              onChange={(e) => updateField("name", e.target.value)}
+            />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
@@ -3352,11 +4964,11 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
             <Select
               value={barcodeOption}
               onValueChange={(val: "auto" | "manual") => {
-                setBarcodeOption(val);
+                updateMeta("barcodeOption", val);
                 if (val === "auto") {
-                  setBarcode(generatedBarcode);
+                  updateMeta("barcode", generatedBarcode);
                 } else {
-                  setBarcode("");
+                  updateMeta("barcode", "");
                 }
               }}
             >
@@ -3370,7 +4982,7 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
           <Field label="Barcode Value" required>
             <Input
               value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
+              onChange={(e) => updateMeta("barcode", e.target.value)}
               disabled={barcodeOption === "auto"}
               placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter manufacturer UPC/EAN"}
             />
@@ -3379,7 +4991,10 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
 
         <div className="grid grid-cols-3 gap-3">
           <Field label="Brand (Optional)">
-            <Select defaultValue={row?.meta?.brand ?? "—"}>
+            <Select
+              value={formData.meta?.brand || "—"}
+              onValueChange={(val) => updateMeta("brand", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {["—","Kent","Livpure","Aquaguard","Daikin","Hikvision","Luminous"].map(b => (
@@ -3389,7 +5004,10 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
             </Select>
           </Field>
           <Field label="Color (Optional)">
-            <Select defaultValue={row?.meta?.color ?? "—"}>
+            <Select
+              value={formData.meta?.color || "—"}
+              onValueChange={(val) => updateMeta("color", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="—">—</SelectItem>
@@ -3404,43 +5022,88 @@ function SparePartBasicsForm({ master, row }: { master: MasterDef; row?: MasterR
         </div>
 
         <Field label="Short description">
-          <Textarea rows={3} defaultValue={row?.description} placeholder="Describe the spare part" />
+          <Textarea
+            rows={3}
+            value={formData.description}
+            onChange={(e) => updateField("description", e.target.value)}
+            placeholder="Describe the spare part"
+          />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <ToggleRow label="Active" defaultChecked={row ? row.status === "Active" : true} />
+          <ToggleRow
+            label="Active"
+            checked={formData.status === "Active"}
+            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+          />
         </div>
       </Section>
     </div>
   );
 }
 
-function SparePartSpecsForm({ row }: { row?: MasterRow }) {
-  const [specs, setSpecs] = useState<Array<[string, string]>>(row?.meta?.specs ?? [["", ""]]);
+function SparePartSpecsForm({
+  row,
+  formData,
+  updateMeta,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateMeta: (key: string, value: any) => void;
+}) {
+  const specs = (formData.meta?.specs as Array<[string, string]>) || [["", ""]];
+  const setSpecs = (newSpecs: Array<[string, string]>) => updateMeta("specs", newSpecs);
+
   return (
     <div className="space-y-4">
       <Section title="Specifications" hint="Repeatable key-value pairs shown on quotes and product page">
         <div className="space-y-2">
           {specs.map((s, i) => (
             <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] gap-2">
-              <Input placeholder="Key (e.g. Capacity)" value={s[0]} onChange={(e) => setSpecs((p) => p.map((x, j) => j === i ? [e.target.value, x[1]] : x))} />
-              <Input placeholder="Value (e.g. 8 L)" value={s[1]} onChange={(e) => setSpecs((p) => p.map((x, j) => j === i ? [x[0], e.target.value] : x))} />
-              <Button variant="ghost" size="icon" onClick={() => setSpecs((p) => p.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
+              <Input
+                placeholder="Key (e.g. Capacity)"
+                value={s[0]}
+                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [e.target.value, x[1]] : x))}
+              />
+              <Input
+                placeholder="Value (e.g. 8 L)"
+                value={s[1]}
+                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [x[0], e.target.value] : x))}
+              />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSpecs(specs.filter((_, j) => j !== i))}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => setSpecs((p) => [...p, ["", ""]])}><Plus className="h-4 w-4" />Add spec</Button>
+          <Button variant="outline" size="sm" onClick={() => setSpecs([...specs, ["", ""]])}>
+            <Plus className="h-4 w-4" />Add spec
+          </Button>
         </div>
       </Section>
 
       <Section title="Renewal Period">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Renewal Period (months)">
-            <Input type="number" defaultValue={row?.meta?.renewalMonths ?? 6} placeholder="e.g. 6" />
+            <Input
+              type="number"
+              value={formData.meta?.renewalMonths ?? 6}
+              onChange={(e) => updateMeta("renewalMonths", Number(e.target.value))}
+              placeholder="e.g. 6"
+            />
           </Field>
           <Field label="Renewal Type">
-            <Select defaultValue={row?.meta?.renewalType ?? "Time-based"}>
+            <Select
+              value={formData.meta?.renewalType || "Time-based"}
+              onValueChange={(val) => updateMeta("renewalType", val)}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{["Time-based","Usage-based","None"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                {["Time-based","Usage-based","None"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
             </Select>
           </Field>
         </div>
@@ -3449,217 +5112,469 @@ function SparePartSpecsForm({ row }: { row?: MasterRow }) {
   );
 }
 
-function EmployeeRoleForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function EmployeeRoleForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Employee Role Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Role" required>
-          <Input placeholder="e.g. Sales Executive" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Sales Executive"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Role description and permissions" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Role description and permissions"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "UserCog"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "UserCog"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function SkillForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function SkillForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Technician Skill Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Expert in" required>
-          <Input placeholder="e.g. RO Certified" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. RO Certified"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Skill scope and training details" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Skill scope and training details"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "HardHat"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "HardHat"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function WarrantyTypeForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function WarrantyTypeForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Warranty Type Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Warranty Type" required>
-          <Input placeholder="e.g. Manufacturer" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Manufacturer"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Warranty type details and scope" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Warranty type details and scope"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Umbrella"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Umbrella"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function StockAdjustmentReasonForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function StockAdjustmentReasonForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Stock Adjustment Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Adjustment Type" required>
-          <Input placeholder="e.g. Damaged" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Damaged"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Adjustment reason or type details" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Adjustment reason or type details"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "RefreshCcw"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "RefreshCcw"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function ExpenseCategoryForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function ExpenseCategoryForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Expense Category Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Expense Type" required>
-          <Input placeholder="e.g. Travel" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Travel"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="GL expense category details" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="GL expense category details"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "PiggyBank"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "PiggyBank"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
       </div>
     </Section>
   );
 }
 
-function ColorForm({ row, master }: { row?: MasterRow; master: MasterDef }) {
+function ColorForm({
+  row,
+  master,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  master: MasterDef;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
   return (
     <Section title="Color Configuration">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Code" required>
-          <Input placeholder="AUTO-GEN" defaultValue={row?.code ?? `${master.rows[0]?.code.replace(/\d+/, "")}${String(master.rows.length + 1).padStart(3, "0")}`} />
+          <Input
+            placeholder="AUTO-GEN"
+            value={formData.code}
+            onChange={(e) => updateField("code", e.target.value)}
+          />
         </Field>
         <Field label="Color Name" required>
-          <Input placeholder="e.g. Matte Black" defaultValue={row?.name} />
+          <Input
+            placeholder="e.g. Matte Black"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
         </Field>
       </div>
 
       <Field label="Description">
-        <Textarea rows={3} placeholder="Describe this color option" defaultValue={row?.description} />
+        <Textarea
+          rows={3}
+          placeholder="Describe this color option"
+          value={formData.description}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
           <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
             <Palette className="h-4 w-4 text-muted-foreground" />
-            <input type="color" defaultValue={row?.color ?? "#3B82F6"} className="h-6 w-10 cursor-pointer bg-transparent" />
-            <Input defaultValue={row?.color ?? "#3B82F6"} className="h-7 border-0 bg-transparent p-0 text-xs font-mono" />
+            <input
+              type="color"
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+            <Input
+              value={formData.color || "#3B82F6"}
+              onChange={(e) => updateField("color", e.target.value)}
+              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
+            />
           </div>
         </Field>
         <Field label="Icon">
-          <Input placeholder="lucide icon name" defaultValue={row?.meta?.icon ?? "Palette"} />
+          <Input
+            placeholder="lucide icon name"
+            value={formData.icon || "Palette"}
+            onChange={(e) => updateField("icon", e.target.value)}
+          />
         </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <ToggleRow label="Active" hint="Show in all dropdowns" defaultChecked={row ? row.status === "Active" : true} />
+        <ToggleRow
+          label="Active"
+          hint="Show in all dropdowns"
+          checked={formData.status === "Active"}
+          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
+        />
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
