@@ -23,6 +23,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { getActiveUser } from "@/lib/permissions";
+import { authService } from "@/features/auth/services/auth.service";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 
@@ -31,13 +32,29 @@ export function SettingsPage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
 
-  // Company states
-  const [companyName, setCompanyName] = useState("Service360 Pvt. Ltd.");
+  // Company states - initialized with active user/organization data
+  const [companyName, setCompanyName] = useState(() => currentUser.organizationName || "Service360 Pvt. Ltd.");
   const [companyGst, setCompanyGst] = useState("29AAACS1234F1Z5");
-  const [companyEmail, setCompanyEmail] = useState("ops@service360.in");
-  const [companyPhone, setCompanyPhone] = useState("+91 80 4567 8901");
+  const [companyEmail, setCompanyEmail] = useState(() => currentUser.email || "ops@service360.in");
+  const [companyPhone, setCompanyPhone] = useState(() => currentUser.mobileNumber || "+91 80 4567 8901");
   const [invoicePrefix, setInvoicePrefix] = useState("INV-");
   const [gstRate, setGstRate] = useState("18");
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      const active = getActiveUser();
+      setCurrentUser(active);
+      if (active.organizationName) setCompanyName(active.organizationName);
+      if (active.email) setCompanyEmail(active.email);
+      if (active.mobileNumber) setCompanyPhone(active.mobileNumber);
+    };
+    window.addEventListener("storage", handleUpdate);
+    window.addEventListener("rbac-user-changed", handleUpdate);
+    return () => {
+      window.removeEventListener("storage", handleUpdate);
+      window.removeEventListener("rbac-user-changed", handleUpdate);
+    };
+  }, []);
 
   // Toggle states
   const [enableSms, setEnableSms] = useState(true);
@@ -50,7 +67,7 @@ export function SettingsPage() {
   };
 
   const handleLogout = () => {
-    localStorage.setItem("service360_is_logged_in", "false");
+    authService.logout();
     toast.info("Logged out successfully");
     router.navigate({ to: "/login" });
   };
@@ -182,16 +199,30 @@ export function SettingsPage() {
                 <CardDescription className="text-xs">Verify your active credentials and ERP database backups.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4 text-xs bg-muted/30 border p-3 rounded-lg">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-muted/30 border p-3 rounded-lg">
                   <div>
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Logged In Staff</span>
-                    <span className="font-semibold text-foreground">{currentUser.name}</span>
+                    <span className="font-semibold text-foreground truncate block">{currentUser.name}</span>
+                    <span className="text-[10px] text-muted-foreground truncate block">{currentUser.email}</span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">System Role Profile</span>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">System Role</span>
                     <Badge variant="outline" className="mt-0.5 text-[9px] font-bold bg-primary/5 text-primary border-primary/20">
                       {currentUser.role}
                     </Badge>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Organization ID</span>
+                    <span className="font-mono text-[11px] text-foreground truncate block" title={currentUser.organizationId || "Standard Org"}>
+                      {currentUser.organizationId ? `${currentUser.organizationId.slice(0, 10)}...` : "Default"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">API Connection</span>
+                    <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      Live (Port 9000)
+                    </span>
                   </div>
                 </div>
 

@@ -12,4 +12,16 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    server: {
+      proxy: {
+        "/api": {
+          target: "https://service-api.paychey.in",
+          changeOrigin: true,
+          secure: false,
+        },
+      },
+    },
+  },
 });
+

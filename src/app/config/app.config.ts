@@ -2,7 +2,7 @@ export const APP_CONFIG = {
   appName: "Service360",
   appDescription: "Enterprise-grade Sales & Service ERP",
   version: "2.4.0",
-  apiBaseUrl: import.meta.env?.VITE_API_BASE_URL || "/api/v1",
+  apiBaseUrl: import.meta.env?.VITE_API_BASE_URL || "",
   storagePrefix: "service360_",
   pagination: {
     defaultPageSize: 10,

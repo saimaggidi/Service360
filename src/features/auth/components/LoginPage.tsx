@@ -1,204 +1,498 @@
 import { useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Lock, Mail, Shield, ShieldAlert, UserCheck, Users, Eye, EyeOff } from "lucide-react";
-import { setActiveUser } from "@/lib/permissions";
+import {
+  Lock,
+  Mail,
+  ShieldCheck,
+  Eye,
+  EyeOff,
+  Building2,
+  Phone,
+  User,
+  Sparkles,
+  ArrowRight,
+  AlertCircle,
+} from "lucide-react";
+import { authService } from "../services/auth.service";
+import { APP_CONFIG } from "@/app/config/app.config";
 
+interface LoginPageProps {
+  initialTab?: "login" | "register";
+}
 
-
-// Default seed users from staffDatabase and users registry list
-const staffMembers = [
-  { id: "USR-001", name: "Anand Krishnan", email: "anand.k@service360.in", role: "Administrator", branch: "BLR-Main", color: "#EF4444" },
-  { id: "USR-002", name: "Rajesh Gupta", email: "rajesh.g@service360.in", role: "Branch Manager", branch: "HYD-Regional", color: "#3B82F6" },
-  { id: "USR-003", name: "Meera Nair", email: "meera.n@service360.in", role: "Sales Executive", branch: "BLR-Main", color: "#10B981" },
-  { id: "USR-004", name: "Vikram Malhotra", email: "vikram.m@service360.in", role: "Service Technician", branch: "CHN-Regional", color: "#F59E0B" },
-  { id: "USR-005", name: "Priya Sharma", email: "priya.s@service360.in", role: "Accounts", branch: "BLR-Main", color: "#8B5CF6" },
-  { id: "USR-006", name: "Suresh Pillai", email: "suresh.p@service360.in", role: "Support Agent", branch: "HYD-Regional", color: "#EC4899" },
-];
-
-export function LoginPage() {
+export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState<"login" | "register">(initialTab);
 
-  const handleLogin = (e: React.FormEvent) => {
+  // Sign In States
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [isLoginSubmitting, setIsLoginSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  // Register States
+  const [regFirstName, setRegFirstName] = useState("");
+  const [regLastName, setRegLastName] = useState("");
+  const [regOrgName, setRegOrgName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [isRegSubmitting, setIsRegSubmitting] = useState(false);
+  const [regError, setRegError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Check if query parameter specifies register
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get("tab");
+      if (tabParam === "register") {
+        setActiveTab("register");
+      }
+    }
+  }, []);
+
+  // Handle Sign In via real backend API
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginError(null);
 
-    if (!email.trim() || !password.trim()) {
-      toast.error("Please fill in both Email and Password fields.");
+    if (!loginEmail.trim() || !loginPassword.trim()) {
+      setLoginError("Please enter both email address and password.");
+      toast.error("Please fill in both email and password.");
       return;
     }
 
-    setIsSubmitting(true);
+    setIsLoginSubmitting(true);
 
-    // Look for matching mock staff member (case-insensitive email matching)
-    const matchedStaff = staffMembers.find(
-      (member) => member.email.toLowerCase() === email.trim().toLowerCase()
-    );
+    try {
+      const authRes = await authService.login({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-
-      if (matchedStaff && password === "P@ssword123") {
-        // Log in the user
-        localStorage.setItem("service360_is_logged_in", "true");
-        setActiveUser({
-          id: matchedStaff.id,
-          name: matchedStaff.name,
-          email: matchedStaff.email,
-          role: matchedStaff.role,
-          branch: matchedStaff.branch,
-        });
-
-        toast.success(`Welcome back, ${matchedStaff.name}! Logged in as ${matchedStaff.role}.`);
-        router.navigate({ to: "/" });
-      } else if (matchedStaff) {
-        toast.error("Incorrect Password. (Hint: Use 'P@ssword123' for mock accounts)");
-      } else {
-        toast.error("No staff member account found with this email address.");
-      }
-    }, 800);
+      const fullName = `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
+      toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
+      router.navigate({ to: "/" });
+    } catch (apiErr: any) {
+      const errorMsg = apiErr?.message || "Invalid email or password. Please verify your credentials.";
+      setLoginError(errorMsg);
+      toast.error(errorMsg);
+    } finally {
+      setIsLoginSubmitting(false);
+    }
   };
 
-  const handleQuickLogin = (member: typeof staffMembers[0]) => {
-    setEmail(member.email);
-    setPassword("P@ssword123");
-    toast.info(`Autofilled credentials for ${member.name}`);
+  // Handle Organization & User Registration
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegError(null);
+
+    // Validation
+    if (!regFirstName.trim() || !regLastName.trim()) {
+      const err = "Please enter both First Name and Last Name.";
+      setRegError(err);
+      toast.error(err);
+      return;
+    }
+    if (!regOrgName.trim()) {
+      const err = "Please enter your Organization / Business Name.";
+      setRegError(err);
+      toast.error(err);
+      return;
+    }
+    if (!regEmail.trim()) {
+      const err = "Please provide a valid work email address.";
+      setRegError(err);
+      toast.error(err);
+      return;
+    }
+    if (!regPassword || regPassword.length < 8) {
+      const err = "Password must be at least 8 characters long.";
+      setRegError(err);
+      toast.error(err);
+      return;
+    }
+
+    setIsRegSubmitting(true);
+
+    try {
+      const res = await authService.register({
+        firstName: regFirstName.trim(),
+        lastName: regLastName.trim(),
+        organizationName: regOrgName.trim(),
+        email: regEmail.trim(),
+        mobileNumber: regPhone.trim() || undefined,
+        password: regPassword,
+      });
+
+      const fullName = `${res.user.firstName} ${res.user.lastName}`;
+      toast.success(`Welcome, ${fullName}! Organization "${regOrgName}" registered successfully.`);
+      
+      // Navigate to main workspace
+      router.navigate({ to: "/" });
+    } catch (err: any) {
+      const errorMsg = err?.message || "Registration failed. Please check your inputs or try a different email.";
+      setRegError(errorMsg);
+      toast.error(errorMsg);
+    } finally {
+      setIsRegSubmitting(false);
+    }
   };
 
   return (
     <div className="relative min-h-screen w-full bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950 flex flex-col items-center justify-center px-4 py-8">
       {/* Decorative Blur Orbs */}
-      <div className="absolute top-1/4 left-1/4 h-[300px] w-[300px] -translate-x-1/2 rounded-full bg-indigo-500/10 blur-[80px]" />
-      <div className="absolute bottom-1/4 right-1/4 h-[350px] w-[350px] translate-x-1/2 rounded-full bg-primary/10 blur-[100px]" />
+      <div className="absolute top-1/4 left-1/4 h-[350px] w-[350px] -translate-x-1/2 rounded-full bg-indigo-500/15 blur-[100px] pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 h-[400px] w-[400px] translate-x-1/2 rounded-full bg-primary/15 blur-[120px] pointer-events-none" />
 
-      <div className="w-full max-w-5xl grid md:grid-cols-12 gap-6 items-center z-10">
+      <div className="w-full max-w-5xl grid md:grid-cols-12 gap-8 items-center z-10 my-auto">
         
         {/* Brand Banner section */}
-        <div className="md:col-span-6 text-white space-y-6 pr-4">
-          <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black text-xl shadow-lg shadow-primary/20">
-            S
+        <div className="md:col-span-5 text-white space-y-6 pr-2">
+          <div className="flex items-center gap-3">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary to-indigo-500 text-primary-foreground font-black text-2xl shadow-xl shadow-primary/30 border border-white/10">
+              S
+            </div>
+            <div>
+              <span className="text-xl font-bold tracking-tight text-white flex items-center gap-1.5">
+                Service360 <Badge variant="outline" className="text-[10px] text-indigo-300 border-indigo-400/30 bg-indigo-500/10">v{APP_CONFIG.version}</Badge>
+              </span>
+              <p className="text-[11px] text-slate-400">Sales & Service ERP Platform</p>
+            </div>
           </div>
-          <div className="space-y-2">
+
+          <div className="space-y-3">
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-indigo-200">
-              Service360 Command Center
+              Command Center
             </h1>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Enterprise-grade Sales & Service ERP. Log in using your registered staff account credentials to access your designated branch operations dashboard.
+            <p className="text-sm text-slate-300/90 leading-relaxed">
+              Complete operations suite for multi-branch equipment dealerships, AMC management, technician dispatches, and financial ledger governance.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-xs text-slate-400">
-            <div className="flex items-center gap-2 bg-slate-800/30 border border-slate-700/30 p-2.5 rounded-lg">
-              <Shield className="h-4 w-4 text-primary shrink-0" />
-              <span>RBAC Policy Access Control</span>
+          {/* Feature Highlights */}
+          <div className="space-y-2.5 pt-2">
+            <div className="flex items-start gap-3 bg-slate-800/40 border border-slate-700/40 p-3 rounded-xl backdrop-blur-sm">
+              <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+              <div>
+                <div className="text-xs font-semibold text-white">Multi-Tenant Organization Architecture</div>
+                <div className="text-[11px] text-slate-400">Isolated workspace, custom master data, and RBAC security rules.</div>
+              </div>
             </div>
-            <div className="flex items-center gap-2 bg-slate-800/30 border border-slate-700/30 p-2.5 rounded-lg">
-              <UserCheck className="h-4 w-4 text-emerald-500 shrink-0" />
-              <span>Staff Activity Audit Logged</span>
+
+            <div className="flex items-start gap-3 bg-slate-800/40 border border-slate-700/40 p-3 rounded-xl backdrop-blur-sm">
+              <Sparkles className="h-5 w-5 text-indigo-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="text-xs font-semibold text-white">Automated Service & AMC Pipelines</div>
+                <div className="text-[11px] text-slate-400">Scheduled maintenance, contract renewals, and field dispatches.</div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-400 bg-slate-900/60 border border-slate-800 px-3 py-2 rounded-lg">
+              <span className="flex items-center gap-1.5 text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                Backend API Connected
+              </span>
+              <span className="text-[10px] text-slate-500 font-mono">http://localhost:9000</span>
             </div>
           </div>
         </div>
 
-        {/* Login form Card & Quick emulation panel */}
-        <div className="md:col-span-6 space-y-4">
-          <Card className="border-slate-800 bg-slate-950/80 backdrop-blur-md shadow-2xl text-slate-100">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-xl font-bold text-white">Staff Sign In</CardTitle>
-              <CardDescription className="text-slate-400 text-xs">
-                Enter your system email and access password below.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5 text-slate-400" />
-                    System Email Address
-                  </label>
-                  <Input
-                    type="email"
-                    placeholder="e.g. name@service360.in"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="h-10 bg-slate-900 border-slate-800 text-white placeholder-slate-500 focus-visible:ring-primary focus-visible:border-primary text-xs"
-                    required
-                  />
+        {/* Auth Forms (Tabbed) */}
+        <div className="md:col-span-7 space-y-4">
+          <Card className="border-slate-800 bg-slate-950/85 backdrop-blur-xl shadow-2xl text-slate-100 overflow-hidden">
+            
+            {/* Tab Navigation Header */}
+            <div className="flex border-b border-slate-800 bg-slate-900/50 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("login");
+                  setLoginError(null);
+                }}
+                className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 ${
+                  activeTab === "login"
+                    ? "bg-primary text-primary-foreground shadow-md"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800/50"
+                }`}
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Sign In to Account
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("register");
+                  setRegError(null);
+                }}
+                className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 ${
+                  activeTab === "register"
+                    ? "bg-primary text-primary-foreground shadow-md"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800/50"
+                }`}
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                Register Organization
+              </button>
+            </div>
+
+            {/* REGISTER TAB CONTENT */}
+            {activeTab === "register" ? (
+              <div className="p-6 space-y-4">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
+                      <span>Create Organization & Admin</span>
+                      <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/30 text-[10px]">
+                        Admin Onboarding
+                      </Badge>
+                    </CardTitle>
+                  </div>
+                  <CardDescription className="text-slate-400 text-xs">
+                    Registers your enterprise organization and creates the master administrator profile.
+                  </CardDescription>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <Lock className="h-3.5 w-3.5 text-slate-400" />
-                    Password
-                  </label>
-                  <div className="relative">
+                {regError && (
+                  <div className="flex items-center gap-2 p-3 bg-red-950/50 border border-red-800/80 rounded-lg text-xs text-red-300 animate-in fade-in-50">
+                    <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
+                    <span>{regError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleRegister} className="space-y-3.5">
+                  {/* Name fields */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                        <User className="h-3.5 w-3.5 text-slate-400" />
+                        First Name <span className="text-red-400">*</span>
+                      </label>
+                      <Input
+                        type="text"
+                        placeholder="e.g. John"
+                        value={regFirstName}
+                        onChange={(e) => setRegFirstName(e.target.value)}
+                        className="h-9 bg-slate-900/90 border-slate-800 text-white placeholder-slate-500 text-xs focus-visible:ring-primary focus-visible:border-primary"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                        <User className="h-3.5 w-3.5 text-slate-400" />
+                        Last Name <span className="text-red-400">*</span>
+                      </label>
+                      <Input
+                        type="text"
+                        placeholder="e.g. Doe"
+                        value={regLastName}
+                        onChange={(e) => setRegLastName(e.target.value)}
+                        className="h-9 bg-slate-900/90 border-slate-800 text-white placeholder-slate-500 text-xs focus-visible:ring-primary focus-visible:border-primary"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {/* Organization Name */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                      <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                      Organization / Company Name <span className="text-red-400">*</span>
+                    </label>
                     <Input
-                      type={showPassword ? "text" : "password"}
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="h-10 bg-slate-900 border-slate-800 text-white placeholder-slate-500 focus-visible:ring-primary focus-visible:border-primary text-xs pr-10"
+                      type="text"
+                      placeholder="e.g. Acme Enterprise Services"
+                      value={regOrgName}
+                      onChange={(e) => setRegOrgName(e.target.value)}
+                      className="h-9 bg-slate-900/90 border-slate-800 text-white placeholder-slate-500 text-xs focus-visible:ring-primary focus-visible:border-primary"
                       required
                     />
+                  </div>
+
+                  {/* Email and Mobile Number */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                        <Mail className="h-3.5 w-3.5 text-slate-400" />
+                        Work Email <span className="text-red-400">*</span>
+                      </label>
+                      <Input
+                        type="email"
+                        placeholder="admin@company.com"
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        className="h-9 bg-slate-900/90 border-slate-800 text-white placeholder-slate-500 text-xs focus-visible:ring-primary focus-visible:border-primary"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                        <Phone className="h-3.5 w-3.5 text-slate-400" />
+                        Mobile Number
+                      </label>
+                      <Input
+                        type="tel"
+                        placeholder="9876543210"
+                        value={regPhone}
+                        onChange={(e) => setRegPhone(e.target.value)}
+                        className="h-9 bg-slate-900/90 border-slate-800 text-white placeholder-slate-500 text-xs focus-visible:ring-primary focus-visible:border-primary"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Password */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-slate-300 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5 text-slate-400" />
+                        Master Password <span className="text-red-400">*</span>
+                      </span>
+                      <span className="text-[10px] text-slate-400">Min 8 characters</span>
+                    </label>
+                    <div className="relative">
+                      <Input
+                        type={showRegPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        className="h-9 bg-slate-900/90 border-slate-800 text-white placeholder-slate-500 text-xs pr-10 focus-visible:ring-primary focus-visible:border-primary"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowRegPassword(!showRegPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
+                      >
+                        {showRegPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={isRegSubmitting}
+                    className="w-full h-10 mt-2 font-bold bg-primary hover:bg-primary/90 text-primary-foreground text-xs shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.99]"
+                  >
+                    {isRegSubmitting ? (
+                      <div className="flex items-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
+                        <span>Creating Organization...</span>
+                      </div>
+                    ) : (
+                      <>
+                        <span>Register Organization & Launch ERP</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+
+                  <div className="text-center pt-1">
                     <button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
+                      onClick={() => setActiveTab("login")}
+                      className="text-xs text-slate-400 hover:text-primary transition-colors cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      Already have an account? <span className="text-primary font-semibold underline">Sign In</span>
                     </button>
                   </div>
+                </form>
+              </div>
+            ) : (
+              /* SIGN IN TAB CONTENT */
+              <div className="p-6 space-y-4">
+                <div className="space-y-1">
+                  <CardTitle className="text-lg font-bold text-white">Staff Sign In</CardTitle>
+                  <CardDescription className="text-slate-400 text-xs">
+                    Authenticate using your registered email and password.
+                  </CardDescription>
                 </div>
 
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full h-10 mt-2 font-bold bg-primary hover:bg-primary/90 text-primary-foreground text-xs shadow-md shadow-primary/10 flex items-center justify-center gap-1"
-                >
-                  {isSubmitting ? (
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
-                  ) : (
-                    <span>Authenticate Account</span>
-                  )}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+                {loginError && (
+                  <div className="flex items-center gap-2 p-3 bg-red-950/50 border border-red-800/80 rounded-lg text-xs text-red-300 animate-in fade-in-50">
+                    <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
+                    <span>{loginError}</span>
+                  </div>
+                )}
 
-          {/* Quick simulation helper panel */}
-          <Card className="border-slate-800/80 bg-slate-950/40 text-slate-300">
-            <CardHeader className="py-3 px-4 border-b border-slate-800/50">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Users className="h-4 w-4 text-primary" />
-                Quick-Login Emulator Panel
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3">
-              <div className="grid grid-cols-2 gap-2">
-                {staffMembers.map((member) => (
-                  <button
-                    key={member.id}
-                    onClick={() => handleQuickLogin(member)}
-                    className="flex flex-col items-start gap-0.5 rounded-lg border border-slate-800 hover:border-slate-700 bg-slate-900/50 hover:bg-slate-900 p-2 text-left transition-colors cursor-pointer group"
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                      <Mail className="h-3.5 w-3.5 text-slate-400" />
+                      Work Email Address
+                    </label>
+                    <Input
+                      type="email"
+                      placeholder="admin@company.com"
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      className="h-10 bg-slate-900 border-slate-800 text-white placeholder-slate-500 focus-visible:ring-primary focus-visible:border-primary text-xs"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5 text-slate-400" />
+                        Password
+                      </span>
+                    </label>
+                    <div className="relative">
+                      <Input
+                        type={showLoginPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        className="h-10 bg-slate-900 border-slate-800 text-white placeholder-slate-500 focus-visible:ring-primary focus-visible:border-primary text-xs pr-10"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPassword(!showLoginPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
+                      >
+                        {showLoginPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={isLoginSubmitting}
+                    className="w-full h-10 mt-2 font-bold bg-primary hover:bg-primary/90 text-primary-foreground text-xs shadow-md shadow-primary/10 flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.99]"
                   >
-                    <span className="font-semibold text-[10px] text-white flex items-center justify-between w-full">
-                      {member.name}
-                    </span>
-                    <span className="text-[8px] text-slate-400 flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: member.color }} />
-                      {member.role}
-                    </span>
-                  </button>
-                ))}
+                    {isLoginSubmitting ? (
+                      <div className="flex items-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
+                        <span>Authenticating...</span>
+                      </div>
+                    ) : (
+                      <>
+                        <span>Sign In</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("register")}
+                      className="text-xs text-slate-400 hover:text-primary transition-colors cursor-pointer"
+                    >
+                      Need a new enterprise account? <span className="text-primary font-semibold underline">Register Organization</span>
+                    </button>
+                  </div>
+                </form>
               </div>
-            </CardContent>
+            )}
           </Card>
         </div>
 
@@ -206,3 +500,4 @@ export function LoginPage() {
     </div>
   );
 }
+

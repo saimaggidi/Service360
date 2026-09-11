@@ -7,6 +7,36 @@ export type UserRole =
   | "Support Agent"
   | (string & {});
 
+export interface AuthUser {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  organizationId: string;
+  roleId: string;
+  mobileNumber?: string;
+  organizationName?: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
+}
+
+export interface RegisterInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password?: string;
+  organizationName: string;
+  mobileNumber?: string;
+}
+
+export interface LoginInput {
+  email: string;
+  password?: string;
+}
+
 export interface UserSession {
   id: string;
   name: string;
@@ -14,6 +44,13 @@ export interface UserSession {
   role: string;
   branch: string;
   token?: string;
+  userId?: string;
+  firstName?: string;
+  lastName?: string;
+  organizationId?: string;
+  organizationName?: string;
+  roleId?: string;
+  mobileNumber?: string;
 }
 
 export interface AuthState {
@@ -21,3 +58,4 @@ export interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
 }
+

@@ -10,20 +10,19 @@ export type PermissionKey =
   // administration
   | "manage_users" | "edit_masters" | "view_audit_trail" | "erp_config";
 
-export type UserSession = {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  branch: string;
-};
+import type { UserSession } from "@/types/auth.types";
+export type { UserSession };
 
 const defaultUser: UserSession = {
   id: "USR-001",
+  userId: "USR-001",
   name: "Anand Krishnan",
+  firstName: "Anand",
+  lastName: "Krishnan",
   email: "anand.k@service360.in",
   role: "Administrator",
-  branch: "BLR-Main"
+  branch: "BLR-Main",
+  organizationName: "Service360 Systems",
 };
 
 export function getActiveUser(): UserSession {
