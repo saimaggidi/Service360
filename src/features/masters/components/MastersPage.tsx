@@ -19,7 +19,7 @@ import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
-  PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Boxes, Ruler,
+  PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Ruler,
   Wrench, MessageSquareWarning, Activity, HardHat, Truck, ShieldCheck, BadgeCheck, Umbrella,
   Warehouse, RefreshCcw, FileText, TrendingUp, Percent, Receipt,
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
@@ -34,7 +34,7 @@ import {
 /* ---------------- Types & data ---------------- */
 
 type MasterKind =
-  | "generic" | "product" | "productCategory" | "productModel" | "sparePart"
+  | "generic" | "product" | "productCategory" | "sparePart"
   | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "supplier" | "warranty" | "serviceType" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
 
 type MasterDef = {
@@ -70,312 +70,407 @@ function mk(
 }
 
 const groups: MasterGroup[] = [
-  { label: "General", items: [
-    { key: "location", name: "Zone & Main Area Master", description: "Configured service zones and main area territories", icon: MapPin, kind: "generic", rows: mk("LOC", [
-      ["North Zone", "Delhi NCR + Punjab + Haryana", "#3B82F6", false, { mainAreas: ["Delhi NCR", "Punjab", "Haryana"] }],
-      ["South Zone", "KA + TN + KL + AP + TG", "#10B981", true, { mainAreas: ["KA", "TN", "KL", "AP", "TG"] }],
-      ["West Zone", "MH + GJ + GA", "#F59E0B", false, { mainAreas: ["MH", "GJ", "GA"] }],
-      ["East Zone", "WB + OD + Northeast", "#EC4899", false, { mainAreas: ["WB", "OD", "Northeast"] }],
-    ])},
-    { key: "role", name: "Employee Role Master", description: "Functional roles used for RBAC", icon: UserCog, kind: "employeeRole", rows: mk("ROL", [
-      ["Administrator", "Full system access", "#EF4444"],
-      ["Branch Manager", "Manages one branch end-to-end", "#3B82F6"],
-      ["Sales Executive", "Leads, quotations, orders", "#10B981"],
-      ["Service Technician", "Assigned service calls only", "#F59E0B"],
-      ["Accounts", "Invoicing, payments, GST", "#8B5CF6"],
-    ])},
-    { key: "color-master", name: "Color Master", description: "Standard product and spare colors", icon: Palette, kind: "color", rows: mk("CLR", [
-      ["White", "Standard clean white", "#FFFFFF", true],
-      ["Black", "Matte black finish", "#000000"],
-      ["Silver", "Brushed metallic silver", "#C0C0C0"],
-      ["Blue", "Royal blue tone", "#0000FF"],
-      ["Red", "Signal red tone", "#FF0000"],
-    ])},
-  ]},
-  { label: "Customer", items: [
-    { key: "cust-cat", name: "Customer Category Master", description: "Segmentation used across CRM & billing", icon: Tag, kind: "customerCategory", rows: mk("CCT", [
-      ["Residential", "Home customers", "#3B82F6", true],
-      ["Commercial", "Shops, offices, SMB", "#10B981"],
-      ["Industrial", "Factories, plants", "#F59E0B"],
-      ["Government", "Public sector & PSU", "#EC4899"],
-    ])},
-    { key: "cust-type", name: "Customer Type Master", description: "Individual, dealer, distributor…", icon: Users, kind: "customerType", rows: mk("CTP", [
-      ["Individual", "B2C walk-in customer", "#3B82F6", true],
-      ["Business", "B2B / GST-registered", "#10B981"],
-      ["Dealer", "Reseller channel", "#F59E0B"],
-      ["Distributor", "Regional distributor", "#8B5CF6"],
-    ])},
-    { key: "cust-tag", name: "Customer Tag Master", description: "Free-form tags for filtering", icon: Tags, kind: "customerTag", rows: mk("TAG", [
-      ["VIP", "High-value / priority", "#EF4444"],
-      ["Repeat Buyer", "3+ orders in 12 months", "#10B981"],
-      ["At Risk", "Payment or churn concern", "#F59E0B"],
-      ["New Lead", "Onboarded < 30 days", "#3B82F6"],
-    ])},
-  ]},
-  { label: "Lead", items: [
-    { key: "lead-src", name: "Lead Source Master", description: "Where the lead came from", icon: FilterIcon, kind: "leadSource", rows: mk("SRC", [
-      ["Website", "Inbound web form", "#3B82F6", true],
-      ["Referral", "Existing customer referral", "#10B981"],
-      ["Google Ads", "Paid search", "#F59E0B"],
-      ["Walk-in", "Store walk-in", "#8B5CF6"],
-      ["Cold Call", "Outbound cold outreach", "#64748B"],
-    ])},
-    { key: "lead-status", name: "Lead Status Master", description: "Kanban stages for pipeline", icon: Activity, kind: "leadStatus", rows: mk("LST", [
-      ["New", "Newly captured", "#3B82F6", true],
-      ["Contacted", "First contact made", "#8B5CF6"],
-      ["Qualified", "Meets ICP", "#10B981"],
-      ["Proposal", "Quotation shared", "#F59E0B"],
-      ["Won", "Converted to customer", "#22C55E"],
-      ["Lost", "Closed lost", "#EF4444"],
-    ])},
-    { key: "fu-type", name: "Follow-up Type Master", description: "How the follow-up was done", icon: PhoneCall, kind: "generic", rows: mk("FUT", [
-      ["Call", "Phone call", "#3B82F6", true],
-      ["Email", "Email follow-up", "#8B5CF6"],
-      ["Meeting", "In-person meeting", "#F59E0B"],
-      ["WhatsApp", "WA chat", "#10B981"],
-    ])},
-    { key: "fu-result", name: "Follow-up Result Master", description: "Outcome of a follow-up", icon: MessageSquare, kind: "generic", rows: mk("FUR", [
-      ["Interested", "Positive response", "#10B981"],
-      ["Not Interested", "Not a fit", "#EF4444"],
-      ["Call Back Later", "Reschedule", "#F59E0B"],
-      ["No Response", "Unreachable", "#64748B"],
-    ])},
-    { key: "priority", name: "Priority Master", description: "Priority levels used everywhere", icon: AlertOctagon, kind: "generic", rows: mk("PRI", [
-      ["Low", "SLA relaxed", "#64748B"],
-      ["Medium", "Standard SLA", "#3B82F6", true],
-      ["High", "Fast-track", "#F59E0B"],
-      ["Critical", "P0 — immediate", "#EF4444"],
-    ])},
-    { key: "lost", name: "Lost Reason Master", description: "Why a lead was lost", icon: XCircle, kind: "generic", rows: mk("LSR", [
-      ["Price", "Too expensive"],
-      ["Competitor", "Chose competitor"],
-      ["Timing", "Not the right time"],
-      ["No Budget", "Budget constraints"],
-      ["No Need", "Requirement dropped"],
-    ])},
-  ]},
-  { label: "Product", items: [
-    { key: "brand", name: "Brand Master", description: "OEM brands stocked and serviced", icon: BadgeCheck, kind: "brand", rows: mk("BRD", [
-      ["Kent", "Water purifiers", "#EF4444", true],
-      ["Livpure", "Water purifiers", "#3B82F6"],
-      ["Aquaguard", "Water purifiers", "#10B981"],
-      ["Daikin", "HVAC / AC", "#F59E0B"],
-      ["Hikvision", "CCTV / surveillance", "#EC4899"],
-    ])},
-    { key: "prod-cat", name: "Product Category Master", description: "Category tree for catalog", icon: Layers, kind: "productCategory", rows: mk("PCT", [
-      ["Water Purifier", "RO / UV / UF", "#3B82F6", true, { parent: "—", hsn: "8421", taxSlab: "18%", warrantyMonths: 12 }],
-      ["Solar", "Panels & inverters", "#F59E0B", false, { parent: "—", hsn: "8541", taxSlab: "12%", warrantyMonths: 60 }],
-      ["HVAC", "AC & ventilation", "#10B981", false, { parent: "—", hsn: "8415", taxSlab: "28%", warrantyMonths: 12 }],
-      ["CCTV", "Cameras & DVR/NVR", "#8B5CF6", false, { parent: "—", hsn: "8525", taxSlab: "18%", warrantyMonths: 24 }],
-    ])},
-    { key: "product", name: "Product Master", description: "Master SKUs sold and serviced", icon: Package, kind: "product", rows: mk("PRD", [
-      ["AquaPure X7", "RO+UV 8L purifier", "#3B82F6", true, {
-        brand: "Kent", category: "Water Purifier", sku: "AP-X7-8L",
-        mrp: 22500, sell: 18500, cost: 12200, tax: "GST 18%", uom: "PCS",
-        hsn: "8421", warrantyMonths: 12, stock: 42, reorder: 10,
-        specs: [["Capacity", "8 L"], ["Purification", "RO+UV+UF"], ["Power", "60 W"]],
-        referralRewardType: "Fixed Amount", referralRewardValue: 500,
-        barcodeOption: "auto", barcode: "BC098371928371",
-      }],
-      ["SolarMax 3kW", "3 kW rooftop kit", "#F59E0B", false, {
-        brand: "Luminous", category: "Solar", sku: "SM-3K",
-        mrp: 218000, sell: 189000, cost: 142000, tax: "GST 12%", uom: "SET",
-        hsn: "8541", warrantyMonths: 60, stock: 8, reorder: 3,
-        specs: [["Peak", "3 kW"], ["Panels", "8 × 375W"], ["Inverter", "Grid-tie"]],
-        referralRewardType: "Percentage", referralRewardValue: 5,
-        barcodeOption: "auto", barcode: "BC082739281729",
-      }],
-      ["ChillPro 1.5T Inverter", "1.5-ton inverter split AC", "#10B981", false, {
-        brand: "Daikin", category: "HVAC", sku: "CP-1.5T-INV",
-        mrp: 52000, sell: 44900, cost: 33200, tax: "GST 28%", uom: "PCS",
-        hsn: "8415", warrantyMonths: 12, stock: 24, reorder: 6,
-        specs: [["Tonnage", "1.5 T"], ["Star", "5★"], ["Refrigerant", "R32"]],
-        referralRewardType: "Fixed Amount", referralRewardValue: 1200,
-        barcodeOption: "auto", barcode: "BC091283749817",
-      }],
-      ["SecureCam Dome 4MP", "4MP indoor dome", "#8B5CF6", false, {
-        brand: "Hikvision", category: "CCTV", sku: "SCD-4MP",
-        mrp: 5600, sell: 4200, cost: 2600, tax: "GST 18%", uom: "PCS",
-        hsn: "8525", warrantyMonths: 24, stock: 156, reorder: 30,
-        specs: [["Resolution", "4 MP"], ["Lens", "2.8 mm"], ["IR", "30 m"]],
-        referralRewardType: "Percentage", referralRewardValue: 10,
-        barcodeOption: "auto", barcode: "BC072635481928",
-      }],
-    ])},
-    { key: "model", name: "Product Model Master", description: "Model variants under each product", icon: Boxes, kind: "productModel", rows: mk("MDL", [
-      ["X7-Std", "Standard variant", "#3B82F6", true, { product: "AquaPure X7", sku: "AP-X7-STD", price: 18500, capacity: "8 L" }],
-      ["X7-Pro", "Alkaline + TDS controller", "#10B981", false, { product: "AquaPure X7", sku: "AP-X7-PRO", price: 21500, capacity: "8 L" }],
-      ["X7-Max", "Copper + hot & cold", "#F59E0B", false, { product: "AquaPure X7", sku: "AP-X7-MAX", price: 26500, capacity: "10 L" }],
-    ])},
-    { key: "spare", name: "Spare Parts Master", description: "Consumables and spares", icon: Wrench, kind: "sparePart", rows: mk("SPR", [
-      ["RO Membrane 75GPD", "Water — replaceable", "#3B82F6", false, {
-        parentProduct: "AquaPure X7", sku: "SPR-ROM-75", price: 850, cost: 520, stock: 320, uom: "PCS", tax: "GST 18%", hsn: "8421",
-        barcodeOption: "auto", barcode: "BC019283746528",
-      }],
-      ["Sediment Filter", "Pre-filter", "#10B981", false, {
-        parentProduct: "AquaPure X7", sku: "SPR-SED", price: 220, cost: 140, stock: 480, uom: "PCS", tax: "GST 18%", hsn: "8421",
-        barcodeOption: "auto", barcode: "BC028374619283",
-      }],
-      ["Compressor 1.5T", "HVAC critical spare", "#F59E0B", false, {
-        parentProduct: "ChillPro 1.5T", sku: "SPR-CMP-15T", price: 14500, cost: 9800, stock: 18, uom: "PCS", tax: "GST 28%", hsn: "8415",
-        barcodeOption: "auto", barcode: "BC039485726192",
-      }],
-      ["Battery 12V 7Ah", "CCTV backup", "#8B5CF6", false, {
-        parentProduct: "SecureCam", sku: "SPR-BAT-12V", price: 1200, cost: 780, stock: 92, uom: "PCS", tax: "GST 18%", hsn: "8507",
-        barcodeOption: "auto", barcode: "BC048572619283",
-      }],
-    ])},
-    { key: "uom", name: "Unit of Measure Master", description: "Units used in inventory and pricing", icon: Ruler, kind: "uom", rows: mk("UOM", [
-      ["PCS", "Pieces", "#3B82F6", true],
-      ["BOX", "Box"],
-      ["KG", "Kilogram"],
-      ["LTR", "Litre"],
-      ["MTR", "Metre"],
-    ])},
-  ]},
-  { label: "Service", items: [
-    { key: "svc-type", name: "Service Type Master", description: "Installation, AMC, breakdown…", icon: Wrench, kind: "serviceType", rows: mk("SVT", [
-      ["Installation", "New unit installation", "#3B82F6", true, { price: 800 }],
-      ["Preventive Maintenance", "Scheduled visit", "#10B981", false, { price: 400 }],
-      ["Breakdown", "Reactive repair", "#EF4444", false, { price: 600 }],
-      ["AMC Visit", "Under contract", "#F59E0B", false, { price: 0 }],
-      ["Warranty", "Under warranty", "#8B5CF6", false, { price: 0 }],
-    ])},
-    { key: "comp-type", name: "Complaint Type Master", description: "Standard complaint categories", icon: MessageSquareWarning, kind: "generic", rows: mk("CPT", [
-      ["No Water Flow", "RO / plumbing"],
-      ["Leakage", "Any product"],
-      ["Not Cooling", "HVAC / refrigeration"],
-      ["Camera Offline", "CCTV"],
-      ["Noise", "Motor / compressor"],
-    ])},
-    { key: "svc-status", name: "Service Status Master", description: "Ticket lifecycle stages", icon: Activity, kind: "generic", rows: mk("SST", [
-      ["Open", "Newly created", "#3B82F6", true],
-      ["Assigned", "Technician assigned", "#8B5CF6"],
-      ["In Progress", "Work started", "#F59E0B"],
-      ["On Hold", "Awaiting parts", "#EAB308"],
-      ["Resolved", "Marked resolved", "#10B981"],
-      ["Closed", "Customer signed off", "#22C55E"],
-    ])},
-    { key: "skill", name: "Technician Skill Master", description: "Skills used for auto-assign", icon: HardHat, kind: "skill", rows: mk("SKL", [
-      ["RO Certified", "Water purifier trained"],
-      ["HVAC L2", "Split & VRF"],
-      ["Solar Installer", "Rooftop kits"],
-      ["CCTV Networking", "IP + NVR config"],
-    ])},
-    { key: "visit-type", name: "Visit Type Master", description: "How the visit is fulfilled", icon: Truck, kind: "generic", rows: mk("VST", [
-      ["On-site", "Technician visits", "#3B82F6", true],
-      ["Remote", "Phone/video support", "#10B981"],
-      ["Pickup", "Unit collected", "#F59E0B"],
-    ])},
-  ]},
-  { label: "AMC & Warranty", items: [
-    { key: "amc", name: "AMC Plan Master", description: "Annual maintenance contract plans", icon: ShieldCheck, kind: "amcPlan", rows: mk("AMC", [
-      ["Silver — 2 Visits/yr", "Labor only", "#94A3B8", false, { visits: 2, price: 2400, coverage: "Labor", validityMonths: 12 }],
-      ["Gold — 4 Visits/yr", "Labor + minor parts", "#F59E0B", true, { visits: 4, price: 4800, coverage: "Labor + Minor parts", validityMonths: 12 }],
-      ["Platinum — 6 Visits/yr", "Labor + all parts", "#8B5CF6", false, { visits: 6, price: 8400, coverage: "Labor + All parts", validityMonths: 12 }],
-    ])},
-    { key: "warranty", name: "Warranty Master", description: "Warranty definitions by product", icon: BadgeCheck, kind: "warranty", rows: mk("WRT", [
-      ["1 Year Standard", "Manufacturer default", "#3B82F6", true, { duration: "1 year", coverage: "parts plus labor", visits: 4 }],
-      ["2 Year Extended", "Paid extended cover", "#10B981", false, { duration: "2 years", coverage: "parts plus labor", visits: 6 }],
-      ["3 Year Comprehensive", "Parts + labor", "#F59E0B", false, { duration: "3 years", coverage: "parts plus labor", visits: 8 }],
-    ])},
-    { key: "warranty-type", name: "Warranty Type Master", description: "Warranty scope classification", icon: Umbrella, kind: "warrantyType", rows: mk("WTY", [
-      ["Manufacturer", "OEM covered", "#3B82F6", true],
-      ["Extended", "Paid add-on", "#10B981"],
-      ["Comprehensive", "Parts + labor", "#8B5CF6"],
-    ])},
-  ]},
-  { label: "Inventory", items: [
-    { key: "supplier", name: "Supplier Master", description: "Vendors and manufacturers supplying products & spares", icon: Truck, kind: "supplier", rows: mk("SPL", [
-      ["A-1 Purifier Spares", "OEM spare parts manufacturer", "#3B82F6", true, { contactPerson: "Ramesh Sharma", phone: "9876543210", email: "sales@a1purifiers.com", address: "Peenya Industrial Area, Bengaluru", gstin: "29AAAAA1111A1Z1", supplierType: "Manufacturer" }],
-      ["Supreme Solar Systems", "Solar water heaters & panels supplier", "#F59E0B", false, { contactPerson: "Anil K.", phone: "9900112233", email: "info@supremesolar.in", address: "Electronic City, Bengaluru", gstin: "29BBBBB2222B2Z2", supplierType: "Distributor" }],
-      ["Daikin India Pvt Ltd", "AC Units & compressors", "#10B981", false, { contactPerson: "Vikram Malhotra", phone: "9811223344", email: "support@daikinindia.com", address: "Gurugram, Haryana", gstin: "06CCCCC3333C3Z3", supplierType: "Manufacturer" }],
-    ])},
-    { key: "warehouse", name: "Warehouse Master", description: "Physical storage locations", icon: Warehouse, kind: "warehouse", rows: mk("WHS", [
-      ["BLR-Main", "Bengaluru main godown", "#3B82F6", true, { address: "Peenya Industrial, Bengaluru 560058", incharge: "Ravi K.", capacity: "12,000 sqft" }],
-      ["HYD-Regional", "Hyderabad regional", "#8B5CF6", false, { address: "Balanagar, Hyderabad 500037", incharge: "Sita R.", capacity: "5,400 sqft" }],
-      ["CHN-Regional", "Chennai regional", "#EC4899", false, { address: "Ambattur, Chennai 600058", incharge: "Muthu S.", capacity: "4,800 sqft" }],
-      ["Van-01", "Field service van 01", "#F59E0B", false, { address: "Mobile — BLR South", incharge: "Rahul S.", capacity: "80 sqft" }],
-    ])},
-    { key: "barcode", name: "Barcode Management Master", description: "Product & spare part barcode generation list", icon: Barcode, kind: "barcode", rows: mk("BCM", [
-      ["RO Membrane 100 GPD", "Water purifier spare", "#3B82F6", false, { productSku: "RM100", barcode: "890123456789", type: "Auto Generated" }],
-      ["Sediment Filter 20in", "Pre-filtration filter", "#10B981", false, { productSku: "SF20I", barcode: "890123456790", type: "Auto Generated" }],
-      ["AquaPure X7", "RO+UV 8L purifier", "#8B5CF6", false, { productSku: "AP-X7-8L", barcode: "890123456791", type: "Auto Generated" }],
-      ["SecureCam Dome 4MP", "Surveillance dome camera", "#EC4899", false, { productSku: "SCD-4MP", barcode: "890123456792", type: "Enter Manually" }]
-    ])},
-    { key: "stk-reason", name: "Stock Adjustment Reason", description: "Reasons for stock in/out", icon: RefreshCcw, kind: "stockAdjustmentReason", rows: mk("SAR", [
-      ["Damaged", "Physical damage"],
-      ["Lost", "Missing units"],
-      ["Return to Vendor", "RMA"],
-      ["Cycle Count", "Audit correction"],
-    ])},
-  ]},
-  { label: "Sales", items: [
-    { key: "quot-status", name: "Quotation Status Master", description: "Stages of a quotation", icon: FileText, kind: "generic", rows: mk("QST", [
-      ["Draft", "In preparation", "#64748B"],
-      ["Sent", "Shared with customer", "#3B82F6", true],
-      ["Accepted", "Won", "#10B981"],
-      ["Rejected", "Lost", "#EF4444"],
-      ["Expired", "Validity lapsed", "#F59E0B"],
-    ])},
-    { key: "sales-status", name: "Sales Status Master", description: "Sales order lifecycle", icon: TrendingUp, kind: "generic", rows: mk("SLS", [
-      ["Confirmed", "PO received", "#3B82F6", true],
-      ["Dispatched", "Shipped", "#F59E0B"],
-      ["Delivered", "Received by customer", "#10B981"],
-      ["Cancelled", "Order cancelled", "#EF4444"],
-    ])},
-    { key: "disc-type", name: "Discount Master", description: "How discounts are applied", icon: Percent, kind: "discount", rows: mk("DSC", [
-      ["Festive 10%", "Percentage off line total", "#10B981", true, { type: "Percentage", value: 10, minQty: 1, maxAmount: 5000, validFrom: d(4,1), validTo: d(6,30), appliesTo: "All Products" }],
-      ["Bulk Flat ₹500", "Fixed amount off", "#3B82F6", false, { type: "Flat", value: 500, minQty: 5, maxAmount: 500, validFrom: d(1,1), validTo: d(12,31), appliesTo: "HVAC" }],
-      ["Slab (10+ pcs)", "Quantity-slab based", "#F59E0B", false, { type: "Bulk", value: 15, minQty: 10, maxAmount: 20000, validFrom: d(1,1), validTo: d(12,31), appliesTo: "Water Purifier" }],
-    ])},
-    { key: "tax", name: "Tax Master", description: "GST slabs and other taxes", icon: Receipt, kind: "tax", rows: mk("TAX", [
-      ["GST 0%", "Exempt", "#94A3B8", false, { rate: 0, cgst: 0, sgst: 0, igst: 0, type: "GST", hsn: "—" }],
-      ["GST 5%", "Reduced slab", "#10B981", false, { rate: 5, cgst: 2.5, sgst: 2.5, igst: 5, type: "GST", hsn: "Various" }],
-      ["GST 12%", "Standard reduced", "#F59E0B", false, { rate: 12, cgst: 6, sgst: 6, igst: 12, type: "GST", hsn: "Various" }],
-      ["GST 18%", "Standard", "#3B82F6", true, { rate: 18, cgst: 9, sgst: 9, igst: 18, type: "GST", hsn: "Various" }],
-      ["GST 28%", "Luxury slab", "#EF4444", false, { rate: 28, cgst: 14, sgst: 14, igst: 28, type: "GST", hsn: "Various" }],
-    ])},
-  ]},
-  { label: "Finance", items: [
-    { key: "pay-mode", name: "Payment Mode Master", description: "Cash, UPI, card, bank…", icon: Wallet, kind: "paymentMode", rows: mk("PMD", [
-      ["Cash", "Physical cash", "#10B981", false, { gateway: "—", charge: 0, account: "Cash Drawer", instant: true }],
-      ["UPI", "PhonePe/GPay/Paytm", "#8B5CF6", true, { gateway: "Razorpay UPI", charge: 0, account: "HDFC 4421", instant: true }],
-      ["Card", "Credit / debit", "#3B82F6", false, { gateway: "Razorpay", charge: 1.8, account: "HDFC 4421", instant: true }],
-      ["Bank Transfer", "NEFT / RTGS / IMPS", "#F59E0B", false, { gateway: "Direct Bank", charge: 0, account: "ICICI 8817", instant: false }],
-      ["Cheque", "Bank cheque", "#64748B", false, { gateway: "—", charge: 0, account: "HDFC 4421", instant: false }],
-    ])},
-    { key: "exp-cat", name: "Expense Category Master", description: "GL categories for expenses", icon: PiggyBank, kind: "expenseCategory", rows: mk("EXC", [
-      ["Fuel", "Vehicle fuel"], ["Travel", "Field travel"], ["Salaries", "Payroll"],
-      ["Rent", "Office & warehouse"], ["Utilities", "Power, internet"],
-    ])},
-  ]},
-  { label: "Communication", items: [
-    { key: "tpl-email", name: "Email Template Master", description: "Reusable email templates", icon: Mail, kind: "template", rows: mk("EML", [
-      ["Quotation Email", "Sent with quote PDF", undefined, true, { channel: "Email", subject: "Your quotation from Nexus", body: "Hi {{customer}}, please find the attached quotation..." }],
-      ["Invoice Email", "Sent with invoice", undefined, false, { channel: "Email", subject: "Invoice {{invoice_no}}", body: "Hi {{customer}}, your invoice is enclosed..." }],
-      ["AMC Renewal Reminder", "30 days before expiry", undefined, false, { channel: "Email", subject: "Your AMC renews soon", body: "Hi {{customer}}, your AMC expires on {{expiry}}..." }],
-      ["Service Confirmation", "After ticket resolved", undefined, false, { channel: "Email", subject: "Service completed", body: "Hi {{customer}}, your service was completed by {{tech}}..." }],
-    ])},
-    { key: "tpl-wa", name: "WhatsApp Template Master", description: "Approved WhatsApp HSMs", icon: Send, kind: "template", rows: mk("WAT", [
-      ["Ticket Assigned", "Technician + ETA", undefined, true, { channel: "WhatsApp", subject: "—", body: "Hi {{customer}}, {{tech}} will visit at {{eta}}." }],
-      ["Feedback Request", "Post-service NPS", undefined, false, { channel: "WhatsApp", subject: "—", body: "How was your service? Rate 1–5." }],
-      ["Payment Link", "Razorpay/UPI link", undefined, false, { channel: "WhatsApp", subject: "—", body: "Pay ₹{{amount}}: {{link}}" }],
-    ])},
-  ]},
-  { label: "Document", items: [
-    { key: "inv-tpl", name: "Invoice Template Master", description: "Invoice PDF layouts", icon: FileCode2, kind: "generic", rows: mk("ITL", [
-      ["Modern GST A4", "Default GST template", undefined, true],
-      ["Classic Serif", "Legacy customers"],
-      ["Thermal 80mm", "POS receipt"],
-    ])},
-    { key: "num-series", name: "Number Series Master", description: "Auto-numbering formats", icon: Hash, kind: "generic", rows: mk("NUM", [
-      ["Invoice — INV/2026/####", "Fiscal-year reset", undefined, true, { invoiceType: "Invoice" }],
-      ["Quotation — QT/2026/####", "Fiscal-year reset", undefined, false, { invoiceType: "Quotation" }],
-      ["Service — SR/2026/####", "Rolling", undefined, false, { invoiceType: "Service" }],
-      ["Purchase — PO/2026/####", "Rolling", undefined, false, { invoiceType: "Purchase" }],
-    ])},
-  ]},
+  {
+    label: "General", items: [
+      {
+        key: "location", name: "Zone & Main Area Master", description: "Configured service zones and main area territories", icon: MapPin, kind: "generic", rows: mk("LOC", [
+          ["North Zone", "Delhi NCR + Punjab + Haryana", "#3B82F6", false, { mainAreas: ["Delhi NCR", "Punjab", "Haryana"] }],
+          ["South Zone", "KA + TN + KL + AP + TG", "#10B981", true, { mainAreas: ["KA", "TN", "KL", "AP", "TG"] }],
+          ["West Zone", "MH + GJ + GA", "#F59E0B", false, { mainAreas: ["MH", "GJ", "GA"] }],
+          ["East Zone", "WB + OD + Northeast", "#EC4899", false, { mainAreas: ["WB", "OD", "Northeast"] }],
+        ])
+      },
+      {
+        key: "role", name: "Employee Role Master", description: "Functional roles used for RBAC", icon: UserCog, kind: "employeeRole", rows: mk("ROL", [
+          ["Administrator", "Full system access", "#EF4444"],
+          ["Branch Manager", "Manages one branch end-to-end", "#3B82F6"],
+          ["Sales Executive", "Leads, quotations, orders", "#10B981"],
+          ["Service Technician", "Assigned service calls only", "#F59E0B"],
+          ["Accounts", "Invoicing, payments, GST", "#8B5CF6"],
+        ])
+      },
+      {
+        key: "color-master", name: "Color Master", description: "Standard product and spare colors", icon: Palette, kind: "color", rows: mk("CLR", [
+          ["White", "Standard clean white", "#FFFFFF", true],
+          ["Black", "Matte black finish", "#000000"],
+          ["Silver", "Brushed metallic silver", "#C0C0C0"],
+          ["Blue", "Royal blue tone", "#0000FF"],
+          ["Red", "Signal red tone", "#FF0000"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Customer", items: [
+      {
+        key: "cust-cat", name: "Customer Category Master", description: "Segmentation used across CRM & billing", icon: Tag, kind: "customerCategory", rows: mk("CCT", [
+          ["Residential", "Home customers", "#3B82F6", true],
+          ["Commercial", "Shops, offices, SMB", "#10B981"],
+          ["Industrial", "Factories, plants", "#F59E0B"],
+          ["Government", "Public sector & PSU", "#EC4899"],
+        ])
+      },
+      {
+        key: "cust-type", name: "Customer Type Master", description: "Individual, dealer, distributor…", icon: Users, kind: "customerType", rows: mk("CTP", [
+          ["Individual", "B2C walk-in customer", "#3B82F6", true],
+          ["Business", "B2B / GST-registered", "#10B981"],
+          ["Dealer", "Reseller channel", "#F59E0B"],
+          ["Distributor", "Regional distributor", "#8B5CF6"],
+        ])
+      },
+      {
+        key: "cust-tag", name: "Customer Tag Master", description: "Free-form tags for filtering", icon: Tags, kind: "customerTag", rows: mk("TAG", [
+          ["VIP", "High-value / priority", "#EF4444"],
+          ["Repeat Buyer", "3+ orders in 12 months", "#10B981"],
+          ["At Risk", "Payment or churn concern", "#F59E0B"],
+          ["New Lead", "Onboarded < 30 days", "#3B82F6"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Lead", items: [
+      {
+        key: "lead-src", name: "Lead Source Master", description: "Where the lead came from", icon: FilterIcon, kind: "leadSource", rows: mk("SRC", [
+          ["Website", "Inbound web form", "#3B82F6", true],
+          ["Referral", "Existing customer referral", "#10B981"],
+          ["Google Ads", "Paid search", "#F59E0B"],
+          ["Walk-in", "Store walk-in", "#8B5CF6"],
+          ["Cold Call", "Outbound cold outreach", "#64748B"],
+        ])
+      },
+      {
+        key: "lead-status", name: "Lead Status Master", description: "Kanban stages for pipeline", icon: Activity, kind: "leadStatus", rows: mk("LST", [
+          ["New", "Newly captured", "#3B82F6", true],
+          ["Contacted", "First contact made", "#8B5CF6"],
+          ["Qualified", "Meets ICP", "#10B981"],
+          ["Proposal", "Quotation shared", "#F59E0B"],
+          ["Won", "Converted to customer", "#22C55E"],
+          ["Lost", "Closed lost", "#EF4444"],
+        ])
+      },
+      {
+        key: "fu-type", name: "Follow-up Type Master", description: "How the follow-up was done", icon: PhoneCall, kind: "generic", rows: mk("FUT", [
+          ["Call", "Phone call", "#3B82F6", true],
+          ["Email", "Email follow-up", "#8B5CF6"],
+          ["Meeting", "In-person meeting", "#F59E0B"],
+          ["WhatsApp", "WA chat", "#10B981"],
+        ])
+      },
+      {
+        key: "fu-result", name: "Follow-up Result Master", description: "Outcome of a follow-up", icon: MessageSquare, kind: "generic", rows: mk("FUR", [
+          ["Interested", "Positive response", "#10B981"],
+          ["Not Interested", "Not a fit", "#EF4444"],
+          ["Call Back Later", "Reschedule", "#F59E0B"],
+          ["No Response", "Unreachable", "#64748B"],
+        ])
+      },
+      {
+        key: "priority", name: "Priority Master", description: "Priority levels used everywhere", icon: AlertOctagon, kind: "generic", rows: mk("PRI", [
+          ["Low", "SLA relaxed", "#64748B"],
+          ["Medium", "Standard SLA", "#3B82F6", true],
+          ["High", "Fast-track", "#F59E0B"],
+          ["Critical", "P0 — immediate", "#EF4444"],
+        ])
+      },
+      {
+        key: "lost", name: "Lost Reason Master", description: "Why a lead was lost", icon: XCircle, kind: "generic", rows: mk("LSR", [
+          ["Price", "Too expensive"],
+          ["Competitor", "Chose competitor"],
+          ["Timing", "Not the right time"],
+          ["No Budget", "Budget constraints"],
+          ["No Need", "Requirement dropped"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Product", items: [
+      {
+        key: "brand", name: "Brand Master", description: "OEM brands stocked and serviced", icon: BadgeCheck, kind: "brand", rows: mk("BRD", [
+          ["Kent", "Water purifiers", "#EF4444", true],
+          ["Livpure", "Water purifiers", "#3B82F6"],
+          ["Aquaguard", "Water purifiers", "#10B981"],
+          ["Daikin", "HVAC / AC", "#F59E0B"],
+          ["Hikvision", "CCTV / surveillance", "#EC4899"],
+        ])
+      },
+      {
+        key: "prod-cat", name: "Product Category Master", description: "Category tree for catalog", icon: Layers, kind: "productCategory", rows: mk("PCT", [
+          ["Water Purifier", "RO / UV / UF", "#3B82F6", true, { parent: "—", hsn: "8421", taxSlab: "18%", warrantyMonths: 12 }],
+          ["Solar", "Panels & inverters", "#F59E0B", false, { parent: "—", hsn: "8541", taxSlab: "12%", warrantyMonths: 60 }],
+          ["HVAC", "AC & ventilation", "#10B981", false, { parent: "—", hsn: "8415", taxSlab: "28%", warrantyMonths: 12 }],
+          ["CCTV", "Cameras & DVR/NVR", "#8B5CF6", false, { parent: "—", hsn: "8525", taxSlab: "18%", warrantyMonths: 24 }],
+        ])
+      },
+      {
+        key: "product", name: "Product Master", description: "Master SKUs sold and serviced", icon: Package, kind: "product", rows: mk("PRD", [
+          ["AquaPure X7", "RO+UV 8L purifier", "#3B82F6", true, {
+            brand: "Kent", category: "Water Purifier", sku: "AP-X7-8L",
+            mrp: 22500, sell: 18500, cost: 12200, tax: "GST 18%", uom: "PCS",
+            hsn: "8421", warrantyMonths: 12, stock: 42, reorder: 10,
+            specs: [["Capacity", "8 L"], ["Purification", "RO+UV+UF"], ["Power", "60 W"]],
+            referralRewardType: "Fixed Amount", referralRewardValue: 500,
+            barcodeOption: "auto", barcode: "BC098371928371",
+          }],
+          ["SolarMax 3kW", "3 kW rooftop kit", "#F59E0B", false, {
+            brand: "Luminous", category: "Solar", sku: "SM-3K",
+            mrp: 218000, sell: 189000, cost: 142000, tax: "GST 12%", uom: "SET",
+            hsn: "8541", warrantyMonths: 60, stock: 8, reorder: 3,
+            specs: [["Peak", "3 kW"], ["Panels", "8 × 375W"], ["Inverter", "Grid-tie"]],
+            referralRewardType: "Percentage", referralRewardValue: 5,
+            barcodeOption: "auto", barcode: "BC082739281729",
+          }],
+          ["ChillPro 1.5T Inverter", "1.5-ton inverter split AC", "#10B981", false, {
+            brand: "Daikin", category: "HVAC", sku: "CP-1.5T-INV",
+            mrp: 52000, sell: 44900, cost: 33200, tax: "GST 28%", uom: "PCS",
+            hsn: "8415", warrantyMonths: 12, stock: 24, reorder: 6,
+            specs: [["Tonnage", "1.5 T"], ["Star", "5★"], ["Refrigerant", "R32"]],
+            referralRewardType: "Fixed Amount", referralRewardValue: 1200,
+            barcodeOption: "auto", barcode: "BC091283749817",
+          }],
+          ["SecureCam Dome 4MP", "4MP indoor dome", "#8B5CF6", false, {
+            brand: "Hikvision", category: "CCTV", sku: "SCD-4MP",
+            mrp: 5600, sell: 4200, cost: 2600, tax: "GST 18%", uom: "PCS",
+            hsn: "8525", warrantyMonths: 24, stock: 156, reorder: 30,
+            specs: [["Resolution", "4 MP"], ["Lens", "2.8 mm"], ["IR", "30 m"]],
+            referralRewardType: "Percentage", referralRewardValue: 10,
+            barcodeOption: "auto", barcode: "BC072635481928",
+          }],
+        ])
+      },
+      {
+        key: "spare", name: "Spare Parts Master", description: "Consumables and spares", icon: Wrench, kind: "sparePart", rows: mk("SPR", [
+          ["RO Membrane 75GPD", "Water — replaceable", "#3B82F6", false, {
+            parentProduct: "AquaPure X7", sku: "SPR-ROM-75", price: 850, cost: 520, stock: 320, uom: "PCS", tax: "GST 18%", hsn: "8421",
+            barcodeOption: "auto", barcode: "BC019283746528",
+          }],
+          ["Sediment Filter", "Pre-filter", "#10B981", false, {
+            parentProduct: "AquaPure X7", sku: "SPR-SED", price: 220, cost: 140, stock: 480, uom: "PCS", tax: "GST 18%", hsn: "8421",
+            barcodeOption: "auto", barcode: "BC028374619283",
+          }],
+          ["Compressor 1.5T", "HVAC critical spare", "#F59E0B", false, {
+            parentProduct: "ChillPro 1.5T", sku: "SPR-CMP-15T", price: 14500, cost: 9800, stock: 18, uom: "PCS", tax: "GST 28%", hsn: "8415",
+            barcodeOption: "auto", barcode: "BC039485726192",
+          }],
+          ["Battery 12V 7Ah", "CCTV backup", "#8B5CF6", false, {
+            parentProduct: "SecureCam", sku: "SPR-BAT-12V", price: 1200, cost: 780, stock: 92, uom: "PCS", tax: "GST 18%", hsn: "8507",
+            barcodeOption: "auto", barcode: "BC048572619283",
+          }],
+        ])
+      },
+      {
+        key: "uom", name: "Unit of Measure Master", description: "Units used in inventory and pricing", icon: Ruler, kind: "uom", rows: mk("UOM", [
+          ["PCS", "Pieces", "#3B82F6", true],
+          ["BOX", "Box"],
+          ["KG", "Kilogram"],
+          ["LTR", "Litre"],
+          ["MTR", "Metre"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Service", items: [
+      {
+        key: "svc-type", name: "Service Type Master", description: "Installation, AMC, breakdown…", icon: Wrench, kind: "serviceType", rows: mk("SVT", [
+          ["Installation", "New unit installation", "#3B82F6", true, { price: 800 }],
+          ["Preventive Maintenance", "Scheduled visit", "#10B981", false, { price: 400 }],
+          ["Breakdown", "Reactive repair", "#EF4444", false, { price: 600 }],
+          ["AMC Visit", "Under contract", "#F59E0B", false, { price: 0 }],
+          ["Warranty", "Under warranty", "#8B5CF6", false, { price: 0 }],
+        ])
+      },
+      {
+        key: "comp-type", name: "Complaint Type Master", description: "Standard complaint categories", icon: MessageSquareWarning, kind: "generic", rows: mk("CPT", [
+          ["No Water Flow", "RO / plumbing"],
+          ["Leakage", "Any product"],
+          ["Not Cooling", "HVAC / refrigeration"],
+          ["Camera Offline", "CCTV"],
+          ["Noise", "Motor / compressor"],
+        ])
+      },
+      {
+        key: "svc-status", name: "Service Status Master", description: "Ticket lifecycle stages", icon: Activity, kind: "generic", rows: mk("SST", [
+          ["Open", "Newly created", "#3B82F6", true],
+          ["Assigned", "Technician assigned", "#8B5CF6"],
+          ["In Progress", "Work started", "#F59E0B"],
+          ["On Hold", "Awaiting parts", "#EAB308"],
+          ["Resolved", "Marked resolved", "#10B981"],
+          ["Closed", "Customer signed off", "#22C55E"],
+        ])
+      },
+      {
+        key: "skill", name: "Technician Skill Master", description: "Skills used for auto-assign", icon: HardHat, kind: "skill", rows: mk("SKL", [
+          ["RO Certified", "Water purifier trained"],
+          ["HVAC L2", "Split & VRF"],
+          ["Solar Installer", "Rooftop kits"],
+          ["CCTV Networking", "IP + NVR config"],
+        ])
+      },
+      {
+        key: "visit-type", name: "Visit Type Master", description: "How the visit is fulfilled", icon: Truck, kind: "generic", rows: mk("VST", [
+          ["On-site", "Technician visits", "#3B82F6", true],
+          ["Remote", "Phone/video support", "#10B981"],
+          ["Pickup", "Unit collected", "#F59E0B"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "AMC & Warranty", items: [
+      {
+        key: "amc", name: "AMC Plan Master", description: "Annual maintenance contract plans", icon: ShieldCheck, kind: "amcPlan", rows: mk("AMC", [
+          ["Silver — 2 Visits/yr", "Labor only", "#94A3B8", false, { visits: 2, price: 2400, coverage: "Labor", validityMonths: 12 }],
+          ["Gold — 4 Visits/yr", "Labor + minor parts", "#F59E0B", true, { visits: 4, price: 4800, coverage: "Labor + Minor parts", validityMonths: 12 }],
+          ["Platinum — 6 Visits/yr", "Labor + all parts", "#8B5CF6", false, { visits: 6, price: 8400, coverage: "Labor + All parts", validityMonths: 12 }],
+        ])
+      },
+      {
+        key: "warranty", name: "Warranty Master", description: "Warranty definitions by product", icon: BadgeCheck, kind: "warranty", rows: mk("WRT", [
+          ["1 Year Standard", "Manufacturer default", "#3B82F6", true, { duration: "1 year", coverage: "parts plus labor", visits: 4 }],
+          ["2 Year Extended", "Paid extended cover", "#10B981", false, { duration: "2 years", coverage: "parts plus labor", visits: 6 }],
+          ["3 Year Comprehensive", "Parts + labor", "#F59E0B", false, { duration: "3 years", coverage: "parts plus labor", visits: 8 }],
+        ])
+      },
+      {
+        key: "warranty-type", name: "Warranty Type Master", description: "Warranty scope classification", icon: Umbrella, kind: "warrantyType", rows: mk("WTY", [
+          ["Manufacturer", "OEM covered", "#3B82F6", true],
+          ["Extended", "Paid add-on", "#10B981"],
+          ["Comprehensive", "Parts + labor", "#8B5CF6"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Inventory", items: [
+      {
+        key: "supplier", name: "Supplier Master", description: "Vendors and manufacturers supplying products & spares", icon: Truck, kind: "supplier", rows: mk("SPL", [
+          ["A-1 Purifier Spares", "OEM spare parts manufacturer", "#3B82F6", true, { contactPerson: "Ramesh Sharma", phone: "9876543210", email: "sales@a1purifiers.com", address: "Peenya Industrial Area, Bengaluru", gstin: "29AAAAA1111A1Z1", supplierType: "Manufacturer" }],
+          ["Supreme Solar Systems", "Solar water heaters & panels supplier", "#F59E0B", false, { contactPerson: "Anil K.", phone: "9900112233", email: "info@supremesolar.in", address: "Electronic City, Bengaluru", gstin: "29BBBBB2222B2Z2", supplierType: "Distributor" }],
+          ["Daikin India Pvt Ltd", "AC Units & compressors", "#10B981", false, { contactPerson: "Vikram Malhotra", phone: "9811223344", email: "support@daikinindia.com", address: "Gurugram, Haryana", gstin: "06CCCCC3333C3Z3", supplierType: "Manufacturer" }],
+        ])
+      },
+      {
+        key: "warehouse", name: "Warehouse Master", description: "Physical storage locations", icon: Warehouse, kind: "warehouse", rows: mk("WHS", [
+          ["BLR-Main", "Bengaluru main godown", "#3B82F6", true, { address: "Peenya Industrial, Bengaluru 560058", incharge: "Ravi K.", capacity: "12,000 sqft" }],
+          ["HYD-Regional", "Hyderabad regional", "#8B5CF6", false, { address: "Balanagar, Hyderabad 500037", incharge: "Sita R.", capacity: "5,400 sqft" }],
+          ["CHN-Regional", "Chennai regional", "#EC4899", false, { address: "Ambattur, Chennai 600058", incharge: "Muthu S.", capacity: "4,800 sqft" }],
+          ["Van-01", "Field service van 01", "#F59E0B", false, { address: "Mobile — BLR South", incharge: "Rahul S.", capacity: "80 sqft" }],
+        ])
+      },
+      {
+        key: "barcode", name: "Barcode Management Master", description: "Product & spare part barcode generation list", icon: Barcode, kind: "barcode", rows: mk("BCM", [
+          ["RO Membrane 100 GPD", "Water purifier spare", "#3B82F6", false, { productSku: "RM100", barcode: "890123456789", type: "Auto Generated" }],
+          ["Sediment Filter 20in", "Pre-filtration filter", "#10B981", false, { productSku: "SF20I", barcode: "890123456790", type: "Auto Generated" }],
+          ["AquaPure X7", "RO+UV 8L purifier", "#8B5CF6", false, { productSku: "AP-X7-8L", barcode: "890123456791", type: "Auto Generated" }],
+          ["SecureCam Dome 4MP", "Surveillance dome camera", "#EC4899", false, { productSku: "SCD-4MP", barcode: "890123456792", type: "Enter Manually" }]
+        ])
+      },
+      {
+        key: "stk-reason", name: "Stock Adjustment Reason", description: "Reasons for stock in/out", icon: RefreshCcw, kind: "stockAdjustmentReason", rows: mk("SAR", [
+          ["Damaged", "Physical damage"],
+          ["Lost", "Missing units"],
+          ["Return to Vendor", "RMA"],
+          ["Cycle Count", "Audit correction"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Sales", items: [
+      {
+        key: "quot-status", name: "Quotation Status Master", description: "Stages of a quotation", icon: FileText, kind: "generic", rows: mk("QST", [
+          ["Draft", "In preparation", "#64748B"],
+          ["Sent", "Shared with customer", "#3B82F6", true],
+          ["Accepted", "Won", "#10B981"],
+          ["Rejected", "Lost", "#EF4444"],
+          ["Expired", "Validity lapsed", "#F59E0B"],
+        ])
+      },
+      {
+        key: "sales-status", name: "Sales Status Master", description: "Sales order lifecycle", icon: TrendingUp, kind: "generic", rows: mk("SLS", [
+          ["Confirmed", "PO received", "#3B82F6", true],
+          ["Dispatched", "Shipped", "#F59E0B"],
+          ["Delivered", "Received by customer", "#10B981"],
+          ["Cancelled", "Order cancelled", "#EF4444"],
+        ])
+      },
+      {
+        key: "disc-type", name: "Discount Master", description: "How discounts are applied", icon: Percent, kind: "discount", rows: mk("DSC", [
+          ["Festive 10%", "Percentage off line total", "#10B981", true, { type: "Percentage", value: 10, minQty: 1, maxAmount: 5000, validFrom: d(4, 1), validTo: d(6, 30), appliesTo: "All Products" }],
+          ["Bulk Flat ₹500", "Fixed amount off", "#3B82F6", false, { type: "Flat", value: 500, minQty: 5, maxAmount: 500, validFrom: d(1, 1), validTo: d(12, 31), appliesTo: "HVAC" }],
+          ["Slab (10+ pcs)", "Quantity-slab based", "#F59E0B", false, { type: "Bulk", value: 15, minQty: 10, maxAmount: 20000, validFrom: d(1, 1), validTo: d(12, 31), appliesTo: "Water Purifier" }],
+        ])
+      },
+      {
+        key: "tax", name: "Tax Master", description: "GST slabs and other taxes", icon: Receipt, kind: "tax", rows: mk("TAX", [
+          ["GST 0%", "Exempt", "#94A3B8", false, { rate: 0, cgst: 0, sgst: 0, igst: 0, type: "GST", hsn: "—" }],
+          ["GST 5%", "Reduced slab", "#10B981", false, { rate: 5, cgst: 2.5, sgst: 2.5, igst: 5, type: "GST", hsn: "Various" }],
+          ["GST 12%", "Standard reduced", "#F59E0B", false, { rate: 12, cgst: 6, sgst: 6, igst: 12, type: "GST", hsn: "Various" }],
+          ["GST 18%", "Standard", "#3B82F6", true, { rate: 18, cgst: 9, sgst: 9, igst: 18, type: "GST", hsn: "Various" }],
+          ["GST 28%", "Luxury slab", "#EF4444", false, { rate: 28, cgst: 14, sgst: 14, igst: 28, type: "GST", hsn: "Various" }],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Finance", items: [
+      {
+        key: "pay-mode", name: "Payment Mode Master", description: "Cash, UPI, card, bank…", icon: Wallet, kind: "paymentMode", rows: mk("PMD", [
+          ["Cash", "Physical cash", "#10B981", false, { gateway: "—", charge: 0, account: "Cash Drawer", instant: true }],
+          ["UPI", "PhonePe/GPay/Paytm", "#8B5CF6", true, { gateway: "Razorpay UPI", charge: 0, account: "HDFC 4421", instant: true }],
+          ["Card", "Credit / debit", "#3B82F6", false, { gateway: "Razorpay", charge: 1.8, account: "HDFC 4421", instant: true }],
+          ["Bank Transfer", "NEFT / RTGS / IMPS", "#F59E0B", false, { gateway: "Direct Bank", charge: 0, account: "ICICI 8817", instant: false }],
+          ["Cheque", "Bank cheque", "#64748B", false, { gateway: "—", charge: 0, account: "HDFC 4421", instant: false }],
+        ])
+      },
+      {
+        key: "exp-cat", name: "Expense Category Master", description: "GL categories for expenses", icon: PiggyBank, kind: "expenseCategory", rows: mk("EXC", [
+          ["Fuel", "Vehicle fuel"], ["Travel", "Field travel"], ["Salaries", "Payroll"],
+          ["Rent", "Office & warehouse"], ["Utilities", "Power, internet"],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Communication", items: [
+      {
+        key: "tpl-email", name: "Email Template Master", description: "Reusable email templates", icon: Mail, kind: "template", rows: mk("EML", [
+          ["Quotation Email", "Sent with quote PDF", undefined, true, { channel: "Email", subject: "Your quotation from Nexus", body: "Hi {{customer}}, please find the attached quotation..." }],
+          ["Invoice Email", "Sent with invoice", undefined, false, { channel: "Email", subject: "Invoice {{invoice_no}}", body: "Hi {{customer}}, your invoice is enclosed..." }],
+          ["AMC Renewal Reminder", "30 days before expiry", undefined, false, { channel: "Email", subject: "Your AMC renews soon", body: "Hi {{customer}}, your AMC expires on {{expiry}}..." }],
+          ["Service Confirmation", "After ticket resolved", undefined, false, { channel: "Email", subject: "Service completed", body: "Hi {{customer}}, your service was completed by {{tech}}..." }],
+        ])
+      },
+      {
+        key: "tpl-wa", name: "WhatsApp Template Master", description: "Approved WhatsApp HSMs", icon: Send, kind: "template", rows: mk("WAT", [
+          ["Ticket Assigned", "Technician + ETA", undefined, true, { channel: "WhatsApp", subject: "—", body: "Hi {{customer}}, {{tech}} will visit at {{eta}}." }],
+          ["Feedback Request", "Post-service NPS", undefined, false, { channel: "WhatsApp", subject: "—", body: "How was your service? Rate 1–5." }],
+          ["Payment Link", "Razorpay/UPI link", undefined, false, { channel: "WhatsApp", subject: "—", body: "Pay ₹{{amount}}: {{link}}" }],
+        ])
+      },
+    ]
+  },
+  {
+    label: "Document", items: [
+      {
+        key: "inv-tpl", name: "Invoice Template Master", description: "Invoice PDF layouts", icon: FileCode2, kind: "generic", rows: mk("ITL", [
+          ["Modern GST A4", "Default GST template", undefined, true],
+          ["Classic Serif", "Legacy customers"],
+          ["Thermal 80mm", "POS receipt"],
+        ])
+      },
+      {
+        key: "num-series", name: "Number Series Master", description: "Auto-numbering formats", icon: Hash, kind: "generic", rows: mk("NUM", [
+          ["Invoice — INV/2026/####", "Fiscal-year reset", undefined, true, { invoiceType: "Invoice" }],
+          ["Quotation — QT/2026/####", "Fiscal-year reset", undefined, false, { invoiceType: "Quotation" }],
+          ["Service — SR/2026/####", "Rolling", undefined, false, { invoiceType: "Service" }],
+          ["Purchase — PO/2026/####", "Rolling", undefined, false, { invoiceType: "Purchase" }],
+        ])
+      },
+    ]
+  },
 ];
 
 /* ---------------- Import Helpers & Review Component ---------------- */
@@ -519,8 +614,6 @@ export function MastersPage() {
       headers = ["SKU", "Code", "Name", "Brand", "Category", "MRP", "Selling Price", "Cost", "Tax", "HSN", "UoM", "Warranty Months", "Stock", "Reorder Level"];
     } else if (active.kind === "sparePart") {
       headers = ["SKU", "Code", "Name", "Parent Product", "Price", "Cost", "Stock", "UoM", "Tax", "HSN"];
-    } else if (active.kind === "productModel") {
-      headers = ["Code", "Name", "Product", "SKU", "Price", "Capacity"];
     } else if (active.kind === "tax") {
       headers = ["Code", "Name", "Rate", "CGST", "SGST", "IGST", "Type", "HSN"];
     } else if (active.kind === "discount") {
@@ -534,7 +627,7 @@ export function MastersPage() {
     } else if (active.kind === "amcPlan") {
       headers = ["Code", "Name", "Visits", "Price", "Coverage", "Validity Months"];
     }
-    
+
     const csvContent = "data:text/csv;charset=utf-8," + headers.join(",");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
@@ -549,7 +642,7 @@ export function MastersPage() {
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
+
     setImportFile(file);
     const prefix = active.rows[0]?.code.replace(/\d+/, "") ?? "IMP";
     const mockRows = generateMockImportRows(active.kind, prefix);
@@ -676,20 +769,7 @@ export function MastersPage() {
                   <active.icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-semibold tracking-tight">{active.name}</h2>
-                    <Badge variant="outline" className="text-[10px] uppercase tracking-wide">{active.kind}</Badge>
-                    {isApi ? (
-                      <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border-emerald-500/30 text-[10px] gap-1 font-semibold">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Live API (/api/masters/{resourceKey})
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" className="text-[10px]">
-                        Local Store
-                      </Badge>
-                    )}
-                  </div>
+                  <h2 className="text-lg font-semibold tracking-tight">{active.name}</h2>
                   <p className="text-sm text-muted-foreground">{active.description}</p>
                 </div>
               </div>
@@ -891,8 +971,8 @@ export function MastersPage() {
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteRow(null)}>Cancel</Button>
-            <Button 
-              variant="destructive" 
+            <Button
+              variant="destructive"
               onClick={async () => {
                 if (deleteRow) {
                   await deleteMaster(deleteRow.id, deleteRow.name);
@@ -983,9 +1063,9 @@ function AuditHistorySheet({
                   log.action === "INSERT"
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400"
                     : log.action === "UPDATE"
-                    ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
-                    : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
-                
+                      ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
+                      : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
+
                 const formattedDate = log.performedDate
                   ? new Date(log.performedDate > 1e11 ? log.performedDate : log.performedDate * 1000).toLocaleString()
                   : "Just now";
@@ -1075,7 +1155,7 @@ function MasterTable({
   onDelete: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
-  const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
+  const isProductish = master.kind === "product" || master.kind === "sparePart";
   return (
     <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
       <div className="overflow-x-auto">
@@ -1090,8 +1170,6 @@ function MasterTable({
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium">Parent</th>}
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Price</th>}
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
-              {master.kind === "productModel" && <th className="px-3 py-2.5 font-medium">Product</th>}
-              {master.kind === "productModel" && <th className="px-3 py-2.5 font-medium text-right">Price</th>}
               {master.kind === "barcode" && (
                 <>
                   <th className="px-3 py-2.5 font-medium">SKU</th>
@@ -1194,10 +1272,6 @@ function MasterTable({
                   <td className="px-3 py-3 text-right tabular-nums">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
                   <td className="px-3 py-3 text-right tabular-nums">{r.meta?.stock}</td>
                 </>)}
-                {master.kind === "productModel" && (<>
-                  <td className="px-3 py-3 text-sm">{r.meta?.product}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
-                </>)}
                 {master.kind === "barcode" && (
                   <>
                     <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">{r.meta?.productSku}</td>
@@ -1234,7 +1308,7 @@ function MasterTable({
                     </td>
                   </>
                 )}
-                 {master.kind === "amcPlan" && (<>
+                {master.kind === "amcPlan" && (<>
                   <td className="px-3 py-3 text-right tabular-nums">{r.meta?.visits}</td>
                   <td className="px-3 py-3 text-right tabular-nums">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
                 </>)}
@@ -1299,9 +1373,6 @@ function MasterTable({
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-emerald-600 hover:text-emerald-600" onClick={() => onDesign?.(r)} title="Download Barcode"><Download className="h-3.5 w-3.5" /></Button>
                           </>
                         )}
-                        {master.kind !== "barcode" && (
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => onDelete(r)} aria-label="Delete" title="Delete"><Trash2 className="h-3.5 w-3.5" /></Button>
-                        )}
                       </>
                     )}
                   </div>
@@ -1353,7 +1424,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
   onView: (r: MasterRow) => void; onEdit: (r: MasterRow) => void; onDelete: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
-  const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
+  const isProductish = master.kind === "product" || master.kind === "sparePart";
 
   if (loading && rows.length === 0) {
     return (
@@ -1404,12 +1475,6 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                 <MetaTile label="Parent" value={r.meta?.parentProduct} />
                 <MetaTile label="Price" value={`₹${r.meta?.price}`} />
                 <MetaTile label="Stock" value={r.meta?.stock} />
-              </div>
-            )}
-            {master.kind === "productModel" && (
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Product" value={r.meta?.product} />
-                <MetaTile label="Price" value={`₹${r.meta?.price?.toLocaleString("en-IN")}`} />
               </div>
             )}
             {master.kind === "barcode" && (
@@ -1515,9 +1580,6 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                         <Button variant="ghost" size="sm" className="h-7 px-2 text-emerald-600" onClick={() => onDesign?.(r)}><Download className="h-3.5 w-3.5" />Download</Button>
                       </>
                     )}
-                    {master.kind !== "barcode" && (
-                      <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive" onClick={() => onDelete(r)}><Trash2 className="h-3.5 w-3.5" /></Button>
-                    )}
                   </>
                 )}
               </div>
@@ -1561,7 +1623,7 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
   onClose: () => void; onEdit: (r: MasterRow) => void;
 }) {
   if (!row) return null;
-  const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
+  const isProductish = master.kind === "product" || master.kind === "sparePart";
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0">
@@ -1572,7 +1634,6 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
             </button>
             {master.kind !== "tax" && (
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm"><Copy className="h-4 w-4" />Duplicate</Button>
                 <Button size="sm" onClick={() => { onEdit(row); }}><Pencil className="h-4 w-4" />Edit</Button>
               </div>
             )}
@@ -1599,7 +1660,7 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
               </div>
               <div className="mt-1 font-mono text-xs text-muted-foreground">
                 {row.code}
-                {master.key !== "pay-mode" && master.key !== "location" && master.key !== "disc-type" && ` · Order ${row.order}`}
+                {master.kind !== "productCategory" && master.kind !== "product" && master.kind !== "sparePart" && master.key !== "disc-type" && row.order !== undefined && ` · Order ${row.order}`}
               </div>
               <p className="mt-1.5 text-sm text-muted-foreground">{row.description}</p>
             </div>
@@ -1709,6 +1770,7 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ))}
         </div>
       )],
+      ["Display Order", r.order ?? 10],
       ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
       ["Default", r.isDefault ? "Yes" : "No"],
     ];
@@ -1727,45 +1789,44 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
   const m = r.meta ?? {};
   switch (master.kind) {
     case "product":
-      return [...base,
-        ["SKU", m.sku], ["Brand", m.brand], ["Category", m.category],
-        ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-        ["Barcode", m.barcode || "—"],
-        ["MRP", `₹${m.mrp?.toLocaleString("en-IN")}`], ["Selling Price", `₹${m.sell?.toLocaleString("en-IN")}`],
-        ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`], ["Tax", m.tax], ["HSN", m.hsn],
-        ["UoM", m.uom], ["Warranty", `${m.warrantyMonths} months`],
-        ["Stock", m.stock], ["Reorder Level", m.reorder],
-        ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
-        ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : `₹${m.referralRewardValue || 0}`],
+      return [...base.filter(([k]) => k !== "Display Order"),
+      ["SKU", m.sku], ["Brand", m.brand], ["Category", m.category],
+      ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+      ["Barcode", m.barcode || "—"],
+      ["MRP", `₹${m.mrp?.toLocaleString("en-IN")}`], ["Selling Price", `₹${m.sell?.toLocaleString("en-IN")}`],
+      ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`], ["Tax", m.tax], ["HSN", m.hsn],
+      ["UoM", m.uom], ["Warranty", `${m.warrantyMonths} months`],
+      ["Stock", m.stock], ["Reorder Level", m.reorder],
+      ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
+      ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : `₹${m.referralRewardValue || 0}`],
       ];
     case "sparePart":
-      return [...base,
-        ["SKU", m.sku], ["Parent Product", m.parentProduct],
-        ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-        ["Barcode", m.barcode || "—"],
-        ["Selling Price", `₹${m.price?.toLocaleString("en-IN")}`], ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`],
-        ["Stock", m.stock], ["UoM", m.uom], ["Tax", m.tax], ["HSN", m.hsn],
+      return [...base.filter(([k]) => k !== "Display Order"),
+      ["SKU", m.sku], ["Parent Product", m.parentProduct],
+      ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+      ["Barcode", m.barcode || "—"],
+      ["Selling Price", `₹${m.price?.toLocaleString("en-IN")}`], ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`],
+      ["Stock", m.stock], ["UoM", m.uom], ["Tax", m.tax], ["HSN", m.hsn],
       ];
     case "barcode":
       return [...base,
-        ["Product SKU", m.productSku],
-        ["Barcode", m.barcode],
-        ["Barcode Type", m.type],
+      ["Product SKU", m.productSku],
+      ["Barcode", m.barcode],
+      ["Barcode Type", m.type],
       ];
-    case "productModel":
-      return [...base, ["Product", m.product], ["SKU", m.sku], ["Price", `₹${m.price?.toLocaleString("en-IN")}`], ["Capacity", m.capacity]];
     case "productCategory":
-      return [...base, ["Parent", m.parent], ["HSN", m.hsn], ["Default Tax", m.taxSlab], ["Warranty", `${m.warrantyMonths} months`], ["Default Services", m.defaultServices ?? "—"]];
+      return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn]];
     case "tax":
       return [...base, ["Rate", `${m.rate}%`], ["CGST", `${m.cgst}%`], ["SGST", `${m.sgst}%`], ["IGST", `${m.igst}%`], ["Type", m.type], ["HSN", m.hsn]];
     case "discount":
       return [...base, ["Type", m.type], ["Value", m.type === "Flat" ? `₹${m.value}` : `${m.value}%`],
-        ["Min Qty", m.minQty], ["Max Amount", `₹${m.maxAmount}`],
-        ["Applies To", m.appliesTo], ["Valid From", m.validFrom], ["Valid To", m.validTo]];
+      ["Min Qty", m.minQty], ["Max Amount", `₹${m.maxAmount}`],
+      ["Applies To", m.appliesTo], ["Valid From", m.validFrom], ["Valid To", m.validTo]];
     case "paymentMode":
       const pType = r.name; // Cash, UPI, Bank, Card
       const baseDetail: Array<[string, any]> = [
         ["Code", <span className="font-mono">{r.code}</span>],
+        ["Display Order", r.order ?? 10],
         ["Description", r.description],
         ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
         ["Default", r.isDefault ? "Yes" : "No"],
@@ -1777,18 +1838,18 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
         return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
       }
       if (pType === "Bank") {
-        return [...baseDetail, 
-          ["Bank Name", m.bankName ?? "—"], 
-          ["Account Number", m.accountNo ?? "—"], 
-          ["IFSC Code", m.ifsc ?? "—"]
+        return [...baseDetail,
+        ["Bank Name", m.bankName ?? "—"],
+        ["Account Number", m.accountNo ?? "—"],
+        ["IFSC Code", m.ifsc ?? "—"]
         ];
       }
       if (pType === "Card") {
-        return [...baseDetail, 
-          ["Gateway", m.gateway ?? "—"], 
-          ["Charge %", `${m.charge ?? 0}%`], 
-          ["Ledger Account", m.account ?? "—"], 
-          ["Instant Settlement", m.instant ? "Yes" : "No"]
+        return [...baseDetail,
+        ["Gateway", m.gateway ?? "—"],
+        ["Charge %", `${m.charge ?? 0}%`],
+        ["Ledger Account", m.account ?? "—"],
+        ["Instant Settlement", m.instant ? "Yes" : "No"]
         ];
       }
       return baseDetail;
@@ -1800,22 +1861,22 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       return [...base, ["Channel", m.channel], ["Subject", m.subject], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body}</pre>]];
     case "supplier":
       return [...base,
-        ["Contact Person", m.contactPerson],
-        ["Phone", m.phone],
-        ["Email", m.email],
-        ["Address", m.address],
-        ["GSTIN", m.gstin],
-        ["Supplier Type", m.supplierType],
+      ["Contact Person", m.contactPerson],
+      ["Phone", m.phone],
+      ["Email", m.email],
+      ["Address", m.address],
+      ["GSTIN", m.gstin],
+      ["Supplier Type", m.supplierType],
       ];
     case "warranty":
       return [...base,
-        ["Duration Warranty", m.duration],
-        ["Warranty Category", m.coverage],
-        ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
+      ["Duration Warranty", m.duration],
+      ["Warranty Category", m.coverage],
+      ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
       ];
     case "serviceType":
       return [...base,
-        ["Standard Price", m.price ? `₹${m.price?.toLocaleString("en-IN")}` : "—"],
+      ["Standard Price", m.price ? `₹${m.price?.toLocaleString("en-IN")}` : "—"],
       ];
     case "designation":
       return base;
@@ -1827,8 +1888,8 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       return base;
     case "leadSource":
       return [...base,
-        ["Reference Person", m.referencePerson ?? "—"],
-        ["Contact Number", m.referencePhone ?? "—"],
+      ["Reference Person", m.referencePerson ?? "—"],
+      ["Contact Number", m.referencePhone ?? "—"],
       ];
     case "leadStatus":
       return base;
@@ -1879,7 +1940,7 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
   onSave: (data: Partial<MasterRow>) => Promise<void>;
 }) {
   const isEdit = !!row;
-  const isProductish = master.kind === "product" || master.kind === "sparePart" || master.kind === "productModel";
+  const isProductish = master.kind === "product" || master.kind === "sparePart";
   const [submitting, setSubmitting] = useState(false);
 
   const getInitialData = (): MasterFormData => {
@@ -1946,7 +2007,7 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
         code: formData.code.trim(),
         name: formData.name.trim(),
         description: desc,
-        order: Number(formData.order) || 10,
+        order: formData.order !== undefined && formData.order !== null && !isNaN(Number(formData.order)) ? Number(formData.order) : 10,
         color: formData.color,
         isDefault: Boolean(formData.isDefault),
         status: formData.status,
@@ -2005,7 +2066,6 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
                 {master.kind === "sparePart" && <TabsTrigger value="pricing">Pricing & Stock</TabsTrigger>}
                 {master.kind === "sparePart" && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
                 {master.kind === "sparePart" && <TabsTrigger value="specs">Specs & Renewal Period</TabsTrigger>}
-                {master.kind === "productModel" && <TabsTrigger value="pricing">Pricing</TabsTrigger>}
               </TabsList>
 
               <TabsContent value="basics" className="mt-4">
@@ -2019,9 +2079,11 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
                 <ImageGallery />
               </TabsContent>
               <TabsContent value="pricing" className="mt-4">
-                {master.kind === "product" ? <ProductPricingForm row={row} formData={formData} updateMeta={updateMeta} /> :
-                 master.kind === "sparePart" ? <SparePricingForm row={row} formData={formData} updateMeta={updateMeta} /> :
-                 <ModelPricingForm row={row} formData={formData} updateMeta={updateMeta} />}
+                {master.kind === "product" ? (
+                  <ProductPricingForm row={row} formData={formData} updateMeta={updateMeta} />
+                ) : (
+                  <SparePricingForm row={row} formData={formData} updateMeta={updateMeta} />
+                )}
               </TabsContent>
               {(master.kind === "product" || master.kind === "sparePart") && (
                 <TabsContent value="inventory" className="mt-4"><ProductInventoryForm row={row} master={master} formData={formData} updateMeta={updateMeta} /></TabsContent>
@@ -2136,64 +2198,35 @@ function GenericBasicsForm({
   updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
   updateMeta: (key: string, value: any) => void;
 }) {
-  const isFuType = master.key === "fu-type";
-  const isSideBySide =
-    master.key === "fu-result" ||
-    master.key === "priority" ||
-    master.key === "lost" ||
-    master.key === "svc-status" ||
-    master.key === "visit-type" ||
-    master.key === "quot-status" ||
-    master.key === "sales-status" ||
-    master.key === "num-series";
-  const hideDisplayOrder = isFuType || isSideBySide;
   const isDiscount = master.key === "disc-type";
 
   return (
     <Section title="Basics" hint="Required for every master entry">
-      <div className={cn("grid gap-3", isFuType ? "grid-cols-1" : "grid-cols-2")}>
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
-        {isDiscount ? (
-          <Field label="Discount Name" required>
-            <Input
-              placeholder="e.g. Festive Offer"
-              value={formData.name}
-              onChange={(e) => updateField("name", e.target.value)}
-            />
-          </Field>
-        ) : isSideBySide ? (
-          <Field label="Name" required>
-            <Input
-              placeholder={`New ${shortName(master).toLowerCase()}`}
-              value={formData.name}
-              onChange={(e) => updateField("name", e.target.value)}
-            />
-          </Field>
-        ) : !hideDisplayOrder ? (
-          <Field label="Display Order">
-            <Input
-              type="number"
-              value={formData.order}
-              onChange={(e) => updateField("order", Number(e.target.value))}
-            />
-          </Field>
-        ) : null}
-      </div>
-      {!isSideBySide && !isDiscount && (
-        <Field label="Name" required>
+        <Field label={isDiscount ? "Discount Name" : "Name"} required>
           <Input
             placeholder={`New ${shortName(master).toLowerCase()}`}
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
           />
         </Field>
-      )}
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
+          />
+        </Field>
+      </div>
       {master.key === "num-series" && (
         <Field label="Invoice Type">
           <Select
@@ -2233,13 +2266,6 @@ function GenericBasicsForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || ""}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -2285,7 +2311,7 @@ function ProductBasicsForm({
   return (
     <div className="space-y-4">
       <Section title="Product identity" hint="Core naming and classification">
-        <div className={master.kind === "product" ? "grid grid-cols-2 gap-3" : "grid grid-cols-3 gap-3"}>
+        <div className="grid grid-cols-2 gap-3">
           <Field label="SKU" required>
             <Input
               placeholder="AP-X7-8L"
@@ -2296,18 +2322,10 @@ function ProductBasicsForm({
           <Field label="Code" required>
             <Input
               value={formData.code}
-              onChange={(e) => updateField("code", e.target.value)}
+              disabled
+              className="bg-muted/50 font-mono cursor-not-allowed"
             />
           </Field>
-          {master.kind !== "product" && (
-            <Field label="Display Order">
-              <Input
-                type="number"
-                value={formData.order}
-                onChange={(e) => updateField("order", Number(e.target.value))}
-              />
-            </Field>
-          )}
         </div>
         <Field label={(master.kind as string) === "sparePart" ? "Spare part name" : "Product name"} required>
           <Input
@@ -2355,7 +2373,7 @@ function ProductBasicsForm({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["Kent","Livpure","Aquaguard","Daikin","Hikvision","Luminous"].map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}
+                    {["Kent", "Livpure", "Aquaguard", "Daikin", "Hikvision", "Luminous"].map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
@@ -2366,7 +2384,7 @@ function ProductBasicsForm({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["Water Purifier","Solar","HVAC","CCTV"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    {["Water Purifier", "Solar", "HVAC", "CCTV"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
@@ -2395,20 +2413,7 @@ function ProductBasicsForm({
               >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {["AquaPure X7","SolarMax 3kW","ChillPro 1.5T","SecureCam"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-          {master.kind === "productModel" && (
-            <Field label="Product" required>
-              <Select
-                value={formData.meta?.product || "AquaPure X7"}
-                onValueChange={(val) => updateMeta("product", val)}
-              >
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {["AquaPure X7","SolarMax 3kW","ChillPro 1.5T"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  {["AquaPure X7", "SolarMax 3kW", "ChillPro 1.5T", "SecureCam"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
             </Field>
@@ -2536,7 +2541,7 @@ function ProductPricingForm({
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["GST 0%","GST 5%","GST 12%","GST 18%","GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {["GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -2553,7 +2558,7 @@ function ProductPricingForm({
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["PCS","BOX","KG","LTR","SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                {["PCS", "BOX", "KG", "LTR", "SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -2574,10 +2579,9 @@ function ProductInventoryForm({
   formData: MasterFormData;
   updateMeta: (key: string, value: any) => void;
 }) {
-  const isSpare = master?.kind === "sparePart";
   return (
     <Section title="Inventory" hint="Opening stock and reorder configuration">
-      <div className={isSpare ? "grid grid-cols-2 gap-3" : "grid grid-cols-3 gap-3"}>
+      <div className="grid grid-cols-2 gap-3">
         <Field label="Opening stock">
           <Input
             type="number"
@@ -2592,28 +2596,7 @@ function ProductInventoryForm({
             onChange={(e) => updateMeta("reorder", Number(e.target.value))}
           />
         </Field>
-        {!isSpare && (
-          <Field label="Default warehouse">
-            <Select
-              value={formData.meta?.warehouse || "BLR-Main"}
-              onValueChange={(val) => updateMeta("warehouse", val)}
-            >
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {["BLR-Main","HYD-Regional","CHN-Regional","Van-01"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
       </div>
-      {!isSpare && (
-        <ToggleRow
-          label="Track serial numbers"
-          hint="Enable serial-wise sales, warranty and service"
-          checked={formData.meta?.trackSerial}
-          onCheckedChange={(checked) => updateMeta("trackSerial", checked)}
-        />
-      )}
       <ToggleRow
         label="Allow negative stock"
         checked={formData.meta?.allowNegative}
@@ -2741,7 +2724,7 @@ function ProductSpecsForm({
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["Manufacturer","Extended","Comprehensive"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}
+                {["Manufacturer", "Extended", "Comprehensive"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -2778,7 +2761,7 @@ function ReferralForm({
             </SelectContent>
           </Select>
         </Field>
-        
+
         <Field label={rewardType === "Percentage" ? "Reward Value (%)" : "Reward Value (₹)"} required>
           <div className="relative">
             {rewardType !== "Percentage" && (
@@ -2859,7 +2842,7 @@ function SparePricingForm({
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["GST 0%","GST 5%","GST 12%","GST 18%","GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {["GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -2876,49 +2859,13 @@ function SparePricingForm({
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["PCS","BOX","KG","LTR","SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                {["PCS", "BOX", "KG", "LTR", "SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
         </div>
       </Section>
     </div>
-  );
-}
-
-function ModelPricingForm({
-  row,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  return (
-    <Section title="Pricing">
-      <div className="grid grid-cols-3 gap-3">
-        <Field label="Price (₹)" required>
-          <Input
-            type="number"
-            value={formData.meta?.price ?? 18500}
-            onChange={(e) => updateMeta("price", Number(e.target.value))}
-          />
-        </Field>
-        <Field label="SKU">
-          <Input
-            value={formData.meta?.sku || ""}
-            onChange={(e) => updateMeta("sku", e.target.value)}
-          />
-        </Field>
-        <Field label="Capacity">
-          <Input
-            value={formData.meta?.capacity || "8 L"}
-            onChange={(e) => updateMeta("capacity", e.target.value)}
-          />
-        </Field>
-      </div>
-    </Section>
   );
 }
 
@@ -2941,7 +2888,7 @@ function TaxForm({
           >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {["GST","VAT","Cess","TDS"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              {["GST", "VAT", "Cess", "TDS"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -3023,7 +2970,7 @@ function DiscountForm({
           >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {["Percentage","Flat","Bulk"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              {["Percentage", "Flat", "Bulk"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -3058,7 +3005,7 @@ function DiscountForm({
         >
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
-            {["All Products","Water Purifier","Solar","HVAC","CCTV","Spare Parts"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            {["All Products", "Water Purifier", "Solar", "HVAC", "CCTV", "Spare Parts"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
           </SelectContent>
         </Select>
       </Field>
@@ -3066,14 +3013,14 @@ function DiscountForm({
         <Field label="Valid from">
           <Input
             type="date"
-            value={formData.meta?.validFrom || d(4,1)}
+            value={formData.meta?.validFrom || d(4, 1)}
             onChange={(e) => updateMeta("validFrom", e.target.value)}
           />
         </Field>
         <Field label="Valid to">
           <Input
             type="date"
-            value={formData.meta?.validTo || d(6,30)}
+            value={formData.meta?.validTo || d(6, 30)}
             onChange={(e) => updateMeta("validTo", e.target.value)}
           />
         </Field>
@@ -3110,24 +3057,15 @@ function PaymentModeFormLayout({
   return (
     <div className="space-y-6">
       <Section title="Basics" hint="Configure core payment mode parameters">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <Field label="Code" required>
             <Input
               placeholder="AUTO-GEN"
               value={formData.code}
-              onChange={(e) => updateField("code", e.target.value)}
+              disabled
+              className="bg-muted/50 font-mono cursor-not-allowed"
             />
           </Field>
-          <Field label="Name (Optional)">
-            <Input
-              placeholder="e.g. HDFC Current Account"
-              value={formData.meta?.nameOptional || ""}
-              onChange={(e) => updateMeta("nameOptional", e.target.value)}
-            />
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
           <Field label="Payment Type" required>
             <Select
               value={paymentType}
@@ -3142,14 +3080,23 @@ function PaymentModeFormLayout({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Icon">
+          <Field label="Display Order">
             <Input
-              placeholder="lucide icon name (e.g. Wallet)"
-              value={formData.icon || "Wallet"}
-              onChange={(e) => updateField("icon", e.target.value)}
+              type="number"
+              placeholder="10"
+              value={formData.order ?? 10}
+              onChange={(e) => updateField("order", Number(e.target.value))}
             />
           </Field>
         </div>
+
+        <Field label="Name (Optional)">
+          <Input
+            placeholder="e.g. HDFC Current Account"
+            value={formData.meta?.nameOptional || ""}
+            onChange={(e) => updateMeta("nameOptional", e.target.value)}
+          />
+        </Field>
 
         <Field label="Description">
           <Textarea
@@ -3399,12 +3346,13 @@ function AmcPlanForm({
 
   return (
     <Section title="AMC Plan Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="AMC Plan Name" required>
@@ -3412,6 +3360,14 @@ function AmcPlanForm({
             placeholder="e.g. Gold — 4 Visits/yr"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -3528,7 +3484,7 @@ function TemplateForm({
           >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {["Email","SMS","WhatsApp"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              {["Email", "SMS", "WhatsApp"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -3539,7 +3495,7 @@ function TemplateForm({
           >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {["English","Hindi","Kannada","Tamil","Telugu"].map(l => <SelectItem key={l} value={l}>{l}</SelectItem>)}
+              {["English", "Hindi", "Kannada", "Tamil", "Telugu"].map(l => <SelectItem key={l} value={l}>{l}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -3600,12 +3556,13 @@ function LocationForm({
 
   return (
     <Section title="Zone & Main Area Configuration" hint="Configure service territories and zones">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Zone" required>
@@ -3613,6 +3570,14 @@ function LocationForm({
             placeholder="e.g. North Zone"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -3720,7 +3685,8 @@ function CategoryForm({
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Category Name" required>
@@ -3732,43 +3698,13 @@ function CategoryForm({
         </Field>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="HSN code">
-          <Input
-            value={formData.meta?.hsn || "8421"}
-            onChange={(e) => updateMeta("hsn", e.target.value)}
-            placeholder="e.g. 8421"
-          />
-        </Field>
-        <Field label="Default tax">
-          <Select
-            value={formData.meta?.taxSlab || "18%"}
-            onValueChange={(val) => updateMeta("taxSlab", val)}
-          >
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {["0%","5%","12%","18%","28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Default warranty (months)">
-          <Input
-            type="number"
-            value={formData.meta?.warrantyMonths ?? 12}
-            onChange={(e) => updateMeta("warrantyMonths", Number(e.target.value))}
-          />
-        </Field>
-        <Field label="Default services">
-          <Input
-            placeholder="e.g. Installation, Maintenance"
-            value={formData.meta?.defaultServices || ""}
-            onChange={(e) => updateMeta("defaultServices", e.target.value)}
-          />
-        </Field>
-      </div>
+      <Field label="HSN code">
+        <Input
+          value={formData.meta?.hsn || "8421"}
+          onChange={(e) => updateMeta("hsn", e.target.value)}
+          placeholder="e.g. 8421"
+        />
+      </Field>
 
       <Field label="Description">
         <Textarea
@@ -3795,13 +3731,6 @@ function CategoryForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Layers"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -3832,12 +3761,13 @@ function SupplierForm({
 }) {
   return (
     <Section title="Supplier Information">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Supplier Name" required>
@@ -3845,6 +3775,14 @@ function SupplierForm({
             placeholder="e.g. A-1 Purifier Spares"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -3895,13 +3833,6 @@ function SupplierForm({
             value={formData.meta?.gstin || ""}
             onChange={(e) => updateMeta("gstin", e.target.value)}
             placeholder="e.g. 29AAAAA1111A1Z1"
-          />
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Truck"}
-            onChange={(e) => updateField("icon", e.target.value)}
           />
         </Field>
       </div>
@@ -3973,12 +3904,13 @@ function WarrantyForm({
 
   return (
     <Section title="Warranty Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Warranty Name" required>
@@ -3986,6 +3918,14 @@ function WarrantyForm({
             placeholder="e.g. Standard 1 Year"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4033,13 +3973,6 @@ function WarrantyForm({
               ))}
             </SelectContent>
           </Select>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "BadgeCheck"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -4096,12 +4029,13 @@ function ServiceTypeForm({
 }) {
   return (
     <Section title="Service Type Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Service Name" required>
@@ -4109,6 +4043,14 @@ function ServiceTypeForm({
             placeholder="e.g. Standard Installation"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4172,12 +4114,13 @@ function DesignationForm({
 }) {
   return (
     <Section title="Designation Details">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Designation Name" required>
@@ -4185,6 +4128,14 @@ function DesignationForm({
             placeholder="e.g. Sales Manager"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4215,13 +4166,6 @@ function DesignationForm({
             />
           </div>
         </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "IdCard"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
-        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -4249,12 +4193,13 @@ function CustomerCategoryForm({
 }) {
   return (
     <Section title="Customer Category Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Category Name" required>
@@ -4262,6 +4207,14 @@ function CustomerCategoryForm({
             placeholder="e.g. Corporate"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4291,13 +4244,6 @@ function CustomerCategoryForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Tag"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -4332,12 +4278,13 @@ function CustomerTypeForm({
 }) {
   return (
     <Section title="Customer Type Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Customer Type Name" required>
@@ -4345,6 +4292,14 @@ function CustomerTypeForm({
             placeholder="e.g. Dealer"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4374,13 +4329,6 @@ function CustomerTypeForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Users"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -4415,12 +4363,13 @@ function CustomerTagForm({
 }) {
   return (
     <Section title="Customer Tag Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Customer Tag Name" required>
@@ -4428,6 +4377,14 @@ function CustomerTagForm({
             placeholder="e.g. VIP"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4457,13 +4414,6 @@ function CustomerTagForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Tags"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -4498,12 +4448,13 @@ function LeadSourceForm({
 }) {
   return (
     <Section title="Lead Source Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Lead Source Name" required>
@@ -4511,6 +4462,14 @@ function LeadSourceForm({
             placeholder="e.g. Referral"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4558,13 +4517,6 @@ function LeadSourceForm({
             />
           </div>
         </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "FilterIcon"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
-        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -4598,12 +4550,13 @@ function LeadStatusForm({
 }) {
   return (
     <Section title="Lead Status Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Lead Status Name" required>
@@ -4611,6 +4564,14 @@ function LeadStatusForm({
             placeholder="e.g. Qualified"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4640,13 +4601,6 @@ function LeadStatusForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Activity"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -4681,12 +4635,13 @@ function BrandForm({
 }) {
   return (
     <Section title="Brand Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Brand Name" required>
@@ -4694,6 +4649,14 @@ function BrandForm({
             placeholder="e.g. Kent"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4723,13 +4686,6 @@ function BrandForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "BadgeCheck"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -4764,12 +4720,13 @@ function UomForm({
 }) {
   return (
     <Section title="Unit of Measure Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Unit Name" required>
@@ -4777,6 +4734,14 @@ function UomForm({
             placeholder="e.g. PCS"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -4806,13 +4771,6 @@ function UomForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Ruler"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -4859,12 +4817,13 @@ function BarcodeForm({
   return (
     <div className="space-y-4">
       <Section title="Barcode Settings" hint="Configure barcode values for this inventory item">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <Field label="Code" required>
             <Input
               placeholder="AUTO-GEN"
               value={formData.code}
-              onChange={(e) => updateField("code", e.target.value)}
+              disabled
+              className="bg-muted/50 font-mono cursor-not-allowed"
             />
           </Field>
           <Field label="Product / Spare Name" required>
@@ -4874,8 +4833,16 @@ function BarcodeForm({
               onChange={(e) => updateField("name", e.target.value)}
             />
           </Field>
+          <Field label="Display Order">
+            <Input
+              type="number"
+              placeholder="10"
+              value={formData.order ?? 10}
+              onChange={(e) => updateField("order", Number(e.target.value))}
+            />
+          </Field>
         </div>
-        
+
         <div className="grid grid-cols-2 gap-3">
           <Field label="Product SKU" required>
             <Input
@@ -4944,21 +4911,29 @@ function SparePartBasicsForm({
     <div className="space-y-4">
       <Section title="Spare Part Identity" hint="Core identity and classification">
         <div className="grid grid-cols-2 gap-3">
+          <Field label="SKU" required>
+            <Input
+              placeholder="e.g. SP-RO-75"
+              value={formData.meta?.sku || ""}
+              onChange={(e) => updateMeta("sku", e.target.value)}
+            />
+          </Field>
           <Field label="Code" required>
             <Input
               placeholder="AUTO-GEN"
               value={formData.code}
-              onChange={(e) => updateField("code", e.target.value)}
-            />
-          </Field>
-          <Field label="Spare Part Name" required>
-            <Input
-              placeholder="e.g. RO Membrane 75GPD"
-              value={formData.name}
-              onChange={(e) => updateField("name", e.target.value)}
+              disabled
+              className="bg-muted/50 font-mono cursor-not-allowed"
             />
           </Field>
         </div>
+        <Field label="Spare Part Name" required>
+          <Input
+            placeholder="e.g. RO Membrane 75GPD"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
         <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
           <Field label="Barcode Assignment">
             <Select
@@ -4989,7 +4964,7 @@ function SparePartBasicsForm({
           </Field>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Field label="Brand (Optional)">
             <Select
               value={formData.meta?.brand || "—"}
@@ -4997,7 +4972,7 @@ function SparePartBasicsForm({
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["—","Kent","Livpure","Aquaguard","Daikin","Hikvision","Luminous"].map(b => (
+                {["—", "Kent", "Livpure", "Aquaguard", "Daikin", "Hikvision", "Luminous"].map(b => (
                   <SelectItem key={b} value={b}>{b}</SelectItem>
                 ))}
               </SelectContent>
@@ -5102,7 +5077,7 @@ function SparePartSpecsForm({
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["Time-based","Usage-based","None"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {["Time-based", "Usage-based", "None"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -5125,12 +5100,13 @@ function EmployeeRoleForm({
 }) {
   return (
     <Section title="Employee Role Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Role" required>
@@ -5138,6 +5114,14 @@ function EmployeeRoleForm({
             placeholder="e.g. Sales Executive"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -5168,13 +5152,6 @@ function EmployeeRoleForm({
             />
           </div>
         </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "UserCog"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
-        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -5202,12 +5179,13 @@ function SkillForm({
 }) {
   return (
     <Section title="Technician Skill Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Expert in" required>
@@ -5215,6 +5193,14 @@ function SkillForm({
             placeholder="e.g. RO Certified"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -5245,13 +5231,6 @@ function SkillForm({
             />
           </div>
         </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "HardHat"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
-        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -5279,12 +5258,13 @@ function WarrantyTypeForm({
 }) {
   return (
     <Section title="Warranty Type Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Warranty Type" required>
@@ -5292,6 +5272,14 @@ function WarrantyTypeForm({
             placeholder="e.g. Manufacturer"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -5322,13 +5310,6 @@ function WarrantyTypeForm({
             />
           </div>
         </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Umbrella"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
-        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -5356,12 +5337,13 @@ function StockAdjustmentReasonForm({
 }) {
   return (
     <Section title="Stock Adjustment Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Adjustment Type" required>
@@ -5369,6 +5351,14 @@ function StockAdjustmentReasonForm({
             placeholder="e.g. Damaged"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -5399,13 +5389,6 @@ function StockAdjustmentReasonForm({
             />
           </div>
         </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "RefreshCcw"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
-        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -5433,12 +5416,13 @@ function ExpenseCategoryForm({
 }) {
   return (
     <Section title="Expense Category Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Expense Type" required>
@@ -5446,6 +5430,14 @@ function ExpenseCategoryForm({
             placeholder="e.g. Travel"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -5476,13 +5468,6 @@ function ExpenseCategoryForm({
             />
           </div>
         </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "PiggyBank"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
-        </Field>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -5510,12 +5495,13 @@ function ColorForm({
 }) {
   return (
     <Section title="Color Configuration">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="Code" required>
           <Input
             placeholder="AUTO-GEN"
             value={formData.code}
-            onChange={(e) => updateField("code", e.target.value)}
+            disabled
+            className="bg-muted/50 font-mono cursor-not-allowed"
           />
         </Field>
         <Field label="Color Name" required>
@@ -5523,6 +5509,14 @@ function ColorForm({
             placeholder="e.g. Matte Black"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
+          />
+        </Field>
+        <Field label="Display Order">
+          <Input
+            type="number"
+            placeholder="10"
+            value={formData.order ?? 10}
+            onChange={(e) => updateField("order", Number(e.target.value))}
           />
         </Field>
       </div>
@@ -5552,13 +5546,6 @@ function ColorForm({
               className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
             />
           </div>
-        </Field>
-        <Field label="Icon">
-          <Input
-            placeholder="lucide icon name"
-            value={formData.icon || "Palette"}
-            onChange={(e) => updateField("icon", e.target.value)}
-          />
         </Field>
       </div>
 
@@ -6318,7 +6305,7 @@ function InvoiceTemplatesVisualPanel() {
             {/* Visual Card Miniature Template Layout Previews */}
             <div className="relative h-64 w-full overflow-hidden border-b flex items-center justify-center p-4 bg-slate-900/5 select-none">
               <MiniatureInvoiceLayout templateId={tpl.id} />
-              
+
               <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                 <Button
                   size="sm"
@@ -6598,11 +6585,11 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
                   </Select>
                 </div>
                 <div className="flex gap-1.5 col-span-2">
-                  <Input 
-                    value={templateName} 
-                    onChange={(e) => setTemplateName(e.target.value)} 
-                    placeholder="New layout name" 
-                    className="h-9 text-xs" 
+                  <Input
+                    value={templateName}
+                    onChange={(e) => setTemplateName(e.target.value)}
+                    placeholder="New layout name"
+                    className="h-9 text-xs"
                   />
                   <Button size="sm" onClick={handleSaveTemplate} className="h-9 px-3 text-xs gap-1">
                     <Plus className="h-3 w-3" /> Save Layout
@@ -6713,7 +6700,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
               </div>
 
               <div className="flex-1 flex items-center justify-center p-4 border border-dashed rounded-lg bg-slate-100/50">
-                <Card 
+                <Card
                   className={cn(
                     "bg-white text-black p-4 border border-slate-900 shadow-md transition-all flex flex-col justify-between select-none overflow-hidden",
                     fontSize === "sm" ? "text-xs gap-1" : fontSize === "lg" ? "text-base gap-2" : "text-sm gap-1.5"
@@ -6797,16 +6784,16 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
                               const isBar = i % 2 === 0;
                               const w = widths[i % widths.length];
                               return isBar ? (
-                                <div 
-                                  key={i} 
-                                  className="bg-slate-950 h-full shrink-0" 
-                                  style={{ width: `${w}px` }} 
+                                <div
+                                  key={i}
+                                  className="bg-slate-950 h-full shrink-0"
+                                  style={{ width: `${w}px` }}
                                 />
                               ) : (
-                                <div 
-                                  key={i} 
-                                  className="bg-white h-full shrink-0" 
-                                  style={{ width: `${w}px` }} 
+                                <div
+                                  key={i}
+                                  className="bg-white h-full shrink-0"
+                                  style={{ width: `${w}px` }}
                                 />
                               );
                             })}
@@ -6829,21 +6816,21 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
             </div>
 
             <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row gap-2">
-              <Button 
+              <Button
                 onClick={() => {
                   toast.success(`Printing barcode label to standard POS label printer...`);
                   onClose();
-                }} 
+                }}
                 className="flex-1 text-xs gap-1.5 h-10 font-bold bg-slate-900 hover:bg-slate-800 text-white"
               >
                 <Printer className="h-4 w-4" /> Print Label
               </Button>
-              <Button 
+              <Button
                 onClick={() => {
                   toast.success(`Exporting high-resolution PNG template standard-label.png...`);
                   onClose();
-                }} 
-                variant="outline" 
+                }}
+                variant="outline"
                 className="flex-1 text-xs gap-1.5 h-10 border-slate-300 hover:bg-slate-50 font-bold"
               >
                 <Download className="h-4 w-4" /> Download Label
@@ -6969,13 +6956,13 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
 
   const filteredRows = useMemo(() => {
     return barcodeRows.filter((r) => {
-      const matchSearch = 
+      const matchSearch =
         r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (r.meta?.productSku || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
         (r.meta?.barcode || "").toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       const type = r.meta?.type || "Auto Generated";
-      const matchType = 
+      const matchType =
         typeFilter === "all" ||
         (typeFilter === "auto" && type === "Auto Generated") ||
         (typeFilter === "manual" && type === "Enter Manually");
@@ -7054,7 +7041,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 1. Select Barcode Products
               </div>
-              
+
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -7182,11 +7169,11 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
                   </SelectContent>
                 </Select>
                 <div className="flex gap-1.5">
-                  <Input 
-                    value={templateName} 
-                    onChange={(e) => setTemplateName(e.target.value)} 
-                    placeholder="New layout name" 
-                    className="h-8 text-xs" 
+                  <Input
+                    value={templateName}
+                    onChange={(e) => setTemplateName(e.target.value)}
+                    placeholder="New layout name"
+                    className="h-8 text-xs"
                   />
                   <Button size="sm" onClick={handleSaveTemplate} className="h-8 px-3 text-xs gap-1">
                     Save
@@ -7304,7 +7291,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
                 <div className="flex-1 flex flex-col justify-between items-center space-y-4">
                   {/* Actual preview card */}
                   <div className="w-full flex-1 flex items-center justify-center p-4 border border-dashed rounded-lg bg-slate-100/50">
-                    <Card 
+                    <Card
                       className={cn(
                         "bg-white text-black p-4 border border-slate-900 shadow-md transition-all flex flex-col justify-between select-none overflow-hidden",
                         fontSize === "sm" ? "text-xs gap-1" : fontSize === "lg" ? "text-base gap-2" : "text-sm gap-1.5"
@@ -7388,16 +7375,16 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
                                   const isBar = i % 2 === 0;
                                   const w = widths[i % widths.length];
                                   return isBar ? (
-                                    <div 
-                                      key={i} 
-                                      className="bg-slate-950 h-full shrink-0" 
-                                      style={{ width: `${w}px` }} 
+                                    <div
+                                      key={i}
+                                      className="bg-slate-950 h-full shrink-0"
+                                      style={{ width: `${w}px` }}
                                     />
                                   ) : (
-                                    <div 
-                                      key={i} 
-                                      className="bg-white h-full shrink-0" 
-                                      style={{ width: `${w}px` }} 
+                                    <div
+                                      key={i}
+                                      className="bg-white h-full shrink-0"
+                                      style={{ width: `${w}px` }}
                                     />
                                   );
                                 })}
@@ -7435,23 +7422,23 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
             </div>
 
             <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row gap-2">
-              <Button 
+              <Button
                 disabled={selectedRows.length === 0}
                 onClick={() => {
                   toast.success(`Sent bulk job to standard POS printer for ${selectedRows.length} labels...`);
                   onClose();
-                }} 
+                }}
                 className="flex-1 text-xs gap-1.5 h-10 font-bold bg-slate-900 hover:bg-slate-800 text-white"
               >
                 <Printer className="h-4 w-4" /> Bulk Print ({selectedRows.length})
               </Button>
-              <Button 
+              <Button
                 disabled={selectedRows.length === 0}
                 onClick={() => {
                   toast.success(`Generating bulk package nexus-labels-package.zip containing ${selectedRows.length} PNGs...`);
                   onClose();
-                }} 
-                variant="outline" 
+                }}
+                variant="outline"
                 className="flex-1 text-xs gap-1.5 h-10 border-slate-300 hover:bg-slate-50 font-bold"
               >
                 <Download className="h-4 w-4" /> Bulk Download ({selectedRows.length})
