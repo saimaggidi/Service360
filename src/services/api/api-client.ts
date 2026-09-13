@@ -58,7 +58,19 @@ class ApiClient {
       return url.toString();
     }
 
-    let base = this.baseUrl?.trim() || (typeof window !== "undefined" ? window.location.origin : "https://service-api.paychey.in");
+    const isLocalhost =
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1" ||
+        window.location.hostname === "[::1]");
+
+    let base = "";
+    if (isLocalhost) {
+      // In local development, always route through local origin so Vite proxy handles the request without CORS issues
+      base = window.location.origin;
+    } else {
+      base = this.baseUrl?.trim() || (typeof window !== "undefined" ? window.location.origin : "https://service-api.paychey.in");
+    }
     base = base.replace(/\/+$/, "");
 
     let normalizedPath = path.startsWith("/") ? path : `/${path}`;

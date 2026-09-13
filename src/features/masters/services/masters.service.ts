@@ -61,6 +61,7 @@ export function getMasterRecordId(record: MasterRecord): string {
     record.brandId ||
     record.unitId ||
     record.id ||
+    record._id ||
     ""
   );
 }
@@ -91,12 +92,15 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
     meta.referencePhone = record.referencePhone;
   }
 
+  const rawOrder = record.displayOrder ?? record.display_order ?? record.order;
+  const order = rawOrder !== undefined && rawOrder !== null && !isNaN(Number(rawOrder)) ? Number(rawOrder) : 10;
+
   return {
     id: id || record.code,
     code: record.code,
     name: record.name,
     description: record.description || "—",
-    order: record.displayOrder ?? 10,
+    order,
     color: record.color || undefined,
     isDefault: Boolean(record.isDefault),
     status: record.isActive ? "Active" : "Inactive",
@@ -112,11 +116,13 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
 export function masterRowToApiInput(
   row: Partial<MasterRow> & { mainAreas?: string[]; referencePerson?: string; referencePhone?: string }
 ): CreateMasterInput {
+  const displayOrder = row.order !== undefined && row.order !== null && !isNaN(Number(row.order)) ? Number(row.order) : 10;
+
   return {
     code: row.code?.trim() || "",
     name: row.name?.trim() || "",
     description: row.description?.trim() || undefined,
-    displayOrder: row.order !== undefined ? Number(row.order) : 10,
+    displayOrder,
     color: row.color?.trim() || undefined,
     icon: (row.meta?.icon as string) || undefined,
     isDefault: Boolean(row.isDefault),

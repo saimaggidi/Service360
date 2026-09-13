@@ -134,7 +134,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
 
       const fullName = `${res.user.firstName} ${res.user.lastName}`;
       toast.success(`Welcome, ${fullName}! Organization "${regOrgName}" registered successfully.`);
-      
+
       // Navigate to main workspace
       router.navigate({ to: "/" });
     } catch (err: any) {
@@ -153,7 +153,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       <div className="absolute bottom-1/4 right-1/4 h-[400px] w-[400px] translate-x-1/2 rounded-full bg-primary/15 blur-[120px] pointer-events-none" />
 
       <div className="w-full max-w-5xl grid md:grid-cols-12 gap-8 items-center z-10 my-auto">
-        
+
         {/* Brand Banner section */}
         <div className="md:col-span-5 text-white space-y-6 pr-2">
           <div className="flex items-center gap-3">
@@ -162,7 +162,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
             </div>
             <div>
               <span className="text-xl font-bold tracking-tight text-white flex items-center gap-1.5">
-                Service360 <Badge variant="outline" className="text-[10px] text-indigo-300 border-indigo-400/30 bg-indigo-500/10">v{APP_CONFIG.version}</Badge>
+                Service360
               </span>
               <p className="text-[11px] text-slate-400">Sales & Service ERP Platform</p>
             </div>
@@ -194,21 +194,13 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                 <div className="text-[11px] text-slate-400">Scheduled maintenance, contract renewals, and field dispatches.</div>
               </div>
             </div>
-
-            <div className="flex items-center justify-between text-[11px] text-slate-400 bg-slate-900/60 border border-slate-800 px-3 py-2 rounded-lg">
-              <span className="flex items-center gap-1.5 text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                Backend API Connected
-              </span>
-              <span className="text-[10px] text-slate-500 font-mono">http://localhost:9000</span>
-            </div>
           </div>
         </div>
 
         {/* Auth Forms (Tabbed) */}
         <div className="md:col-span-7 space-y-4">
           <Card className="border-slate-800 bg-slate-950/85 backdrop-blur-xl shadow-2xl text-slate-100 overflow-hidden">
-            
+
             {/* Tab Navigation Header */}
             <div className="flex border-b border-slate-800 bg-slate-900/50 p-1">
               <button
@@ -217,11 +209,10 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                   setActiveTab("login");
                   setLoginError(null);
                 }}
-                className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 ${
-                  activeTab === "login"
-                    ? "bg-primary text-primary-foreground shadow-md"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-                }`}
+                className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 ${activeTab === "login"
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-slate-400 hover:text-white hover:bg-slate-800/50"
+                  }`}
               >
                 <Lock className="h-3.5 w-3.5" />
                 Sign In to Account
@@ -232,11 +223,10 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                   setActiveTab("register");
                   setRegError(null);
                 }}
-                className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 ${
-                  activeTab === "register"
-                    ? "bg-primary text-primary-foreground shadow-md"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-                }`}
+                className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 ${activeTab === "register"
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-slate-400 hover:text-white hover:bg-slate-800/50"
+                  }`}
               >
                 <Building2 className="h-3.5 w-3.5" />
                 Register Organization
@@ -375,7 +365,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                     </div>
                   </div>
 
-                  <Button
+                  {/* <Button
                     type="submit"
                     disabled={isRegSubmitting}
                     className="w-full h-10 mt-2 font-bold bg-primary hover:bg-primary/90 text-primary-foreground text-xs shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.99]"
@@ -391,7 +381,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                         <ArrowRight className="h-4 w-4" />
                       </>
                     )}
-                  </Button>
+                  </Button> */}
 
                   <div className="text-center pt-1">
                     <button

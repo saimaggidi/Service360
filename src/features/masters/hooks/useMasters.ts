@@ -51,12 +51,13 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       if (!isApi || !resourceKey) {
         // Purely local/mock master
         const localList = fallbackMapRef.current[currentMaster] || options.initialFallbackRows || [];
+        const sortedLocal = [...localList].sort((a, b) => (a.order ?? 10) - (b.order ?? 10));
         if (!query.trim()) {
-          setRows(localList);
-          setTotalElements(localList.length);
+          setRows(sortedLocal);
+          setTotalElements(sortedLocal.length);
         } else {
           const q = query.toLowerCase();
-          const filtered = localList.filter(
+          const filtered = sortedLocal.filter(
             (r) =>
               r.name.toLowerCase().includes(q) ||
               r.code.toLowerCase().includes(q) ||
@@ -91,6 +92,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
 
         const mappedRows = (result.data || []).map(masterRecordToRow);
+        mappedRows.sort((a, b) => (a.order ?? 10) - (b.order ?? 10));
         setRows(mappedRows);
         setTotalPages(result.totalPages || 1);
         setTotalElements(result.totalElements || mappedRows.length);
@@ -171,12 +173,13 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
     ): Promise<MasterRow> => {
       if (!isApi || !resourceKey) {
         // Local creation
+        const order = data.order !== undefined && data.order !== null && !isNaN(Number(data.order)) ? Number(data.order) : 10;
         const newRow: MasterRow = {
           id: `LOC-${Date.now()}`,
           code: data.code || `CD-${Date.now()}`,
           name: data.name || "Untitled",
           description: data.description || "—",
-          order: data.order || 10,
+          order,
           color: data.color,
           isDefault: Boolean(data.isDefault),
           status: data.status || "Active",
@@ -189,7 +192,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         if (data.referencePhone) newRow.meta = { ...newRow.meta, referencePhone: data.referencePhone };
 
         setRows((prev) => {
-          const updated = [newRow, ...prev];
+          const updated = [...prev, newRow].sort((a, b) => (a.order ?? 10) - (b.order ?? 10));
           fallbackMapRef.current[activeMasterKey] = updated;
           return updated;
         });
