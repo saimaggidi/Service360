@@ -487,9 +487,8 @@ export function masterRowToApiInput(
     }
   }
 
-  if (row.code && row.code.trim() && row.code !== "Auto-generated") {
-    payload.code = row.code.trim();
-  }
+  // Remove code property as backend auto-generates code on POST and forbids code on PUT
+  delete (payload as any).code;
 
   return payload as CreateMasterInput;
 }
@@ -546,7 +545,8 @@ class MastersService {
    * Creates a new master record
    */
   public async create(resource: MasterResourceKey, input: CreateMasterInput): Promise<MasterRecord> {
-    return apiClient.post<MasterRecord>(`/api/masters/${resource}`, input);
+    const { code, id, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as any;
+    return apiClient.post<MasterRecord>(`/api/masters/${resource}`, cleanInput);
   }
 
   /**
@@ -558,7 +558,8 @@ class MastersService {
     id: string,
     input: UpdateMasterInput
   ): Promise<MasterRecord> {
-    return apiClient.put<MasterRecord>(`/api/masters/${resource}/${encodeURIComponent(id)}`, input);
+    const { code, id: _rowId, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as any;
+    return apiClient.put<MasterRecord>(`/api/masters/${resource}/${encodeURIComponent(id)}`, cleanInput);
   }
 
   /**

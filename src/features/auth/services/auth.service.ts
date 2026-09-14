@@ -16,7 +16,9 @@ class AuthService {
    * POST /api/auth/register
    */
   public async register(payload: RegisterInput): Promise<AuthResponse> {
+    const fullName = `${payload.firstName.trim()} ${payload.lastName.trim()}`.trim();
     const response = await apiClient.post<AuthResponse>("/api/auth/register", {
+      fullName,
       firstName: payload.firstName.trim(),
       lastName: payload.lastName.trim(),
       email: payload.email.trim().toLowerCase(),
