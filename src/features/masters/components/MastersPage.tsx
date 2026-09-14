@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
+import { useMasters } from "../hooks/useMasters";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import {
@@ -562,7 +562,6 @@ export function MastersPage() {
     [activeKey, localGroups],
   );
 
-  const { countsMap } = useAllMasterCounts();
   const {
     rows,
     counts,
@@ -758,12 +757,7 @@ export function MastersPage() {
                         </span>
                         <span className="min-w-0 flex-1 truncate">{m.name.replace(" Master", "")}</span>
                         <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
-                          {(() => {
-                            const mResource = mastersService.getResourceKey(m.key);
-                            if (isActive) return totalCount;
-                            if (mResource && countsMap[mResource]?.total !== undefined) return countsMap[mResource].total;
-                            return m.rows.length;
-                          })()}
+                          {isActive ? totalCount : m.rows.length}
                         </Badge>
                         <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 opacity-40 transition", isActive && "opacity-100 text-primary")} />
                       </button>
