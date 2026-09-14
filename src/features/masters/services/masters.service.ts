@@ -4,6 +4,7 @@ import type {
   MasterResourceKey,
   MasterRecord,
   MasterListResult,
+  MasterCounts,
   CreateMasterInput,
   UpdateMasterInput,
   MasterAuditRecord,
@@ -21,25 +22,85 @@ export interface MasterRow {
   status: "Active" | "Inactive";
   createdAt: string;
   updatedAt: string;
+  mainAreas?: string[];
   meta?: Record<string, any>;
   images?: string[];
 }
 
 export const MASTER_KEY_TO_RESOURCE: Record<string, MasterResourceKey> = {
+  // Dedicated Master Resources
   "location": "locations",
+  "locations": "locations",
+  "lead-src": "lead-sources",
+  "lead-sources": "lead-sources",
+  "prod-cat": "product-categories",
+  "product-category": "product-categories",
+  "product-categories": "product-categories",
+  "category": "product-categories",
+  "service-type": "service-types",
+  "service-types": "service-types",
+  "svc-type": "service-types",
+  "tax": "taxes",
+  "taxes": "taxes",
+  "product": "products",
+  "products": "products",
+  "spare": "spare-parts",
+  "spare-part": "spare-parts",
+  "spare-parts": "spare-parts",
+  "sparePart": "spare-parts",
+  "amc": "amc-plans",
+  "amcPlan": "amc-plans",
+  "amc-plan": "amc-plans",
+  "amc-plans": "amc-plans",
+  "warranty": "warranties",
+  "warranties": "warranties",
+  "supplier": "suppliers",
+  "suppliers": "suppliers",
+  "pay-mode": "payment-modes",
+  "payment-modes": "payment-modes",
+
+  // Simple Master Resources
   "color-master": "colors",
   "color": "colors",
+  "colors": "colors",
   "cust-cat": "customer-categories",
+  "customer-categories": "customer-categories",
   "cust-type": "customer-types",
+  "customer-types": "customer-types",
   "cust-tag": "customer-tags",
-  "lead-src": "lead-sources",
+  "customer-tags": "customer-tags",
   "lead-status": "lead-statuses",
+  "lead-statuses": "lead-statuses",
   "fu-type": "follow-up-types",
+  "follow-up-types": "follow-up-types",
   "fu-result": "follow-up-results",
+  "follow-up-results": "follow-up-results",
   "priority": "priorities",
+  "priorities": "priorities",
   "lost": "lost-reasons",
+  "lost-reasons": "lost-reasons",
   "brand": "brands",
+  "brands": "brands",
   "uom": "units",
+  "units": "units",
+  "warranty-type": "warranty-types",
+  "warranty-types": "warranty-types",
+  "comp-type": "complaint-types",
+  "complaint-types": "complaint-types",
+  "svc-status": "service-statuses",
+  "service-statuses": "service-statuses",
+  "skill": "skills",
+  "skills": "skills",
+  "visit-type": "visit-types",
+  "visit-types": "visit-types",
+  "stk-reason": "stock-adjustment-reasons",
+  "stock-adjustment-reasons": "stock-adjustment-reasons",
+  "quot-status": "quotation-statuses",
+  "quotation-statuses": "quotation-statuses",
+  "sales-status": "sales-statuses",
+  "sales-statuses": "sales-statuses",
+  "exp-cat": "expense-categories",
+  "expense-categories": "expense-categories",
 };
 
 /**
@@ -47,12 +108,21 @@ export const MASTER_KEY_TO_RESOURCE: Record<string, MasterResourceKey> = {
  */
 export function getMasterRecordId(record: MasterRecord): string {
   return (
+    record.productCategoryId ||
     record.locationId ||
+    record.leadSourceId ||
+    record.serviceTypeId ||
+    record.taxId ||
+    record.productId ||
+    record.sparePartId ||
+    record.amcPlanId ||
+    record.warrantyId ||
+    record.supplierId ||
+    record.paymentModeId ||
     record.colorId ||
     record.customerCategoryId ||
     record.customerTypeId ||
     record.customerTagId ||
-    record.leadSourceId ||
     record.leadStatusId ||
     record.followUpTypeId ||
     record.followUpResultId ||
@@ -60,6 +130,15 @@ export function getMasterRecordId(record: MasterRecord): string {
     record.lostReasonId ||
     record.brandId ||
     record.unitId ||
+    record.warrantyTypeId ||
+    record.complaintTypeId ||
+    record.serviceStatusId ||
+    record.skillId ||
+    record.visitTypeId ||
+    record.stockAdjustmentReasonId ||
+    record.quotationStatusId ||
+    record.salesStatusId ||
+    record.expenseCategoryId ||
     record.id ||
     record._id ||
     ""
@@ -82,14 +161,81 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
   const id = getMasterRecordId(record);
   const meta: Record<string, any> = { ...record };
 
-  if (record.mainAreas) {
-    meta.mainAreas = record.mainAreas;
+  // Common entity properties
+  if (record.hsn) meta.hsn = record.hsn;
+  if (record.mainAreas) meta.mainAreas = record.mainAreas;
+  if (record.referencePerson) meta.referencePerson = record.referencePerson;
+  if (record.referencePhone) meta.referencePhone = record.referencePhone;
+
+  // Service Type & Taxes
+  if (record.price !== undefined && record.price !== null) meta.price = record.price;
+  if (record.rate !== undefined && record.rate !== null) meta.rate = record.rate;
+  if (record.cgst !== undefined && record.cgst !== null) meta.cgst = record.cgst;
+  if (record.sgst !== undefined && record.sgst !== null) meta.sgst = record.sgst;
+  if (record.igst !== undefined && record.igst !== null) meta.igst = record.igst;
+
+  // Products & Spare Parts
+  if (record.sku) meta.sku = record.sku;
+  if (record.brandId) meta.brandId = record.brandId;
+  if (record.categoryId) meta.categoryId = record.categoryId;
+  if (record.colorId) meta.colorId = record.colorId;
+  if (record.mrp !== undefined && record.mrp !== null) meta.mrp = record.mrp;
+  if (record.sellPrice !== undefined && record.sellPrice !== null) {
+    meta.sellPrice = record.sellPrice;
+    meta.price = record.sellPrice;
   }
-  if (record.referencePerson) {
-    meta.referencePerson = record.referencePerson;
+  if (record.cost !== undefined && record.cost !== null) meta.cost = record.cost;
+  if (record.taxId) meta.taxId = record.taxId;
+  if (record.unitId) meta.unitId = record.unitId;
+  if (record.stock !== undefined && record.stock !== null) meta.stock = record.stock;
+  if (record.reorderLevel !== undefined && record.reorderLevel !== null) {
+    meta.reorderLevel = record.reorderLevel;
+    meta.reorder = record.reorderLevel;
   }
-  if (record.referencePhone) {
-    meta.referencePhone = record.referencePhone;
+  if (record.negativeStockAllowed !== undefined && record.negativeStockAllowed !== null) {
+    meta.negativeStockAllowed = record.negativeStockAllowed;
+  }
+  if (record.specs) meta.specs = record.specs;
+  if (record.warrantyMonths !== undefined && record.warrantyMonths !== null) meta.warrantyMonths = record.warrantyMonths;
+  if (record.warrantyTypeId) meta.warrantyTypeId = record.warrantyTypeId;
+  if (record.barcodeOption) meta.barcodeOption = record.barcodeOption;
+  if (record.barcode) meta.barcode = record.barcode;
+  if (record.referralRewardType) meta.referralRewardType = record.referralRewardType;
+  if (record.referralRewardValue !== undefined && record.referralRewardValue !== null) {
+    meta.referralRewardValue = record.referralRewardValue;
+  }
+  if (record.renewalMonths !== undefined && record.renewalMonths !== null) meta.renewalMonths = record.renewalMonths;
+  if (record.renewalType) meta.renewalType = record.renewalType;
+
+  // AMC Plans & Warranties
+  if (record.visits !== undefined && record.visits !== null) meta.visits = record.visits;
+  if (record.coverage) meta.coverage = record.coverage;
+  if (record.validityMonths !== undefined && record.validityMonths !== null) meta.validityMonths = record.validityMonths;
+  if (record.includeUnderWarranty !== undefined && record.includeUnderWarranty !== null) {
+    meta.includeUnderWarranty = record.includeUnderWarranty;
+  }
+  if (record.duration) meta.duration = record.duration;
+
+  // Suppliers
+  if (record.contactPerson) meta.contactPerson = record.contactPerson;
+  if (record.phone) meta.phone = record.phone;
+  if (record.email) meta.email = record.email;
+  if (record.address) meta.address = record.address;
+  if (record.gstin) meta.gstin = record.gstin;
+  if (record.supplierType) meta.supplierType = record.supplierType;
+
+  // Payment Modes
+  if (record.paymentType) meta.paymentType = record.paymentType;
+  if (record.currency) meta.currency = record.currency;
+  if (record.upiId) meta.upiId = record.upiId;
+  if (record.bankName) meta.bankName = record.bankName;
+  if (record.accountNo) meta.accountNo = record.accountNo;
+  if (record.ifsc) meta.ifsc = record.ifsc;
+  if (record.gateway) meta.gateway = record.gateway;
+  if (record.charge !== undefined && record.charge !== null) meta.charge = record.charge;
+  if (record.ledgerAccount) meta.ledgerAccount = record.ledgerAccount;
+  if (record.instantSettlement !== undefined && record.instantSettlement !== null) {
+    meta.instantSettlement = record.instantSettlement;
   }
 
   const rawOrder = record.displayOrder ?? record.display_order ?? record.order;
@@ -111,26 +257,241 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
 }
 
 /**
- * Converts a frontend MasterRow/input to API input payload
+ * Converts a frontend MasterRow/input to a clean, strictly-typed API input payload
+ * adhering to the Swagger OpenAPI schema for each specific master resource.
  */
 export function masterRowToApiInput(
+  resourceOrMasterKey: MasterResourceKey | string | undefined,
   row: Partial<MasterRow> & { mainAreas?: string[]; referencePerson?: string; referencePhone?: string }
 ): CreateMasterInput {
-  const displayOrder = row.order !== undefined && row.order !== null && !isNaN(Number(row.order)) ? Number(row.order) : 10;
+  // Resolve resource key if a masterKey (e.g. "color-master", "cust-type") was passed
+  const resolvedResource: MasterResourceKey | string =
+    (resourceOrMasterKey && MASTER_KEY_TO_RESOURCE[resourceOrMasterKey]) ||
+    resourceOrMasterKey ||
+    "";
 
-  return {
-    code: row.code?.trim() || "",
-    name: row.name?.trim() || "",
-    description: row.description?.trim() || undefined,
+  const displayOrder =
+    row.order !== undefined && row.order !== null && !isNaN(Number(row.order))
+      ? Number(row.order)
+      : 10;
+  const meta = row.meta || {};
+  const name = row.name?.trim() || "";
+  const description =
+    row.description?.trim() && row.description.trim() !== "—" ? row.description.trim() : undefined;
+  const color = row.color?.trim() || undefined;
+  const isDefault = Boolean(row.isDefault);
+  const isActive = row.status !== undefined ? row.status === "Active" : true;
+
+  // Base payload present in all simple & dedicated masters
+  const basePayload = {
+    name,
+    ...(description !== undefined ? { description } : {}),
     displayOrder,
-    color: row.color?.trim() || undefined,
-    icon: (row.meta?.icon as string) || undefined,
-    isDefault: Boolean(row.isDefault),
-    isActive: row.status !== undefined ? row.status === "Active" : true,
-    mainAreas: row.mainAreas || row.meta?.mainAreas || undefined,
-    referencePerson: row.referencePerson || row.meta?.referencePerson || undefined,
-    referencePhone: row.referencePhone || row.meta?.referencePhone || undefined,
+    ...(color !== undefined ? { color } : {}),
+    isDefault,
+    isActive,
   };
+
+  let payload: Record<string, any>;
+
+  switch (resolvedResource) {
+    case "locations": {
+      const mainAreas = row.mainAreas || meta.mainAreas;
+      payload = {
+        ...basePayload,
+        ...(Array.isArray(mainAreas) && mainAreas.length > 0 ? { mainAreas } : {}),
+      };
+      break;
+    }
+
+    case "lead-sources": {
+      const referencePerson = row.referencePerson || meta.referencePerson;
+      const referencePhone = row.referencePhone || meta.referencePhone;
+      payload = {
+        ...basePayload,
+        ...(referencePerson ? { referencePerson: String(referencePerson).trim() } : {}),
+        ...(referencePhone ? { referencePhone: String(referencePhone).trim() } : {}),
+      };
+      break;
+    }
+
+    case "product-categories": {
+      const hsn = meta.hsn || (row as any).hsn;
+      payload = {
+        ...basePayload,
+        ...(hsn ? { hsn: String(hsn).trim() } : {}),
+      };
+      break;
+    }
+
+    case "service-types": {
+      const price = meta.price !== undefined && meta.price !== null ? Number(meta.price) : 0;
+      payload = {
+        ...basePayload,
+        price,
+      };
+      break;
+    }
+
+    case "taxes": {
+      const rate = meta.rate !== undefined && meta.rate !== null ? Number(meta.rate) : 0;
+      payload = {
+        ...basePayload,
+        rate,
+        ...(meta.cgst !== undefined && meta.cgst !== null ? { cgst: Number(meta.cgst) } : {}),
+        ...(meta.sgst !== undefined && meta.sgst !== null ? { sgst: Number(meta.sgst) } : {}),
+        ...(meta.igst !== undefined && meta.igst !== null ? { igst: Number(meta.igst) } : {}),
+      };
+      break;
+    }
+
+    case "products": {
+      const sku = meta.sku ? String(meta.sku).trim() : (row.code || "");
+      const unitId = meta.unitId || "default-unit";
+      payload = {
+        name,
+        ...(description !== undefined ? { description } : {}),
+        isActive,
+        sku,
+        unitId,
+        ...(meta.brandId ? { brandId: meta.brandId } : {}),
+        ...(meta.categoryId ? { categoryId: meta.categoryId } : {}),
+        ...(meta.colorId ? { colorId: meta.colorId } : {}),
+        ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
+        ...(meta.sellPrice !== undefined && meta.sellPrice !== null
+          ? { sellPrice: Number(meta.sellPrice) }
+          : meta.price !== undefined && meta.price !== null
+          ? { sellPrice: Number(meta.price) }
+          : {}),
+        ...(meta.cost !== undefined && meta.cost !== null ? { cost: Number(meta.cost) } : {}),
+        ...(meta.taxId ? { taxId: meta.taxId } : {}),
+        ...(meta.hsn ? { hsn: String(meta.hsn).trim() } : {}),
+        ...(meta.stock !== undefined && meta.stock !== null ? { stock: Number(meta.stock) } : {}),
+        ...(meta.reorderLevel !== undefined && meta.reorderLevel !== null
+          ? { reorderLevel: Number(meta.reorderLevel) }
+          : meta.reorder !== undefined && meta.reorder !== null
+          ? { reorderLevel: Number(meta.reorder) }
+          : {}),
+        ...(meta.negativeStockAllowed !== undefined ? { negativeStockAllowed: Boolean(meta.negativeStockAllowed) } : {}),
+        ...(meta.specs ? { specs: meta.specs } : {}),
+        ...(meta.warrantyMonths !== undefined && meta.warrantyMonths !== null ? { warrantyMonths: Number(meta.warrantyMonths) } : {}),
+        ...(meta.warrantyTypeId ? { warrantyTypeId: meta.warrantyTypeId } : {}),
+        ...(meta.barcodeOption ? { barcodeOption: meta.barcodeOption } : {}),
+        ...(meta.barcode ? { barcode: String(meta.barcode).trim() } : {}),
+        ...(meta.referralRewardType ? { referralRewardType: meta.referralRewardType } : {}),
+        ...(meta.referralRewardValue !== undefined && meta.referralRewardValue !== null
+          ? { referralRewardValue: Number(meta.referralRewardValue) }
+          : {}),
+      };
+      break;
+    }
+
+    case "spare-parts": {
+      const sku = meta.sku ? String(meta.sku).trim() : (row.code || "");
+      const unitId = meta.unitId || "default-unit";
+      payload = {
+        name,
+        ...(description !== undefined ? { description } : {}),
+        isActive,
+        sku,
+        unitId,
+        ...(meta.brandId ? { brandId: meta.brandId } : {}),
+        ...(meta.colorId ? { colorId: meta.colorId } : {}),
+        ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
+        ...(meta.sellPrice !== undefined && meta.sellPrice !== null
+          ? { sellPrice: Number(meta.sellPrice) }
+          : meta.price !== undefined && meta.price !== null
+          ? { sellPrice: Number(meta.price) }
+          : {}),
+        ...(meta.cost !== undefined && meta.cost !== null ? { cost: Number(meta.cost) } : {}),
+        ...(meta.stock !== undefined && meta.stock !== null ? { stock: Number(meta.stock) } : {}),
+        ...(meta.reorderLevel !== undefined && meta.reorderLevel !== null
+          ? { reorderLevel: Number(meta.reorderLevel) }
+          : {}),
+        ...(meta.negativeStockAllowed !== undefined ? { negativeStockAllowed: Boolean(meta.negativeStockAllowed) } : {}),
+        ...(meta.taxId ? { taxId: meta.taxId } : {}),
+        ...(meta.hsn ? { hsn: String(meta.hsn).trim() } : {}),
+        ...(meta.barcodeOption ? { barcodeOption: meta.barcodeOption } : {}),
+        ...(meta.barcode ? { barcode: String(meta.barcode).trim() } : {}),
+        ...(meta.specs ? { specs: meta.specs } : {}),
+        ...(meta.renewalMonths !== undefined && meta.renewalMonths !== null ? { renewalMonths: Number(meta.renewalMonths) } : {}),
+        ...(meta.renewalType ? { renewalType: meta.renewalType } : {}),
+      };
+      break;
+    }
+
+    case "amc-plans": {
+      payload = {
+        ...basePayload,
+        ...(meta.visits !== undefined && meta.visits !== null && meta.visits !== "" ? { visits: Number(meta.visits) } : {}),
+        ...(meta.price !== undefined && meta.price !== null && meta.price !== "" ? { price: Number(meta.price) } : {}),
+        ...(meta.coverage ? { coverage: meta.coverage } : {}),
+        ...(meta.validityMonths !== undefined && meta.validityMonths !== null ? { validityMonths: Number(meta.validityMonths) } : {}),
+      };
+      break;
+    }
+
+    case "warranties": {
+      payload = {
+        ...basePayload,
+        ...(meta.duration ? { duration: meta.duration } : {}),
+        ...(meta.coverage ? { coverage: meta.coverage } : {}),
+        ...(meta.visits !== undefined && meta.visits !== null && meta.visits !== "" ? { visits: Number(meta.visits) } : {}),
+      };
+      break;
+    }
+
+    case "suppliers": {
+      payload = {
+        ...basePayload,
+        ...(meta.contactPerson ? { contactPerson: String(meta.contactPerson).trim() } : {}),
+        ...(meta.phone ? { phone: String(meta.phone).trim() } : {}),
+        ...(meta.email ? { email: String(meta.email).trim() } : {}),
+        ...(meta.address ? { address: String(meta.address).trim() } : {}),
+        ...(meta.gstin ? { gstin: String(meta.gstin).trim() } : {}),
+        ...(meta.supplierType ? { supplierType: meta.supplierType } : {}),
+      };
+      break;
+    }
+
+    case "payment-modes": {
+      const paymentType =
+        meta.paymentType ||
+        (["Cash", "UPI", "Bank", "Card"].includes(name) ? name : "Cash");
+      payload = {
+        ...basePayload,
+        paymentType,
+        currency: meta.currency || "INR",
+        ...(meta.upiId ? { upiId: String(meta.upiId).trim() } : {}),
+        ...(meta.bankName ? { bankName: String(meta.bankName).trim() } : {}),
+        ...(meta.accountNo ? { accountNo: String(meta.accountNo).trim() } : {}),
+        ...(meta.ifsc ? { ifsc: String(meta.ifsc).trim() } : {}),
+        ...(meta.gateway ? { gateway: String(meta.gateway).trim() } : {}),
+        ...(meta.charge !== undefined && meta.charge !== null ? { charge: Number(meta.charge) } : {}),
+        ...(meta.ledgerAccount || meta.account ? { ledgerAccount: String(meta.ledgerAccount || meta.account).trim() } : {}),
+        ...(meta.instantSettlement !== undefined
+          ? { instantSettlement: Boolean(meta.instantSettlement) }
+          : meta.instant !== undefined
+          ? { instantSettlement: Boolean(meta.instant) }
+          : {}),
+      };
+      break;
+    }
+
+    default: {
+      // All Simple Masters: ONLY basePayload (name, description, displayOrder, color, isDefault, isActive)
+      payload = {
+        ...basePayload,
+      };
+      break;
+    }
+  }
+
+  if (row.code && row.code.trim() && row.code !== "Auto-generated") {
+    payload.code = row.code.trim();
+  }
+
+  return payload as CreateMasterInput;
 }
 
 class MastersService {
@@ -209,6 +570,17 @@ class MastersService {
   }
 
   /**
+   * GET /api/masters/{resource}/counts
+   * Fetches aggregate total, active, inactive, and default counts for a master resource
+   */
+  public async getCounts(
+    resource: MasterResourceKey,
+    options?: { signal?: AbortSignal }
+  ): Promise<MasterCounts> {
+    return apiClient.get<MasterCounts>(`/api/masters/${resource}/counts`, undefined, options);
+  }
+
+  /**
    * GET /api/masters/{resource}/{id}/audit
    * Fetches audit trail log for a master record
    */
@@ -221,6 +593,21 @@ class MastersService {
   }
 
   // --- Local Fallback Methods ---
+  public getCountsLocal(rows: MasterRow[]): MasterCounts {
+    let act = 0;
+    let def = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].status === "Active") act++;
+      if (rows[i].isDefault) def++;
+    }
+    return {
+      total: rows.length,
+      active: act,
+      inactive: Math.max(0, rows.length - act),
+      default: def,
+    };
+  }
+
   public getAllLocal(): MasterRow[] {
     return this.repo.getAll();
   }

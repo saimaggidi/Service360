@@ -497,16 +497,23 @@ export function Field({
   label,
   children,
   required,
+  hint,
+  className,
 }: {
   label: string;
   children: React.ReactNode;
   required?: boolean;
+  hint?: string;
+  className?: string;
 }) {
   return (
-    <div className="space-y-1.5">
-      <label className="text-sm font-medium text-foreground">
-        {label} {required && <span className="text-destructive">*</span>}
-      </label>
+    <div className={cn("space-y-1.5", className)}>
+      <div className="flex items-center justify-between">
+        <label className="text-sm font-medium text-foreground">
+          {label} {required && <span className="text-destructive">*</span>}
+        </label>
+        {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
+      </div>
       {children}
     </div>
   );

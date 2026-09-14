@@ -19,6 +19,24 @@ export default defineConfig({
           target: "https://service-api.paychey.in",
           changeOrigin: true,
           secure: false,
+          configure: (proxy) => {
+            proxy.on("error", (err: any, _req, res: any) => {
+              // Suppress noisy terminal proxy error dumps for client aborts and network resets
+              if (res && !res.headersSent && typeof res.writeHead === "function") {
+                try {
+                  res.writeHead(502, { "Content-Type": "application/json" });
+                  res.end(
+                    JSON.stringify({
+                      success: false,
+                      error: { message: "Service temporarily unavailable via proxy", code: "PROXY_ERROR" },
+                    })
+                  );
+                } catch {
+                  // ignore socket closing issues
+                }
+              }
+            });
+          },
         },
       },
     },
