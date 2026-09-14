@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useMasters } from "../hooks/useMasters";
+import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import {
@@ -562,8 +562,10 @@ export function MastersPage() {
     [activeKey, localGroups],
   );
 
+  const { countsMap } = useAllMasterCounts();
   const {
     rows,
+    counts,
     loading,
     error,
     isApi,
@@ -594,7 +596,15 @@ export function MastersPage() {
 
   const totalMasters = localGroups.reduce((n, g) => n + g.items.length, 0);
 
-  const { activeCount, defaultCount, inactiveCount } = useMemo(() => {
+  const { totalCount, activeCount, defaultCount, inactiveCount } = useMemo(() => {
+    if (counts) {
+      return {
+        totalCount: counts.total,
+        activeCount: counts.active,
+        defaultCount: counts.default,
+        inactiveCount: counts.inactive,
+      };
+    }
     let act = 0;
     let def = 0;
     for (let i = 0; i < rows.length; i++) {
@@ -602,11 +612,12 @@ export function MastersPage() {
       if (rows[i].isDefault) def++;
     }
     return {
+      totalCount: totalElements,
       activeCount: act,
       defaultCount: def,
       inactiveCount: Math.max(0, totalElements - act),
     };
-  }, [rows, totalElements]);
+  }, [counts, rows, totalElements]);
 
   const handleDownloadTemplate = () => {
     let headers: string[] = ["Code", "Name", "Description", "Status", "IsDefault"];
@@ -747,7 +758,12 @@ export function MastersPage() {
                         </span>
                         <span className="min-w-0 flex-1 truncate">{m.name.replace(" Master", "")}</span>
                         <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
-                          {isActive ? totalElements : m.rows.length}
+                          {(() => {
+                            const mResource = mastersService.getResourceKey(m.key);
+                            if (isActive) return totalCount;
+                            if (mResource && countsMap[mResource]?.total !== undefined) return countsMap[mResource].total;
+                            return m.rows.length;
+                          })()}
                         </Badge>
                         <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 opacity-40 transition", isActive && "opacity-100 text-primary")} />
                       </button>
@@ -774,7 +790,7 @@ export function MastersPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
-                <Stat label="Total" value={totalElements} />
+                <Stat label="Total" value={totalCount} />
                 <span className="text-border">|</span>
                 <Stat label="Active" value={activeCount} tone="success" />
                 <span className="text-border">|</span>
@@ -826,6 +842,7 @@ export function MastersPage() {
             <InvoiceTemplatesVisualPanel />
           ) : view === "list" ? (
             <MasterTable
+              key={activeKey}
               master={active}
               rows={rows}
               loading={loading}
@@ -841,6 +858,7 @@ export function MastersPage() {
             />
           ) : (
             <MasterGrid
+              key={activeKey}
               master={active}
               rows={rows}
               loading={loading}
@@ -1184,16 +1202,17 @@ function MasterTable({
               {master.kind === "paymentMode" && (
                 <>
                   <th className="px-3 py-2.5 font-medium">Payment Type</th>
-                  <th className="px-3 py-2.5 font-medium">Name (Optional)</th>
                   <th className="px-3 py-2.5 font-medium">Payment Details</th>
                 </>
               )}
-              {master.kind === "amcPlan" && <th className="px-3 py-2.5 font-medium text-right">Visits/yr</th>}
-              {master.kind === "amcPlan" && <th className="px-3 py-2.5 font-medium text-right">Price</th>}
+              {master.kind === "amcPlan" && (
+                <>
+                  <th className="px-3 py-2.5 font-medium text-right">Price</th>
+                  <th className="px-3 py-2.5 font-medium">Validity</th>
+                </>
+              )}
               {master.kind === "supplier" && (
                 <>
-                  <th className="px-3 py-2.5 font-medium">Contact Person</th>
-                  <th className="px-3 py-2.5 font-medium">Phone & Email</th>
                   <th className="px-3 py-2.5 font-medium">GSTIN</th>
                   <th className="px-3 py-2.5 font-medium">Type</th>
                 </>
@@ -1297,30 +1316,31 @@ function MasterTable({
                 {master.kind === "paymentMode" && (
                   <>
                     <td className="px-3 py-3 text-sm">
-                      <Badge variant="secondary" className="font-semibold text-xs">{r.name}</Badge>
+                      <Badge variant="secondary" className="font-semibold text-xs">
+                        {r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash")}
+                      </Badge>
                     </td>
-                    <td className="px-3 py-3 text-sm font-medium text-slate-700">{r.meta?.nameOptional || "—"}</td>
                     <td className="px-3 py-3 text-xs text-muted-foreground">
-                      {r.name === "Cash" && `Currency: ${r.meta?.currency || "INR"}`}
-                      {r.name === "UPI" && `UPI ID: ${r.meta?.upiId || "—"} (${r.meta?.currency || "INR"})`}
-                      {r.name === "Bank" && `Bank: ${r.meta?.bankName || "—"} · A/C: ${r.meta?.accountNo || "—"} · IFSC: ${r.meta?.ifsc || "—"}`}
-                      {r.name === "Card" && `Gateway: ${r.meta?.gateway || "—"} · Charge: ${r.meta?.charge ?? 0}%`}
+                      {(r.meta?.paymentType || r.name) === "Cash" && `Currency: ${r.meta?.currency || "INR"}`}
+                      {(r.meta?.paymentType || r.name) === "UPI" && `UPI ID: ${r.meta?.upiId || "—"} (${r.meta?.currency || "INR"})`}
+                      {(r.meta?.paymentType || r.name) === "Bank" && `Bank: ${r.meta?.bankName || "—"} · A/C: ${r.meta?.accountNo || "—"} · IFSC: ${r.meta?.ifsc || "—"}`}
+                      {(r.meta?.paymentType || r.name) === "Card" && `Gateway: ${r.meta?.gateway || "—"} · Charge: ${r.meta?.charge ?? 0}%`}
+                      {!["Cash", "UPI", "Bank", "Card"].includes(r.meta?.paymentType || r.name) && (r.description && r.description !== "—" ? r.description : `Currency: ${r.meta?.currency || "INR"}`)}
                     </td>
                   </>
                 )}
-                {master.kind === "amcPlan" && (<>
-                  <td className="px-3 py-3 text-right tabular-nums">{r.meta?.visits}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
-                </>)}
+                {master.kind === "amcPlan" && (
+                  <>
+                    <td className="px-3 py-3 text-right tabular-nums font-semibold">₹{r.meta?.price?.toLocaleString("en-IN") ?? "0"}</td>
+                    <td className="px-3 py-3 text-sm text-muted-foreground">
+                      {r.meta?.validityMonths ? `${r.meta.validityMonths} months` : "12 months"}
+                    </td>
+                  </>
+                )}
                 {master.kind === "supplier" && (
                   <>
-                    <td className="px-3 py-3 text-sm">{r.meta?.contactPerson}</td>
-                    <td className="px-3 py-3 text-sm">
-                      <div>{r.meta?.phone}</div>
-                      <div className="text-xs text-muted-foreground">{r.meta?.email}</div>
-                    </td>
-                    <td className="px-3 py-3 font-mono text-xs">{r.meta?.gstin}</td>
-                    <td className="px-3 py-3 text-sm">{r.meta?.supplierType}</td>
+                    <td className="px-3 py-3 font-mono text-xs">{r.meta?.gstin || "—"}</td>
+                    <td className="px-3 py-3 text-sm">{r.meta?.supplierType || "—"}</td>
                   </>
                 )}
                 {master.kind === "warranty" && (
@@ -1502,25 +1522,21 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
             )}
             {master.kind === "paymentMode" && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Payment Type" value={r.name} />
-                <MetaTile label="Name (Optional)" value={r.meta?.nameOptional} />
-                {r.name === "Cash" && <MetaTile label="Currency" value={r.meta?.currency} />}
-                {r.name === "UPI" && (
+                <MetaTile label="Payment Type" value={r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash")} />
+                <MetaTile label="Currency" value={r.meta?.currency || "INR"} />
+                {(r.meta?.paymentType === "UPI" || (!r.meta?.paymentType && r.name === "UPI")) && (
+                  <MetaTile label="UPI ID" value={r.meta?.upiId || "—"} />
+                )}
+                {(r.meta?.paymentType === "Bank" || (!r.meta?.paymentType && r.name === "Bank")) && (
                   <>
-                    <MetaTile label="UPI ID" value={r.meta?.upiId} />
-                    <MetaTile label="Currency" value={r.meta?.currency} />
+                    <MetaTile label="Bank Name" value={r.meta?.bankName || "—"} />
+                    <MetaTile label="A/C No" value={r.meta?.accountNo || "—"} />
                   </>
                 )}
-                {r.name === "Bank" && (
+                {(r.meta?.paymentType === "Card" || (!r.meta?.paymentType && r.name === "Card")) && (
                   <>
-                    <MetaTile label="Bank Name" value={r.meta?.bankName} />
-                    <MetaTile label="A/C No" value={r.meta?.accountNo} />
-                  </>
-                )}
-                {r.name === "Card" && (
-                  <>
-                    <MetaTile label="Gateway" value={r.meta?.gateway} />
-                    <MetaTile label="Charge" value={`${r.meta?.charge}%`} />
+                    <MetaTile label="Gateway" value={r.meta?.gateway || "—"} />
+                    <MetaTile label="Charge" value={`${r.meta?.charge ?? 0}%`} />
                   </>
                 )}
               </div>
@@ -1823,40 +1839,48 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       ["Min Qty", m.minQty], ["Max Amount", `₹${m.maxAmount}`],
       ["Applies To", m.appliesTo], ["Valid From", m.validFrom], ["Valid To", m.validTo]];
     case "paymentMode":
-      const pType = r.name; // Cash, UPI, Bank, Card
+      const pType = r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash");
       const baseDetail: Array<[string, any]> = [
         ["Code", <span className="font-mono">{r.code}</span>],
         ["Display Order", r.order ?? 10],
         ["Description", r.description],
         ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
         ["Default", r.isDefault ? "Yes" : "No"],
-        ["Payment Type", r.name],
-        ["Name (Optional)", m.nameOptional ?? "—"],
+        ["Payment Mode Name", r.name],
+        ["Payment Type", <Badge variant="secondary">{pType}</Badge>],
         ["Currency", m.currency ?? "INR"],
       ];
       if (pType === "UPI") {
         return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
       }
       if (pType === "Bank") {
-        return [...baseDetail,
-        ["Bank Name", m.bankName ?? "—"],
-        ["Account Number", m.accountNo ?? "—"],
-        ["IFSC Code", m.ifsc ?? "—"]
+        return [
+          ...baseDetail,
+          ["Bank Name", m.bankName ?? "—"],
+          ["Account Number", m.accountNo ?? "—"],
+          ["IFSC Code", m.ifsc ?? "—"],
         ];
       }
       if (pType === "Card") {
-        return [...baseDetail,
-        ["Gateway", m.gateway ?? "—"],
-        ["Charge %", `${m.charge ?? 0}%`],
-        ["Ledger Account", m.account ?? "—"],
-        ["Instant Settlement", m.instant ? "Yes" : "No"]
+        return [
+          ...baseDetail,
+          ["Gateway", m.gateway ?? "—"],
+          ["Charge %", `${m.charge ?? 0}%`],
+          ["Ledger Account", m.account || m.ledgerAccount || "—"],
+          ["Instant Settlement", (m.instantSettlement ?? m.instant) ? "Yes" : "No"],
         ];
       }
       return baseDetail;
     case "warehouse":
       return [...base, ["Address", m.address], ["In-charge", m.incharge], ["Capacity", m.capacity]];
     case "amcPlan":
-      return [...base, ["Visits / year", m.visits], ["Coverage", m.coverage], ["Price", `₹${m.price?.toLocaleString("en-IN")}`], ["Validity", `${m.validityMonths} months`]];
+      return [
+        ...base,
+        ["Visits / year", m.visits ?? "—"],
+        ["Price", m.price ? `₹${m.price?.toLocaleString("en-IN")}` : "—"],
+        ["Coverage", m.coverage || "—"],
+        ["Validity", m.validityMonths ? `${m.validityMonths} months` : "—"],
+      ];
     case "template":
       return [...base, ["Channel", m.channel], ["Subject", m.subject], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body}</pre>]];
     case "supplier":
@@ -1945,30 +1969,43 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
 
   const getInitialData = (): MasterFormData => {
     let mainAreas: string[] = [];
-    if (row?.meta?.mainAreas && Array.isArray(row.meta.mainAreas)) {
-      mainAreas = row.meta.mainAreas;
-    } else if (row?.description && master.key === "location") {
-      mainAreas = row.description.replace(/^Covers:\s*/i, "").split(/\s*[\+,]\s*/).filter(Boolean);
-    } else if (master.key === "location") {
-      mainAreas = ["Central Area"];
+    if (master.key === "location") {
+      if (row?.meta?.mainAreas && Array.isArray(row.meta.mainAreas)) {
+        mainAreas = row.meta.mainAreas;
+      } else if (row?.description) {
+        mainAreas = row.description.replace(/^Covers:\s*/i, "").split(/\s*[\+,]\s*/).filter(Boolean);
+      } else {
+        mainAreas = ["Central Area"];
+      }
     }
 
-    const defaultPrefix = master.rows[0]?.code ? master.rows[0].code.replace(/\d+/, "") : "CD";
-    const nextCode = `${defaultPrefix}${String(master.rows.length + 1).padStart(3, "0")}`;
+    const initialMeta: Record<string, any> = { ...(row?.meta || {}) };
+    let initialName = row?.name || "";
+    if (master.kind === "paymentMode") {
+      if (!initialMeta.paymentType) {
+        initialMeta.paymentType = ["Cash", "UPI", "Bank", "Card"].includes(initialName) ? initialName : "Cash";
+      }
+      if (!initialName && !row) {
+        initialName = "Cash";
+      }
+      if (!initialMeta.currency) {
+        initialMeta.currency = "INR";
+      }
+    }
 
     return {
-      code: row?.code || nextCode,
-      name: row?.name || "",
+      code: row?.code || "",
+      name: initialName,
       description: row?.description && row.description !== "—" ? row.description : "",
       order: row?.order ?? (master.rows.length + 1) * 10,
       color: row?.color || "#3B82F6",
       icon: (row?.meta?.icon as string) || "",
       isDefault: Boolean(row?.isDefault),
       status: row?.status || "Active",
-      mainAreas,
-      referencePerson: row?.meta?.referencePerson || "",
-      referencePhone: row?.meta?.referencePhone || "",
-      meta: { ...(row?.meta || {}) },
+      mainAreas: master.key === "location" ? mainAreas : undefined,
+      referencePerson: master.kind === "leadSource" ? (row?.meta?.referencePerson || "") : undefined,
+      referencePhone: master.kind === "leadSource" ? (row?.meta?.referencePhone || "") : undefined,
+      meta: initialMeta,
       images: row?.images || [],
     };
   };
@@ -1993,7 +2030,11 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
   };
 
   const handleSave = async () => {
-    if (!formData.name.trim()) {
+    let finalName = formData.name.trim();
+    if (!finalName && master.kind === "paymentMode") {
+      finalName = (formData.meta?.paymentType as string) || "Cash";
+    }
+    if (!finalName) {
       toast.error("Please enter a name");
       return;
     }
@@ -2004,22 +2045,25 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
         desc = `Covers: ${formData.mainAreas.join(", ")}`;
       }
       await onSave({
-        code: formData.code.trim(),
-        name: formData.name.trim(),
+        code: isEdit && formData.code.trim() ? formData.code.trim() : undefined,
+        name: finalName,
         description: desc,
         order: formData.order !== undefined && formData.order !== null && !isNaN(Number(formData.order)) ? Number(formData.order) : 10,
         color: formData.color,
         isDefault: Boolean(formData.isDefault),
         status: formData.status,
-        mainAreas: formData.mainAreas,
-        referencePerson: formData.referencePerson,
-        referencePhone: formData.referencePhone,
+        mainAreas: master.key === "location" ? formData.mainAreas : undefined,
+        referencePerson: master.kind === "leadSource" ? formData.referencePerson : undefined,
+        referencePhone: master.kind === "leadSource" ? formData.referencePhone : undefined,
         meta: {
           ...formData.meta,
-          icon: formData.icon,
-          ...(formData.mainAreas ? { mainAreas: formData.mainAreas } : {}),
-          ...(formData.referencePerson ? { referencePerson: formData.referencePerson } : {}),
-          ...(formData.referencePhone ? { referencePhone: formData.referencePhone } : {}),
+          ...(master.kind === "paymentMode" ? {
+            paymentType: formData.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(finalName) ? finalName : "Cash"),
+          } : {}),
+          ...(formData.icon ? { icon: formData.icon } : {}),
+          ...(master.key === "location" && formData.mainAreas ? { mainAreas: formData.mainAreas } : {}),
+          ...(master.kind === "leadSource" && formData.referencePerson ? { referencePerson: formData.referencePerson } : {}),
+          ...(master.kind === "leadSource" && formData.referencePhone ? { referencePhone: formData.referencePhone } : {}),
         },
         images: formData.images,
       });
@@ -2121,20 +2165,20 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
               {master.kind === "supplier" && <SupplierForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
               {master.kind === "warranty" && <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
               {master.kind === "serviceType" && <ServiceTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "designation" && <DesignationForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "customerCategory" && <CustomerCategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "customerType" && <CustomerTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "customerTag" && <CustomerTagForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "leadSource" && <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "leadStatus" && <LeadStatusForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "brand" && <BrandForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "uom" && <UomForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "employeeRole" && <EmployeeRoleForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "skill" && <SkillForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "warrantyType" && <WarrantyTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "stockAdjustmentReason" && <StockAdjustmentReasonForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "expenseCategory" && <ExpenseCategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "color" && <ColorForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
+              {master.kind === "designation" && <DesignationForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "customerCategory" && <CustomerCategoryForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "customerType" && <CustomerTypeForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "customerTag" && <CustomerTagForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "leadSource" && <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "leadStatus" && <LeadStatusForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "brand" && <BrandForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "uom" && <UomForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "employeeRole" && <EmployeeRoleForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "skill" && <SkillForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "warrantyType" && <WarrantyTypeForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "stockAdjustmentReason" && <StockAdjustmentReasonForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "expenseCategory" && <ExpenseCategoryForm row={row} master={master} formData={formData} updateField={updateField} />}
+              {master.kind === "color" && <ColorForm row={row} master={master} formData={formData} updateField={updateField} />}
             </div>
           )}
         </div>
@@ -2185,6 +2229,30 @@ function ToggleRow({
   );
 }
 
+function MasterCodeField({ code, isEdit }: { code?: string; isEdit?: boolean }) {
+  const hasCode = Boolean(isEdit && code && code !== "Auto-generated");
+
+  return (
+    <Field label="Code">
+      <div className="relative">
+        <Input
+          value={hasCode ? code : "Auto-generated"}
+          disabled
+          className="bg-muted/50 font-mono cursor-not-allowed text-muted-foreground pr-14"
+        />
+        {!hasCode && (
+          <Badge
+            variant="secondary"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20 pointer-events-none"
+          >
+            Auto
+          </Badge>
+        )}
+      </div>
+    </Field>
+  );
+}
+
 function GenericBasicsForm({
   master,
   row,
@@ -2203,14 +2271,7 @@ function GenericBasicsForm({
   return (
     <Section title="Basics" hint="Required for every master entry">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label={isDiscount ? "Discount Name" : "Name"} required>
           <Input
             placeholder={`New ${shortName(master).toLowerCase()}`}
@@ -2319,13 +2380,7 @@ function ProductBasicsForm({
               onChange={(e) => updateMeta("sku", e.target.value)}
             />
           </Field>
-          <Field label="Code" required>
-            <Input
-              value={formData.code}
-              disabled
-              className="bg-muted/50 font-mono cursor-not-allowed"
-            />
-          </Field>
+          <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         </div>
         <Field label={(master.kind as string) === "sparePart" ? "Spare part name" : "Product name"} required>
           <Input
@@ -3052,24 +3107,22 @@ function PaymentModeFormLayout({
   updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
   updateMeta: (key: string, value: any) => void;
 }) {
-  const paymentType = (["Cash", "UPI", "Bank", "Card"].includes(formData.name) ? formData.name : "Cash") as "Cash" | "UPI" | "Bank" | "Card";
+  const currentPaymentType = (formData.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(formData.name) ? formData.name : "Cash")) as "Cash" | "UPI" | "Bank" | "Card";
 
   return (
     <div className="space-y-6">
       <Section title="Basics" hint="Configure core payment mode parameters">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="Code" required>
-            <Input
-              placeholder="AUTO-GEN"
-              value={formData.code}
-              disabled
-              className="bg-muted/50 font-mono cursor-not-allowed"
-            />
-          </Field>
+          <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
           <Field label="Payment Type" required>
             <Select
-              value={paymentType}
-              onValueChange={(val) => updateField("name", val)}
+              value={currentPaymentType}
+              onValueChange={(val) => {
+                updateMeta("paymentType", val);
+                if (!formData.name || ["Cash", "UPI", "Bank", "Card"].includes(formData.name)) {
+                  updateField("name", val);
+                }
+              }}
             >
               <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
               <SelectContent>
@@ -3090,11 +3143,11 @@ function PaymentModeFormLayout({
           </Field>
         </div>
 
-        <Field label="Name (Optional)">
+        <Field label="Payment Mode Name" required hint="Display name for invoices, bills, and payment records">
           <Input
-            placeholder="e.g. HDFC Current Account"
-            value={formData.meta?.nameOptional || ""}
-            onChange={(e) => updateMeta("nameOptional", e.target.value)}
+            placeholder="e.g. Cash, Store UPI, HDFC Current Account, POS Terminal"
+            value={formData.name}
+            onChange={(e) => updateField("name", e.target.value)}
           />
         </Field>
 
@@ -3144,7 +3197,7 @@ function PaymentModeFormLayout({
       </Section>
 
       <Section title="Payment configuration" hint="Define pricing, accounting, and integration details">
-        {paymentType === "Cash" && (
+        {currentPaymentType === "Cash" && (
           <div className="grid grid-cols-1 gap-3">
             <Field label="Currency" required>
               <Select
@@ -3153,14 +3206,16 @@ function PaymentModeFormLayout({
               >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  {["INR", "USD", "AED", "EUR"].map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>
           </div>
         )}
 
-        {paymentType === "UPI" && (
+        {currentPaymentType === "UPI" && (
           <div className="grid grid-cols-2 gap-3">
             <Field label="Currency" required>
               <Select
@@ -3169,7 +3224,9 @@ function PaymentModeFormLayout({
               >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  {["INR", "USD", "AED", "EUR"].map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>
@@ -3183,7 +3240,7 @@ function PaymentModeFormLayout({
           </div>
         )}
 
-        {paymentType === "Bank" && (
+        {currentPaymentType === "Bank" && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Currency" required>
@@ -3193,7 +3250,9 @@ function PaymentModeFormLayout({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    {["INR", "USD", "AED", "EUR"].map((c) => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </Field>
@@ -3224,7 +3283,7 @@ function PaymentModeFormLayout({
           </div>
         )}
 
-        {paymentType === "Card" && (
+        {currentPaymentType === "Card" && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Currency" required>
@@ -3234,7 +3293,9 @@ function PaymentModeFormLayout({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["INR", "USD", "AED", "EUR"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    {["INR", "USD", "AED", "EUR"].map((c) => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </Field>
@@ -3245,7 +3306,9 @@ function PaymentModeFormLayout({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["Razorpay", "Stripe", "Cashfree", "—"].map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                    {["Razorpay", "Stripe", "Cashfree", "—"].map((g) => (
+                      <SelectItem key={g} value={g}>{g}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </Field>
@@ -3262,16 +3325,22 @@ function PaymentModeFormLayout({
               <Field label="Ledger account">
                 <Input
                   placeholder="e.g. HDFC 4421"
-                  value={formData.meta?.account || ""}
-                  onChange={(e) => updateMeta("account", e.target.value)}
+                  value={formData.meta?.ledgerAccount || formData.meta?.account || ""}
+                  onChange={(e) => {
+                    updateMeta("ledgerAccount", e.target.value);
+                    updateMeta("account", e.target.value);
+                  }}
                 />
               </Field>
             </div>
             <div className="my-1">
               <ToggleRow
                 label="Instant settlement"
-                checked={formData.meta?.instant ?? true}
-                onCheckedChange={(checked) => updateMeta("instant", checked)}
+                checked={formData.meta?.instantSettlement ?? formData.meta?.instant ?? true}
+                onCheckedChange={(checked) => {
+                  updateMeta("instantSettlement", checked);
+                  updateMeta("instant", checked);
+                }}
               />
             </div>
           </div>
@@ -3347,14 +3416,7 @@ function AmcPlanForm({
   return (
     <Section title="AMC Plan Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="AMC Plan Name" required>
           <Input
             placeholder="e.g. Gold — 4 Visits/yr"
@@ -3377,15 +3439,16 @@ function AmcPlanForm({
           <Input
             type="number"
             value={formData.meta?.visits ?? ""}
-            onChange={(e) => updateMeta("visits", Number(e.target.value))}
+            onChange={(e) => updateMeta("visits", e.target.value === "" ? undefined : Number(e.target.value))}
             placeholder="e.g. 4"
           />
         </Field>
         <Field label="Price (₹)" required>
           <Input
             type="number"
-            value={formData.meta?.price ?? 4800}
-            onChange={(e) => updateMeta("price", Number(e.target.value))}
+            value={formData.meta?.price !== undefined && formData.meta?.price !== null && formData.meta?.price !== "" ? formData.meta.price : ""}
+            onChange={(e) => updateMeta("price", e.target.value === "" ? undefined : Number(e.target.value))}
+            placeholder="Enter amount"
           />
         </Field>
       </div>
@@ -3393,10 +3456,10 @@ function AmcPlanForm({
       <div className="grid grid-cols-2 gap-3">
         <Field label="Validity" required>
           <Select
-            value={formData.meta?.validityMonths ? String(formData.meta.validityMonths) : "12"}
+            value={formData.meta?.validityMonths ? String(formData.meta.validityMonths) : undefined}
             onValueChange={(val) => updateMeta("validityMonths", Number(val))}
           >
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="Select validity" /></SelectTrigger>
             <SelectContent>
               {validityOptions.map(opt => (
                 <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
@@ -3406,10 +3469,10 @@ function AmcPlanForm({
         </Field>
         <Field label="Coverage" required>
           <Select
-            value={formData.meta?.coverage || "Labor"}
+            value={formData.meta?.coverage || undefined}
             onValueChange={(val) => updateMeta("coverage", val)}
           >
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="Select coverage" /></SelectTrigger>
             <SelectContent>
               {["Spare Parts", "Labor", "Both"].map(c => (
                 <SelectItem key={c} value={c}>{c}</SelectItem>
@@ -3427,14 +3490,6 @@ function AmcPlanForm({
           onChange={(e) => updateField("description", e.target.value)}
         />
       </Field>
-
-      <div className="my-2 border rounded-md p-3 bg-muted/10">
-        <ToggleRow
-          label="Include parts under warranty"
-          checked={formData.meta?.includeUnderWarranty ?? true}
-          onCheckedChange={(checked) => updateMeta("includeUnderWarranty", checked)}
-        />
-      </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Color">
@@ -3460,6 +3515,15 @@ function AmcPlanForm({
             onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
           />
         </div>
+      </div>
+
+      <div className="my-1">
+        <ToggleRow
+          label="Set as default"
+          hint="Auto-selected in every new contract form"
+          checked={formData.isDefault}
+          onCheckedChange={(checked) => updateField("isDefault", checked)}
+        />
       </div>
     </Section>
   );
@@ -3557,14 +3621,7 @@ function LocationForm({
   return (
     <Section title="Zone & Main Area Configuration" hint="Configure service territories and zones">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Zone" required>
           <Input
             placeholder="e.g. North Zone"
@@ -3681,14 +3738,7 @@ function CategoryForm({
   return (
     <Section title="Product Category Configuration">
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Category Name" required>
           <Input
             placeholder="e.g. Water Purifier"
@@ -3700,7 +3750,7 @@ function CategoryForm({
 
       <Field label="HSN code">
         <Input
-          value={formData.meta?.hsn || "8421"}
+          value={formData.meta?.hsn ?? ""}
           onChange={(e) => updateMeta("hsn", e.target.value)}
           placeholder="e.g. 8421"
         />
@@ -3762,14 +3812,7 @@ function SupplierForm({
   return (
     <Section title="Supplier Information">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Supplier Name" required>
           <Input
             placeholder="e.g. A-1 Purifier Spares"
@@ -3905,14 +3948,7 @@ function WarrantyForm({
   return (
     <Section title="Warranty Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Warranty Name" required>
           <Input
             placeholder="e.g. Standard 1 Year"
@@ -3933,10 +3969,10 @@ function WarrantyForm({
       <div className="grid grid-cols-2 gap-3">
         <Field label="Duration Warranty" required>
           <Select
-            value={formData.meta?.duration || "1 year"}
+            value={formData.meta?.duration || undefined}
             onValueChange={(val) => updateMeta("duration", val)}
           >
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="Select duration" /></SelectTrigger>
             <SelectContent>
               {durations.map((d) => (
                 <SelectItem key={d} value={d}>{d}</SelectItem>
@@ -3946,10 +3982,10 @@ function WarrantyForm({
         </Field>
         <Field label="Warranty Category" required>
           <Select
-            value={formData.meta?.coverage || "parts plus labor"}
+            value={formData.meta?.coverage || undefined}
             onValueChange={(val) => updateMeta("coverage", val)}
           >
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="Select warranty category" /></SelectTrigger>
             <SelectContent>
               {["parts only", "labor only", "parts plus labor"].map((c) => (
                 <SelectItem key={c} value={c}>{c}</SelectItem>
@@ -3962,10 +3998,10 @@ function WarrantyForm({
       <div className="grid grid-cols-2 gap-3">
         <Field label="Service Visit (Optional)">
           <Select
-            value={formData.meta?.visits ? String(formData.meta.visits) : "none"}
-            onValueChange={(val) => updateMeta("visits", val === "none" ? 0 : Number(val))}
+            value={formData.meta?.visits !== undefined && formData.meta?.visits !== null && formData.meta?.visits !== "" ? String(formData.meta.visits) : undefined}
+            onValueChange={(val) => updateMeta("visits", val === "none" || val === "" ? undefined : Number(val))}
           >
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="Select service visit" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">No free visits</SelectItem>
               {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((v) => (
@@ -4030,14 +4066,7 @@ function ServiceTypeForm({
   return (
     <Section title="Service Type Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Service Name" required>
           <Input
             placeholder="e.g. Standard Installation"
@@ -4115,14 +4144,7 @@ function DesignationForm({
   return (
     <Section title="Designation Details">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Designation Name" required>
           <Input
             placeholder="e.g. Sales Manager"
@@ -4194,14 +4216,7 @@ function CustomerCategoryForm({
   return (
     <Section title="Customer Category Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Category Name" required>
           <Input
             placeholder="e.g. Corporate"
@@ -4279,14 +4294,7 @@ function CustomerTypeForm({
   return (
     <Section title="Customer Type Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Customer Type Name" required>
           <Input
             placeholder="e.g. Dealer"
@@ -4364,14 +4372,7 @@ function CustomerTagForm({
   return (
     <Section title="Customer Tag Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Customer Tag Name" required>
           <Input
             placeholder="e.g. VIP"
@@ -4449,14 +4450,7 @@ function LeadSourceForm({
   return (
     <Section title="Lead Source Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Lead Source Name" required>
           <Input
             placeholder="e.g. Referral"
@@ -4551,14 +4545,7 @@ function LeadStatusForm({
   return (
     <Section title="Lead Status Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Lead Status Name" required>
           <Input
             placeholder="e.g. Qualified"
@@ -4636,14 +4623,7 @@ function BrandForm({
   return (
     <Section title="Brand Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Brand Name" required>
           <Input
             placeholder="e.g. Kent"
@@ -4721,14 +4701,7 @@ function UomForm({
   return (
     <Section title="Unit of Measure Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Unit Name" required>
           <Input
             placeholder="e.g. PCS"
@@ -4818,14 +4791,7 @@ function BarcodeForm({
     <div className="space-y-4">
       <Section title="Barcode Settings" hint="Configure barcode values for this inventory item">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="Code" required>
-            <Input
-              placeholder="AUTO-GEN"
-              value={formData.code}
-              disabled
-              className="bg-muted/50 font-mono cursor-not-allowed"
-            />
-          </Field>
+          <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
           <Field label="Product / Spare Name" required>
             <Input
               placeholder="e.g. RO Membrane 100 GPD"
@@ -4918,14 +4884,7 @@ function SparePartBasicsForm({
               onChange={(e) => updateMeta("sku", e.target.value)}
             />
           </Field>
-          <Field label="Code" required>
-            <Input
-              placeholder="AUTO-GEN"
-              value={formData.code}
-              disabled
-              className="bg-muted/50 font-mono cursor-not-allowed"
-            />
-          </Field>
+          <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         </div>
         <Field label="Spare Part Name" required>
           <Input
@@ -5101,14 +5060,7 @@ function EmployeeRoleForm({
   return (
     <Section title="Employee Role Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Role" required>
           <Input
             placeholder="e.g. Sales Executive"
@@ -5180,14 +5132,7 @@ function SkillForm({
   return (
     <Section title="Technician Skill Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Expert in" required>
           <Input
             placeholder="e.g. RO Certified"
@@ -5259,14 +5204,7 @@ function WarrantyTypeForm({
   return (
     <Section title="Warranty Type Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Warranty Type" required>
           <Input
             placeholder="e.g. Manufacturer"
@@ -5338,14 +5276,7 @@ function StockAdjustmentReasonForm({
   return (
     <Section title="Stock Adjustment Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Adjustment Type" required>
           <Input
             placeholder="e.g. Damaged"
@@ -5417,14 +5348,7 @@ function ExpenseCategoryForm({
   return (
     <Section title="Expense Category Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Expense Type" required>
           <Input
             placeholder="e.g. Travel"
@@ -5496,14 +5420,7 @@ function ColorForm({
   return (
     <Section title="Color Configuration">
       <div className="grid grid-cols-3 gap-3">
-        <Field label="Code" required>
-          <Input
-            placeholder="AUTO-GEN"
-            value={formData.code}
-            disabled
-            className="bg-muted/50 font-mono cursor-not-allowed"
-          />
-        </Field>
+        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="Color Name" required>
           <Input
             placeholder="e.g. Matte Black"

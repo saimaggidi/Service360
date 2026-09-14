@@ -365,7 +365,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                     </div>
                   </div>
 
-                  {/* <Button
+                  <Button
                     type="submit"
                     disabled={isRegSubmitting}
                     className="w-full h-10 mt-2 font-bold bg-primary hover:bg-primary/90 text-primary-foreground text-xs shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.99]"
@@ -381,7 +381,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                         <ArrowRight className="h-4 w-4" />
                       </>
                     )}
-                  </Button> */}
+                  </Button>
 
                   <div className="text-center pt-1">
                     <button
