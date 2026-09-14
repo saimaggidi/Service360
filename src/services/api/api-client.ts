@@ -69,7 +69,8 @@ class ApiClient {
       // In local development, always route through local origin so Vite proxy handles the request without CORS issues
       base = window.location.origin;
     } else {
-      base = this.baseUrl?.trim() || (typeof window !== "undefined" ? window.location.origin : "https://service-api.paychey.in");
+      // In production / live environments (e.g. Vercel), route directly to the backend API
+      base = this.baseUrl?.trim() || "https://service-api.paychey.in";
     }
     base = base.replace(/\/+$/, "");
 
