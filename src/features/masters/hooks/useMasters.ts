@@ -32,47 +32,62 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
   const activeKeyRef = useRef(activeMasterKey);
   activeKeyRef.current = activeMasterKey;
 
-  // Initialize cache for current master key if not already cached
-  if (!cacheRef.current[activeMasterKey] && options.initialFallbackRows) {
-    cacheRef.current[activeMasterKey] = cloneRows(options.initialFallbackRows);
-  }
-
-  const [rows, setRows] = useState<MasterRow[]>(() => {
-    return cacheRef.current[activeMasterKey] || cloneRows(options.initialFallbackRows) || [];
-  });
-  const [counts, setCounts] = useState<MasterCounts | null>(() => {
-    const initialRows = cacheRef.current[activeMasterKey] || options.initialFallbackRows || [];
-    return countsCacheRef.current[activeMasterKey] || mastersService.getCountsLocal(initialRows);
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalElements, setTotalElements] = useState(
-    () => cacheRef.current[activeMasterKey]?.length || options.initialFallbackRows?.length || 0
-  );
-  const [page, setPage] = useState(options.page || 1);
-  const [pageSize, setPageSize] = useState(options.limit || 10);
-  const [searchQuery, setSearchQueryState] = useState("");
-
   const isApi = mastersService.isApiResource(activeMasterKey);
   const resourceKey = mastersService.getResourceKey(activeMasterKey);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Sync cache if options.initialFallbackRows changes and cache is still empty
+  // Initialize cache for current master key if not already cached (purely local masters only)
+  if (!cacheRef.current[activeMasterKey] && options.initialFallbackRows && !isApi) {
+    cacheRef.current[activeMasterKey] = cloneRows(options.initialFallbackRows);
+  }
+
+  const [rows, setRows] = useState<MasterRow[]>(() => {
+    if (cacheRef.current[activeMasterKey]) return cacheRef.current[activeMasterKey];
+    if (!isApi) return cloneRows(options.initialFallbackRows) || [];
+    return [];
+  });
+  const [counts, setCounts] = useState<MasterCounts | null>(() => {
+    if (countsCacheRef.current[activeMasterKey]) return countsCacheRef.current[activeMasterKey];
+    if (!isApi) {
+      const initialRows = options.initialFallbackRows || [];
+      return mastersService.getCountsLocal(initialRows);
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalElements, setTotalElements] = useState(() => {
+    if (countsCacheRef.current[activeMasterKey]?.total !== undefined) {
+      return countsCacheRef.current[activeMasterKey].total;
+    }
+    if (cacheRef.current[activeMasterKey]) return cacheRef.current[activeMasterKey].length;
+    if (!isApi) return options.initialFallbackRows?.length || 0;
+    return 0;
+  });
+  const [page, setPage] = useState(options.page || 1);
+  const [pageSize, setPageSize] = useState(options.limit || 10);
+  const [searchQuery, setSearchQueryState] = useState("");
+
+  // Sync cache if options.initialFallbackRows changes for non-API master
   useEffect(() => {
-    if (options.initialFallbackRows && !cacheRef.current[activeMasterKey]) {
+    if (!isApi && options.initialFallbackRows && !cacheRef.current[activeMasterKey]) {
       cacheRef.current[activeMasterKey] = cloneRows(options.initialFallbackRows);
     }
-  }, [activeMasterKey, options.initialFallbackRows]);
+  }, [activeMasterKey, options.initialFallbackRows, isApi]);
+
+  const prevMasterRef = useRef(activeMasterKey);
 
   /**
    * Safe data loader with race condition guard, server sync, counts fetch, and local fallback
    */
   const loadData = useCallback(
-    async (currentPage = page, query = searchQuery, signal?: AbortSignal) => {
-      const currentMaster = activeMasterKey;
+    async (currentPage: number, query: string, signal?: AbortSignal) => {
+      const currentMaster = activeKeyRef.current;
+      const currentIsApi = mastersService.isApiResource(currentMaster);
+      const currentResourceKey = mastersService.getResourceKey(currentMaster);
 
-      if (!isApi || !resourceKey) {
+      if (!currentIsApi || !currentResourceKey) {
         // Purely local master
         const cached = cacheRef.current[currentMaster] || cloneRows(options.initialFallbackRows) || [];
         const sortedLocal = [...cached].sort((a, b) => (a.order ?? 10) - (b.order ?? 10));
@@ -109,7 +124,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       try {
         const [listResult, countsResult] = await Promise.allSettled([
           mastersService.list(
-            resourceKey,
+            currentResourceKey,
             {
               page: currentPage,
               limit: pageSize,
@@ -117,7 +132,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
             },
             { signal }
           ),
-          mastersService.getCounts(resourceKey, { signal }),
+          mastersService.getCounts(currentResourceKey, { signal }),
         ]);
 
         // Guard against race conditions if user switched tabs while in-flight
@@ -167,7 +182,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
 
         const message = err?.message || "Failed to load master records from API";
         setError(message);
-        console.warn(`[MastersAPI] Resource ${resourceKey} fetch error, using isolated cache:`, err);
+        console.warn(`[MastersAPI] Resource ${currentResourceKey} fetch error, using isolated cache:`, err);
 
         // Fallback to isolated cache for current master
         const cached = cacheRef.current[currentMaster] || cloneRows(options.initialFallbackRows) || [];
@@ -197,59 +212,63 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
       }
     },
-    [activeMasterKey, isApi, resourceKey, page, pageSize, searchQuery, options.initialFallbackRows]
+    [pageSize, options.initialFallbackRows]
   );
 
-  // Tab switch handler: Immediately reset state to the new master's isolated cache
+  // Unified data loading effect handling both tab switching and pagination/search changes cleanly
   useEffect(() => {
-    // 1. Abort any previous master's ongoing network request
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
 
-    // 2. Immediately isolate state to the current master
-    const currentCached = cacheRef.current[activeMasterKey] || cloneRows(options.initialFallbackRows) || [];
-    setRows(currentCached);
-    setTotalElements(currentCached.length);
-    setCounts(countsCacheRef.current[activeMasterKey] || mastersService.getCountsLocal(currentCached));
-    setTotalPages(1);
-    setPage(1);
-    setSearchQueryState("");
-    setError(null);
-    setLoading(Boolean(isApi && resourceKey));
-
-    // 3. Launch data load for new master
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    const timer = setTimeout(() => {
+    const isTabSwitch = prevMasterRef.current !== activeMasterKey;
+
+    if (isTabSwitch) {
+      prevMasterRef.current = activeMasterKey;
+
+      if (cacheRef.current[activeMasterKey]) {
+        const currentCached = cacheRef.current[activeMasterKey];
+        setRows(currentCached);
+        setTotalElements(countsCacheRef.current[activeMasterKey]?.total ?? currentCached.length);
+        setCounts(countsCacheRef.current[activeMasterKey] || mastersService.getCountsLocal(currentCached));
+      } else if (!isApi) {
+        const fallback = cloneRows(options.initialFallbackRows) || [];
+        setRows(fallback);
+        setTotalElements(fallback.length);
+        setCounts(mastersService.getCountsLocal(fallback));
+      } else {
+        setRows([]);
+        setTotalElements(0);
+        setCounts(null);
+      }
+
+      setTotalPages(1);
+      setPage(1);
+      setSearchQueryState("");
+      setError(null);
+      setLoading(Boolean(isApi && resourceKey));
+
       loadData(1, "", controller.signal);
-    }, 100);
 
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [activeMasterKey]);
-
-  // Handle page or search query changes on the active master
-  useEffect(() => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
+      return () => {
+        controller.abort();
+      };
     }
 
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
+    // Debounce search query changes; execute page/pageSize changes immediately
+    const delay = searchQuery ? 200 : 0;
     const timer = setTimeout(() => {
       loadData(page, searchQuery, controller.signal);
-    }, 150);
+    }, delay);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [page, pageSize, searchQuery, loadData]);
+  }, [activeMasterKey, page, pageSize, searchQuery, isApi, resourceKey, loadData, options.initialFallbackRows]);
 
   /**
    * Set search query with automatic page reset to 1
@@ -530,35 +549,54 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
 }
 
 /**
- * Hook to fetch and aggregate counts for all registered master API resources
+ * Hook to fetch and aggregate row counts for every master table via GET /api/masters/counts
  */
 export function useAllMasterCounts() {
-  const [countsMap, setCountsMap] = useState<Record<string, MasterCounts>>({});
+  const [countsMap, setCountsMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
 
-  const fetchAllCounts = useCallback(async () => {
+  const fetchAllCounts = useCallback(async (forceRefresh = false) => {
     setLoading(true);
-    const uniqueResources = Array.from(new Set(Object.values(MASTER_KEY_TO_RESOURCE)));
-    const results: Record<string, MasterCounts> = {};
-
-    await Promise.allSettled(
-      uniqueResources.map(async (res) => {
-        try {
-          const c = await mastersService.getCounts(res);
-          results[res] = c;
-        } catch {
-          // ignore individual unmapped/offline resources
-        }
-      })
-    );
-
-    setCountsMap(results);
-    setLoading(false);
+    try {
+      const data = await mastersService.getAllCounts({ forceRefresh });
+      const map: Record<string, number> = {};
+      data?.forEach(({ resource, tableName, count }) => {
+        const val = Number(count) || 0;
+        if (resource) map[resource] = val;
+        if (tableName) map[tableName] = val;
+      });
+      setCountsMap(map);
+    } catch (err) {
+      console.warn("[MastersAPI] Failed to fetch /api/masters/counts:", err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    fetchAllCounts();
+    fetchAllCounts(false);
   }, [fetchAllCounts]);
 
-  return { countsMap, loading, refreshAllCounts: fetchAllCounts };
+  const getCount = useCallback(
+    (key: string, fallback = 0) =>
+      countsMap[key] ?? countsMap[MASTER_KEY_TO_RESOURCE[key] ?? ""] ?? fallback,
+    [countsMap]
+  );
+
+  const setCount = useCallback((key: string, count: number) => {
+    setCountsMap((prev) => {
+      const next = { ...prev, [key]: count };
+      const res = MASTER_KEY_TO_RESOURCE[key];
+      if (res) next[res] = count;
+      return next;
+    });
+  }, []);
+
+  return {
+    countsMap,
+    loading,
+    getCount,
+    setCount,
+    refreshAllCounts: () => fetchAllCounts(true),
+  };
 }

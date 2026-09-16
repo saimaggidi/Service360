@@ -5,6 +5,7 @@ import type {
   MasterRecord,
   MasterListResult,
   MasterCounts,
+  MasterTableCount,
   CreateMasterInput,
   UpdateMasterInput,
   MasterAuditRecord,
@@ -23,6 +24,8 @@ export interface MasterRow {
   createdAt: string;
   updatedAt: string;
   mainAreas?: string[];
+  referencePerson?: string;
+  referencePhone?: string;
   meta?: Record<string, any>;
   images?: string[];
 }
@@ -495,6 +498,9 @@ export function masterRowToApiInput(
 
 class MastersService {
   private repo = new StorageRepository<MasterRow>("system_masters", []);
+  private allCountsInFlight: Promise<MasterTableCount[]> | null = null;
+  private allCountsCache: { data: MasterTableCount[]; timestamp: number } | null = null;
+  private resourceCountsInFlight: Record<string, Promise<MasterCounts> | undefined> = {};
 
   /**
    * Checks if a master key corresponds to a backend REST resource
@@ -571,14 +577,53 @@ class MastersService {
   }
 
   /**
+   * GET /api/masters/counts
+   * Aggregate row counts across all master tables with in-flight deduplication & 5s cache.
+   */
+  public async getAllCounts(
+    options?: { signal?: AbortSignal; forceRefresh?: boolean }
+  ): Promise<MasterTableCount[]> {
+    if (!options?.forceRefresh) {
+      if (this.allCountsCache && Date.now() - this.allCountsCache.timestamp < 5000) {
+        return this.allCountsCache.data;
+      }
+      if (this.allCountsInFlight) return this.allCountsInFlight;
+    }
+
+    this.allCountsInFlight = apiClient
+      .get<MasterTableCount[]>("/api/masters/counts", undefined, options)
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        this.allCountsCache = { data: list, timestamp: Date.now() };
+        return list;
+      })
+      .finally(() => {
+        this.allCountsInFlight = null;
+      });
+
+    return this.allCountsInFlight;
+  }
+
+  /**
    * GET /api/masters/{resource}/counts
    * Fetches aggregate total, active, inactive, and default counts for a master resource
    */
   public async getCounts(
     resource: MasterResourceKey,
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; forceRefresh?: boolean }
   ): Promise<MasterCounts> {
-    return apiClient.get<MasterCounts>(`/api/masters/${resource}/counts`, undefined, options);
+    if (!options?.forceRefresh && this.resourceCountsInFlight[resource]) {
+      return this.resourceCountsInFlight[resource]!;
+    }
+
+    const promise = apiClient
+      .get<MasterCounts>(`/api/masters/${resource}/counts`, undefined, options)
+      .finally(() => {
+        delete this.resourceCountsInFlight[resource];
+      });
+
+    this.resourceCountsInFlight[resource] = promise;
+    return promise;
   }
 
   /**
