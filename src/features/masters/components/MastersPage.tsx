@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useMasters } from "../hooks/useMasters";
+import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import {
@@ -585,6 +585,12 @@ export function MastersPage() {
     initialFallbackRows: active?.rows || [],
   });
 
+  const {
+    getCount,
+    refreshAllCounts,
+    loading: countsLoading,
+  } = useAllMasterCounts();
+
   const filteredGroups = useMemo(() => {
     if (!query.trim()) return localGroups;
     const q = query.toLowerCase();
@@ -604,19 +610,21 @@ export function MastersPage() {
         inactiveCount: counts.inactive,
       };
     }
+    const apiCount = getCount(activeKey);
     let act = 0;
     let def = 0;
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].status === "Active") act++;
       if (rows[i].isDefault) def++;
     }
+    const total = apiCount > 0 ? apiCount : totalElements;
     return {
-      totalCount: totalElements,
-      activeCount: act,
+      totalCount: total,
+      activeCount: act || total,
       defaultCount: def,
-      inactiveCount: Math.max(0, totalElements - act),
+      inactiveCount: Math.max(0, total - act),
     };
-  }, [counts, rows, totalElements]);
+  }, [counts, rows, totalElements, getCount, activeKey]);
 
   const handleDownloadTemplate = () => {
     let headers: string[] = ["Code", "Name", "Description", "Status", "IsDefault"];
@@ -686,12 +694,15 @@ export function MastersPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => refresh()}
+            onClick={() => {
+              refresh();
+              refreshAllCounts();
+            }}
             title="Refresh live data"
-            disabled={loading}
+            disabled={loading || countsLoading}
             className="h-8 gap-1.5"
           >
-            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+            <RefreshCw className={cn("h-3.5 w-3.5", (loading || countsLoading) && "animate-spin")} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
           {active.kind !== "tax" && (
@@ -727,39 +738,60 @@ export function MastersPage() {
           </div>
           <div className="max-h-[calc(100dvh-16rem)] overflow-y-auto p-2">
             {filteredGroups.map((g) => (
-              <div key={g.label} className="mb-2">
-                <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div key={g.label} className="mb-3">
+                <div className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground/80">
                   {g.label}
                 </div>
-                <div className="space-y-0.5">
+                <div className="space-y-1">
                   {g.items.map((m) => {
                     const isActive = m.key === activeKey;
                     const isItemApi = mastersService.isApiResource(m.key);
+                    const itemCount = getCount(m.key, isActive ? totalCount : m.rows.length);
                     return (
                       <button
                         key={m.key}
                         onClick={() => setActiveKey(m.key)}
                         className={cn(
-                          "group flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm transition-colors",
-                          isActive ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted/60 text-foreground/80",
+                          "group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-all",
+                          isActive
+                            ? "bg-primary/10 text-primary font-medium shadow-xs"
+                            : "hover:bg-muted/60 text-foreground/80 hover:text-foreground",
                         )}
                       >
                         <span
                           className={cn(
-                            "grid h-7 w-7 shrink-0 place-items-center rounded-md border relative",
-                            isActive ? "bg-primary text-primary-foreground border-primary" : "bg-muted/40 border-transparent",
+                            "grid h-8 w-8 shrink-0 place-items-center rounded-lg border relative transition-colors",
+                            isActive
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-muted/40 border-transparent text-muted-foreground group-hover:text-foreground",
                           )}
                         >
-                          <m.icon className="h-3.5 w-3.5" />
+                          <m.icon className="h-4 w-4" />
                           {isItemApi && (
-                            <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background" title="Connected to API" />
+                            <span
+                              className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background"
+                              title="Connected to API"
+                            />
                           )}
                         </span>
-                        <span className="min-w-0 flex-1 truncate">{m.name.replace(" Master", "")}</span>
-                        <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
-                          {isActive ? totalCount : m.rows.length}
+                        <span className="min-w-0 flex-1 truncate font-medium text-[13px]">{m.name.replace(" Master", "")}</span>
+                        <Badge
+                          variant="secondary"
+                          className={cn(
+                            "h-5 min-w-5 px-1.5 text-[11px] font-semibold rounded-full justify-center border-transparent",
+                            isActive
+                              ? "bg-primary/20 text-primary font-bold"
+                              : "bg-muted/80 text-muted-foreground"
+                          )}
+                        >
+                          {itemCount}
                         </Badge>
-                        <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 opacity-40 transition", isActive && "opacity-100 text-primary")} />
+                        <ChevronRight
+                          className={cn(
+                            "h-3.5 w-3.5 shrink-0 transition-opacity",
+                            isActive ? "opacity-100 text-primary" : "opacity-30 group-hover:opacity-70"
+                          )}
+                        />
                       </button>
                     );
                   })}
@@ -1194,10 +1226,7 @@ function MasterTable({
               {master.kind === "discount" && <th className="px-3 py-2.5 font-medium">Type / Value</th>}
               {master.kind === "discount" && <th className="px-3 py-2.5 font-medium">Applies To</th>}
               {master.kind === "paymentMode" && (
-                <>
-                  <th className="px-3 py-2.5 font-medium">Payment Type</th>
-                  <th className="px-3 py-2.5 font-medium">Payment Details</th>
-                </>
+                <th className="px-3 py-2.5 font-medium">Payment Type</th>
               )}
               {master.kind === "amcPlan" && (
                 <>
@@ -1308,20 +1337,11 @@ function MasterTable({
                   <td className="px-3 py-3 text-sm">{r.meta?.appliesTo}</td>
                 </>)}
                 {master.kind === "paymentMode" && (
-                  <>
-                    <td className="px-3 py-3 text-sm">
-                      <Badge variant="secondary" className="font-semibold text-xs">
-                        {r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash")}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-3 text-xs text-muted-foreground">
-                      {(r.meta?.paymentType || r.name) === "Cash" && `Currency: ${r.meta?.currency || "INR"}`}
-                      {(r.meta?.paymentType || r.name) === "UPI" && `UPI ID: ${r.meta?.upiId || "—"} (${r.meta?.currency || "INR"})`}
-                      {(r.meta?.paymentType || r.name) === "Bank" && `Bank: ${r.meta?.bankName || "—"} · A/C: ${r.meta?.accountNo || "—"} · IFSC: ${r.meta?.ifsc || "—"}`}
-                      {(r.meta?.paymentType || r.name) === "Card" && `Gateway: ${r.meta?.gateway || "—"} · Charge: ${r.meta?.charge ?? 0}%`}
-                      {!["Cash", "UPI", "Bank", "Card"].includes(r.meta?.paymentType || r.name) && (r.description && r.description !== "—" ? r.description : `Currency: ${r.meta?.currency || "INR"}`)}
-                    </td>
-                  </>
+                  <td className="px-3 py-3 text-sm">
+                    <Badge variant="secondary" className="font-semibold text-xs">
+                      {r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash")}
+                    </Badge>
+                  </td>
                 )}
                 {master.kind === "amcPlan" && (
                   <>

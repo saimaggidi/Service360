@@ -150,6 +150,12 @@ export interface MasterCounts {
   default: number;
 }
 
+export interface MasterTableCount {
+  resource: string;
+  tableName: string;
+  count: number;
+}
+
 export interface MasterListResult {
   totalPages: number;
   totalElements: number;
