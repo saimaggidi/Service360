@@ -8,6 +8,7 @@ import {
 } from "../services/masters.service";
 import type { MasterAuditRecord, MasterCounts, MasterResourceKey } from "@/types/masters.types";
 import { toast } from "sonner";
+import { invalidateMasterOptionCache } from "./useMasterOptions";
 export { useMasterOptions } from "./useMasterOptions";
 export type { MasterOptionItem } from "./useMasterOptions";
 
@@ -327,9 +328,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
 
         toast.success(`Created "${newRow.name}" successfully`);
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("masters:updated", { detail: { resource: currentMaster } }));
-        }
+        invalidateMasterOptionCache(currentMaster);
         return newRow;
       }
 
@@ -352,9 +351,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
 
         toast.success(`Created "${newRow.name}" successfully`);
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("masters:updated", { detail: { resource: resourceKey } }));
-        }
+        invalidateMasterOptionCache(resourceKey);
         await loadData(1, searchQuery);
         return newRow;
       } catch (err: any) {
@@ -414,9 +411,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         // Purely local master update
         const updatedRow = applyLocalUpdate();
         toast.success(`Updated "${data.name || "entry"}" successfully`);
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("masters:updated", { detail: { resource: currentMaster } }));
-        }
+        invalidateMasterOptionCache(currentMaster);
         return updatedRow;
       }
 
@@ -448,9 +443,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
 
         const updatedRow = masterRecordToRow(updatedRecord, resourceKey);
         toast.success(`Updated "${updatedRow.name}" successfully`);
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("masters:updated", { detail: { resource: resourceKey } }));
-        }
+        invalidateMasterOptionCache(resourceKey);
 
         // Refresh data from server
         await loadData(page, searchQuery);
@@ -490,9 +483,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       if (!isApi || !resourceKey) {
         applyLocalDelete();
         toast.success(`Deleted "${name || "entry"}"`);
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("masters:updated", { detail: { resource: currentMaster } }));
-        }
+        invalidateMasterOptionCache(currentMaster);
         return true;
       }
 
@@ -500,9 +491,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       if (isMockId) {
         applyLocalDelete();
         toast.success(`Deleted "${name || "entry"}" successfully`);
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("masters:updated", { detail: { resource: resourceKey } }));
-        }
+        invalidateMasterOptionCache(resourceKey);
         return true;
       }
 
@@ -510,9 +499,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       try {
         await mastersService.delete(resourceKey, id);
         toast.success(`Deleted "${name || "entry"}" successfully`);
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("masters:updated", { detail: { resource: resourceKey } }));
-        }
+        invalidateMasterOptionCache(resourceKey);
         await loadData(page, searchQuery);
         return true;
       } catch (err: any) {

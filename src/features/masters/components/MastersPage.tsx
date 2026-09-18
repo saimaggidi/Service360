@@ -20,6 +20,7 @@ import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import { getActiveUser } from "@/lib/permissions";
 import { usersService } from "@/features/users/services/users.service";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
   PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Ruler,
@@ -28,7 +29,7 @@ import {
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
-  Barcode, Printer, Loader2, RefreshCw, Globe, Database,
+  Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown,
   type LucideIcon,
 } from "lucide-react";
 
@@ -2136,7 +2137,32 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
     }
 
     const initialMeta: Record<string, any> = { ...(row?.meta || {}) };
-    let initialName = row?.name || "";
+    if (initialMeta.brand && typeof initialMeta.brand === "object") {
+      initialMeta.brandId = initialMeta.brandId || initialMeta.brand.id;
+      initialMeta.brand = initialMeta.brand.name || initialMeta.brand.label || initialMeta.brand.code || "";
+    }
+    if (initialMeta.category && typeof initialMeta.category === "object") {
+      initialMeta.categoryId = initialMeta.categoryId || initialMeta.category.id;
+      initialMeta.category = initialMeta.category.name || initialMeta.category.label || initialMeta.category.code || "";
+    }
+    if (initialMeta.color && typeof initialMeta.color === "object") {
+      initialMeta.colorId = initialMeta.colorId || initialMeta.color.id;
+      initialMeta.color = initialMeta.color.name || initialMeta.color.color || initialMeta.color.hex || "";
+    }
+    if (initialMeta.warranty && typeof initialMeta.warranty === "object") {
+      initialMeta.warrantyId = initialMeta.warrantyId || initialMeta.warranty.id;
+      initialMeta.warranty = initialMeta.warranty.name || initialMeta.warranty.label || initialMeta.warranty.code || "";
+    }
+    if (initialMeta.warrantyType && typeof initialMeta.warrantyType === "object") {
+      initialMeta.warrantyTypeId = initialMeta.warrantyTypeId || initialMeta.warrantyType.id;
+      initialMeta.warrantyType = initialMeta.warrantyType.name || initialMeta.warrantyType.label || initialMeta.warrantyType.code || "";
+    }
+    if (initialMeta.parentProduct && typeof initialMeta.parentProduct === "object") {
+      initialMeta.parentProductId = initialMeta.parentProductId || initialMeta.parentProduct.id;
+      initialMeta.parentProduct = initialMeta.parentProduct.name || initialMeta.parentProduct.label || initialMeta.parentProduct.code || "";
+    }
+
+    let initialName = typeof row?.name === "object" && row?.name !== null ? ((row.name as any).name || (row.name as any).title || "") : (row?.name || "");
     if (master.kind === "paymentMode") {
       if (!initialMeta.paymentType) {
         initialMeta.paymentType = ["Cash", "UPI", "Bank", "Card"].includes(initialName) ? initialName : "Cash";
@@ -2512,6 +2538,206 @@ function GenericBasicsForm({
   );
 }
 
+interface SearchableOption {
+  id?: string;
+  name: string;
+  code?: string;
+  sku?: string;
+  color?: string;
+  price?: number;
+  [key: string]: any;
+}
+
+function SearchableSelect({
+  value,
+  onChange,
+  options,
+  placeholder = "Select...",
+  searchPlaceholder = "Search...",
+  loading = false,
+  emptyText = "No results found",
+  allowClear = false,
+  className,
+}: {
+  value?: any;
+  onChange: (val: string, option?: SearchableOption) => void;
+  options: SearchableOption[];
+  placeholder?: string;
+  searchPlaceholder?: string;
+  loading?: boolean;
+  emptyText?: string;
+  allowClear?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const rawValStr = useMemo(() => {
+    if (value === undefined || value === null) return "";
+    if (typeof value === "string") return value;
+    if (typeof value === "number" || typeof value === "boolean") return String(value);
+    if (typeof value === "object") {
+      return value.name || value.label || value.title || value.code || value.id || "";
+    }
+    return String(value || "");
+  }, [value]);
+
+  const filtered = useMemo(() => {
+    if (!search.trim()) return options;
+    const q = search.toLowerCase().trim();
+    return options.filter((opt) => {
+      const optName = typeof opt?.name === "string" ? opt.name : (typeof opt?.name === "object" && opt?.name !== null ? (opt.name.name || opt.name.code || "") : String(opt?.name || ""));
+      const optCode = typeof opt?.code === "string" ? opt.code : String(opt?.code || "");
+      const optSku = typeof opt?.sku === "string" ? opt.sku : String(opt?.sku || "");
+      return (
+        optName.toLowerCase().includes(q) ||
+        (optCode && optCode.toLowerCase().includes(q)) ||
+        (optSku && optSku.toLowerCase().includes(q))
+      );
+    });
+  }, [options, search]);
+
+  const selectedOption = useMemo(
+    () =>
+      options.find((opt) => {
+        if (!opt) return false;
+        if (opt.name === rawValStr || opt.id === rawValStr || opt.code === rawValStr) return true;
+        if (typeof value === "object" && value !== null) {
+          if (opt.id && value.id && opt.id === value.id) return true;
+          if (opt.name && value.name && opt.name === value.name) return true;
+          if (opt.code && value.code && opt.code === value.code) return true;
+        }
+        return false;
+      }),
+    [options, rawValStr, value]
+  );
+
+  const displayText = selectedOption?.name ? String(selectedOption.name) : (rawValStr ? String(rawValStr) : placeholder);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className={cn(
+            "w-full justify-between font-normal text-left h-9 px-3 bg-background border-input hover:bg-muted/50",
+            !rawValStr && "text-muted-foreground",
+            className
+          )}
+        >
+          <div className="flex items-center gap-2 truncate flex-1 min-w-0">
+            {selectedOption?.color && (
+              <span
+                className="h-2.5 w-2.5 rounded-full border border-border/60 shrink-0"
+                style={{ backgroundColor: selectedOption.color }}
+              />
+            )}
+            <span className="truncate">{displayText}</span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 ml-2 text-muted-foreground">
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+            ) : (
+              <ChevronsUpDown className="h-3.5 w-3.5 opacity-50" />
+            )}
+          </div>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[220px] p-0 shadow-lg z-[100]" align="start">
+        <div className="p-2 border-b">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="h-8 pl-8 text-xs bg-muted/30 focus-visible:ring-1"
+              autoFocus
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="max-h-[220px] overflow-y-auto p-1 space-y-0.5 text-xs">
+          {allowClear && rawValStr && (
+            <div
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+                setSearch("");
+              }}
+              className="flex items-center justify-between px-2.5 py-1.5 rounded text-muted-foreground hover:bg-muted cursor-pointer transition-colors"
+            >
+              <span>— None / Clear —</span>
+            </div>
+          )}
+          {loading ? (
+            <div className="py-6 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              <span>Loading options...</span>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              {emptyText}
+            </div>
+          ) : (
+            filtered.map((opt) => {
+              const optName = typeof opt?.name === "object" && opt?.name !== null ? (opt.name.name || opt.name.code || "") : String(opt?.name || "");
+              const optSku = typeof opt?.sku === "object" && opt?.sku !== null ? (opt.sku.sku || opt.sku.code || "") : opt?.sku ? String(opt.sku) : undefined;
+              const isSelected =
+                optName === rawValStr ||
+                opt.id === rawValStr ||
+                (selectedOption && (opt.id === selectedOption.id || opt.name === selectedOption.name));
+              return (
+                <div
+                  key={opt.id || optName}
+                  onClick={() => {
+                    onChange(optName, opt);
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                  className={cn(
+                    "flex items-center justify-between px-2.5 py-1.5 rounded cursor-pointer transition-colors text-xs",
+                    isSelected
+                      ? "bg-primary/10 text-primary font-medium"
+                      : "hover:bg-muted text-foreground"
+                  )}
+                >
+                  <div className="flex items-center gap-2 truncate flex-1 min-w-0 mr-2">
+                    {opt.color && (
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-border/60 shrink-0"
+                        style={{ backgroundColor: opt.color }}
+                      />
+                    )}
+                    <span className="truncate">{optName}</span>
+                    {optSku && (
+                      <span className="text-[10px] font-mono text-muted-foreground truncate">
+                        ({optSku})
+                      </span>
+                    )}
+                  </div>
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-primary" />}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function ProductBasicsForm({
   master,
   row,
@@ -2594,47 +2820,34 @@ function ProductBasicsForm({
           {master.kind === "product" && (
             <>
               <Field label="Brand" required>
-                <Select
-                  value={formData.meta?.brand || "Kent"}
-                  onValueChange={(val) => {
+                <SearchableSelect
+                  value={formData.meta?.brand || ""}
+                  placeholder={loadingOptions ? "Loading brands..." : "Select brand"}
+                  searchPlaceholder="Search brand..."
+                  loading={loadingOptions}
+                  options={brands}
+                  onChange={(val, opt) => {
                     updateMeta("brand", val);
-                    const matched = brands.find((b) => b.name === val);
-                    if (matched) updateMeta("brandId", matched.id);
+                    updateMeta("brandId", opt?.id);
                   }}
-                >
-                  <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading brands..." : "Select brand"} /></SelectTrigger>
-                  <SelectContent>
-                    {brands.map((b) => (
-                      <SelectItem key={b.id || b.name} value={b.name}>
-                        <div className="flex items-center gap-2">
-                          {b.color && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />}
-                          <span>{b.name}</span>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </Field>
               <Field label="Category" required>
-                <Select
-                  value={formData.meta?.category || "Water Purifier"}
-                  onValueChange={(val) => {
+                <SearchableSelect
+                  value={formData.meta?.category || ""}
+                  placeholder={loadingOptions ? "Loading categories..." : "Select category"}
+                  searchPlaceholder="Search category..."
+                  loading={loadingOptions}
+                  options={categories}
+                  onChange={(val, opt) => {
                     updateMeta("category", val);
-                    const matched = categories.find((c) => c.name === val);
-                    if (matched) updateMeta("categoryId", matched.id);
+                    updateMeta("categoryId", opt?.id);
                   }}
-                >
-                  <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading categories..." : "Select category"} /></SelectTrigger>
-                  <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id || c.name} value={c.name}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </Field>
               <Field label="Color">
                 <Select
-                  value={formData.meta?.color || "White"}
+                  value={formData.meta?.color || ""}
                   onValueChange={(val) => {
                     updateMeta("color", val);
                     const matched = colors.find((c) => c.name === val);
@@ -2666,17 +2879,13 @@ function ProductBasicsForm({
           )}
           {(master.kind as string) === "sparePart" && (
             <Field label="Parent product" required>
-              <Select
-                value={formData.meta?.parentProduct || "AquaPure X7"}
-                onValueChange={(val) => updateMeta("parentProduct", val)}
-              >
-                <SelectTrigger><SelectValue placeholder="Select parent product" /></SelectTrigger>
-                <SelectContent>
-                  {products.map((p) => (
-                    <SelectItem key={p.id || p.name} value={p.name}>{p.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                value={formData.meta?.parentProduct || ""}
+                placeholder="Select parent product"
+                searchPlaceholder="Search parent product..."
+                options={products}
+                onChange={(val) => updateMeta("parentProduct", val)}
+              />
             </Field>
           )}
         </div>
@@ -2902,15 +3111,65 @@ function ProductSpecsForm({
   formData: MasterFormData;
   updateMeta: (key: string, value: any) => void;
 }) {
-  const { spareParts } = useMasterOptions(["spare-parts"]);
-  const specs = (formData.meta?.specs as Array<[string, string]>) || [["", ""]];
+  const { spareParts, warranties, warrantyTypes, loading: loadingOptions } = useMasterOptions([
+    "spare-parts",
+    "warranties",
+    "warranty-types",
+  ]);
+
+  const rawSpecs = formData.meta?.specs;
+  const specs: Array<[string, string]> = useMemo(() => {
+    if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
+      return rawSpecs.map((item: any) => {
+        if (Array.isArray(item)) {
+          const k = typeof item[0] === "object" && item[0] !== null ? (item[0].name || item[0].key || "") : String(item[0] ?? "");
+          const v = typeof item[1] === "object" && item[1] !== null ? (item[1].name || item[1].value || "") : String(item[1] ?? "");
+          return [k, v] as [string, string];
+        }
+        if (item && typeof item === "object") {
+          return [String(item.key || item.label || item.name || ""), String(item.value || item.val || "")] as [string, string];
+        }
+        return ["", String(item ?? "")] as [string, string];
+      });
+    }
+    if (rawSpecs && typeof rawSpecs === "object") {
+      return Object.entries(rawSpecs).map(([k, v]) => [
+        String(k),
+        typeof v === "object" && v !== null ? String((v as any).name || (v as any).value || "") : String(v ?? "")
+      ] as [string, string]);
+    }
+    return [["", ""]];
+  }, [rawSpecs]);
+
   const setSpecs = (newSpecs: Array<[string, string]>) => updateMeta("specs", newSpecs);
 
   const rawSpares = formData.meta?.spares;
-  const spares: Array<[string, number, number]> = rawSpares && rawSpares.length > 0
-    ? rawSpares
-    : [["", 1, 12]];
+  const spares: Array<[string, number, number]> = useMemo(() => {
+    if (Array.isArray(rawSpares) && rawSpares.length > 0) {
+      return rawSpares.map((sp: any) => {
+        if (Array.isArray(sp)) {
+          const sName = typeof sp[0] === "object" && sp[0] !== null ? (sp[0].name || sp[0].label || sp[0].code || "") : String(sp[0] || "");
+          return [sName, Number(sp[1]) || 1, Number(sp[2]) || 12] as [string, number, number];
+        }
+        if (sp && typeof sp === "object") {
+          const sName = sp.name || sp.sparePartName || sp.label || sp.code || "";
+          return [sName, Number(sp.quantity || sp.qty || 1), Number(sp.warrantyMonths || sp.warranty || 12)] as [string, number, number];
+        }
+        return [String(sp || ""), 1, 12] as [string, number, number];
+      });
+    }
+    return [["", 1, 12]];
+  }, [rawSpares]);
+
   const setSpares = (newSpares: Array<[string, number, number]>) => updateMeta("spares", newSpares);
+
+  const rawWarrantyVal = typeof formData.meta?.warranty === "object" && formData.meta?.warranty !== null
+    ? (formData.meta.warranty.name || formData.meta.warranty.label || formData.meta.warranty.code || "")
+    : (formData.meta?.warranty || (formData.meta?.warrantyMonths ? `${formData.meta.warrantyMonths} Months` : ""));
+
+  const rawWarrantyTypeVal = typeof formData.meta?.warrantyType === "object" && formData.meta?.warrantyType !== null
+    ? (formData.meta.warrantyType.name || formData.meta.warrantyType.label || formData.meta.warrantyType.code || "")
+    : (formData.meta?.warrantyType || "");
 
   return (
     <div className="space-y-4">
@@ -2948,18 +3207,14 @@ function ProductSpecsForm({
           {spares.map((sp, i) => (
             <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
               <Field label="Spare Part">
-                <Select
-                  value={sp[0] || "—"}
-                  onValueChange={(val) => setSpares(spares.map((x, j) => j === i ? [val, x[1], x[2]] : x))}
-                >
-                  <SelectTrigger><SelectValue placeholder="Select spare part" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="—">Select spare part</SelectItem>
-                    {spareParts.map((item) => (
-                      <SelectItem key={item.id || item.name} value={item.name}>{item.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  value={sp[0] || ""}
+                  placeholder="Select spare part"
+                  searchPlaceholder="Search spare part name, SKU..."
+                  options={spareParts}
+                  allowClear
+                  onChange={(val) => setSpares(spares.map((x, j) => (j === i ? [val, x[1], x[2]] : x)))}
+                />
               </Field>
               <Field label="Quantity">
                 <Input
@@ -2996,25 +3251,47 @@ function ProductSpecsForm({
         </div>
       </Section>
 
-      <Section title="Warranty">
+      <Section title="Warranty" hint="Standard coverage duration and classification">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Warranty (months)">
-            <Input
-              type="number"
-              value={formData.meta?.warrantyMonths ?? 12}
-              onChange={(e) => updateMeta("warrantyMonths", Number(e.target.value))}
+          <Field label="Warranty">
+            <SearchableSelect
+              value={rawWarrantyVal}
+              placeholder={loadingOptions ? "Loading warranties..." : "Select warranty"}
+              searchPlaceholder="Search warranty plan..."
+              loading={loadingOptions}
+              options={warranties}
+              allowClear
+              onChange={(val, opt) => {
+                updateMeta("warranty", val);
+                updateMeta("warrantyId", opt?.id);
+                const months = opt?.meta?.warrantyMonths;
+                if (months !== undefined && months !== null) {
+                  updateMeta("warrantyMonths", Number(months));
+                } else if (val) {
+                  const match = val.match(/(\d+)\s*(year|yr|month|mo)/i);
+                  if (match) {
+                    const num = Number(match[1]);
+                    updateMeta("warrantyMonths", match[2].toLowerCase().startsWith("y") ? num * 12 : num);
+                  }
+                } else {
+                  updateMeta("warrantyMonths", undefined);
+                }
+              }}
             />
           </Field>
-          <Field label="Warranty type">
-            <Select
-              value={formData.meta?.warrantyType || "Manufacturer"}
-              onValueChange={(val) => updateMeta("warrantyType", val)}
-            >
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {["Manufacturer", "Extended", "Comprehensive"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}
-              </SelectContent>
-            </Select>
+          <Field label="Warranty Type">
+            <SearchableSelect
+              value={rawWarrantyTypeVal}
+              placeholder={loadingOptions ? "Loading warranty types..." : "Select warranty type"}
+              searchPlaceholder="Search warranty type..."
+              loading={loadingOptions}
+              options={warrantyTypes}
+              allowClear
+              onChange={(val, opt) => {
+                updateMeta("warrantyType", val);
+                updateMeta("warrantyTypeId", opt?.id);
+              }}
+            />
           </Field>
         </div>
       </Section>
@@ -4641,28 +4918,18 @@ function SparePartBasicsForm({
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Brand (Optional)">
-            <Select
+            <SearchableSelect
               value={formData.meta?.brand || ""}
-              onValueChange={(val) => {
-                const finalVal = val === "—" ? "" : val;
-                updateMeta("brand", finalVal);
-                const matched = brands.find((b) => b.name === finalVal);
-                updateMeta("brandId", matched ? matched.id : undefined);
+              placeholder={loadingOptions ? "Loading brands..." : "Select brand"}
+              searchPlaceholder="Search brand..."
+              loading={loadingOptions}
+              options={brands}
+              allowClear
+              onChange={(val, opt) => {
+                updateMeta("brand", val);
+                updateMeta("brandId", opt?.id);
               }}
-            >
-              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading brands..." : "Select brand"} /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="—">— None —</SelectItem>
-                {brands.map((b) => (
-                  <SelectItem key={b.id || b.name} value={b.name}>
-                    <div className="flex items-center gap-2">
-                      {b.color && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />}
-                      <span>{b.name}</span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            />
           </Field>
           <Field label="Color (Optional)">
             <Select

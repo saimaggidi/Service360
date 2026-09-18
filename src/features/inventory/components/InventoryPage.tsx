@@ -1204,7 +1204,7 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
     "units",
     "product-categories",
     "products",
-  ]);
+  ], open);
 
   useEffect(() => {
     if (open) {

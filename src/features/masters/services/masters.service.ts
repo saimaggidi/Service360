@@ -374,6 +374,35 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   if (record.specs) meta.specs = record.specs;
   if (record.warrantyMonths !== undefined && record.warrantyMonths !== null) meta.warrantyMonths = record.warrantyMonths;
   if (record.warrantyTypeId) meta.warrantyTypeId = record.warrantyTypeId;
+
+  const rawWarranty = record.warranty || record.warrantyName;
+  if (rawWarranty) {
+    meta.warranty = extractStringValue(rawWarranty) || "";
+    if (typeof rawWarranty === "object" && rawWarranty.id) {
+      meta.warrantyId = meta.warrantyId || rawWarranty.id;
+    }
+  }
+
+  const rawWarrantyType = record.warrantyType || record.warrantyTypeName;
+  if (rawWarrantyType) {
+    meta.warrantyType = extractStringValue(rawWarrantyType) || "";
+    if (typeof rawWarrantyType === "object" && rawWarrantyType.id) {
+      meta.warrantyTypeId = meta.warrantyTypeId || rawWarrantyType.id;
+    }
+  }
+
+  if (Array.isArray(record.spares)) {
+    meta.spares = record.spares.map((sp: any) => {
+      if (Array.isArray(sp)) {
+        return [extractStringValue(sp[0]) || "", Number(sp[1]) || 1, Number(sp[2]) || 12];
+      }
+      if (sp && typeof sp === "object") {
+        return [extractStringValue(sp.name || sp.sparePartName || sp.label || sp.code) || "", Number(sp.quantity || sp.qty || 1), Number(sp.warrantyMonths || sp.warranty || 12)];
+      }
+      return [extractStringValue(sp) || "", 1, 12];
+    });
+  }
+
   if (record.barcodeOption) meta.barcodeOption = record.barcodeOption;
   if (record.barcode) meta.barcode = extractStringValue(record.barcode) || record.barcode;
   if (record.referralRewardType) meta.referralRewardType = record.referralRewardType;

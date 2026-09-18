@@ -93,6 +93,22 @@ export const DEFAULT_PRODUCT_OPTIONS: MasterOptionItem[] = [
   { id: "prd-4", name: "CoolBreeze 2 Ton Split AC", sku: "CB-2T-SPLIT" },
 ];
 
+export const DEFAULT_WARRANTY_OPTIONS: MasterOptionItem[] = [
+  { id: "wrt-1", name: "1 Year Standard", code: "WRT001", meta: { warrantyMonths: 12, duration: "1 year" } },
+  { id: "wrt-2", name: "2 Year Extended", code: "WRT002", meta: { warrantyMonths: 24, duration: "2 years" } },
+  { id: "wrt-3", name: "3 Year Comprehensive", code: "WRT003", meta: { warrantyMonths: 36, duration: "3 years" } },
+  { id: "wrt-4", name: "6 Months Basic", code: "WRT004", meta: { warrantyMonths: 6, duration: "6 months" } },
+  { id: "wrt-5", name: "5 Year Solar Coverage", code: "WRT005", meta: { warrantyMonths: 60, duration: "5 years" } },
+];
+
+export const DEFAULT_WARRANTY_TYPE_OPTIONS: MasterOptionItem[] = [
+  { id: "wty-1", name: "Manufacturer", code: "WTY001" },
+  { id: "wty-2", name: "Extended", code: "WTY002" },
+  { id: "wty-3", name: "Comprehensive", code: "WTY003" },
+  { id: "wty-4", name: "Labor Only", code: "WTY004" },
+  { id: "wty-5", name: "Parts Only", code: "WTY005" },
+];
+
 function extractRawList(res: any): MasterRecord[] {
   if (Array.isArray(res)) return res;
   if (res && Array.isArray(res.data)) return res.data;
@@ -121,6 +137,8 @@ export interface MasterStoreState {
   categories: MasterOptionItem[];
   spareParts: MasterOptionItem[];
   products: MasterOptionItem[];
+  warranties: MasterOptionItem[];
+  warrantyTypes: MasterOptionItem[];
   loading: boolean;
 }
 
@@ -132,6 +150,10 @@ const RESOURCE_DEFAULTS: Record<string, MasterOptionItem[]> = {
   "product-categories": DEFAULT_CATEGORY_OPTIONS,
   "spare-parts": DEFAULT_SPARE_OPTIONS,
   products: DEFAULT_PRODUCT_OPTIONS,
+  warranties: DEFAULT_WARRANTY_OPTIONS,
+  warranty: DEFAULT_WARRANTY_OPTIONS,
+  "warranty-types": DEFAULT_WARRANTY_TYPE_OPTIONS,
+  "warranty-type": DEFAULT_WARRANTY_TYPE_OPTIONS,
 };
 
 function safeStr(val: any, fallback = ""): string {
@@ -195,6 +217,37 @@ const RESOURCE_TRANSFORMERS: Record<string, (record: MasterRecord) => MasterOpti
     sku: safeStr(r.sku || r.code),
     meta: r,
   }),
+  warranties: (r) => {
+    let months = r.warrantyMonths !== undefined && r.warrantyMonths !== null ? Number(r.warrantyMonths) : undefined;
+    if (months === undefined && r.duration) {
+      const match = String(r.duration).match(/(\d+)\s*(year|yr|month|mo)/i);
+      if (match) {
+        const num = Number(match[1]);
+        months = match[2].toLowerCase().startsWith("y") ? num * 12 : num;
+      }
+    }
+    if (months === undefined) {
+      const match = safeStr(r.name).match(/(\d+)\s*(year|yr|month|mo)/i);
+      if (match) {
+        const num = Number(match[1]);
+        months = match[2].toLowerCase().startsWith("y") ? num * 12 : num;
+      }
+    }
+    return {
+      id: safeStr(r.warrantyId || r.id || r._id || r.code || r.name),
+      name: safeStr(r.name || r.warrantyName),
+      code: safeStr(r.code),
+      meta: { ...r, warrantyMonths: months ?? 12 },
+    };
+  },
+  warranty: (r) => RESOURCE_TRANSFORMERS.warranties(r),
+  "warranty-types": (r) => ({
+    id: safeStr(r.warrantyTypeId || r.id || r._id || r.code || r.name),
+    name: safeStr(r.name || r.typeName || r.warrantyTypeName || r.title || r.label),
+    code: safeStr(r.code || r.warrantyTypeCode),
+    meta: r,
+  }),
+  "warranty-type": (r) => RESOURCE_TRANSFORMERS["warranty-types"](r),
 };
 
 const STATE_KEY_MAP: Record<string, keyof MasterStoreState> = {
@@ -205,6 +258,10 @@ const STATE_KEY_MAP: Record<string, keyof MasterStoreState> = {
   "product-categories": "categories",
   "spare-parts": "spareParts",
   products: "products",
+  warranties: "warranties",
+  warranty: "warranties",
+  "warranty-types": "warrantyTypes",
+  "warranty-type": "warrantyTypes",
 };
 
 // Global Store State
@@ -216,6 +273,8 @@ const storeState: MasterStoreState = {
   categories: DEFAULT_CATEGORY_OPTIONS,
   spareParts: DEFAULT_SPARE_OPTIONS,
   products: DEFAULT_PRODUCT_OPTIONS,
+  warranties: DEFAULT_WARRANTY_OPTIONS,
+  warrantyTypes: DEFAULT_WARRANTY_TYPE_OPTIONS,
   loading: false,
 };
 
@@ -261,7 +320,7 @@ export async function fetchMasterOptionResource(
   }
 
   // Deduplicate in-flight requests
-  if (!forceRefresh && inFlightPromises[resource]) {
+  if (inFlightPromises[resource]) {
     return inFlightPromises[resource]!;
   }
 
@@ -326,6 +385,8 @@ const ALL_MASTER_RESOURCES: MasterResourceKey[] = [
   "product-categories",
   "spare-parts",
   "products",
+  "warranties",
+  "warranty-types",
 ];
 
 /**
@@ -360,27 +421,31 @@ export async function loadMasterOptions(
   }
 }
 
-// Global single listener for masters mutations across the entire app
-if (typeof window !== "undefined") {
-  window.addEventListener("masters:updated", (event: any) => {
-    const rawRes = event?.detail?.resource;
-    if (rawRes) {
-      const normalized = (mastersService.getResourceKey(rawRes) || rawRes) as MasterResourceKey;
-      if (RESOURCE_DEFAULTS[normalized]) {
-        delete cacheTimestamps[normalized];
-        fetchMasterOptionResource(normalized, true);
-        return;
-      }
+/**
+ * Invalidate option cache timestamp without immediately making network requests.
+ * Fresh options will be fetched only when a Product/Spare Part form is opened.
+ */
+export function invalidateMasterOptionCache(resource?: string) {
+  if (resource) {
+    const normalized = (mastersService.getResourceKey(resource) || resource) as MasterResourceKey;
+    if (RESOURCE_DEFAULTS[normalized]) {
+      delete cacheTimestamps[normalized];
     }
-    loadMasterOptions(undefined, true);
-  });
+  } else {
+    for (const key of Object.keys(cacheTimestamps)) {
+      delete cacheTimestamps[key];
+    }
+  }
 }
 
 /**
  * Custom React Hook to load and cache dropdown options for Brand, Color, Tax Slab, UoM, etc.
  * Uses a singleton external store with in-flight request deduplication and 5-minute cache.
  */
-export function useMasterOptions(requestedResources?: (MasterResourceKey | string)[]) {
+export function useMasterOptions(
+  requestedResources?: (MasterResourceKey | string)[],
+  enabled = true
+) {
   const store = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   const resourcesKey = requestedResources && requestedResources.length > 0
@@ -388,9 +453,10 @@ export function useMasterOptions(requestedResources?: (MasterResourceKey | strin
     : "all";
 
   useEffect(() => {
+    if (!enabled) return;
     const list = resourcesKey === "all" ? undefined : (resourcesKey.split(",") as MasterResourceKey[]);
     loadMasterOptions(list, false);
-  }, [resourcesKey]);
+  }, [resourcesKey, enabled]);
 
   const refresh = useCallback(
     (res?: (MasterResourceKey | string)[]) => {
