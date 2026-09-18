@@ -107,21 +107,130 @@ export const MASTER_KEY_TO_RESOURCE: Record<string, MasterResourceKey> = {
 };
 
 /**
- * Extracts the primary ID from a MasterRecord
+ * Resource-specific primary key field mapping.
+ * Maps each master resource to its dedicated primary key property on MasterRecord.
  */
-export function getMasterRecordId(record: MasterRecord): string {
+export const RESOURCE_PRIMARY_KEY_MAP: Record<string, keyof MasterRecord> = {
+  // Dedicated Masters
+  "locations": "locationId",
+  "location": "locationId",
+  "lead-sources": "leadSourceId",
+  "lead-src": "leadSourceId",
+  "product-categories": "productCategoryId",
+  "product-category": "productCategoryId",
+  "prod-cat": "productCategoryId",
+  "category": "productCategoryId",
+  "service-types": "serviceTypeId",
+  "service-type": "serviceTypeId",
+  "svc-type": "serviceTypeId",
+  "taxes": "taxId",
+  "tax": "taxId",
+  "products": "productId",
+  "product": "productId",
+  "spare-parts": "sparePartId",
+  "spare-part": "sparePartId",
+  "sparePart": "sparePartId",
+  "spare": "sparePartId",
+  "amc-plans": "amcPlanId",
+  "amc-plan": "amcPlanId",
+  "amcPlan": "amcPlanId",
+  "amc": "amcPlanId",
+  "warranties": "warrantyId",
+  "warranty": "warrantyId",
+  "suppliers": "supplierId",
+  "supplier": "supplierId",
+  "payment-modes": "paymentModeId",
+  "payment-mode": "paymentModeId",
+  "pay-mode": "paymentModeId",
+
+  // Simple Masters
+  "colors": "colorId",
+  "color": "colorId",
+  "color-master": "colorId",
+  "customer-categories": "customerCategoryId",
+  "customer-category": "customerCategoryId",
+  "cust-cat": "customerCategoryId",
+  "customer-types": "customerTypeId",
+  "customer-type": "customerTypeId",
+  "cust-type": "customerTypeId",
+  "customer-tags": "customerTagId",
+  "customer-tag": "customerTagId",
+  "cust-tag": "customerTagId",
+  "lead-statuses": "leadStatusId",
+  "lead-status": "leadStatusId",
+  "follow-up-types": "followUpTypeId",
+  "follow-up-type": "followUpTypeId",
+  "fu-type": "followUpTypeId",
+  "follow-up-results": "followUpResultId",
+  "follow-up-result": "followUpResultId",
+  "fu-result": "followUpResultId",
+  "priorities": "priorityId",
+  "priority": "priorityId",
+  "lost-reasons": "lostReasonId",
+  "lost-reason": "lostReasonId",
+  "lost": "lostReasonId",
+  "brands": "brandId",
+  "brand": "brandId",
+  "units": "unitId",
+  "unit": "unitId",
+  "uom": "unitId",
+  "warranty-types": "warrantyTypeId",
+  "warranty-type": "warrantyTypeId",
+  "complaint-types": "complaintTypeId",
+  "complaint-type": "complaintTypeId",
+  "comp-type": "complaintTypeId",
+  "service-statuses": "serviceStatusId",
+  "service-status": "serviceStatusId",
+  "svc-status": "serviceStatusId",
+  "skills": "skillId",
+  "skill": "skillId",
+  "visit-types": "visitTypeId",
+  "visit-type": "visitTypeId",
+  "stock-adjustment-reasons": "stockAdjustmentReasonId",
+  "stock-adjustment-reason": "stockAdjustmentReasonId",
+  "stk-reason": "stockAdjustmentReasonId",
+  "quotation-statuses": "quotationStatusId",
+  "quotation-status": "quotationStatusId",
+  "quot-status": "quotationStatusId",
+  "sales-statuses": "salesStatusId",
+  "sales-status": "salesStatusId",
+  "expense-categories": "expenseCategoryId",
+  "expense-category": "expenseCategoryId",
+  "exp-cat": "expenseCategoryId",
+};
+
+/**
+ * Extracts the primary ID from a MasterRecord for a given resource or generic record
+ */
+export function getMasterRecordId(record: MasterRecord, resourceOrKey?: string): string {
+  if (!record) return "";
+
+  // 1. If resource or key is provided, look up that resource's primary key first
+  if (resourceOrKey) {
+    const primaryKeyField = RESOURCE_PRIMARY_KEY_MAP[resourceOrKey];
+    if (primaryKeyField && record[primaryKeyField]) {
+      return String(record[primaryKeyField]);
+    }
+  }
+
+  // 2. Direct primary ID or Mongo _id
+  if (record.id && typeof record.id === "string") return record.id;
+  if (record._id && typeof record._id === "string") return record._id;
+
+  // 3. Entity-specific primary keys in priority order (never choose generic foreign keys over entity IDs)
   return (
-    record.productCategoryId ||
-    record.locationId ||
-    record.leadSourceId ||
-    record.serviceTypeId ||
-    record.taxId ||
-    record.productId ||
     record.sparePartId ||
+    record.productId ||
     record.amcPlanId ||
     record.warrantyId ||
     record.supplierId ||
     record.paymentModeId ||
+    record.productCategoryId ||
+    record.locationId ||
+    record.leadSourceId ||
+    record.serviceTypeId ||
+    record.brandId ||
+    record.unitId ||
     record.colorId ||
     record.customerCategoryId ||
     record.customerTypeId ||
@@ -131,8 +240,6 @@ export function getMasterRecordId(record: MasterRecord): string {
     record.followUpResultId ||
     record.priorityId ||
     record.lostReasonId ||
-    record.brandId ||
-    record.unitId ||
     record.warrantyTypeId ||
     record.complaintTypeId ||
     record.serviceStatusId ||
@@ -142,6 +249,7 @@ export function getMasterRecordId(record: MasterRecord): string {
     record.quotationStatusId ||
     record.salesStatusId ||
     record.expenseCategoryId ||
+    record.taxId ||
     record.id ||
     record._id ||
     ""
@@ -157,18 +265,28 @@ function formatDate(epochSec: number | string | undefined): string {
   return isNaN(date.getTime()) ? new Date().toISOString().split("T")[0] : date.toISOString().split("T")[0];
 }
 
+export function extractStringValue(val: any): string | undefined {
+  if (val === undefined || val === null) return undefined;
+  if (typeof val === "string") return val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (typeof val === "object") {
+    return val.name || val.label || val.title || val.code || undefined;
+  }
+  return undefined;
+}
+
 /**
  * Converts a backend API MasterRecord to frontend MasterRow
  */
-export function masterRecordToRow(record: MasterRecord): MasterRow {
-  const id = getMasterRecordId(record);
+export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string): MasterRow {
+  const id = getMasterRecordId(record, resourceOrKey);
   const meta: Record<string, any> = { ...record };
 
   // Common entity properties
-  if (record.hsn) meta.hsn = record.hsn;
+  if (record.hsn) meta.hsn = extractStringValue(record.hsn) || record.hsn;
   if (record.mainAreas) meta.mainAreas = record.mainAreas;
-  if (record.referencePerson) meta.referencePerson = record.referencePerson;
-  if (record.referencePhone) meta.referencePhone = record.referencePhone;
+  if (record.referencePerson) meta.referencePerson = extractStringValue(record.referencePerson) || record.referencePerson;
+  if (record.referencePhone) meta.referencePhone = extractStringValue(record.referencePhone) || record.referencePhone;
 
   // Service Type & Taxes
   if (record.price !== undefined && record.price !== null) meta.price = record.price;
@@ -178,18 +296,73 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
   if (record.igst !== undefined && record.igst !== null) meta.igst = record.igst;
 
   // Products & Spare Parts
-  if (record.sku) meta.sku = record.sku;
+  if (record.sku) meta.sku = extractStringValue(record.sku) || record.sku;
   if (record.brandId) meta.brandId = record.brandId;
   if (record.categoryId) meta.categoryId = record.categoryId;
   if (record.colorId) meta.colorId = record.colorId;
+
+  const rawBrand = record.brand || record.brandName;
+  if (rawBrand) {
+    meta.brand = extractStringValue(rawBrand) || "";
+    if (typeof rawBrand === "object" && rawBrand.id) {
+      meta.brandId = meta.brandId || rawBrand.id;
+    }
+  }
+
+  const rawCategory = record.category || record.categoryName || record.productCategory;
+  if (rawCategory) {
+    meta.category = extractStringValue(rawCategory) || "";
+    if (typeof rawCategory === "object" && rawCategory.id) {
+      meta.categoryId = meta.categoryId || rawCategory.id;
+    }
+  }
+
+  const rawColor = record.color || record.colorName;
+  if (rawColor) {
+    meta.colorName = extractStringValue(rawColor) || "";
+    if (typeof rawColor === "object" && rawColor.id) {
+      meta.colorId = meta.colorId || rawColor.id;
+    }
+  }
+
+  const rawParent = record.parentProduct || record.productName || record.product || record.compatibleProduct;
+  if (rawParent) {
+    meta.parentProduct = extractStringValue(rawParent) || "";
+    if (typeof rawParent === "object" && rawParent.id) {
+      meta.productId = meta.productId || rawParent.id;
+    }
+  }
+
   if (record.mrp !== undefined && record.mrp !== null) meta.mrp = record.mrp;
   if (record.sellPrice !== undefined && record.sellPrice !== null) {
     meta.sellPrice = record.sellPrice;
     meta.price = record.sellPrice;
+    meta.sell = record.sellPrice;
+  } else if (record.price !== undefined && record.price !== null) {
+    meta.sellPrice = record.price;
+    meta.price = record.price;
+    meta.sell = record.price;
   }
   if (record.cost !== undefined && record.cost !== null) meta.cost = record.cost;
   if (record.taxId) meta.taxId = record.taxId;
+
+  const rawTax = record.tax || record.taxName;
+  if (rawTax) {
+    meta.tax = extractStringValue(rawTax) || (typeof rawTax === "object" && rawTax.rate !== undefined ? `${rawTax.rate}%` : "");
+    if (typeof rawTax === "object" && rawTax.id) {
+      meta.taxId = meta.taxId || rawTax.id;
+    }
+  }
+
   if (record.unitId) meta.unitId = record.unitId;
+  const rawUnit = record.uom || record.unit || record.unitName;
+  if (rawUnit) {
+    meta.uom = extractStringValue(rawUnit) || "";
+    if (typeof rawUnit === "object" && rawUnit.id) {
+      meta.unitId = meta.unitId || rawUnit.id;
+    }
+  }
+
   if (record.stock !== undefined && record.stock !== null) meta.stock = record.stock;
   if (record.reorderLevel !== undefined && record.reorderLevel !== null) {
     meta.reorderLevel = record.reorderLevel;
@@ -202,7 +375,7 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
   if (record.warrantyMonths !== undefined && record.warrantyMonths !== null) meta.warrantyMonths = record.warrantyMonths;
   if (record.warrantyTypeId) meta.warrantyTypeId = record.warrantyTypeId;
   if (record.barcodeOption) meta.barcodeOption = record.barcodeOption;
-  if (record.barcode) meta.barcode = record.barcode;
+  if (record.barcode) meta.barcode = extractStringValue(record.barcode) || record.barcode;
   if (record.referralRewardType) meta.referralRewardType = record.referralRewardType;
   if (record.referralRewardValue !== undefined && record.referralRewardValue !== null) {
     meta.referralRewardValue = record.referralRewardValue;
@@ -212,31 +385,31 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
 
   // AMC Plans & Warranties
   if (record.visits !== undefined && record.visits !== null) meta.visits = record.visits;
-  if (record.coverage) meta.coverage = record.coverage;
+  if (record.coverage) meta.coverage = extractStringValue(record.coverage) || record.coverage;
   if (record.validityMonths !== undefined && record.validityMonths !== null) meta.validityMonths = record.validityMonths;
   if (record.includeUnderWarranty !== undefined && record.includeUnderWarranty !== null) {
     meta.includeUnderWarranty = record.includeUnderWarranty;
   }
-  if (record.duration) meta.duration = record.duration;
+  if (record.duration) meta.duration = extractStringValue(record.duration) || record.duration;
 
   // Suppliers
-  if (record.contactPerson) meta.contactPerson = record.contactPerson;
-  if (record.phone) meta.phone = record.phone;
-  if (record.email) meta.email = record.email;
-  if (record.address) meta.address = record.address;
-  if (record.gstin) meta.gstin = record.gstin;
-  if (record.supplierType) meta.supplierType = record.supplierType;
+  if (record.contactPerson) meta.contactPerson = extractStringValue(record.contactPerson) || record.contactPerson;
+  if (record.phone) meta.phone = extractStringValue(record.phone) || record.phone;
+  if (record.email) meta.email = extractStringValue(record.email) || record.email;
+  if (record.address) meta.address = extractStringValue(record.address) || record.address;
+  if (record.gstin) meta.gstin = extractStringValue(record.gstin) || record.gstin;
+  if (record.supplierType) meta.supplierType = extractStringValue(record.supplierType) || record.supplierType;
 
   // Payment Modes
-  if (record.paymentType) meta.paymentType = record.paymentType;
-  if (record.currency) meta.currency = record.currency;
-  if (record.upiId) meta.upiId = record.upiId;
-  if (record.bankName) meta.bankName = record.bankName;
-  if (record.accountNo) meta.accountNo = record.accountNo;
-  if (record.ifsc) meta.ifsc = record.ifsc;
-  if (record.gateway) meta.gateway = record.gateway;
+  if (record.paymentType) meta.paymentType = extractStringValue(record.paymentType) || record.paymentType;
+  if (record.currency) meta.currency = extractStringValue(record.currency) || record.currency;
+  if (record.upiId) meta.upiId = extractStringValue(record.upiId) || record.upiId;
+  if (record.bankName) meta.bankName = extractStringValue(record.bankName) || record.bankName;
+  if (record.accountNo) meta.accountNo = extractStringValue(record.accountNo) || record.accountNo;
+  if (record.ifsc) meta.ifsc = extractStringValue(record.ifsc) || record.ifsc;
+  if (record.gateway) meta.gateway = extractStringValue(record.gateway) || record.gateway;
   if (record.charge !== undefined && record.charge !== null) meta.charge = record.charge;
-  if (record.ledgerAccount) meta.ledgerAccount = record.ledgerAccount;
+  if (record.ledgerAccount) meta.ledgerAccount = extractStringValue(record.ledgerAccount) || record.ledgerAccount;
   if (record.instantSettlement !== undefined && record.instantSettlement !== null) {
     meta.instantSettlement = record.instantSettlement;
   }
@@ -244,13 +417,26 @@ export function masterRecordToRow(record: MasterRecord): MasterRow {
   const rawOrder = record.displayOrder ?? record.display_order ?? record.order;
   const order = rawOrder !== undefined && rawOrder !== null && !isNaN(Number(rawOrder)) ? Number(rawOrder) : 10;
 
+  const rawColorVal = typeof record.color === "object" && record.color !== null
+    ? record.color.hex || record.color.color || record.color.name
+    : record.color;
+
+  const rawName = extractStringValue(record.name) ||
+    extractStringValue(record.productName) ||
+    extractStringValue(record.sparePartName) ||
+    extractStringValue(record.title) ||
+    "";
+
+  const rawCode = extractStringValue(record.code) || id || "";
+  const rawDesc = extractStringValue(record.description) || "—";
+
   return {
-    id: id || record.code,
-    code: record.code,
-    name: record.name,
-    description: record.description || "—",
+    id: id || rawCode || String(Date.now()),
+    code: rawCode,
+    name: rawName,
+    description: rawDesc,
     order,
-    color: record.color || undefined,
+    color: typeof rawColorVal === "string" ? rawColorVal : undefined,
     isDefault: Boolean(record.isDefault),
     status: record.isActive ? "Active" : "Inactive",
     createdAt: formatDate(record.createdDate),
@@ -501,6 +687,7 @@ class MastersService {
   private allCountsInFlight: Promise<MasterTableCount[]> | null = null;
   private allCountsCache: { data: MasterTableCount[]; timestamp: number } | null = null;
   private resourceCountsInFlight: Record<string, Promise<MasterCounts> | undefined> = {};
+  private listInFlight: Record<string, Promise<MasterListResult> | undefined> = {};
 
   /**
    * Checks if a master key corresponds to a backend REST resource
@@ -518,7 +705,7 @@ class MastersService {
 
   /**
    * GET /api/masters/{resource}
-   * Fetches paginated list of master records
+   * Fetches paginated list of master records with in-flight deduplication
    */
   public async list(
     resource: MasterResourceKey,
@@ -531,7 +718,22 @@ class MastersService {
     if (params?.search !== undefined && params.search.trim()) queryParams.search = params.search.trim();
     if (params?.isActive !== undefined) queryParams.isActive = params.isActive;
 
-    return apiClient.get<MasterListResult>(`/api/masters/${resource}`, queryParams, options);
+    const cacheKey = `${resource}:${JSON.stringify(queryParams)}`;
+    if (!options?.signal && this.listInFlight[cacheKey]) {
+      return this.listInFlight[cacheKey]!;
+    }
+
+    const promise = apiClient
+      .get<MasterListResult>(`/api/masters/${resource}`, queryParams, options)
+      .finally(() => {
+        delete this.listInFlight[cacheKey];
+      });
+
+    if (!options?.signal) {
+      this.listInFlight[cacheKey] = promise;
+    }
+
+    return promise;
   }
 
   /**
