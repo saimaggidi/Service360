@@ -600,12 +600,12 @@ export function AuditPage() {
                     {/* Data Rows */}
                     <div className="divide-y">
                       {deltaRows.map((row, idx) => (
-                        <div key={idx} className="grid grid-cols-3 gap-2 px-4 py-3 text-xs items-center">
-                          <div className="font-bold text-foreground">{row.field}</div>
-                          <div className={cn("font-mono text-[11px]", row.oldValue !== "—" && "text-red-500 line-through")}>
+                        <div key={idx} className="grid grid-cols-3 gap-2 px-4 py-3 text-xs items-start">
+                          <div className="font-bold text-foreground break-words">{row.field}</div>
+                          <div className={cn("font-mono text-[11px] break-words", row.oldValue !== "—" && "text-red-500 line-through")}>
                             {row.oldValue}
                           </div>
-                          <div className={cn("font-mono text-[11px] font-semibold", row.newValue !== "—" && "text-emerald-600")}>
+                          <div className={cn("font-mono text-[11px] font-semibold break-words", row.newValue !== "—" && "text-emerald-600")}>
                             {row.newValue}
                           </div>
                         </div>

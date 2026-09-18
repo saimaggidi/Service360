@@ -1,5 +1,5 @@
 import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState, useEffect, ChangeEvent } from "react";
+import React, { useMemo, useState, useEffect, ChangeEvent, isValidElement, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,8 +15,12 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
+import { useMasterOptions } from "../hooks/useMasterOptions";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
+import { getActiveUser } from "@/lib/permissions";
+import { usersService } from "@/features/users/services/users.service";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
   PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Ruler,
@@ -25,7 +29,7 @@ import {
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
-  Barcode, Printer, Loader2, RefreshCw, Globe, Database,
+  Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown,
   type LucideIcon,
 } from "lucide-react";
 
@@ -1115,6 +1119,31 @@ function AuditHistorySheet({
                   : "Just now";
 
                 const changes = log.fieldChanges ? Object.entries(log.fieldChanges) : [];
+                const performedByName =
+                  log.performedByName ||
+                  (log as any).performed_by_name ||
+                  (log as any).userName ||
+                  (log as any).user_name ||
+                  (() => {
+                    const rawBy = log.performedBy ? String(log.performedBy).trim() : "";
+                    if (!rawBy) return "Administrator";
+                    try {
+                      const active = getActiveUser();
+                      if (active && (active.id === rawBy || active.userId === rawBy || active.email === rawBy)) {
+                        return active.name || active.firstName || active.email || "Administrator";
+                      }
+                      const allUsers = usersService.getAll();
+                      const found = allUsers.find(
+                        (u: any) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
+                      );
+                      if (found) {
+                        const uName = found.name || found.fullName || (found.firstName ? `${found.firstName} ${found.lastName || ""}`.trim() : "") || found.email;
+                        if (uName) return uName;
+                      }
+                    } catch {}
+                    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawBy);
+                    return isUuid ? "Administrator" : rawBy;
+                  })();
 
                 return (
                   <Card key={log.auditId} className="p-3 border text-xs space-y-2">
@@ -1123,21 +1152,21 @@ function AuditHistorySheet({
                         <Badge variant="outline" className={cn("text-[10px] font-bold uppercase", actionTone)}>
                           {log.action}
                         </Badge>
-                        <span className="font-medium text-foreground">{log.performedBy || "Administrator"}</span>
+                        <span className="font-medium text-foreground">{performedByName}</span>
                       </div>
                       <span className="text-[11px] text-muted-foreground">{formattedDate}</span>
                     </div>
 
                     {changes.length > 0 && (
-                      <div className="rounded bg-muted/40 p-2 space-y-1 font-mono text-[11px]">
+                      <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
                         {changes.map(([field, diff]) => (
-                          <div key={field} className="flex items-start justify-between gap-2 border-b border-border/40 pb-1 last:border-0 last:pb-0">
-                            <span className="font-semibold text-muted-foreground">{field}:</span>
-                            <div className="text-right truncate max-w-[240px]">
-                              {diff?.old !== null && diff?.old !== undefined && (
-                                <span className="line-through text-red-500 mr-1.5">{String(diff.old)}</span>
+                          <div key={field} className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0">
+                            <span className="font-semibold text-muted-foreground shrink-0 select-none">{field}:</span>
+                            <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
+                              {diff?.old !== null && diff?.old !== undefined && diff?.old !== "" && (
+                                <span className="line-through text-red-500 mr-2 break-words">{String(diff.old)}</span>
                               )}
-                              <span className="text-emerald-600 font-semibold">{String(diff?.new ?? diff)}</span>
+                              <span className="text-emerald-600 font-semibold break-words">{String(diff?.new ?? diff)}</span>
                             </div>
                           </div>
                         ))}
@@ -1209,9 +1238,9 @@ function MasterTable({
               <th className="px-3 py-2.5 font-medium">Code</th>
               <th className="px-3 py-2.5 font-medium">{master.key === "location" ? "Zone" : isProductish ? "Product" : "Name"}</th>
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium">Category / Brand</th>}
+              {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium">Brand</th>}
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">MRP / Sell</th>}
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
-              {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium">Parent</th>}
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Price</th>}
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
               {master.kind === "barcode" && (
@@ -1259,14 +1288,13 @@ function MasterTable({
                 </th>
               )}
               <th className="px-3 py-2.5 font-medium">Status</th>
-              <th className="px-3 py-2.5 font-medium">Updated</th>
               <th className="w-32 px-3 py-2.5" />
             </tr>
           </thead>
           <tbody>
             {loading && rows.length === 0 ? (
               <tr>
-                <td colSpan={14} className="p-12 text-center text-muted-foreground">
+                <td colSpan={12} className="p-12 text-center text-muted-foreground">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     <span className="text-xs font-medium">Loading {master.name} records from server...</span>
@@ -1274,10 +1302,10 @@ function MasterTable({
                 </td>
               </tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={14} className="p-10 text-center text-muted-foreground">No entries found</td></tr>
+              <tr><td colSpan={12} className="p-10 text-center text-muted-foreground">No entries found</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40 transition-colors">
-                <td className="px-3 py-3"><span className="font-mono text-xs font-semibold">{r.code}</span></td>
+                <td className="px-3 py-3"><span className="font-mono text-xs font-semibold">{renderSafe(r.code)}</span></td>
                 <td className="px-3 py-3">
                   <div className="flex items-center gap-2.5">
                     {isProductish ? (
@@ -1287,65 +1315,85 @@ function MasterTable({
                     )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-medium truncate">{r.name}</span>
+                        <span className="font-medium truncate">{renderSafe(r.name)}</span>
                         {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
                       </div>
                       {isProductish && r.meta?.sku && (
-                        <div className="text-[11px] text-muted-foreground font-mono">{r.meta.sku}</div>
+                        <div className="text-[11px] text-muted-foreground font-mono">{renderSafe(r.meta.sku)}</div>
                       )}
                     </div>
                   </div>
                 </td>
                 {master.kind === "product" && (<>
                   <td className="px-3 py-3 text-sm">
-                    <div>{r.meta?.category}</div>
-                    <div className="text-xs text-muted-foreground">{r.meta?.brand}</div>
+                    <div>{renderSafe(r.meta?.category || r.meta?.categoryName)}</div>
+                    <div className="text-xs text-muted-foreground">{renderSafe(r.meta?.brand || r.meta?.brandName)}</div>
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums text-sm">
-                    <div>₹{r.meta?.sell?.toLocaleString("en-IN")}</div>
-                    <div className="text-xs text-muted-foreground line-through">₹{r.meta?.mrp?.toLocaleString("en-IN")}</div>
+                    <div>{r.meta?.sell !== undefined && r.meta?.sell !== null ? `₹${Number(r.meta.sell).toLocaleString("en-IN")}` : (r.meta?.sellPrice !== undefined && r.meta?.sellPrice !== null ? `₹${Number(r.meta.sellPrice).toLocaleString("en-IN")}` : (r.meta?.price !== undefined && r.meta?.price !== null ? `₹${Number(r.meta.price).toLocaleString("en-IN")}` : "—"))}</div>
+                    {r.meta?.mrp !== undefined && r.meta?.mrp !== null ? <div className="text-xs text-muted-foreground line-through">₹{Number(r.meta.mrp).toLocaleString("en-IN")}</div> : null}
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">
-                    <span className={cn("font-medium", r.meta?.stock <= r.meta?.reorder ? "text-warning" : "")}>{r.meta?.stock}</span>
+                    <span className={cn("font-medium", Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "text-warning" : "")}>
+                      {r.meta?.stock ?? "—"}
+                    </span>
                   </td>
                 </>)}
                 {master.kind === "sparePart" && (<>
-                  <td className="px-3 py-3 text-sm">{r.meta?.parentProduct}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">{r.meta?.stock}</td>
+                  <td className="px-3 py-3 text-sm">
+                    <span className="font-medium text-foreground">
+                      {renderSafe(r.meta?.brand || r.meta?.brandName)}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3 text-right tabular-nums">
+                    {r.meta?.price !== undefined && r.meta?.price !== null && r.meta?.price !== ""
+                      ? `₹${Number(r.meta.price).toLocaleString("en-IN")}`
+                      : r.meta?.sellPrice !== undefined && r.meta?.sellPrice !== null && r.meta?.sellPrice !== ""
+                      ? `₹${Number(r.meta.sellPrice).toLocaleString("en-IN")}`
+                      : r.meta?.sell !== undefined && r.meta?.sell !== null && r.meta?.sell !== ""
+                      ? `₹${Number(r.meta.sell).toLocaleString("en-IN")}`
+                      : "—"}
+                  </td>
+                  <td className="px-3 py-3 text-right tabular-nums">
+                    <span className={cn("font-medium", Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "text-warning" : "")}>
+                      {r.meta?.stock ?? "—"}
+                    </span>
+                  </td>
                 </>)}
                 {master.kind === "barcode" && (
                   <>
-                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">{r.meta?.productSku}</td>
-                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-700">{r.meta?.barcode}</td>
+                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">{renderSafe(r.meta?.productSku)}</td>
+                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-700">{renderSafe(r.meta?.barcode)}</td>
                     <td className="px-3 py-3 text-sm">
                       <Badge variant={r.meta?.type === "Auto Generated" ? "secondary" : "outline"} className="font-semibold text-[10px]">
-                        {r.meta?.type}
+                        {renderSafe(r.meta?.type, "Standard")}
                       </Badge>
                     </td>
                   </>
                 )}
                 {master.kind === "tax" && (<>
-                  <td className="px-3 py-3 text-right tabular-nums font-semibold">{r.meta?.rate}%</td>
-                  <td className="px-3 py-3 text-xs text-muted-foreground">{r.meta?.cgst}% / {r.meta?.sgst}% / {r.meta?.igst}%</td>
+                  <td className="px-3 py-3 text-right tabular-nums font-semibold">{r.meta?.rate ?? 0}%</td>
+                  <td className="px-3 py-3 text-xs text-muted-foreground">{r.meta?.cgst ?? 0}% / {r.meta?.sgst ?? 0}% / {r.meta?.igst ?? 0}%</td>
                 </>)}
                 {master.kind === "discount" && (<>
                   <td className="px-3 py-3 text-sm">
-                    <Badge variant="outline" className="mr-1">{r.meta?.type}</Badge>
-                    {r.meta?.type === "Percentage" || r.meta?.type === "Bulk" ? `${r.meta?.value}%` : `₹${r.meta?.value}`}
+                    <Badge variant="outline" className="mr-1">{renderSafe(r.meta?.type, "Standard")}</Badge>
+                    {r.meta?.type === "Percentage" || r.meta?.type === "Bulk" ? `${r.meta?.value ?? 0}%` : `₹${Number(r.meta?.value ?? 0).toLocaleString("en-IN")}`}
                   </td>
-                  <td className="px-3 py-3 text-sm">{r.meta?.appliesTo}</td>
+                  <td className="px-3 py-3 text-sm">{renderSafe(r.meta?.appliesTo)}</td>
                 </>)}
                 {master.kind === "paymentMode" && (
                   <td className="px-3 py-3 text-sm">
                     <Badge variant="secondary" className="font-semibold text-xs">
-                      {r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash")}
+                      {renderSafe(r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash"))}
                     </Badge>
                   </td>
                 )}
                 {master.kind === "amcPlan" && (
                   <>
-                    <td className="px-3 py-3 text-right tabular-nums font-semibold">₹{r.meta?.price?.toLocaleString("en-IN") ?? "0"}</td>
+                    <td className="px-3 py-3 text-right tabular-nums font-semibold">
+                      {r.meta?.price !== undefined && r.meta?.price !== null ? `₹${Number(r.meta.price).toLocaleString("en-IN")}` : "—"}
+                    </td>
                     <td className="px-3 py-3 text-sm text-muted-foreground">
                       {r.meta?.validityMonths ? `${r.meta.validityMonths} months` : "12 months"}
                     </td>
@@ -1353,16 +1401,16 @@ function MasterTable({
                 )}
                 {master.kind === "supplier" && (
                   <>
-                    <td className="px-3 py-3 font-mono text-xs">{r.meta?.gstin || "—"}</td>
-                    <td className="px-3 py-3 text-sm">{r.meta?.supplierType || "—"}</td>
+                    <td className="px-3 py-3 font-mono text-xs">{renderSafe(r.meta?.gstin)}</td>
+                    <td className="px-3 py-3 text-sm">{renderSafe(r.meta?.supplierType)}</td>
                   </>
                 )}
                 {master.kind === "warranty" && (
                   <>
-                    <td className="px-3 py-3 text-sm">{r.meta?.duration}</td>
+                    <td className="px-3 py-3 text-sm">{renderSafe(r.meta?.duration)}</td>
                     <td className="px-3 py-3 text-sm">
                       <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold border border-blue-100 text-[10px]">
-                        {r.meta?.coverage}
+                        {renderSafe(r.meta?.coverage, "Standard")}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-center tabular-nums text-sm">
@@ -1372,29 +1420,30 @@ function MasterTable({
                 )}
                 {master.kind === "serviceType" && (
                   <>
-                    <td className="px-3 py-3 text-right tabular-nums text-sm">₹{r.meta?.price?.toLocaleString("en-IN")}</td>
-                    <td className="px-3 py-3 text-muted-foreground truncate max-w-[280px]">{r.description}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-sm">
+                      {r.meta?.price !== undefined && r.meta?.price !== null ? `₹${Number(r.meta.price).toLocaleString("en-IN")}` : "—"}
+                    </td>
+                    <td className="px-3 py-3 text-muted-foreground truncate max-w-[280px]">{renderSafe(r.description)}</td>
                   </>
                 )}
                 {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
                   <td className="px-3 py-3 text-sm">
                     {master.key === "location" ? (
                       <div className="flex flex-wrap gap-1 max-w-[400px]">
-                        {(r.meta?.mainAreas || r.description.split(/\s*[\+,]\s*/).filter(Boolean)).map((area: string, idx: number) => (
+                        {(r.meta?.mainAreas || (typeof r.description === "string" ? r.description.split(/\s*[\+,]\s*/).filter(Boolean) : [])).map((area: string, idx: number) => (
                           <Badge key={idx} variant="outline" className="text-[10px] bg-slate-50 border-slate-200 text-slate-700 px-2 py-0.5 rounded">
-                            {area}
+                            {renderSafe(area)}
                           </Badge>
                         ))}
                       </div>
                     ) : (
-                      <span className="text-muted-foreground truncate max-w-[280px] block">{r.description}</span>
+                      <span className="text-muted-foreground truncate max-w-[280px] block">{renderSafe(r.description)}</span>
                     )}
                   </td>
                 )}
                 <td className="px-3 py-3">
-                  <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>
+                  <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{renderSafe(r.status, "Active")}</StatusBadge>
                 </td>
-                <td className="px-3 py-3 text-xs text-muted-foreground">{r.updatedAt}</td>
                 <td className="px-3 py-3">
                   <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onView(r)} aria-label="View" title="View Details"><Eye className="h-3.5 w-3.5" /></Button>
@@ -1489,49 +1538,49 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   {!isProductish && r.color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.color }} />}
-                  <div className="font-semibold truncate">{r.name}</div>
+                  <div className="font-semibold truncate">{renderSafe(r.name)}</div>
                   {r.isDefault && <Star className="h-3.5 w-3.5 fill-warning text-warning" />}
                 </div>
-                <div className="font-mono text-[11px] text-muted-foreground">{r.code}</div>
+                <div className="font-mono text-[11px] text-muted-foreground">{renderSafe(r.code)}</div>
               </div>
-              {!isProductish && <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>}
+              {!isProductish && <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{renderSafe(r.status, "Active")}</StatusBadge>}
             </div>
             {master.kind === "product" && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Category" value={r.meta?.category} />
-                <MetaTile label="Brand" value={r.meta?.brand} />
-                <MetaTile label="Sell" value={`₹${r.meta?.sell?.toLocaleString("en-IN")}`} />
-                <MetaTile label="Stock" value={r.meta?.stock} tone={r.meta?.stock <= r.meta?.reorder ? "warning" : "muted"} />
+                <MetaTile label="Category" value={r.meta?.category || r.meta?.categoryName || "—"} />
+                <MetaTile label="Brand" value={r.meta?.brand || r.meta?.brandName || "—"} />
+                <MetaTile label="Sell" value={formatMoney(r.meta?.sell ?? r.meta?.sellPrice ?? r.meta?.price)} />
+                <MetaTile label="Stock" value={r.meta?.stock ?? "—"} tone={Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "warning" : "muted"} />
               </div>
             )}
             {master.kind === "sparePart" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <MetaTile label="Parent" value={r.meta?.parentProduct} />
-                <MetaTile label="Price" value={`₹${r.meta?.price}`} />
-                <MetaTile label="Stock" value={r.meta?.stock} />
+                <MetaTile label="Parent" value={r.meta?.parentProduct || r.meta?.productName || r.meta?.compatibleProduct || r.meta?.brand || "—"} />
+                <MetaTile label="Price" value={formatMoney(r.meta?.price ?? r.meta?.sellPrice ?? r.meta?.sell)} tone="primary" />
+                <MetaTile label="Stock" value={r.meta?.stock ?? "—"} tone={Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "warning" : "muted"} />
               </div>
             )}
             {master.kind === "barcode" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <MetaTile label="SKU" value={r.meta?.productSku} />
-                <MetaTile label="Barcode" value={r.meta?.barcode} />
-                <MetaTile label="Type" value={r.meta?.type} />
+                <MetaTile label="SKU" value={r.meta?.productSku || "—"} />
+                <MetaTile label="Barcode" value={r.meta?.barcode || "—"} />
+                <MetaTile label="Type" value={r.meta?.type || "Standard"} />
               </div>
             )}
             {master.kind === "tax" && (
               <div className="grid grid-cols-4 gap-2 text-xs">
-                <MetaTile label="Rate" value={`${r.meta?.rate}%`} tone="primary" />
-                <MetaTile label="CGST" value={`${r.meta?.cgst}%`} />
-                <MetaTile label="SGST" value={`${r.meta?.sgst}%`} />
-                <MetaTile label="IGST" value={`${r.meta?.igst}%`} />
+                <MetaTile label="Rate" value={`${r.meta?.rate ?? 0}%`} tone="primary" />
+                <MetaTile label="CGST" value={`${r.meta?.cgst ?? 0}%`} />
+                <MetaTile label="SGST" value={`${r.meta?.sgst ?? 0}%`} />
+                <MetaTile label="IGST" value={`${r.meta?.igst ?? 0}%`} />
               </div>
             )}
             {master.kind === "discount" && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label={r.meta?.type} value={r.meta?.type === "Flat" ? `₹${r.meta?.value}` : `${r.meta?.value}%`} tone="primary" />
-                <MetaTile label="Applies To" value={r.meta?.appliesTo} />
-                <MetaTile label="Min Qty" value={r.meta?.minQty} />
-                <MetaTile label="Valid Till" value={r.meta?.validTo} />
+                <MetaTile label={r.meta?.type || "Standard"} value={r.meta?.type === "Flat" ? formatMoney(r.meta?.value) : `${r.meta?.value ?? 0}%`} tone="primary" />
+                <MetaTile label="Applies To" value={r.meta?.appliesTo || "—"} />
+                <MetaTile label="Min Qty" value={r.meta?.minQty ?? "—"} />
+                <MetaTile label="Valid Till" value={r.meta?.validTo || "—"} />
               </div>
             )}
             {master.kind === "paymentMode" && (
@@ -1557,48 +1606,48 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
             )}
             {master.kind === "amcPlan" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <MetaTile label="Visits" value={`${r.meta?.visits}/yr`} />
-                <MetaTile label="Price" value={`₹${r.meta?.price}`} />
-                <MetaTile label="Validity" value={`${r.meta?.validityMonths} mo`} />
+                <MetaTile label="Visits" value={`${r.meta?.visits ?? 0}/yr`} />
+                <MetaTile label="Price" value={formatMoney(r.meta?.price)} />
+                <MetaTile label="Validity" value={`${r.meta?.validityMonths ?? 12} mo`} />
               </div>
             )}
             {master.kind === "supplier" && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Contact" value={r.meta?.contactPerson} />
-                <MetaTile label="Phone" value={r.meta?.phone} />
-                <MetaTile label="GSTIN" value={r.meta?.gstin} />
-                <MetaTile label="Type" value={r.meta?.supplierType} />
+                <MetaTile label="Contact" value={r.meta?.contactPerson || "—"} />
+                <MetaTile label="Phone" value={r.meta?.phone || "—"} />
+                <MetaTile label="GSTIN" value={r.meta?.gstin || "—"} />
+                <MetaTile label="Type" value={r.meta?.supplierType || "—"} />
               </div>
             )}
             {master.kind === "warranty" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <MetaTile label="Duration" value={r.meta?.duration} />
-                <MetaTile label="Coverage" value={r.meta?.coverage} />
+                <MetaTile label="Duration" value={r.meta?.duration || "—"} />
+                <MetaTile label="Coverage" value={r.meta?.coverage || "—"} />
                 <MetaTile label="Visits" value={r.meta?.visits ? `${r.meta.visits} visits` : "None"} />
               </div>
             )}
             {master.kind === "serviceType" && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Standard Price" value={`₹${r.meta?.price?.toLocaleString("en-IN")}`} tone="primary" />
+                <MetaTile label="Standard Price" value={formatMoney(r.meta?.price)} tone="primary" />
               </div>
             )}
             {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
               <div className="mt-1">
                 {master.key === "location" ? (
                   <div className="flex flex-wrap gap-1">
-                    {(r.meta?.mainAreas || r.description.split(/\s*[\+,]\s*/).filter(Boolean)).map((area: string, idx: number) => (
+                    {(r.meta?.mainAreas || (typeof r.description === "string" ? r.description.split(/\s*[\+,]\s*/).filter(Boolean) : [])).map((area: string, idx: number) => (
                       <Badge key={idx} variant="outline" className="text-[10px] bg-slate-50 border-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
                         {area}
                       </Badge>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground line-clamp-2">{r.description}</p>
+                  <p className="text-xs text-muted-foreground line-clamp-2">{r.description || "—"}</p>
                 )}
               </div>
             )}
             <div className="flex items-center justify-between border-t pt-3">
-              <div className="text-[11px] text-muted-foreground">Updated {r.updatedAt}</div>
+              <div className="text-[11px] text-muted-foreground">Updated {r.updatedAt || "Recently"}</div>
               <div className="flex gap-1">
                 <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onView(r)}><Eye className="h-3.5 w-3.5" />View</Button>
                 {master.kind !== "tax" && (
@@ -1621,15 +1670,34 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
   );
 }
 
-function ProductThumb({ color = "#3B82F6", name, large }: { color?: string; name: string; large?: boolean }) {
-  const initial = name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+function renderSafe(val: any, fallback = "—"): ReactNode {
+  if (val === undefined || val === null || val === "") return fallback;
+  if (isValidElement(val)) return val;
+  if (typeof val === "object") {
+    if (Array.isArray(val)) {
+      return val.map((item, idx) => (
+        <span key={idx} className="mr-1">
+          {renderSafe(item, "")}
+        </span>
+      ));
+    }
+    return val.name || val.label || val.title || val.code || val.brand || val.category || fallback;
+  }
+  return String(val);
+}
+
+function ProductThumb({ color = "#3B82F6", name = "", large }: { color?: string; name?: any; large?: boolean }) {
+  const safeName = typeof name === "string" ? name.trim() : (typeof name === "object" && name !== null ? (name.name || name.label || name.code || "") : String(name || ""));
+  const initial = safeName
+    ? safeName.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase()
+    : "SP";
   return (
     <div
       className={cn(
         "grid shrink-0 place-items-center rounded-md text-white font-bold",
         large ? "absolute inset-0 h-full w-full text-4xl" : "h-9 w-9 text-xs",
       )}
-      style={{ background: `linear-gradient(135deg, ${color}, ${color}bb)` }}
+      style={{ background: `linear-gradient(135deg, ${color || "#3B82F6"}, ${color || "#3B82F6"}bb)` }}
     >
       {large ? <Package className="h-14 w-14 opacity-90" /> : initial}
     </div>
@@ -1638,12 +1706,18 @@ function ProductThumb({ color = "#3B82F6", name, large }: { color?: string; name
 
 function MetaTile({ label, value, tone = "muted" }: { label: string; value: any; tone?: "muted" | "primary" | "warning" }) {
   const cls = { muted: "", primary: "text-primary", warning: "text-warning" }[tone];
+  const displayVal = renderSafe(value, "—");
   return (
     <div className="rounded-md border bg-muted/30 p-2">
       <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className={cn("mt-0.5 truncate font-semibold text-sm", cls)}>{value ?? "—"}</div>
+      <div className={cn("mt-0.5 truncate font-semibold text-sm", cls)}>{displayVal}</div>
     </div>
   );
+}
+
+function formatMoney(val: any): string {
+  if (val === undefined || val === null || val === "" || isNaN(Number(val))) return "—";
+  return `₹${Number(val).toLocaleString("en-IN")}`;
 }
 
 /* ---------------- View sheet ---------------- */
@@ -1654,6 +1728,23 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
 }) {
   if (!row) return null;
   const isProductish = master.kind === "product" || master.kind === "sparePart";
+  const m = row.meta ?? {};
+
+  // Safe parsing of specs
+  const rawSpecs = m.specs;
+  let specEntries: Array<[string, any]> = [];
+  if (Array.isArray(rawSpecs)) {
+    specEntries = rawSpecs.map((item) => {
+      if (Array.isArray(item)) return [String(item[0] ?? ""), String(item[1] ?? "")];
+      if (item && typeof item === "object") {
+        return [String(item.label || item.key || item.name || "Spec"), String(item.value ?? item.val ?? "")];
+      }
+      return ["Spec", String(item)];
+    });
+  } else if (rawSpecs && typeof rawSpecs === "object") {
+    specEntries = Object.entries(rawSpecs).map(([k, v]) => [String(k), String(v)]);
+  }
+
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0">
@@ -1684,15 +1775,15 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
             )}
             <div className="flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-semibold tracking-tight">{row.name}</h2>
+                <h2 className="text-xl font-semibold tracking-tight">{renderSafe(row.name)}</h2>
                 {row.isDefault && <Badge variant="secondary" className="text-[10px]">DEFAULT</Badge>}
-                <StatusBadge tone={row.status === "Active" ? "success" : "muted"}>{row.status}</StatusBadge>
+                <StatusBadge tone={row.status === "Active" ? "success" : "muted"}>{row.status || "Active"}</StatusBadge>
               </div>
               <div className="mt-1 font-mono text-xs text-muted-foreground">
-                {row.code}
+                {renderSafe(row.code)}
                 {master.kind !== "productCategory" && master.kind !== "product" && master.kind !== "sparePart" && master.key !== "disc-type" && row.order !== undefined && ` · Order ${row.order}`}
               </div>
-              <p className="mt-1.5 text-sm text-muted-foreground">{row.description}</p>
+              {row.description && <p className="mt-1.5 text-sm text-muted-foreground">{renderSafe(row.description)}</p>}
             </div>
           </div>
 
@@ -1700,8 +1791,8 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
             <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
               <TabsTrigger value="details">Details</TabsTrigger>
               {isProductish && <TabsTrigger value="media">Media</TabsTrigger>}
-              {master.kind === "product" && <TabsTrigger value="specs">Specifications</TabsTrigger>}
-              {master.kind === "product" && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
+              {isProductish && <TabsTrigger value="specs">Specifications</TabsTrigger>}
+              {isProductish && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
               {master.kind !== "tax" && <TabsTrigger value="history">History</TabsTrigger>}
             </TabsList>
 
@@ -1715,26 +1806,32 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
               </TabsContent>
             )}
 
-            {master.kind === "product" && (
+            {isProductish && (
               <TabsContent value="specs" className="mt-4">
-                <Card className="divide-y border-border/70">
-                  {(row.meta?.specs ?? []).map(([k, v]: [string, string], i: number) => (
-                    <div key={i} className="grid grid-cols-[160px_1fr] gap-3 px-4 py-3 text-sm">
-                      <span className="text-muted-foreground">{k}</span>
-                      <span className="font-medium">{v}</span>
-                    </div>
-                  ))}
-                </Card>
+                {specEntries.length > 0 ? (
+                  <Card className="divide-y border-border/70">
+                    {specEntries.map(([k, v], i) => (
+                      <div key={i} className="grid grid-cols-[160px_1fr] gap-3 px-4 py-3 text-sm">
+                        <span className="text-muted-foreground">{k}</span>
+                        <span className="font-medium">{renderSafe(v, "—")}</span>
+                      </div>
+                    ))}
+                  </Card>
+                ) : (
+                  <Card className="p-8 text-center border-dashed border-border/70 text-muted-foreground text-sm">
+                    No specifications recorded for this item.
+                  </Card>
+                )}
               </TabsContent>
             )}
 
-            {master.kind === "product" && (
+            {isProductish && (
               <TabsContent value="inventory" className="mt-4 space-y-3">
                 <div className="grid gap-3 sm:grid-cols-4">
-                  <MetaTile label="On Hand" value={row.meta?.stock} tone="primary" />
-                  <MetaTile label="Reorder Lvl" value={row.meta?.reorder} tone="warning" />
-                  <MetaTile label="UoM" value={row.meta?.uom} />
-                  <MetaTile label="HSN" value={row.meta?.hsn} />
+                  <MetaTile label="On Hand" value={m.stock ?? 0} tone="primary" />
+                  <MetaTile label="Reorder Lvl" value={m.reorderLevel ?? m.reorder ?? "—"} tone="warning" />
+                  <MetaTile label="UoM" value={m.uom || m.unit || "—"} />
+                  <MetaTile label="HSN" value={m.hsn || "—"} />
                 </div>
                 <Card className="border-border/70 p-4">
                   <div className="text-sm font-semibold">Stock by warehouse</div>
@@ -1742,7 +1839,7 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
                     {["BLR-Main", "HYD-Regional", "CHN-Regional", "Van-01"].map((wh, i) => (
                       <div key={wh} className="flex items-center justify-between border-b pb-1.5 last:border-0">
                         <span>{wh}</span>
-                        <span className="tabular-nums font-medium">{Math.max(0, Math.floor((row.meta?.stock ?? 0) / (i + 2)))}</span>
+                        <span className="tabular-nums font-medium">{Math.max(0, Math.floor((Number(m.stock) || 0) / (i + 2)))}</span>
                       </div>
                     ))}
                   </div>
@@ -1750,16 +1847,14 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
               </TabsContent>
             )}
 
-
             {master.kind !== "tax" && (
               <TabsContent value="history" className="mt-4 space-y-2 text-sm">
                 {[
-                  { who: "Anika K.", what: "Updated pricing", when: "2h ago" },
-                  { who: "Rahul M.", what: "Uploaded new image", when: "Yesterday" },
-                  { who: "System", what: "Auto-created", when: row.createdAt },
+                  { who: "Admin", what: "Updated pricing and details", when: row.updatedAt || "Recently" },
+                  { who: "System", what: "Record created / synchronized", when: row.createdAt || "Initial sync" },
                 ].map((e, i) => (
                   <div key={i} className="flex gap-3 rounded-md border p-3">
-                    <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{e.who[0]}</div>
+                    <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{(e.who || "U")[0]}</div>
                     <div><div><span className="font-medium">{e.who}</span> — {e.what}</div><div className="text-xs text-muted-foreground">{e.when}</div></div>
                   </div>
                 ))}
@@ -1778,7 +1873,7 @@ function DetailGrid({ rows }: { rows: Array<[string, any]> }) {
       {rows.map(([k, v], i) => (
         <div key={i} className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm">
           <span className="text-muted-foreground">{k}</span>
-          <span className="font-medium">{v ?? "—"}</span>
+          <span className="font-medium">{renderSafe(v, "—")}</span>
         </div>
       ))}
     </Card>
@@ -1786,170 +1881,218 @@ function DetailGrid({ rows }: { rows: Array<[string, any]> }) {
 }
 
 function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> {
-  if (master.key === "location") {
-    const mainAreas = r.meta?.mainAreas || r.description.split(/\s*[\+,]\s*/).filter(Boolean);
-    return [
-      ["Code", <span className="font-mono">{r.code}</span>],
-      ["Zone", r.name],
-      ["Main Area", (
-        <div className="flex flex-wrap gap-1.5 max-w-md">
-          {mainAreas.map((area: string, idx: number) => (
-            <Badge key={idx} variant="outline" className="bg-primary/15 text-primary border-primary/20 text-xs font-semibold px-2 py-0.5 rounded">
-              {area}
-            </Badge>
-          ))}
-        </div>
-      )],
-      ["Display Order", r.order ?? 10],
+  const getSpecificRows = (): Array<[string, any]> => {
+    if (master.key === "location") {
+      const rawAreas = r.meta?.mainAreas || (typeof r.description === "string" ? r.description.split(/\s*[\+,]\s*/).filter(Boolean) : []);
+      const mainAreas = Array.isArray(rawAreas) ? rawAreas : [String(rawAreas)];
+      return [
+        ["Code", <span className="font-mono">{r.code || "—"}</span>],
+        ["Zone", r.name || "—"],
+        ["Main Area", (
+          <div className="flex flex-wrap gap-1.5 max-w-md">
+            {mainAreas.length > 0 ? (
+              mainAreas.map((area: string, idx: number) => (
+                <Badge key={idx} variant="outline" className="bg-primary/15 text-primary border-primary/20 text-xs font-semibold px-2 py-0.5 rounded">
+                  {area}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </div>
+        )],
+        ["Display Order", r.order ?? 10],
+        ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
+        ["Default", r.isDefault ? "Yes" : "No"],
+      ];
+    }
+
+    const isDiscount = master.key === "disc-type";
+    const base: Array<[string, any]> = [
+      ["Code", <span className="font-mono">{r.code || "—"}</span>],
+      [isDiscount ? "Discount Name" : "Name", r.name || "—"],
+      ["Description", r.description || "—"],
+      ...(master.key === "num-series" ? [["Invoice Type", r.meta?.invoiceType ?? "Invoice"] as [string, any]] : []),
+      ...(!isDiscount ? [["Display Order", r.order ?? 10] as [string, any]] : []),
       ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
       ["Default", r.isDefault ? "Yes" : "No"],
     ];
-  }
+    const m = r.meta ?? {};
+    switch (master.kind) {
+      case "product":
+        return [
+          ...base.filter(([k]) => k !== "Display Order"),
+          ["SKU", m.sku || r.code || "—"],
+          ["Brand", m.brand || m.brandName || "—"],
+          ["Category", m.category || m.categoryName || "—"],
+          ["Color", m.colorName || m.color || "—"],
+          ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+          ["Barcode", m.barcode || "—"],
+          ["MRP", formatMoney(m.mrp)],
+          ["Selling Price", formatMoney(m.sell ?? m.sellPrice ?? m.price)],
+          ["Cost", formatMoney(m.cost)],
+          ["Tax", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
+          ["HSN", m.hsn || "—"],
+          ["UoM", m.uom || m.unit || "—"],
+          ["Warranty", m.warrantyMonths ? `${m.warrantyMonths} months` : "—"],
+          ["Stock", m.stock ?? "—"],
+          ["Reorder Level", m.reorderLevel ?? m.reorder ?? "—"],
+          ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
+          ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : formatMoney(m.referralRewardValue || 0)],
+        ];
+      case "sparePart":
+        return [
+          ...base.filter(([k]) => k !== "Display Order"),
+          ["SKU", m.sku || r.code || "—"],
+          ["Parent / Compatible Product", m.parentProduct || m.productName || m.compatibleProduct || m.brand || "—"],
+          ["Brand", m.brand || m.brandName || "—"],
+          ["Category", m.category || m.categoryName || "—"],
+          ["Color", m.colorName || m.color || "—"],
+          ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+          ["Barcode", m.barcode || "—"],
+          ["MRP", formatMoney(m.mrp)],
+          ["Selling Price", formatMoney(m.sellPrice ?? m.price ?? m.sell)],
+          ["Cost Price", formatMoney(m.cost)],
+          ["Estimated Margin", (m.sellPrice ?? m.price) !== undefined && m.cost !== undefined && !isNaN(Number(m.sellPrice ?? m.price)) && !isNaN(Number(m.cost)) ? formatMoney(Number(m.sellPrice ?? m.price) - Number(m.cost)) : "—"],
+          ["Tax Slab", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
+          ["HSN Code", m.hsn || "—"],
+          ["Unit of Measurement (UoM)", m.uom || m.unit || "—"],
+          ["Stock on Hand", m.stock ?? "—"],
+          ["Reorder Alert Level", m.reorderLevel ?? m.reorder ?? "—"],
+          ["Allow Negative Stock", m.negativeStockAllowed ? "Yes" : "No"],
+          ["Renewal Period", m.renewalMonths ? `${m.renewalMonths} months (${m.renewalType || "Recurring"})` : "—"],
+        ];
+      case "barcode":
+        return [
+          ...base,
+          ["Product SKU", m.productSku || "—"],
+          ["Barcode", m.barcode || "—"],
+          ["Barcode Type", m.type || "—"],
+        ];
+      case "productCategory":
+        return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "—"]];
+      case "tax":
+        return [
+          ...base,
+          ["Rate", m.rate !== undefined && m.rate !== null ? `${m.rate}%` : "—"],
+          ["CGST", m.cgst !== undefined && m.cgst !== null ? `${m.cgst}%` : "—"],
+          ["SGST", m.sgst !== undefined && m.sgst !== null ? `${m.sgst}%` : "—"],
+          ["IGST", m.igst !== undefined && m.igst !== null ? `${m.igst}%` : "—"],
+          ["Type", m.type || "—"],
+          ["HSN", m.hsn || "—"],
+        ];
+      case "discount":
+        return [
+          ...base,
+          ["Type", m.type || "—"],
+          ["Value", m.type === "Flat" ? formatMoney(m.value) : `${m.value ?? 0}%`],
+          ["Min Qty", m.minQty ?? "—"],
+          ["Max Amount", formatMoney(m.maxAmount)],
+          ["Applies To", m.appliesTo || "—"],
+          ["Valid From", m.validFrom || "—"],
+          ["Valid To", m.validTo || "—"],
+        ];
+      case "paymentMode":
+        const pType = r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash");
+        const baseDetail: Array<[string, any]> = [
+          ["Code", <span className="font-mono">{r.code || "—"}</span>],
+          ["Display Order", r.order ?? 10],
+          ["Description", r.description || "—"],
+          ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
+          ["Default", r.isDefault ? "Yes" : "No"],
+          ["Payment Mode Name", r.name || "—"],
+          ["Payment Type", <Badge variant="secondary">{pType}</Badge>],
+          ["Currency", m.currency ?? "INR"],
+        ];
+        if (pType === "UPI") {
+          return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
+        }
+        if (pType === "Bank") {
+          return [
+            ...baseDetail,
+            ["Bank Name", m.bankName ?? "—"],
+            ["Account Number", m.accountNo ?? "—"],
+            ["IFSC Code", m.ifsc ?? "—"],
+          ];
+        }
+        if (pType === "Card") {
+          return [
+            ...baseDetail,
+            ["Gateway", m.gateway ?? "—"],
+            ["Charge %", `${m.charge ?? 0}%`],
+            ["Ledger Account", m.account || m.ledgerAccount || "—"],
+            ["Instant Settlement", (m.instantSettlement ?? m.instant) ? "Yes" : "No"],
+          ];
+        }
+        return baseDetail;
+      case "warehouse":
+        return [...base, ["Address", m.address || "—"], ["In-charge", m.incharge || "—"], ["Capacity", m.capacity || "—"]];
+      case "amcPlan":
+        return [
+          ...base,
+          ["Visits / year", m.visits ?? "—"],
+          ["Price", formatMoney(m.price)],
+          ["Coverage", m.coverage || "—"],
+          ["Validity", m.validityMonths ? `${m.validityMonths} months` : "—"],
+        ];
+      case "template":
+        return [...base, ["Channel", m.channel || "—"], ["Subject", m.subject || "—"], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body || "—"}</pre>]];
+      case "supplier":
+        return [
+          ...base,
+          ["Contact Person", m.contactPerson || "—"],
+          ["Phone", m.phone || "—"],
+          ["Email", m.email || "—"],
+          ["Address", m.address || "—"],
+          ["GSTIN", m.gstin || "—"],
+          ["Supplier Type", m.supplierType || "—"],
+        ];
+      case "warranty":
+        return [
+          ...base,
+          ["Duration Warranty", m.duration || "—"],
+          ["Warranty Category", m.coverage || "—"],
+          ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
+        ];
+      case "serviceType":
+        return [
+          ...base,
+          ["Standard Price", formatMoney(m.price)],
+        ];
+      case "designation":
+      case "customerCategory":
+      case "customerType":
+      case "customerTag":
+      case "leadStatus":
+      case "brand":
+      case "uom":
+      case "employeeRole":
+      case "skill":
+      case "warrantyType":
+      case "stockAdjustmentReason":
+      case "expenseCategory":
+      case "color":
+        return base;
+      case "leadSource":
+        return [
+          ...base,
+          ["Reference Person", m.referencePerson ?? "—"],
+          ["Contact Number", m.referencePhone ?? "—"],
+        ];
+      default:
+        return base;
+    }
+  };
 
-  const isDiscount = master.key === "disc-type";
-  const base: Array<[string, any]> = [
-    ["Code", <span className="font-mono">{r.code}</span>],
-    [isDiscount ? "Discount Name" : "Name", r.name],
-    ["Description", r.description],
-    ...(master.key === "num-series" ? [["Invoice Type", r.meta?.invoiceType ?? "Invoice"] as [string, any]] : []),
-    ...(!isDiscount ? [["Display Order", r.order] as [string, any]] : []),
-    ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
-    ["Default", r.isDefault ? "Yes" : "No"],
+  const rows = getSpecificRows();
+  const createdVal = r.createdAt || (r as any).createdDate || (r as any).created_at || (r as any).meta?.createdAt || (r as any).meta?.createdDate || "—";
+  const updatedVal = r.updatedAt || (r as any).updatedDate || (r as any).updated_at || (r as any).meta?.updatedAt || (r as any).meta?.updatedDate || createdVal;
+
+  return [
+    ...rows.filter(([k]) => k !== "Created" && k !== "Updated"),
+    ["Created", createdVal],
+    ["Updated", updatedVal],
   ];
-  const m = r.meta ?? {};
-  switch (master.kind) {
-    case "product":
-      return [...base.filter(([k]) => k !== "Display Order"),
-      ["SKU", m.sku], ["Brand", m.brand], ["Category", m.category],
-      ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-      ["Barcode", m.barcode || "—"],
-      ["MRP", `₹${m.mrp?.toLocaleString("en-IN")}`], ["Selling Price", `₹${m.sell?.toLocaleString("en-IN")}`],
-      ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`], ["Tax", m.tax], ["HSN", m.hsn],
-      ["UoM", m.uom], ["Warranty", `${m.warrantyMonths} months`],
-      ["Stock", m.stock], ["Reorder Level", m.reorder],
-      ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
-      ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : `₹${m.referralRewardValue || 0}`],
-      ];
-    case "sparePart":
-      return [...base.filter(([k]) => k !== "Display Order"),
-      ["SKU", m.sku], ["Parent Product", m.parentProduct],
-      ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-      ["Barcode", m.barcode || "—"],
-      ["Selling Price", `₹${m.price?.toLocaleString("en-IN")}`], ["Cost", `₹${m.cost?.toLocaleString("en-IN")}`],
-      ["Stock", m.stock], ["UoM", m.uom], ["Tax", m.tax], ["HSN", m.hsn],
-      ];
-    case "barcode":
-      return [...base,
-      ["Product SKU", m.productSku],
-      ["Barcode", m.barcode],
-      ["Barcode Type", m.type],
-      ];
-    case "productCategory":
-      return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn]];
-    case "tax":
-      return [...base, ["Rate", `${m.rate}%`], ["CGST", `${m.cgst}%`], ["SGST", `${m.sgst}%`], ["IGST", `${m.igst}%`], ["Type", m.type], ["HSN", m.hsn]];
-    case "discount":
-      return [...base, ["Type", m.type], ["Value", m.type === "Flat" ? `₹${m.value}` : `${m.value}%`],
-      ["Min Qty", m.minQty], ["Max Amount", `₹${m.maxAmount}`],
-      ["Applies To", m.appliesTo], ["Valid From", m.validFrom], ["Valid To", m.validTo]];
-    case "paymentMode":
-      const pType = r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash");
-      const baseDetail: Array<[string, any]> = [
-        ["Code", <span className="font-mono">{r.code}</span>],
-        ["Display Order", r.order ?? 10],
-        ["Description", r.description],
-        ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
-        ["Default", r.isDefault ? "Yes" : "No"],
-        ["Payment Mode Name", r.name],
-        ["Payment Type", <Badge variant="secondary">{pType}</Badge>],
-        ["Currency", m.currency ?? "INR"],
-      ];
-      if (pType === "UPI") {
-        return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
-      }
-      if (pType === "Bank") {
-        return [
-          ...baseDetail,
-          ["Bank Name", m.bankName ?? "—"],
-          ["Account Number", m.accountNo ?? "—"],
-          ["IFSC Code", m.ifsc ?? "—"],
-        ];
-      }
-      if (pType === "Card") {
-        return [
-          ...baseDetail,
-          ["Gateway", m.gateway ?? "—"],
-          ["Charge %", `${m.charge ?? 0}%`],
-          ["Ledger Account", m.account || m.ledgerAccount || "—"],
-          ["Instant Settlement", (m.instantSettlement ?? m.instant) ? "Yes" : "No"],
-        ];
-      }
-      return baseDetail;
-    case "warehouse":
-      return [...base, ["Address", m.address], ["In-charge", m.incharge], ["Capacity", m.capacity]];
-    case "amcPlan":
-      return [
-        ...base,
-        ["Visits / year", m.visits ?? "—"],
-        ["Price", m.price ? `₹${m.price?.toLocaleString("en-IN")}` : "—"],
-        ["Coverage", m.coverage || "—"],
-        ["Validity", m.validityMonths ? `${m.validityMonths} months` : "—"],
-      ];
-    case "template":
-      return [...base, ["Channel", m.channel], ["Subject", m.subject], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body}</pre>]];
-    case "supplier":
-      return [...base,
-      ["Contact Person", m.contactPerson],
-      ["Phone", m.phone],
-      ["Email", m.email],
-      ["Address", m.address],
-      ["GSTIN", m.gstin],
-      ["Supplier Type", m.supplierType],
-      ];
-    case "warranty":
-      return [...base,
-      ["Duration Warranty", m.duration],
-      ["Warranty Category", m.coverage],
-      ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
-      ];
-    case "serviceType":
-      return [...base,
-      ["Standard Price", m.price ? `₹${m.price?.toLocaleString("en-IN")}` : "—"],
-      ];
-    case "designation":
-      return base;
-    case "customerCategory":
-      return base;
-    case "customerType":
-      return base;
-    case "customerTag":
-      return base;
-    case "leadSource":
-      return [...base,
-      ["Reference Person", m.referencePerson ?? "—"],
-      ["Contact Number", m.referencePhone ?? "—"],
-      ];
-    case "leadStatus":
-      return base;
-    case "brand":
-      return base;
-    case "uom":
-      return base;
-    case "employeeRole":
-      return base;
-    case "skill":
-      return base;
-    case "warrantyType":
-      return base;
-    case "stockAdjustmentReason":
-      return base;
-    case "expenseCategory":
-      return base;
-    case "color":
-      return base;
-    default:
-      return [...base, ["Created", r.createdAt], ["Updated", r.updatedAt]];
-  }
 }
 
 /* ---------------- Add / Edit sheet with type-specific fields ---------------- */
@@ -1994,7 +2137,32 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
     }
 
     const initialMeta: Record<string, any> = { ...(row?.meta || {}) };
-    let initialName = row?.name || "";
+    if (initialMeta.brand && typeof initialMeta.brand === "object") {
+      initialMeta.brandId = initialMeta.brandId || initialMeta.brand.id;
+      initialMeta.brand = initialMeta.brand.name || initialMeta.brand.label || initialMeta.brand.code || "";
+    }
+    if (initialMeta.category && typeof initialMeta.category === "object") {
+      initialMeta.categoryId = initialMeta.categoryId || initialMeta.category.id;
+      initialMeta.category = initialMeta.category.name || initialMeta.category.label || initialMeta.category.code || "";
+    }
+    if (initialMeta.color && typeof initialMeta.color === "object") {
+      initialMeta.colorId = initialMeta.colorId || initialMeta.color.id;
+      initialMeta.color = initialMeta.color.name || initialMeta.color.color || initialMeta.color.hex || "";
+    }
+    if (initialMeta.warranty && typeof initialMeta.warranty === "object") {
+      initialMeta.warrantyId = initialMeta.warrantyId || initialMeta.warranty.id;
+      initialMeta.warranty = initialMeta.warranty.name || initialMeta.warranty.label || initialMeta.warranty.code || "";
+    }
+    if (initialMeta.warrantyType && typeof initialMeta.warrantyType === "object") {
+      initialMeta.warrantyTypeId = initialMeta.warrantyTypeId || initialMeta.warrantyType.id;
+      initialMeta.warrantyType = initialMeta.warrantyType.name || initialMeta.warrantyType.label || initialMeta.warrantyType.code || "";
+    }
+    if (initialMeta.parentProduct && typeof initialMeta.parentProduct === "object") {
+      initialMeta.parentProductId = initialMeta.parentProductId || initialMeta.parentProduct.id;
+      initialMeta.parentProduct = initialMeta.parentProduct.name || initialMeta.parentProduct.label || initialMeta.parentProduct.code || "";
+    }
+
+    let initialName = typeof row?.name === "object" && row?.name !== null ? ((row.name as any).name || (row.name as any).title || "") : (row?.name || "");
     if (master.kind === "paymentMode") {
       if (!initialMeta.paymentType) {
         initialMeta.paymentType = ["Cash", "UPI", "Bank", "Card"].includes(initialName) ? initialName : "Cash";
@@ -2162,37 +2330,31 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
                 <LocationForm row={row} master={master} formData={formData} updateField={updateField} />
               ) : master.key === "pay-mode" ? (
                 <PaymentModeFormLayout row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+              ) : master.kind === "tax" ? (
+                <TaxForm row={row} formData={formData} updateMeta={updateMeta} />
+              ) : master.kind === "barcode" ? (
+                <BarcodeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+              ) : master.kind === "discount" ? (
+                <DiscountForm row={row} formData={formData} updateMeta={updateMeta} />
+              ) : master.kind === "warehouse" ? (
+                <WarehouseForm row={row} formData={formData} updateMeta={updateMeta} />
+              ) : master.kind === "amcPlan" ? (
+                <AmcPlanForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+              ) : master.kind === "template" ? (
+                <TemplateForm row={row} formData={formData} updateMeta={updateMeta} />
+              ) : master.kind === "productCategory" ? (
+                <CategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+              ) : master.kind === "supplier" ? (
+                <SupplierForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+              ) : master.kind === "warranty" ? (
+                <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+              ) : master.kind === "serviceType" ? (
+                <ServiceTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+              ) : master.kind === "leadSource" ? (
+                <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} />
               ) : (
-                <>
-                  {master.kind !== "paymentMode" && master.kind !== "warranty" && master.kind !== "supplier" && master.kind !== "amcPlan" && master.kind !== "serviceType" && master.kind !== "designation" && master.kind !== "customerCategory" && master.kind !== "customerType" && master.kind !== "customerTag" && master.kind !== "leadSource" && master.kind !== "leadStatus" && master.kind !== "brand" && master.kind !== "productCategory" && master.kind !== "uom" && master.kind !== "employeeRole" && master.kind !== "skill" && master.kind !== "warrantyType" && master.kind !== "stockAdjustmentReason" && master.kind !== "expenseCategory" && master.kind !== "color" && master.kind !== "barcode" && (
-                    <GenericBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-                  )}
-                </>
+                <GenericBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
               )}
-              {master.kind === "tax" && <TaxForm row={row} formData={formData} updateMeta={updateMeta} />}
-              {master.kind === "barcode" && <BarcodeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "discount" && <DiscountForm row={row} formData={formData} updateMeta={updateMeta} />}
-              {master.kind === "warehouse" && <WarehouseForm row={row} formData={formData} updateMeta={updateMeta} />}
-              {master.kind === "amcPlan" && <AmcPlanForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "template" && <TemplateForm row={row} formData={formData} updateMeta={updateMeta} />}
-              {master.kind === "productCategory" && <CategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "supplier" && <SupplierForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "warranty" && <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "serviceType" && <ServiceTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />}
-              {master.kind === "designation" && <DesignationForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "customerCategory" && <CustomerCategoryForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "customerType" && <CustomerTypeForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "customerTag" && <CustomerTagForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "leadSource" && <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "leadStatus" && <LeadStatusForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "brand" && <BrandForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "uom" && <UomForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "employeeRole" && <EmployeeRoleForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "skill" && <SkillForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "warrantyType" && <WarrantyTypeForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "stockAdjustmentReason" && <StockAdjustmentReasonForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "expenseCategory" && <ExpenseCategoryForm row={row} master={master} formData={formData} updateField={updateField} />}
-              {master.kind === "color" && <ColorForm row={row} master={master} formData={formData} updateField={updateField} />}
             </div>
           )}
         </div>
@@ -2281,14 +2443,29 @@ function GenericBasicsForm({
   updateMeta: (key: string, value: any) => void;
 }) {
   const isDiscount = master.key === "disc-type";
+  const nameLabel =
+    master.kind === "skill" ? "Expert in" :
+    master.kind === "employeeRole" ? "Role" :
+    master.kind === "warrantyType" ? "Warranty Type" :
+    master.kind === "stockAdjustmentReason" ? "Adjustment Type" :
+    master.kind === "expenseCategory" ? "Expense Type" :
+    master.kind === "color" ? "Color Name" :
+    master.kind === "designation" ? "Designation Name" :
+    master.kind === "uom" ? "Unit Name" :
+    master.kind === "brand" ? "Brand Name" :
+    master.kind === "customerCategory" ? "Category Name" :
+    master.kind === "customerType" ? "Customer Type Name" :
+    master.kind === "customerTag" ? "Customer Tag Name" :
+    master.kind === "leadStatus" ? "Lead Status Name" :
+    isDiscount ? "Discount Name" : "Name";
 
   return (
-    <Section title="Basics" hint="Required for every master entry">
+    <Section title={`${shortName(master)} Configuration`} hint="Required for master entry">
       <div className="grid grid-cols-3 gap-3">
         <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label={isDiscount ? "Discount Name" : "Name"} required>
+        <Field label={nameLabel} required>
           <Input
-            placeholder={`New ${shortName(master).toLowerCase()}`}
+            placeholder={`e.g. New ${shortName(master).toLowerCase()}`}
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
           />
@@ -2361,6 +2538,206 @@ function GenericBasicsForm({
   );
 }
 
+interface SearchableOption {
+  id?: string;
+  name: string;
+  code?: string;
+  sku?: string;
+  color?: string;
+  price?: number;
+  [key: string]: any;
+}
+
+function SearchableSelect({
+  value,
+  onChange,
+  options,
+  placeholder = "Select...",
+  searchPlaceholder = "Search...",
+  loading = false,
+  emptyText = "No results found",
+  allowClear = false,
+  className,
+}: {
+  value?: any;
+  onChange: (val: string, option?: SearchableOption) => void;
+  options: SearchableOption[];
+  placeholder?: string;
+  searchPlaceholder?: string;
+  loading?: boolean;
+  emptyText?: string;
+  allowClear?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const rawValStr = useMemo(() => {
+    if (value === undefined || value === null) return "";
+    if (typeof value === "string") return value;
+    if (typeof value === "number" || typeof value === "boolean") return String(value);
+    if (typeof value === "object") {
+      return value.name || value.label || value.title || value.code || value.id || "";
+    }
+    return String(value || "");
+  }, [value]);
+
+  const filtered = useMemo(() => {
+    if (!search.trim()) return options;
+    const q = search.toLowerCase().trim();
+    return options.filter((opt) => {
+      const optName = typeof opt?.name === "string" ? opt.name : (typeof opt?.name === "object" && opt?.name !== null ? (opt.name.name || opt.name.code || "") : String(opt?.name || ""));
+      const optCode = typeof opt?.code === "string" ? opt.code : String(opt?.code || "");
+      const optSku = typeof opt?.sku === "string" ? opt.sku : String(opt?.sku || "");
+      return (
+        optName.toLowerCase().includes(q) ||
+        (optCode && optCode.toLowerCase().includes(q)) ||
+        (optSku && optSku.toLowerCase().includes(q))
+      );
+    });
+  }, [options, search]);
+
+  const selectedOption = useMemo(
+    () =>
+      options.find((opt) => {
+        if (!opt) return false;
+        if (opt.name === rawValStr || opt.id === rawValStr || opt.code === rawValStr) return true;
+        if (typeof value === "object" && value !== null) {
+          if (opt.id && value.id && opt.id === value.id) return true;
+          if (opt.name && value.name && opt.name === value.name) return true;
+          if (opt.code && value.code && opt.code === value.code) return true;
+        }
+        return false;
+      }),
+    [options, rawValStr, value]
+  );
+
+  const displayText = selectedOption?.name ? String(selectedOption.name) : (rawValStr ? String(rawValStr) : placeholder);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className={cn(
+            "w-full justify-between font-normal text-left h-9 px-3 bg-background border-input hover:bg-muted/50",
+            !rawValStr && "text-muted-foreground",
+            className
+          )}
+        >
+          <div className="flex items-center gap-2 truncate flex-1 min-w-0">
+            {selectedOption?.color && (
+              <span
+                className="h-2.5 w-2.5 rounded-full border border-border/60 shrink-0"
+                style={{ backgroundColor: selectedOption.color }}
+              />
+            )}
+            <span className="truncate">{displayText}</span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 ml-2 text-muted-foreground">
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+            ) : (
+              <ChevronsUpDown className="h-3.5 w-3.5 opacity-50" />
+            )}
+          </div>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[220px] p-0 shadow-lg z-[100]" align="start">
+        <div className="p-2 border-b">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="h-8 pl-8 text-xs bg-muted/30 focus-visible:ring-1"
+              autoFocus
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="max-h-[220px] overflow-y-auto p-1 space-y-0.5 text-xs">
+          {allowClear && rawValStr && (
+            <div
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+                setSearch("");
+              }}
+              className="flex items-center justify-between px-2.5 py-1.5 rounded text-muted-foreground hover:bg-muted cursor-pointer transition-colors"
+            >
+              <span>— None / Clear —</span>
+            </div>
+          )}
+          {loading ? (
+            <div className="py-6 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              <span>Loading options...</span>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              {emptyText}
+            </div>
+          ) : (
+            filtered.map((opt) => {
+              const optName = typeof opt?.name === "object" && opt?.name !== null ? (opt.name.name || opt.name.code || "") : String(opt?.name || "");
+              const optSku = typeof opt?.sku === "object" && opt?.sku !== null ? (opt.sku.sku || opt.sku.code || "") : opt?.sku ? String(opt.sku) : undefined;
+              const isSelected =
+                optName === rawValStr ||
+                opt.id === rawValStr ||
+                (selectedOption && (opt.id === selectedOption.id || opt.name === selectedOption.name));
+              return (
+                <div
+                  key={opt.id || optName}
+                  onClick={() => {
+                    onChange(optName, opt);
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                  className={cn(
+                    "flex items-center justify-between px-2.5 py-1.5 rounded cursor-pointer transition-colors text-xs",
+                    isSelected
+                      ? "bg-primary/10 text-primary font-medium"
+                      : "hover:bg-muted text-foreground"
+                  )}
+                >
+                  <div className="flex items-center gap-2 truncate flex-1 min-w-0 mr-2">
+                    {opt.color && (
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-border/60 shrink-0"
+                        style={{ backgroundColor: opt.color }}
+                      />
+                    )}
+                    <span className="truncate">{optName}</span>
+                    {optSku && (
+                      <span className="text-[10px] font-mono text-muted-foreground truncate">
+                        ({optSku})
+                      </span>
+                    )}
+                  </div>
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-primary" />}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function ProductBasicsForm({
   master,
   row,
@@ -2374,6 +2751,13 @@ function ProductBasicsForm({
   updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
   updateMeta: (key: string, value: any) => void;
 }) {
+  const { brands, colors, categories, products, loading: loadingOptions } = useMasterOptions([
+    "brands",
+    "colors",
+    "product-categories",
+    "products",
+  ]);
+
   const generatedBarcode = useMemo(() => {
     if (formData.meta?.barcode) return formData.meta.barcode;
     const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
@@ -2436,39 +2820,58 @@ function ProductBasicsForm({
           {master.kind === "product" && (
             <>
               <Field label="Brand" required>
-                <Select
-                  value={formData.meta?.brand || "Kent"}
-                  onValueChange={(val) => updateMeta("brand", val)}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {["Kent", "Livpure", "Aquaguard", "Daikin", "Hikvision", "Luminous"].map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  value={formData.meta?.brand || ""}
+                  placeholder={loadingOptions ? "Loading brands..." : "Select brand"}
+                  searchPlaceholder="Search brand..."
+                  loading={loadingOptions}
+                  options={brands}
+                  onChange={(val, opt) => {
+                    updateMeta("brand", val);
+                    updateMeta("brandId", opt?.id);
+                  }}
+                />
               </Field>
               <Field label="Category" required>
-                <Select
-                  value={formData.meta?.category || "Water Purifier"}
-                  onValueChange={(val) => updateMeta("category", val)}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {["Water Purifier", "Solar", "HVAC", "CCTV"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  value={formData.meta?.category || ""}
+                  placeholder={loadingOptions ? "Loading categories..." : "Select category"}
+                  searchPlaceholder="Search category..."
+                  loading={loadingOptions}
+                  options={categories}
+                  onChange={(val, opt) => {
+                    updateMeta("category", val);
+                    updateMeta("categoryId", opt?.id);
+                  }}
+                />
               </Field>
               <Field label="Color">
                 <Select
-                  value={formData.meta?.color || "White"}
-                  onValueChange={(val) => updateMeta("color", val)}
+                  value={formData.meta?.color || ""}
+                  onValueChange={(val) => {
+                    updateMeta("color", val);
+                    const matched = colors.find((c) => c.name === val);
+                    if (matched) {
+                      updateMeta("colorId", matched.id);
+                      if (matched.color) updateMeta("colorHex", matched.color);
+                    }
+                  }}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} /></SelectTrigger>
                   <SelectContent>
-                    {(() => {
-                      const colorDef = groups.flatMap(g => g.items).find(item => item.kind === "color");
-                      const colorList = colorDef ? colorDef.rows.map(r => r.name) : ["White", "Black", "Silver", "Blue", "Red"];
-                      return colorList.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>);
-                    })()}
+                    {colors.map((c) => (
+                      <SelectItem key={c.id || c.name} value={c.name}>
+                        <div className="flex items-center gap-2">
+                          {c.color && (
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
+                              style={{ backgroundColor: c.color }}
+                            />
+                          )}
+                          <span>{c.name}</span>
+                        </div>
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </Field>
@@ -2476,15 +2879,13 @@ function ProductBasicsForm({
           )}
           {(master.kind as string) === "sparePart" && (
             <Field label="Parent product" required>
-              <Select
-                value={formData.meta?.parentProduct || "AquaPure X7"}
-                onValueChange={(val) => updateMeta("parentProduct", val)}
-              >
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {["AquaPure X7", "SolarMax 3kW", "ChillPro 1.5T", "SecureCam"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                value={formData.meta?.parentProduct || ""}
+                placeholder="Select parent product"
+                searchPlaceholder="Search parent product..."
+                options={products}
+                onChange={(val) => updateMeta("parentProduct", val)}
+              />
             </Field>
           )}
         </div>
@@ -2565,9 +2966,10 @@ function ProductPricingForm({
   formData: MasterFormData;
   updateMeta: (key: string, value: any) => void;
 }) {
-  const mrp = formData.meta?.mrp ?? 22500;
-  const sell = formData.meta?.sell ?? 18500;
-  const cost = formData.meta?.cost ?? 12200;
+  const { taxes, units, loading: loadingOptions } = useMasterOptions(["taxes", "units"]);
+  const mrp = formData.meta?.mrp ?? "";
+  const sell = formData.meta?.sell ?? formData.meta?.price ?? "";
+  const cost = formData.meta?.cost ?? "";
 
   return (
     <div className="space-y-4">
@@ -2576,58 +2978,81 @@ function ProductPricingForm({
           <Field label="MRP (₹)" required>
             <Input
               type="number"
+              placeholder="e.g. 22500"
               value={mrp}
-              onChange={(e) => updateMeta("mrp", Number(e.target.value))}
+              onChange={(e) => updateMeta("mrp", e.target.value === "" ? "" : Number(e.target.value))}
             />
           </Field>
           <Field label="Selling Price (₹)" required>
             <Input
               type="number"
+              placeholder="e.g. 18500"
               value={sell}
-              onChange={(e) => updateMeta("sell", Number(e.target.value))}
+              onChange={(e) => {
+                const v = e.target.value === "" ? "" : Number(e.target.value);
+                updateMeta("sell", v);
+                updateMeta("price", v);
+              }}
             />
           </Field>
           <Field label="Cost (₹)" required>
             <Input
               type="number"
+              placeholder="e.g. 12200"
               value={cost}
-              onChange={(e) => updateMeta("cost", Number(e.target.value))}
+              onChange={(e) => updateMeta("cost", e.target.value === "" ? "" : Number(e.target.value))}
             />
           </Field>
         </div>
         <div className="rounded-md border bg-muted/20 p-3 text-xs">
           Estimated margin: <span className="font-semibold text-success">
-            ₹{(sell - cost).toLocaleString("en-IN")}
-          </span> · {sell > 0 ? Math.round(((sell - cost) / sell) * 100) : 0}%
+            {sell !== "" && cost !== "" ? `₹${(Number(sell) - Number(cost)).toLocaleString("en-IN")}` : "—"}
+          </span> · {Number(sell) > 0 && cost !== "" ? Math.round(((Number(sell) - Number(cost)) / Number(sell)) * 100) : 0}%
         </div>
       </Section>
       <Section title="Tax & HSN">
         <div className="grid grid-cols-3 gap-3">
           <Field label="Tax slab" required>
             <Select
-              value={formData.meta?.tax || "GST 18%"}
-              onValueChange={(val) => updateMeta("tax", val)}
+              value={formData.meta?.tax || ""}
+              onValueChange={(val) => {
+                updateMeta("tax", val);
+                const matched = taxes.find((t) => t.name === val);
+                if (matched) {
+                  updateMeta("taxId", matched.id);
+                  if (matched.rate !== undefined) updateMeta("taxRate", matched.rate);
+                }
+              }}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading tax slabs..." : "Select tax slab"} /></SelectTrigger>
               <SelectContent>
-                {["GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {taxes.map((t) => (
+                  <SelectItem key={t.id || t.name} value={t.name}>{t.name}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
           <Field label="HSN code">
             <Input
-              value={formData.meta?.hsn || "8421"}
+              placeholder="e.g. 8421"
+              value={formData.meta?.hsn || ""}
               onChange={(e) => updateMeta("hsn", e.target.value)}
             />
           </Field>
           <Field label="UoM">
             <Select
-              value={formData.meta?.uom || "PCS"}
-              onValueChange={(val) => updateMeta("uom", val)}
+              value={formData.meta?.uom || ""}
+              onValueChange={(val) => {
+                updateMeta("uom", val);
+                const matched = units.find((u) => u.name === val);
+                if (matched) updateMeta("unitId", matched.id);
+              }}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading units..." : "Select UoM"} /></SelectTrigger>
               <SelectContent>
-                {["PCS", "BOX", "KG", "LTR", "SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                {units.map((u) => (
+                  <SelectItem key={u.id || u.name} value={u.name}>{u.name}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
@@ -2654,21 +3079,23 @@ function ProductInventoryForm({
         <Field label="Opening stock">
           <Input
             type="number"
-            value={formData.meta?.stock ?? 0}
-            onChange={(e) => updateMeta("stock", Number(e.target.value))}
+            placeholder="0"
+            value={formData.meta?.stock ?? ""}
+            onChange={(e) => updateMeta("stock", e.target.value === "" ? "" : Number(e.target.value))}
           />
         </Field>
         <Field label="Reorder level">
           <Input
             type="number"
-            value={formData.meta?.reorder ?? 5}
-            onChange={(e) => updateMeta("reorder", Number(e.target.value))}
+            placeholder="e.g. 5"
+            value={formData.meta?.reorder ?? ""}
+            onChange={(e) => updateMeta("reorder", e.target.value === "" ? "" : Number(e.target.value))}
           />
         </Field>
       </div>
       <ToggleRow
         label="Allow negative stock"
-        checked={formData.meta?.allowNegative}
+        checked={Boolean(formData.meta?.allowNegative)}
         onCheckedChange={(checked) => updateMeta("allowNegative", checked)}
       />
     </Section>
@@ -2684,14 +3111,65 @@ function ProductSpecsForm({
   formData: MasterFormData;
   updateMeta: (key: string, value: any) => void;
 }) {
-  const specs = (formData.meta?.specs as Array<[string, string]>) || [["", ""]];
+  const { spareParts, warranties, warrantyTypes, loading: loadingOptions } = useMasterOptions([
+    "spare-parts",
+    "warranties",
+    "warranty-types",
+  ]);
+
+  const rawSpecs = formData.meta?.specs;
+  const specs: Array<[string, string]> = useMemo(() => {
+    if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
+      return rawSpecs.map((item: any) => {
+        if (Array.isArray(item)) {
+          const k = typeof item[0] === "object" && item[0] !== null ? (item[0].name || item[0].key || "") : String(item[0] ?? "");
+          const v = typeof item[1] === "object" && item[1] !== null ? (item[1].name || item[1].value || "") : String(item[1] ?? "");
+          return [k, v] as [string, string];
+        }
+        if (item && typeof item === "object") {
+          return [String(item.key || item.label || item.name || ""), String(item.value || item.val || "")] as [string, string];
+        }
+        return ["", String(item ?? "")] as [string, string];
+      });
+    }
+    if (rawSpecs && typeof rawSpecs === "object") {
+      return Object.entries(rawSpecs).map(([k, v]) => [
+        String(k),
+        typeof v === "object" && v !== null ? String((v as any).name || (v as any).value || "") : String(v ?? "")
+      ] as [string, string]);
+    }
+    return [["", ""]];
+  }, [rawSpecs]);
+
   const setSpecs = (newSpecs: Array<[string, string]>) => updateMeta("specs", newSpecs);
 
   const rawSpares = formData.meta?.spares;
-  const spares: Array<[string, number, number]> = rawSpares && rawSpares.length > 0
-    ? rawSpares
-    : [["", 1, 12]];
+  const spares: Array<[string, number, number]> = useMemo(() => {
+    if (Array.isArray(rawSpares) && rawSpares.length > 0) {
+      return rawSpares.map((sp: any) => {
+        if (Array.isArray(sp)) {
+          const sName = typeof sp[0] === "object" && sp[0] !== null ? (sp[0].name || sp[0].label || sp[0].code || "") : String(sp[0] || "");
+          return [sName, Number(sp[1]) || 1, Number(sp[2]) || 12] as [string, number, number];
+        }
+        if (sp && typeof sp === "object") {
+          const sName = sp.name || sp.sparePartName || sp.label || sp.code || "";
+          return [sName, Number(sp.quantity || sp.qty || 1), Number(sp.warrantyMonths || sp.warranty || 12)] as [string, number, number];
+        }
+        return [String(sp || ""), 1, 12] as [string, number, number];
+      });
+    }
+    return [["", 1, 12]];
+  }, [rawSpares]);
+
   const setSpares = (newSpares: Array<[string, number, number]>) => updateMeta("spares", newSpares);
+
+  const rawWarrantyVal = typeof formData.meta?.warranty === "object" && formData.meta?.warranty !== null
+    ? (formData.meta.warranty.name || formData.meta.warranty.label || formData.meta.warranty.code || "")
+    : (formData.meta?.warranty || (formData.meta?.warrantyMonths ? `${formData.meta.warrantyMonths} Months` : ""));
+
+  const rawWarrantyTypeVal = typeof formData.meta?.warrantyType === "object" && formData.meta?.warrantyType !== null
+    ? (formData.meta.warrantyType.name || formData.meta.warrantyType.label || formData.meta.warrantyType.code || "")
+    : (formData.meta?.warrantyType || "");
 
   return (
     <div className="space-y-4">
@@ -2729,18 +3207,14 @@ function ProductSpecsForm({
           {spares.map((sp, i) => (
             <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
               <Field label="Spare Part">
-                <Select
-                  value={sp[0] || "—"}
-                  onValueChange={(val) => setSpares(spares.map((x, j) => j === i ? [val, x[1], x[2]] : x))}
-                >
-                  <SelectTrigger><SelectValue placeholder="Select spare part" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="—">Select spare part</SelectItem>
-                    {["RO Membrane 75GPD", "Sediment Filter", "Compressor 1.5T", "Battery 12V 7Ah"].map((item) => (
-                      <SelectItem key={item} value={item}>{item}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  value={sp[0] || ""}
+                  placeholder="Select spare part"
+                  searchPlaceholder="Search spare part name, SKU..."
+                  options={spareParts}
+                  allowClear
+                  onChange={(val) => setSpares(spares.map((x, j) => (j === i ? [val, x[1], x[2]] : x)))}
+                />
               </Field>
               <Field label="Quantity">
                 <Input
@@ -2777,25 +3251,47 @@ function ProductSpecsForm({
         </div>
       </Section>
 
-      <Section title="Warranty">
+      <Section title="Warranty" hint="Standard coverage duration and classification">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Warranty (months)">
-            <Input
-              type="number"
-              value={formData.meta?.warrantyMonths ?? 12}
-              onChange={(e) => updateMeta("warrantyMonths", Number(e.target.value))}
+          <Field label="Warranty">
+            <SearchableSelect
+              value={rawWarrantyVal}
+              placeholder={loadingOptions ? "Loading warranties..." : "Select warranty"}
+              searchPlaceholder="Search warranty plan..."
+              loading={loadingOptions}
+              options={warranties}
+              allowClear
+              onChange={(val, opt) => {
+                updateMeta("warranty", val);
+                updateMeta("warrantyId", opt?.id);
+                const months = opt?.meta?.warrantyMonths;
+                if (months !== undefined && months !== null) {
+                  updateMeta("warrantyMonths", Number(months));
+                } else if (val) {
+                  const match = val.match(/(\d+)\s*(year|yr|month|mo)/i);
+                  if (match) {
+                    const num = Number(match[1]);
+                    updateMeta("warrantyMonths", match[2].toLowerCase().startsWith("y") ? num * 12 : num);
+                  }
+                } else {
+                  updateMeta("warrantyMonths", undefined);
+                }
+              }}
             />
           </Field>
-          <Field label="Warranty type">
-            <Select
-              value={formData.meta?.warrantyType || "Manufacturer"}
-              onValueChange={(val) => updateMeta("warrantyType", val)}
-            >
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {["Manufacturer", "Extended", "Comprehensive"].map(w => <SelectItem key={w} value={w}>{w}</SelectItem>)}
-              </SelectContent>
-            </Select>
+          <Field label="Warranty Type">
+            <SearchableSelect
+              value={rawWarrantyTypeVal}
+              placeholder={loadingOptions ? "Loading warranty types..." : "Select warranty type"}
+              searchPlaceholder="Search warranty type..."
+              loading={loadingOptions}
+              options={warrantyTypes}
+              allowClear
+              onChange={(val, opt) => {
+                updateMeta("warrantyType", val);
+                updateMeta("warrantyTypeId", opt?.id);
+              }}
+            />
           </Field>
         </div>
       </Section>
@@ -2862,9 +3358,10 @@ function SparePricingForm({
   formData: MasterFormData;
   updateMeta: (key: string, value: any) => void;
 }) {
-  const mrp = formData.meta?.mrp ?? 1200;
-  const sell = formData.meta?.price ?? formData.meta?.sell ?? 850;
-  const cost = formData.meta?.cost ?? 520;
+  const { taxes, units, loading: loadingOptions } = useMasterOptions(["taxes", "units"]);
+  const mrp = formData.meta?.mrp ?? "";
+  const sell = formData.meta?.price ?? formData.meta?.sell ?? "";
+  const cost = formData.meta?.cost ?? "";
 
   return (
     <div className="space-y-4">
@@ -2873,32 +3370,36 @@ function SparePricingForm({
           <Field label="MRP (₹)" required>
             <Input
               type="number"
+              placeholder="e.g. 1200"
               value={mrp}
-              onChange={(e) => updateMeta("mrp", Number(e.target.value))}
+              onChange={(e) => updateMeta("mrp", e.target.value === "" ? "" : Number(e.target.value))}
             />
           </Field>
           <Field label="Selling Price (₹)" required>
             <Input
               type="number"
+              placeholder="e.g. 850"
               value={sell}
               onChange={(e) => {
-                updateMeta("price", Number(e.target.value));
-                updateMeta("sell", Number(e.target.value));
+                const v = e.target.value === "" ? "" : Number(e.target.value);
+                updateMeta("price", v);
+                updateMeta("sell", v);
               }}
             />
           </Field>
           <Field label="Cost (₹)">
             <Input
               type="number"
+              placeholder="e.g. 520"
               value={cost}
-              onChange={(e) => updateMeta("cost", Number(e.target.value))}
+              onChange={(e) => updateMeta("cost", e.target.value === "" ? "" : Number(e.target.value))}
             />
           </Field>
         </div>
         <div className="rounded-md border bg-muted/20 p-3 text-xs">
           Estimated margin: <span className="font-semibold text-success">
-            ₹{(sell - cost).toLocaleString("en-IN")}
-          </span> · {sell > 0 ? Math.round(((sell - cost) / sell) * 100) : 0}%
+            {sell !== "" && cost !== "" ? `₹${(Number(sell) - Number(cost)).toLocaleString("en-IN")}` : "—"}
+          </span> · {Number(sell) > 0 && cost !== "" ? Math.round(((Number(sell) - Number(cost)) / Number(sell)) * 100) : 0}%
         </div>
       </Section>
 
@@ -2906,29 +3407,45 @@ function SparePricingForm({
         <div className="grid grid-cols-3 gap-3">
           <Field label="Tax slab" required>
             <Select
-              value={formData.meta?.tax || "GST 18%"}
-              onValueChange={(val) => updateMeta("tax", val)}
+              value={formData.meta?.tax || ""}
+              onValueChange={(val) => {
+                updateMeta("tax", val);
+                const matched = taxes.find((t) => t.name === val);
+                if (matched) {
+                  updateMeta("taxId", matched.id);
+                  if (matched.rate !== undefined) updateMeta("taxRate", matched.rate);
+                }
+              }}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading tax slabs..." : "Select tax slab"} /></SelectTrigger>
               <SelectContent>
-                {["GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {taxes.map((t) => (
+                  <SelectItem key={t.id || t.name} value={t.name}>{t.name}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
           <Field label="HSN code">
             <Input
-              value={formData.meta?.hsn || "8421"}
+              placeholder="e.g. 8421"
+              value={formData.meta?.hsn || ""}
               onChange={(e) => updateMeta("hsn", e.target.value)}
             />
           </Field>
           <Field label="UoM">
             <Select
-              value={formData.meta?.uom || "PCS"}
-              onValueChange={(val) => updateMeta("uom", val)}
+              value={formData.meta?.uom || ""}
+              onValueChange={(val) => {
+                updateMeta("uom", val);
+                const matched = units.find((u) => u.name === val);
+                if (matched) updateMeta("unitId", matched.id);
+              }}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading units..." : "Select UoM"} /></SelectTrigger>
               <SelectContent>
-                {["PCS", "BOX", "KG", "LTR", "SET"].map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                {units.map((u) => (
+                  <SelectItem key={u.id || u.name} value={u.name}>{u.name}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
@@ -4144,312 +4661,6 @@ function ServiceTypeForm({
   );
 }
 
-function DesignationForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Designation Details">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Designation Name" required>
-          <Input
-            placeholder="e.g. Sales Manager"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Describe responsibilities and scope"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function CustomerCategoryForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Customer Category Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Category Name" required>
-          <Input
-            placeholder="e.g. Corporate"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Customer category description"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-        <ToggleRow
-          label="Set as default"
-          hint="Auto-selected in every new form"
-          checked={formData.isDefault}
-          onCheckedChange={(checked) => updateField("isDefault", checked)}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function CustomerTypeForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Customer Type Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Customer Type Name" required>
-          <Input
-            placeholder="e.g. Dealer"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Customer type description"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-        <ToggleRow
-          label="Set as default"
-          hint="Auto-selected in every new form"
-          checked={formData.isDefault}
-          onCheckedChange={(checked) => updateField("isDefault", checked)}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function CustomerTagForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Customer Tag Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Customer Tag Name" required>
-          <Input
-            placeholder="e.g. VIP"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Customer tag description"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-        <ToggleRow
-          label="Set as default"
-          hint="Auto-selected in every new form"
-          checked={formData.isDefault}
-          onCheckedChange={(checked) => updateField("isDefault", checked)}
-        />
-      </div>
-    </Section>
-  );
-}
-
 function LeadSourceForm({
   row,
   master,
@@ -4503,240 +4714,6 @@ function LeadSourceForm({
         <Textarea
           rows={3}
           placeholder="Lead source details"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-        <ToggleRow
-          label="Set as default"
-          hint="Auto-selected in every new form"
-          checked={formData.isDefault}
-          onCheckedChange={(checked) => updateField("isDefault", checked)}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function LeadStatusForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Lead Status Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Lead Status Name" required>
-          <Input
-            placeholder="e.g. Qualified"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Lead status description"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-        <ToggleRow
-          label="Set as default"
-          hint="Auto-selected in every new form"
-          checked={formData.isDefault}
-          onCheckedChange={(checked) => updateField("isDefault", checked)}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function BrandForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Brand Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Brand Name" required>
-          <Input
-            placeholder="e.g. Kent"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Brand details and comments"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-        <ToggleRow
-          label="Set as default"
-          hint="Auto-selected in every new form"
-          checked={formData.isDefault}
-          onCheckedChange={(checked) => updateField("isDefault", checked)}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function UomForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Unit of Measure Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Unit Name" required>
-          <Input
-            placeholder="e.g. PCS"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Unit of measure details"
           value={formData.description}
           onChange={(e) => updateField("description", e.target.value)}
         />
@@ -4878,6 +4855,8 @@ function SparePartBasicsForm({
   updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
   updateMeta: (key: string, value: any) => void;
 }) {
+  const { brands, colors, loading: loadingOptions } = useMasterOptions(["brands", "colors"]);
+
   const generatedBarcode = useMemo(() => {
     if (formData.meta?.barcode) return formData.meta.barcode;
     const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
@@ -4939,33 +4918,71 @@ function SparePartBasicsForm({
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Brand (Optional)">
+            <SearchableSelect
+              value={formData.meta?.brand || ""}
+              placeholder={loadingOptions ? "Loading brands..." : "Select brand"}
+              searchPlaceholder="Search brand..."
+              loading={loadingOptions}
+              options={brands}
+              allowClear
+              onChange={(val, opt) => {
+                updateMeta("brand", val);
+                updateMeta("brandId", opt?.id);
+              }}
+            />
+          </Field>
+          <Field label="Color (Optional)">
             <Select
-              value={formData.meta?.brand || "—"}
-              onValueChange={(val) => updateMeta("brand", val)}
+              value={formData.meta?.color || ""}
+              onValueChange={(val) => {
+                const finalVal = val === "—" ? "" : val;
+                updateMeta("color", finalVal);
+                const matched = colors.find((c) => c.name === finalVal);
+                updateMeta("colorId", matched ? matched.id : undefined);
+                updateMeta("colorHex", matched?.color || undefined);
+              }}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} /></SelectTrigger>
               <SelectContent>
-                {["—", "Kent", "Livpure", "Aquaguard", "Daikin", "Hikvision", "Luminous"].map(b => (
-                  <SelectItem key={b} value={b}>{b}</SelectItem>
+                <SelectItem value="—">— None —</SelectItem>
+                {colors.map((c) => (
+                  <SelectItem key={c.id || c.name} value={c.name}>
+                    <div className="flex items-center gap-2">
+                      {c.color && (
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
+                          style={{ backgroundColor: c.color }}
+                        />
+                      )}
+                      <span>{c.name}</span>
+                    </div>
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Color (Optional)">
-            <Select
-              value={formData.meta?.color || "—"}
-              onValueChange={(val) => updateMeta("color", val)}
-            >
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="—">—</SelectItem>
-                {(() => {
-                  const colorDef = groups.flatMap(g => g.items).find(item => item.kind === "color");
-                  const colorList = colorDef ? colorDef.rows.map(r => r.name) : ["White", "Black", "Silver", "Blue", "Red"];
-                  return colorList.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>);
-                })()}
-              </SelectContent>
-            </Select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Parent / Compatible Product">
+            <Input
+              placeholder="e.g. RO Water Purifier Pro"
+              value={formData.meta?.parentProduct || formData.meta?.productName || ""}
+              onChange={(e) => {
+                updateMeta("parentProduct", e.target.value);
+                updateMeta("productName", e.target.value);
+              }}
+            />
+          </Field>
+          <Field label="Category (Optional)">
+            <Input
+              placeholder="e.g. Filtration"
+              value={formData.meta?.category || formData.meta?.categoryName || ""}
+              onChange={(e) => {
+                updateMeta("category", e.target.value);
+                updateMeta("categoryName", e.target.value);
+              }}
+            />
           </Field>
         </div>
 
@@ -5038,463 +5055,26 @@ function SparePartSpecsForm({
           <Field label="Renewal Period (months)">
             <Input
               type="number"
-              value={formData.meta?.renewalMonths ?? 6}
-              onChange={(e) => updateMeta("renewalMonths", Number(e.target.value))}
+              value={formData.meta?.renewalMonths ?? ""}
+              onChange={(e) => updateMeta("renewalMonths", e.target.value === "" ? "" : Number(e.target.value))}
               placeholder="e.g. 6"
             />
           </Field>
           <Field label="Renewal Type">
             <Select
-              value={formData.meta?.renewalType || "Time-based"}
-              onValueChange={(val) => updateMeta("renewalType", val)}
+              value={formData.meta?.renewalType || ""}
+              onValueChange={(val) => updateMeta("renewalType", val === "none" ? "" : val)}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="Select renewal type" /></SelectTrigger>
               <SelectContent>
-                {["Time-based", "Usage-based", "None"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                <SelectItem value="none">— None —</SelectItem>
+                {["Time-based", "Usage-based"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
         </div>
       </Section>
     </div>
-  );
-}
-
-function EmployeeRoleForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Employee Role Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Role" required>
-          <Input
-            placeholder="e.g. Sales Executive"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Role description and permissions"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function SkillForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Technician Skill Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Expert in" required>
-          <Input
-            placeholder="e.g. RO Certified"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Skill scope and training details"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function WarrantyTypeForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Warranty Type Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Warranty Type" required>
-          <Input
-            placeholder="e.g. Manufacturer"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Warranty type details and scope"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function StockAdjustmentReasonForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Stock Adjustment Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Adjustment Type" required>
-          <Input
-            placeholder="e.g. Damaged"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Adjustment reason or type details"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function ExpenseCategoryForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Expense Category Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Expense Type" required>
-          <Input
-            placeholder="e.g. Travel"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="GL expense category details"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-      </div>
-    </Section>
-  );
-}
-
-function ColorForm({
-  row,
-  master,
-  formData,
-  updateField,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-}) {
-  return (
-    <Section title="Color Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Color Name" required>
-          <Input
-            placeholder="e.g. Matte Black"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Describe this color option"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <ToggleRow
-          label="Active"
-          hint="Show in all dropdowns"
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-        <ToggleRow
-          label="Set as default"
-          hint="Auto-selected in every new form"
-          checked={formData.isDefault}
-          onCheckedChange={(checked) => updateField("isDefault", checked)}
-        />
-      </div>
-    </Section>
   );
 }
 

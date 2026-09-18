@@ -102,7 +102,52 @@ const productCatalog = [
   "Aqua Fresh EP RO+UV"
 ];
 
+// Standard catalog MRP mapping
+const productMrpMap: Record<string, number> = {
+  "Aqua Peral Copper RO+CAA": 24000,
+  "Aqua Grand+ RO UV UF": 18500,
+  "Aqua Bliss RO+UV": 15000,
+  "Aqua Active Copper RO+UV": 16500,
+  "Aqua Fresh EP RO+UV": 12500,
+};
 
+export interface ParsedProductItem {
+  name: string;
+  count: number;
+  mrp: number;
+  total: number;
+}
+
+const parseProductString = (prodStr: string): ParsedProductItem[] => {
+  if (!prodStr || prodStr === "—") return [];
+  return prodStr
+    .split(",")
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((raw) => {
+      const regex = /^(.*?)(?:\s*(?:\(x?|\(Qty:\s*|x|\*)\s*(\d+)\)?)?$/i;
+      const match = raw.match(regex);
+      let name = raw;
+      let count = 1;
+      if (match && match[1] && match[2]) {
+        name = match[1].trim();
+        count = Math.max(1, parseInt(match[2], 10) || 1);
+      }
+      const mrp = productMrpMap[name] || 20000;
+      return {
+        name,
+        count,
+        mrp,
+        total: mrp * count,
+      };
+    });
+};
+
+const serializeProductItems = (items: { name: string; count: number }[]): string => {
+  return items
+    .map((item) => (item.count > 1 ? `${item.name} (x${item.count})` : item.name))
+    .join(", ");
+};
 
 const statusToneMap: Record<string, StatusTone> = {
   Interested: "info",
@@ -127,8 +172,6 @@ export function LeadDetailPage({ id }: { id?: string }) {
   const [newNote, setNewNote] = useState("");
   const [newNoteType, setNewNoteType] = useState<"note" | "call">("note");
 
-
-
   // Lead Details Editing States
   const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [editName, setEditName] = useState("");
@@ -136,17 +179,22 @@ export function LeadDetailPage({ id }: { id?: string }) {
   const [editAddress, setEditAddress] = useState("");
   const [editSource, setEditSource] = useState("WhatsApp");
   const [editDealValue, setEditDealValue] = useState("");
+  const [editNote, setEditNote] = useState("");
 
   // Follow-up Scheduler States
   const [schedulerDate, setSchedulerDate] = useState("");
   const [schedulerTime, setSchedulerTime] = useState("");
+  const [isEditingFollowUp, setIsEditingFollowUp] = useState(false);
+  const [editFollowUpDate, setEditFollowUpDate] = useState("");
+  const [editFollowUpTime, setEditFollowUpTime] = useState("");
 
   // Call Outcome Update States
   const [callOutcomeFeedback, setCallOutcomeFeedback] = useState("");
   const [callHappened, setCallHappened] = useState(true);
 
-  // Product addition dropdown state
+  // Product addition dropdown & count state
   const [selectedCatalogProduct, setSelectedCatalogProduct] = useState(productCatalog[0]);
+  const [productCount, setProductCount] = useState<number>(1);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -165,6 +213,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
         source: "Direct Database",
         dealValue: 20000,
         createdDate: new Date().toISOString().split("T")[0],
+        initialNote: "Lead created from direct database.",
         notes: [{ id: 1, type: "system", content: "Lead details loaded.", date: new Date().toLocaleString() }],
         quotations: [],
       };
@@ -194,6 +243,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
       product: updatedLead.product,
       followUp: updatedLead.followUp,
       status: updatedLead.status,
+      initialNote: updatedLead.initialNote,
     };
 
     if (idx !== -1) {
@@ -241,6 +291,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
     setEditAddress(lead.address);
     setEditSource(lead.source);
     setEditDealValue(String(lead.dealValue || 20000));
+    setEditNote(lead.initialNote || lead.notes?.find((n: any) => n.type === "note")?.content || "");
     setIsEditingDetails(true);
   };
 
@@ -261,6 +312,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
       address: editAddress.trim(),
       source: editSource.trim(),
       dealValue: Number(editDealValue) || 20000,
+      initialNote: editNote.trim(),
       notes: [
         {
           id: Date.now(),
@@ -278,45 +330,71 @@ export function LeadDetailPage({ id }: { id?: string }) {
     toast.success("Profile information updated");
   };
 
-  // Action: Add Product Tag
+  // Action: Add Product Tag with Count
   const handleAddProduct = () => {
-    const currentProducts = lead.product ? lead.product.split(",").map((x: any) => x.trim()).filter(Boolean) : [];
-    if (currentProducts.includes(selectedCatalogProduct)) {
-      toast.warning("Product interest is already added");
-      return;
+    const currentItems = parseProductString(lead.product || "");
+    const existingIndex = currentItems.findIndex((x) => x.name === selectedCatalogProduct);
+    const qty = Math.max(1, Number(productCount) || 1);
+
+    let updatedItems: ParsedProductItem[];
+    if (existingIndex !== -1) {
+      updatedItems = currentItems.map((item, idx) =>
+        idx === existingIndex
+          ? {
+              ...item,
+              count: item.count + qty,
+              total: item.mrp * (item.count + qty),
+            }
+          : item
+      );
+    } else {
+      const mrp = productMrpMap[selectedCatalogProduct] || 20000;
+      updatedItems = [
+        ...currentItems,
+        {
+          name: selectedCatalogProduct,
+          count: qty,
+          mrp,
+          total: mrp * qty,
+        },
+      ];
     }
 
-    const updatedProducts = [...currentProducts, selectedCatalogProduct];
-    const productsString = updatedProducts.join(", ");
+    const productsString = serializeProductItems(updatedItems);
+    const newTotalMrp = updatedItems.reduce((acc, curr) => acc + curr.total, 0);
 
     const updatedLead = {
       ...lead,
       product: productsString,
+      dealValue: newTotalMrp,
       notes: [
         {
           id: Date.now(),
           type: "system",
-          content: `Added product interest: "${selectedCatalogProduct}".`,
+          content: `Added product interest: "${selectedCatalogProduct}" (Qty: ${qty}, MRP: ₹${(productMrpMap[selectedCatalogProduct] || 20000) * qty}). Total Catalog MRP: ₹${newTotalMrp.toLocaleString("en-IN")}.`,
           date: new Date().toLocaleString(),
         },
         ...lead.notes,
-      ]
+      ],
     };
 
     saveLead(updatedLead);
     syncToLeadsList(updatedLead);
-    toast.success("Product interest added");
+    setProductCount(1);
+    toast.success(`Added ${selectedCatalogProduct} (Qty: ${qty})`);
   };
 
   // Action: Remove Product Tag
   const handleRemoveProduct = (prodName: string) => {
-    const currentProducts = lead.product ? lead.product.split(",").map((x: any) => x.trim()).filter(Boolean) : [];
-    const updatedProducts = currentProducts.filter((x: string) => x !== prodName);
-    const productsString = updatedProducts.join(", ");
+    const currentItems = parseProductString(lead.product || "");
+    const updatedItems = currentItems.filter((x) => x.name !== prodName);
+    const productsString = serializeProductItems(updatedItems);
+    const newTotalMrp = updatedItems.reduce((acc, curr) => acc + curr.total, 0);
 
     const updatedLead = {
       ...lead,
       product: productsString,
+      dealValue: newTotalMrp > 0 ? newTotalMrp : (lead.dealValue || 0),
       notes: [
         {
           id: Date.now(),
@@ -325,7 +403,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
           date: new Date().toLocaleString(),
         },
         ...lead.notes,
-      ]
+      ],
     };
 
     saveLead(updatedLead);
@@ -361,6 +439,53 @@ export function LeadDetailPage({ id }: { id?: string }) {
     setSchedulerDate("");
     setSchedulerTime("");
     toast.success(`Follow-up scheduled successfully for ${scheduledDateTime}`);
+  };
+
+  // Action: Edit / Reschedule Follow-up Call
+  const handleStartFollowUpEdit = () => {
+    if (lead?.followUp && lead.followUp !== "—") {
+      const parts = lead.followUp.trim().split(" ");
+      if (parts[0] && /^\d{4}-\d{2}-\d{2}$/.test(parts[0])) {
+        setEditFollowUpDate(parts[0]);
+        setEditFollowUpTime(parts.slice(1).join(" ") || "");
+      } else {
+        setEditFollowUpDate(new Date().toISOString().split("T")[0]);
+        setEditFollowUpTime("");
+      }
+    } else {
+      setEditFollowUpDate(new Date().toISOString().split("T")[0]);
+      setEditFollowUpTime("");
+    }
+    setIsEditingFollowUp(true);
+  };
+
+  const handleSaveFollowUpEdit = () => {
+    if (!editFollowUpDate) {
+      toast.error("Please pick a valid follow-up date");
+      return;
+    }
+    const newFollowUp = editFollowUpTime.trim()
+      ? `${editFollowUpDate} ${editFollowUpTime.trim()}`
+      : editFollowUpDate;
+
+    const updatedLead = {
+      ...lead,
+      followUp: newFollowUp,
+      notes: [
+        {
+          id: Date.now(),
+          type: "system",
+          content: `Rescheduled follow-up callback to: ${newFollowUp}.`,
+          date: new Date().toLocaleString(),
+        },
+        ...lead.notes,
+      ],
+    };
+
+    saveLead(updatedLead);
+    syncToLeadsList(updatedLead);
+    setIsEditingFollowUp(false);
+    toast.success(`Follow-up rescheduled to ${newFollowUp}`);
   };
 
   // Action: Submit Call Outcome (resolves or rejects the current follow-up schedule)
@@ -440,6 +565,10 @@ export function LeadDetailPage({ id }: { id?: string }) {
   };
 
   const isFollowUpScheduled = lead.followUp && lead.followUp !== "—";
+  const parsedProductList = parseProductString(lead?.product || "");
+  const totalCatalogMrp = parsedProductList.length > 0
+    ? parsedProductList.reduce((sum, item) => sum + item.total, 0)
+    : (lead?.dealValue || 0);
 
   return (
     <AppShell>
@@ -588,6 +717,17 @@ export function LeadDetailPage({ id }: { id?: string }) {
                       <Textarea value={editAddress} onChange={(e) => setEditAddress(e.target.value)} rows={2} className="text-xs resize-none" />
                     </div>
 
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase text-muted-foreground">Lead Notes / Remarks</label>
+                      <Textarea 
+                        value={editNote} 
+                        onChange={(e) => setEditNote(e.target.value)} 
+                        rows={2} 
+                        className="text-xs resize-none" 
+                        placeholder="Enter lead notes or remarks..." 
+                      />
+                    </div>
+
                     <div className="flex gap-2 justify-end pt-2 border-t">
                       <Button variant="outline" size="sm" onClick={() => setIsEditingDetails(false)} className="h-8 text-xs">
                         Cancel
@@ -607,6 +747,23 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         <a href={`tel:${lead.phone}`} className="text-xs font-bold text-foreground hover:underline">
                           {lead.phone}
                         </a>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <DollarSign className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Total Catalog MRP (Worth)</span>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-xs font-black text-emerald-600">
+                            ₹ {totalCatalogMrp.toLocaleString("en-IN")}
+                          </span>
+                          {parsedProductList.length > 0 && (
+                            <span className="text-[10px] text-muted-foreground font-semibold">
+                              ({parsedProductList.reduce((sum, item) => sum + item.count, 0)} {parsedProductList.reduce((sum, item) => sum + item.count, 0) === 1 ? "unit" : "units"})
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -636,6 +793,16 @@ export function LeadDetailPage({ id }: { id?: string }) {
                       </div>
                     </div>
 
+                    <div className="flex items-start gap-3 border-t pt-3">
+                      <MessageSquare className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                      <div className="space-y-1 w-full">
+                        <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Lead Note / Remarks</span>
+                        <p className="text-xs text-foreground bg-muted/40 p-2.5 rounded-lg border border-border/70 leading-relaxed font-medium">
+                          {lead.initialNote || lead.notes?.find((n: any) => n.type === "note" || n.type === "call")?.content || "No note recorded."}
+                        </p>
+                      </div>
+                    </div>
+
                     <div className="flex justify-between items-center text-[10px] text-muted-foreground border-t pt-2 px-1">
                       <span>Created Date</span>
                       <span className="font-mono font-bold text-slate-700">{lead.createdDate}</span>
@@ -656,16 +823,31 @@ export function LeadDetailPage({ id }: { id?: string }) {
 
               <CardContent className="p-4 space-y-4">
                 <div className="space-y-1.5">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">Current Interest List:</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">Current Interest List:</span>
+                    {parsedProductList.length > 0 && (
+                      <span className="text-[10px] font-bold text-primary">
+                        {parsedProductList.reduce((sum, item) => sum + item.count, 0)} {parsedProductList.reduce((sum, item) => sum + item.count, 0) === 1 ? "Item" : "Items"}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {lead.product ? (
-                      lead.product.split(",").map((p: string) => p.trim()).filter(Boolean).map((p: string, idx: number) => (
-                        <Badge key={idx} variant="secondary" className="pr-1 gap-1 text-[11px] font-semibold py-1 border border-border shadow-sm">
-                          {p}
+                    {parsedProductList.length > 0 ? (
+                      parsedProductList.map((item, idx) => (
+                        <Badge
+                          key={idx}
+                          variant="secondary"
+                          className="pl-2.5 pr-1.5 py-1 gap-1.5 text-[11px] font-semibold border border-border shadow-sm bg-background flex items-center"
+                        >
+                          <span>{item.name}</span>
+                          <span className="bg-primary/10 text-primary font-black px-1.5 py-0.5 rounded text-[10px]">
+                            × {item.count}
+                          </span>
                           <button
                             type="button"
-                            onClick={() => handleRemoveProduct(p)}
-                            className="p-0.5 rounded-full hover:bg-destructive hover:text-white transition-colors"
+                            onClick={() => handleRemoveProduct(item.name)}
+                            title="Remove product"
+                            className="p-0.5 rounded-full hover:bg-destructive hover:text-white transition-colors cursor-pointer text-muted-foreground ml-0.5"
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -678,18 +860,34 @@ export function LeadDetailPage({ id }: { id?: string }) {
                 </div>
 
                 <div className="border-t pt-3.5 space-y-2">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">Select & Add Product:</span>
-                  <div className="flex gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">Select & Add Product:</span>
+                    <span className="text-[10px] text-muted-foreground font-medium">
+                      MRP: <strong className="text-slate-800">₹{(productMrpMap[selectedCatalogProduct] || 20000).toLocaleString("en-IN")}</strong>
+                    </span>
+                  </div>
+                  <div className="flex gap-2 items-center">
                     <select
                       value={selectedCatalogProduct}
                       onChange={(e) => setSelectedCatalogProduct(e.target.value)}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+                      className="flex h-9 flex-1 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer min-w-0"
                     >
                       {productCatalog.map((p) => (
                         <option key={p} value={p}>{p}</option>
                       ))}
                     </select>
-                    <Button size="sm" onClick={handleAddProduct} className="h-9 shrink-0 gap-1 font-bold">
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={productCount}
+                        onChange={(e) => setProductCount(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="h-9 w-16 text-xs text-center font-bold px-1 bg-white"
+                        title="Count / Quantity"
+                      />
+                    </div>
+                    <Button size="sm" onClick={handleAddProduct} className="h-9 shrink-0 gap-1 font-bold px-3 cursor-pointer">
                       <Plus className="h-3.5 w-3.5" />
                       Add
                     </Button>
@@ -748,15 +946,83 @@ export function LeadDetailPage({ id }: { id?: string }) {
 
                     <CardContent className="p-4 space-y-4">
 
-                      {/* Schedule info block */}
-                      <div className="bg-white border rounded-lg p-3 shadow-sm flex items-center justify-between text-xs">
-                        <div className="space-y-0.5">
-                          <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Scheduled Callback Target</span>
-                          <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
-                            <Clock className="h-4 w-4 text-primary" /> {lead.followUp}
-                          </span>
+                      {/* Schedule info block with Edit / Reschedule support */}
+                      {isEditingFollowUp ? (
+                        <div className="bg-white border border-primary/40 rounded-lg p-3 shadow-sm space-y-3 animate-in fade-in duration-150">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] uppercase font-bold text-primary tracking-wider flex items-center gap-1.5">
+                              <Calendar className="h-3.5 w-3.5" /> Reschedule Callback Target
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setIsEditingFollowUp(false)}
+                              className="text-muted-foreground hover:text-foreground text-xs cursor-pointer p-0.5"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap items-end gap-2.5">
+                            <div className="flex-1 min-w-[130px] space-y-1">
+                              <label className="text-[9px] font-bold uppercase text-muted-foreground">Pick Date</label>
+                              <Input
+                                type="date"
+                                value={editFollowUpDate}
+                                onChange={(e) => setEditFollowUpDate(e.target.value)}
+                                className="h-8 text-xs bg-slate-50/50"
+                                required
+                              />
+                            </div>
+                            <div className="flex-1 min-w-[110px] space-y-1">
+                              <label className="text-[9px] font-bold uppercase text-muted-foreground">Time (Optional)</label>
+                              <Input
+                                type="time"
+                                value={editFollowUpTime}
+                                onChange={(e) => setEditFollowUpTime(e.target.value)}
+                                className="h-8 text-xs bg-slate-50/50"
+                              />
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={handleSaveFollowUpEdit}
+                                className="h-8 text-xs font-bold gap-1 px-3 cursor-pointer"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                Save
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setIsEditingFollowUp(false)}
+                                className="h-8 text-xs font-semibold px-2 cursor-pointer"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="bg-white border rounded-lg p-3 shadow-sm flex items-center justify-between text-xs">
+                          <div className="space-y-0.5">
+                            <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Scheduled Callback Target</span>
+                            <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
+                              <Clock className="h-4 w-4 text-primary" /> {lead.followUp}
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleStartFollowUpEdit}
+                            className="h-7 px-2.5 text-xs font-semibold gap-1.5 text-slate-700 hover:text-primary hover:border-primary cursor-pointer"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </div>
+                      )}
 
                       {/* Call Outcome form */}
                       <div className="space-y-3 pt-2">
@@ -813,45 +1079,47 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   </Card>
                 )}
 
-                {/* Follow-up Scheduler Form */}
-                <Card className="border border-border/80 shadow-sm bg-primary/5">
-                  <CardHeader className="bg-primary/10 border-b py-3 px-4">
-                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
-                      <Calendar className="h-4 w-4" />
-                      Schedule Call/Callback
-                    </CardTitle>
-                  </CardHeader>
+                {/* Follow-up Scheduler Form (Hidden in Scheduled state) */}
+                {!isFollowUpScheduled && (
+                  <Card className="border border-border/80 shadow-sm bg-primary/5">
+                    <CardHeader className="bg-primary/10 border-b py-3 px-4">
+                      <CardTitle className="text-sm font-bold flex items-center gap-2 text-primary">
+                        <Calendar className="h-4 w-4" />
+                        Schedule Call/Callback
+                      </CardTitle>
+                    </CardHeader>
 
-                  <CardContent className="p-4">
-                    <form onSubmit={handleScheduleCall} className="flex flex-wrap items-end gap-3">
-                      <div className="flex-1 min-w-[140px] space-y-1">
-                        <label className="text-[9px] font-bold uppercase text-muted-foreground">Pick Date</label>
-                        <Input
-                          type="date"
-                          value={schedulerDate}
-                          onChange={(e) => setSchedulerDate(e.target.value)}
-                          className="h-9 text-xs bg-white"
-                          required
-                        />
-                      </div>
+                    <CardContent className="p-4">
+                      <form onSubmit={handleScheduleCall} className="flex flex-wrap items-end gap-3">
+                        <div className="flex-1 min-w-[140px] space-y-1">
+                          <label className="text-[9px] font-bold uppercase text-muted-foreground">Pick Date</label>
+                          <Input
+                            type="date"
+                            value={schedulerDate}
+                            onChange={(e) => setSchedulerDate(e.target.value)}
+                            className="h-9 text-xs bg-white"
+                            required
+                          />
+                        </div>
 
-                      <div className="flex-1 min-w-[120px] space-y-1">
-                        <label className="text-[9px] font-bold uppercase text-muted-foreground">Time (Optional)</label>
-                        <Input
-                          type="time"
-                          value={schedulerTime}
-                          onChange={(e) => setSchedulerTime(e.target.value)}
-                          className="h-9 text-xs bg-white"
-                        />
-                      </div>
+                        <div className="flex-1 min-w-[120px] space-y-1">
+                          <label className="text-[9px] font-bold uppercase text-muted-foreground">Time (Optional)</label>
+                          <Input
+                            type="time"
+                            value={schedulerTime}
+                            onChange={(e) => setSchedulerTime(e.target.value)}
+                            className="h-9 text-xs bg-white"
+                          />
+                        </div>
 
-                      <Button type="submit" size="sm" className="h-9 font-bold gap-1 cursor-pointer">
-                        <Clock className="h-3.5 w-3.5" />
-                        Schedule Call
-                      </Button>
-                    </form>
-                  </CardContent>
-                </Card>
+                        <Button type="submit" size="sm" className="h-9 font-bold gap-1 cursor-pointer">
+                          <Clock className="h-3.5 w-3.5" />
+                          Schedule Call
+                        </Button>
+                      </form>
+                    </CardContent>
+                  </Card>
+                )}
 
                 {/* Add Note Card */}
                 <Card className="border border-border/80 shadow-sm">

@@ -59,6 +59,7 @@ import {
 } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
+import { useMasterOptions } from "@/features/masters";
 
 
 function stockTone(s: string): any {
@@ -1196,6 +1197,14 @@ interface FormSheetProps {
 
 function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProps) {
   const [formData, setFormData] = useState<any>(null);
+  const { brands, colors, taxes, units, categories, products, loading: loadingOptions } = useMasterOptions([
+    "brands",
+    "colors",
+    "taxes",
+    "units",
+    "product-categories",
+    "products",
+  ], open);
 
   useEffect(() => {
     if (open) {
@@ -1245,28 +1254,29 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
           setFormData({
             id: `SP-${Math.floor(206 + Math.random() * 900)}`,
             name: "",
-            parentProduct: "AquaPure RO Purifier X7",
+            parentProduct: "",
             sku: "",
-            price: 0,
-            cost: 0,
-            stock: 0,
-            reorder: 5,
-            uom: "PCS",
-            tax: "GST 18%",
+            price: "",
+            cost: "",
+            mrp: "",
+            stock: "",
+            reorder: "",
+            uom: "",
+            tax: "",
             hsn: "",
-            category: "Water Purifier",
-            brand: "Kent",
-            image: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80",
+            category: "",
+            brand: "",
+            image: "",
             description: "",
             warehouses: [
               { name: "BLR-Main", qty: 0 },
               { name: "HYD-Regional", qty: 0 }
             ],
-            color: "—",
+            color: "",
             specs: [["", ""]],
             spares: [["", 1, 12]],
-            renewalMonths: 6,
-            renewalType: "Time-based"
+            renewalMonths: "",
+            renewalType: ""
           });
         } else if (type === "pricing") {
           setFormData({
@@ -1304,7 +1314,7 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
         <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur flex justify-between items-center">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              {isEdit ? "Edit" : "New"} ┬╖ {type === "product" ? "Product" : type === "spare" ? "Spare Part" : "Service Pricing"}
+              {isEdit ? "Edit" : "New"} · {type === "product" ? "Product" : type === "spare" ? "Spare Part" : "Service Pricing"}
             </div>
             <h2 className="mt-1 text-lg font-bold text-foreground">
               {isEdit ? formData.name : `Add New ${type === "product" ? "Product" : type === "spare" ? "Spare Part" : "Service Pricing"}`}
@@ -1340,70 +1350,115 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                     </Field>
                   </div>
                   <Field label={`${type === "product" ? "Product" : "Spare Part"} Name`} required>
-                    <Input placeholder="e.g. AquaPure RO Purifier X7" value={formData.name || ""} onChange={e => setFormData({ ...formData, name: e.target.value })} />
+                    <Input placeholder={type === "product" ? "e.g. AquaPure RO Purifier X7" : "e.g. RO Membrane 75GPD"} value={formData.name || ""} onChange={e => setFormData({ ...formData, name: e.target.value })} />
                   </Field>
                   
                   {type === "product" ? (
                     <div className="grid grid-cols-3 gap-3">
                       <Field label="Brand" required>
-                        <Select value={formData.brand || "Kent"} onValueChange={b => setFormData({ ...formData, brand: b })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                        <Select value={formData.brand || ""} onValueChange={b => setFormData({ ...formData, brand: b })}>
+                          <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading brands..." : "Select brand"} /></SelectTrigger>
                           <SelectContent>
-                            {["Kent", "Livpure", "Aquaguard", "Daikin", "Hikvision", "Luminous", "APC", "OEM Medical"].map(b => (
-                              <SelectItem key={b} value={b}>{b}</SelectItem>
+                            {brands.map(b => (
+                              <SelectItem key={b.id || b.name} value={b.name}>
+                                <div className="flex items-center gap-2">
+                                  {b.color && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />}
+                                  <span>{b.name}</span>
+                                </div>
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </Field>
                       <Field label="Category" required>
-                        <Select value={formData.category || "Water Purifier"} onValueChange={c => setFormData({ ...formData, category: c })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                        <Select value={formData.category || ""} onValueChange={c => setFormData({ ...formData, category: c })}>
+                          <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading categories..." : "Select category"} /></SelectTrigger>
                           <SelectContent>
-                            {["Water Purifier", "Solar", "HVAC", "CCTV", "Medical", "Electrical"].map(c => (
-                              <SelectItem key={c} value={c}>{c}</SelectItem>
+                            {categories.map(c => (
+                              <SelectItem key={c.id || c.name} value={c.name}>{c.name}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </Field>
                       <Field label="Color">
-                        <Select value={formData.color || "White"} onValueChange={c => setFormData({ ...formData, color: c })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                        <Select value={formData.color || ""} onValueChange={c => setFormData({ ...formData, color: c === "none" ? "" : c })}>
+                          <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} /></SelectTrigger>
                           <SelectContent>
-                            {["White", "Black", "Silver", "Blue", "Red"].map(c => (
-                              <SelectItem key={c} value={c}>{c}</SelectItem>
+                            <SelectItem value="none">— None —</SelectItem>
+                            {colors.map(c => (
+                              <SelectItem key={c.id || c.name} value={c.name}>
+                                <div className="flex items-center gap-2">
+                                  {c.color && (
+                                    <span
+                                      className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
+                                      style={{ backgroundColor: c.color }}
+                                    />
+                                  )}
+                                  <span>{c.name}</span>
+                                </div>
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </Field>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-3 gap-3">
-                      <Field label="Compatible Product" required>
-                        <Select value={formData.parentProduct || "AquaPure RO Purifier X7"} onValueChange={p => setFormData({ ...formData, parentProduct: p })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <Field label="Compatible Product">
+                        <Select value={formData.parentProduct || ""} onValueChange={p => setFormData({ ...formData, parentProduct: p === "none" ? "" : p })}>
+                          <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading products..." : "Select product"} /></SelectTrigger>
                           <SelectContent>
-                            {["AquaPure RO Purifier X7", "SolarMax 5kW Panel Kit", "GuardEye 4MP Dome Camera", "CoolBreeze 2 Ton Split AC"].map(p => (
-                              <SelectItem key={p} value={p}>{p}</SelectItem>
+                            <SelectItem value="none">— None / Universal —</SelectItem>
+                            {products.map(p => (
+                              <SelectItem key={p.id || p.name} value={p.name}>{p.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <Field label="Brand">
+                        <Select value={formData.brand || ""} onValueChange={b => setFormData({ ...formData, brand: b === "none" ? "" : b })}>
+                          <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading brands..." : "Select brand"} /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">— None —</SelectItem>
+                            {brands.map(b => (
+                              <SelectItem key={b.id || b.name} value={b.name}>
+                                <div className="flex items-center gap-2">
+                                  {b.color && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />}
+                                  <span>{b.name}</span>
+                                </div>
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </Field>
                       <Field label="Category">
-                        <Select value={formData.category || "Water Purifier"} onValueChange={c => setFormData({ ...formData, category: c })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                        <Select value={formData.category || ""} onValueChange={c => setFormData({ ...formData, category: c === "none" ? "" : c })}>
+                          <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading categories..." : "Select category"} /></SelectTrigger>
                           <SelectContent>
-                            {["Water Purifier", "Solar", "HVAC", "CCTV", "Medical", "Electrical"].map(c => (
-                              <SelectItem key={c} value={c}>{c}</SelectItem>
+                            <SelectItem value="none">— None —</SelectItem>
+                            {categories.map(c => (
+                              <SelectItem key={c.id || c.name} value={c.name}>{c.name}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </Field>
                       <Field label="Color">
-                        <Select value={formData.color || "—"} onValueChange={c => setFormData({ ...formData, color: c })}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
+                        <Select value={formData.color || ""} onValueChange={c => setFormData({ ...formData, color: c === "none" ? "" : c })}>
+                          <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} /></SelectTrigger>
                           <SelectContent>
-                            {["—", "White", "Black", "Silver", "Blue", "Red"].map(c => (
-                              <SelectItem key={c} value={c}>{c}</SelectItem>
+                            <SelectItem value="none">— None —</SelectItem>
+                            {colors.map(c => (
+                              <SelectItem key={c.id || c.name} value={c.name}>
+                                <div className="flex items-center gap-2">
+                                  {c.color && (
+                                    <span
+                                      className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
+                                      style={{ backgroundColor: c.color }}
+                                    />
+                                  )}
+                                  <span>{c.name}</span>
+                                </div>
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
@@ -1427,19 +1482,19 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                 <FormSection title="Pricing" hint="MRP, selling price and cost parameters">
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="MRP (₹)" required>
-                      <Input type="number" value={formData.mrp || 0} onChange={e => setFormData({ ...formData, mrp: Number(e.target.value) })} />
+                      <Input type="number" placeholder="0" value={formData.mrp ?? ""} onChange={e => setFormData({ ...formData, mrp: e.target.value === "" ? "" : Number(e.target.value) })} />
                     </Field>
                     <Field label="Selling Price (₹)" required>
-                      <Input type="number" value={formData.price || 0} onChange={e => setFormData({ ...formData, price: Number(e.target.value) })} />
+                      <Input type="number" placeholder="0" value={formData.price ?? ""} onChange={e => setFormData({ ...formData, price: e.target.value === "" ? "" : Number(e.target.value) })} />
                     </Field>
                     <Field label="Cost Price (₹)" required>
-                      <Input type="number" value={formData.cost || 0} onChange={e => setFormData({ ...formData, cost: Number(e.target.value) })} />
+                      <Input type="number" placeholder="0" value={formData.cost ?? ""} onChange={e => setFormData({ ...formData, cost: e.target.value === "" ? "" : Number(e.target.value) })} />
                     </Field>
                   </div>
-                  {formData.price > 0 && (
+                  {Number(formData.price) > 0 && formData.cost !== "" && (
                     <div className="rounded-md border bg-muted/20 p-3 text-xs flex justify-between font-semibold">
                       <span>Estimated Profit Margin:</span>
-                      <span className="text-success">₹{(formData.price - formData.cost).toLocaleString("en-IN")} ({Math.round(((formData.price - formData.cost) / formData.price) * 100)}%)</span>
+                      <span className="text-success">₹{(Number(formData.price) - Number(formData.cost)).toLocaleString("en-IN")} ({Math.round(((Number(formData.price) - Number(formData.cost)) / Number(formData.price)) * 100)}%)</span>
                     </div>
                   )}
                 </FormSection>
@@ -1447,11 +1502,11 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                 <FormSection title="Tax & HSN">
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="Tax Slab" required>
-                      <Select value={formData.tax || "GST 18%"} onValueChange={t => setFormData({ ...formData, tax: t })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                      <Select value={formData.tax || ""} onValueChange={t => setFormData({ ...formData, tax: t })}>
+                        <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading tax slabs..." : "Select tax slab"} /></SelectTrigger>
                         <SelectContent>
-                          {["GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"].map(t => (
-                            <SelectItem key={t} value={t}>{t}</SelectItem>
+                          {taxes.map(t => (
+                            <SelectItem key={t.id || t.name} value={t.name}>{t.name}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -1460,11 +1515,11 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                       <Input placeholder="e.g. 8421" value={formData.hsn || ""} onChange={e => setFormData({ ...formData, hsn: e.target.value })} />
                     </Field>
                     <Field label="Unit of Measure (UoM)">
-                      <Select value={formData.uom || "PCS"} onValueChange={u => setFormData({ ...formData, uom: u })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                      <Select value={formData.uom || ""} onValueChange={u => setFormData({ ...formData, uom: u })}>
+                        <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading units..." : "Select UoM"} /></SelectTrigger>
                         <SelectContent>
-                          {["PCS", "BOX", "KG", "LTR", "SET"].map(u => (
-                            <SelectItem key={u} value={u}>{u}</SelectItem>
+                          {units.map(u => (
+                            <SelectItem key={u.id || u.name} value={u.name}>{u.name}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -1478,10 +1533,10 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                 <FormSection title="Inventory Config" hint="Stock counts and alerts thresholds">
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Opening / Total Stock">
-                      <Input type="number" value={formData.stock || 0} onChange={e => setFormData({ ...formData, stock: Number(e.target.value) })} />
+                      <Input type="number" placeholder="0" value={formData.stock ?? ""} onChange={e => setFormData({ ...formData, stock: e.target.value === "" ? "" : Number(e.target.value) })} />
                     </Field>
                     <Field label="Reorder Alert Level">
-                      <Input type="number" value={formData.reorder || 0} onChange={e => setFormData({ ...formData, reorder: Number(e.target.value) })} />
+                      <Input type="number" placeholder="0" value={formData.reorder ?? ""} onChange={e => setFormData({ ...formData, reorder: e.target.value === "" ? "" : Number(e.target.value) })} />
                     </Field>
                   </div>
                   {type === "product" && (
@@ -1504,7 +1559,7 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                     <FormSection title="Product Warranty">
                       <div className="grid grid-cols-2 gap-3">
                         <Field label="Warranty (months)">
-                          <Input type="number" value={formData.warrantyMonths || 12} onChange={e => setFormData({ ...formData, warrantyMonths: Number(e.target.value) })} />
+                          <Input type="number" value={formData.warrantyMonths ?? 12} onChange={e => setFormData({ ...formData, warrantyMonths: Number(e.target.value) })} />
                         </Field>
                         <Field label="Warranty Scope Category">
                           <Select value={formData.warrantyType || "Manufacturer"} onValueChange={w => setFormData({ ...formData, warrantyType: w })}>
@@ -1528,13 +1583,14 @@ function InventoryFormSheet({ open, type, item, onClose, onSave }: FormSheetProp
                     <FormSection title="Spare Part Renewal">
                       <div className="grid grid-cols-2 gap-3">
                         <Field label="Renewal Period (months)">
-                          <Input type="number" value={formData.renewalMonths || 6} onChange={e => setFormData({ ...formData, renewalMonths: Number(e.target.value) })} />
+                          <Input type="number" placeholder="e.g. 6" value={formData.renewalMonths ?? ""} onChange={e => setFormData({ ...formData, renewalMonths: e.target.value === "" ? "" : Number(e.target.value) })} />
                         </Field>
                         <Field label="Renewal Trigger Type">
-                          <Select value={formData.renewalType || "Time-based"} onValueChange={t => setFormData({ ...formData, renewalType: t })}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
+                          <Select value={formData.renewalType || ""} onValueChange={t => setFormData({ ...formData, renewalType: t === "none" ? "" : t })}>
+                            <SelectTrigger><SelectValue placeholder="Select renewal trigger type" /></SelectTrigger>
                             <SelectContent>
-                              {["Time-based", "Usage-based", "None"].map(t => (
+                              <SelectItem value="none">— None —</SelectItem>
+                              {["Time-based", "Usage-based"].map(t => (
                                 <SelectItem key={t} value={t}>{t}</SelectItem>
                               ))}
                             </SelectContent>
@@ -1982,6 +2038,7 @@ function SpecsManager({ value, onChange }: { value: Array<[string, string]>; onC
 }
 
 function SparesManager({ value, onChange }: { value: Array<[string, number, number]>; onChange: (val: Array<[string, number, number]>) => void }) {
+  const { spareParts, loading } = useMasterOptions(["spare-parts"]);
   const spares = value && value.length > 0 ? value : [["", 1, 12]];
   const updateSpare = (idx: number, colIdx: number, val: any) => {
     const next = spares.map((s, i) => {
@@ -2003,11 +2060,11 @@ function SparesManager({ value, onChange }: { value: Array<[string, number, numb
               value={(sp[0] as string) || "—"}
               onValueChange={(val) => updateSpare(i, 0, val)}
             >
-              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Select spare part" /></SelectTrigger>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder={loading ? "Loading spares..." : "Select spare part"} /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="—">Select spare part</SelectItem>
-                {["RO Membrane 75GPD", "Sediment Filter", "Compressor 1.5T", "Battery 12V 7Ah"].map((item) => (
-                  <SelectItem key={item} value={item}>{item}</SelectItem>
+                {spareParts.map((item) => (
+                  <SelectItem key={item.id || item.name} value={item.name}>{item.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

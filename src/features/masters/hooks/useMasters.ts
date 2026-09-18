@@ -8,6 +8,9 @@ import {
 } from "../services/masters.service";
 import type { MasterAuditRecord, MasterCounts, MasterResourceKey } from "@/types/masters.types";
 import { toast } from "sonner";
+import { invalidateMasterOptionCache } from "./useMasterOptions";
+export { useMasterOptions } from "./useMasterOptions";
+export type { MasterOptionItem } from "./useMasterOptions";
 
 interface UseMastersOptions {
   page?: number;
@@ -145,7 +148,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
 
         const result = listResult.value;
-        const mappedRows = (result.data || []).map(masterRecordToRow);
+        const mappedRows = (result.data || []).map((rec: MasterRecord) => masterRecordToRow(rec, currentResourceKey));
         mappedRows.sort((a, b) => (a.order ?? 10) - (b.order ?? 10));
 
         // Process Counts from server
@@ -325,6 +328,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
 
         toast.success(`Created "${newRow.name}" successfully`);
+        invalidateMasterOptionCache(currentMaster);
         return newRow;
       }
 
@@ -334,7 +338,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         delete payload.code; // Backend automatically generates code on creation
 
         const createdRecord = await mastersService.create(resourceKey, payload);
-        const newRow = masterRecordToRow(createdRecord);
+        const newRow = masterRecordToRow(createdRecord, resourceKey);
 
         // Update cache & state
         const currentList = cacheRef.current[currentMaster] || [];
@@ -347,6 +351,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
 
         toast.success(`Created "${newRow.name}" successfully`);
+        invalidateMasterOptionCache(resourceKey);
         await loadData(1, searchQuery);
         return newRow;
       } catch (err: any) {
@@ -406,6 +411,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         // Purely local master update
         const updatedRow = applyLocalUpdate();
         toast.success(`Updated "${data.name || "entry"}" successfully`);
+        invalidateMasterOptionCache(currentMaster);
         return updatedRow;
       }
 
@@ -435,8 +441,9 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
           }
         }
 
-        const updatedRow = masterRecordToRow(updatedRecord);
+        const updatedRow = masterRecordToRow(updatedRecord, resourceKey);
         toast.success(`Updated "${updatedRow.name}" successfully`);
+        invalidateMasterOptionCache(resourceKey);
 
         // Refresh data from server
         await loadData(page, searchQuery);
@@ -476,6 +483,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       if (!isApi || !resourceKey) {
         applyLocalDelete();
         toast.success(`Deleted "${name || "entry"}"`);
+        invalidateMasterOptionCache(currentMaster);
         return true;
       }
 
@@ -483,6 +491,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       if (isMockId) {
         applyLocalDelete();
         toast.success(`Deleted "${name || "entry"}" successfully`);
+        invalidateMasterOptionCache(resourceKey);
         return true;
       }
 
@@ -490,6 +499,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       try {
         await mastersService.delete(resourceKey, id);
         toast.success(`Deleted "${name || "entry"}" successfully`);
+        invalidateMasterOptionCache(resourceKey);
         await loadData(page, searchQuery);
         return true;
       } catch (err: any) {
