@@ -11,6 +11,7 @@ type QuotationNewSearch = {
   mrp?: string;
   rate?: string;
   value?: string;
+  dealValue?: string;
 };
 
 export const Route = createFileRoute("/quotations_/new")({
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/quotations_/new")({
       mrp: (search.mrp as string) || undefined,
       rate: (search.rate as string) || undefined,
       value: (search.value as string) || undefined,
+      dealValue: (search.dealValue as string) || undefined,
     };
   },
   head: () => ({

@@ -6,6 +6,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { toast } from "sonner";
 import {
@@ -31,9 +39,17 @@ import {
   X,
   Check,
   TrendingUp,
+  TrendingDown,
   PhoneCall,
   CheckCircle,
   History,
+  SlidersHorizontal,
+  Coins,
+  RotateCcw,
+  Sparkles,
+  Percent,
+  Calculator,
+  Tag,
 } from "lucide-react";
 import { customers } from "@/lib/mock-data";
 
@@ -99,7 +115,12 @@ const productCatalog = [
   "Aqua Grand+ RO UV UF",
   "Aqua Bliss RO+UV",
   "Aqua Active Copper RO+UV",
-  "Aqua Fresh EP RO+UV"
+  "Aqua Fresh EP RO+UV",
+  "Commercial RO Plant 250 LPH",
+  "Commercial RO Plant 500 LPH",
+  "Industrial RO System 1000 LPH",
+  "Whole House Automatic Water Softener",
+  "Solar Water Heating System 300L",
 ];
 
 // Standard catalog MRP mapping
@@ -109,6 +130,11 @@ const productMrpMap: Record<string, number> = {
   "Aqua Bliss RO+UV": 15000,
   "Aqua Active Copper RO+UV": 16500,
   "Aqua Fresh EP RO+UV": 12500,
+  "Commercial RO Plant 250 LPH": 185000,
+  "Commercial RO Plant 500 LPH": 275000,
+  "Industrial RO System 1000 LPH": 500000,
+  "Whole House Automatic Water Softener": 45000,
+  "Solar Water Heating System 300L": 65000,
 };
 
 export interface ParsedProductItem {
@@ -181,6 +207,13 @@ export function LeadDetailPage({ id }: { id?: string }) {
   const [editDealValue, setEditDealValue] = useState("");
   const [editNote, setEditNote] = useState("");
 
+  // Deal Value & Offer Negotiator States
+  const [isAdjustingValue, setIsAdjustingValue] = useState(false);
+  const [adjustTargetValue, setAdjustTargetValue] = useState("");
+  const [adjustDiscountPercent, setAdjustDiscountPercent] = useState("");
+  const [adjustReasonTag, setAdjustReasonTag] = useState("Customer Budget Request");
+  const [adjustCustomNote, setAdjustCustomNote] = useState("");
+
   // Follow-up Scheduler States
   const [schedulerDate, setSchedulerDate] = useState("");
   const [schedulerTime, setSchedulerTime] = useState("");
@@ -211,7 +244,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
         followUp: "—",
         status: "Interested" as const,
         source: "Direct Database",
-        dealValue: 20000,
+        dealValue: 24000,
         createdDate: new Date().toISOString().split("T")[0],
         initialNote: "Lead created from direct database.",
         notes: [{ id: 1, type: "system", content: "Lead details loaded.", date: new Date().toLocaleString() }],
@@ -264,6 +297,133 @@ export function LeadDetailPage({ id }: { id?: string }) {
     );
   }
 
+  const parsedProductList = parseProductString(lead?.product || "");
+  const totalCatalogMrp = parsedProductList.length > 0
+    ? parsedProductList.reduce((sum, item) => sum + item.total, 0)
+    : (lead?.dealValue || 0);
+
+  // Action: Open Negotiator Modal
+  const handleOpenNegotiator = () => {
+    const currentDealVal = Number(lead?.dealValue) || totalCatalogMrp;
+    setAdjustTargetValue(String(currentDealVal));
+    
+    if (totalCatalogMrp > 0) {
+      const discount = Math.max(0, ((totalCatalogMrp - currentDealVal) / totalCatalogMrp) * 100);
+      setAdjustDiscountPercent(discount > 0 ? discount.toFixed(1) : "0");
+    } else {
+      setAdjustDiscountPercent("0");
+    }
+    setAdjustReasonTag("Customer Budget Request");
+    setAdjustCustomNote("");
+    setIsAdjustingValue(true);
+  };
+
+  const handleTargetValueChange = (valStr: string) => {
+    setAdjustTargetValue(valStr);
+    const num = Number(valStr);
+    if (!isNaN(num) && totalCatalogMrp > 0) {
+      const diff = totalCatalogMrp - num;
+      const pct = (diff / totalCatalogMrp) * 100;
+      setAdjustDiscountPercent(pct.toFixed(1));
+    }
+  };
+
+  const handleDiscountPercentChange = (pctStr: string) => {
+    setAdjustDiscountPercent(pctStr);
+    const pct = Number(pctStr);
+    if (!isNaN(pct) && totalCatalogMrp > 0) {
+      const discountedVal = Math.round(totalCatalogMrp * (1 - pct / 100));
+      setAdjustTargetValue(String(Math.max(0, discountedVal)));
+    }
+  };
+
+  const handleApplyPresetDiscount = (pct: number) => {
+    setAdjustDiscountPercent(String(pct));
+    const discountedVal = Math.round(totalCatalogMrp * (1 - pct / 100));
+    setAdjustTargetValue(String(Math.max(0, discountedVal)));
+  };
+
+  const handleSaveNegotiatedValue = (andQuote = false) => {
+    const numVal = Number(adjustTargetValue);
+    if (isNaN(numVal) || numVal < 0) {
+      toast.error("Please enter a valid estimated deal value");
+      return;
+    }
+
+    const discountAmount = totalCatalogMrp - numVal;
+    const discountPct = totalCatalogMrp > 0 ? (discountAmount / totalCatalogMrp) * 100 : 0;
+    
+    let summaryText = `Estimated Deal Value set to ₹${numVal.toLocaleString("en-IN")}`;
+    if (discountAmount > 0) {
+      summaryText += ` (${discountPct.toFixed(1)}% / ₹${discountAmount.toLocaleString("en-IN")} off Catalog MRP ₹${totalCatalogMrp.toLocaleString("en-IN")})`;
+    } else if (discountAmount < 0) {
+      summaryText += ` (+₹${Math.abs(discountAmount).toLocaleString("en-IN")} above Catalog MRP ₹${totalCatalogMrp.toLocaleString("en-IN")})`;
+    } else {
+      summaryText += ` (Standard Catalog MRP ₹${totalCatalogMrp.toLocaleString("en-IN")})`;
+    }
+
+    if (adjustReasonTag) {
+      summaryText += ` — Reason: ${adjustReasonTag}`;
+    }
+    if (adjustCustomNote.trim()) {
+      summaryText += ` (${adjustCustomNote.trim()})`;
+    }
+
+    const updatedLead = {
+      ...lead,
+      dealValue: numVal,
+      notes: [
+        {
+          id: Date.now(),
+          type: "system",
+          content: summaryText,
+          date: new Date().toLocaleString(),
+        },
+        ...lead.notes,
+      ],
+    };
+
+    saveLead(updatedLead);
+    syncToLeadsList(updatedLead);
+    setIsAdjustingValue(false);
+    toast.success(`Estimated Deal Value updated to ₹${numVal.toLocaleString("en-IN")}`);
+
+    if (andQuote) {
+      router.navigate({
+        to: "/quotations/new",
+        search: {
+          leadId: lead.id,
+          customer: lead.customer,
+          phone: lead.phone,
+          address: lead.address,
+          source: lead.source,
+          product: lead.product || "",
+          dealValue: String(numVal),
+          discountPct: discountPct.toFixed(1),
+        } as any,
+      });
+    }
+  };
+
+  const handleResetToCatalogMrp = () => {
+    const updatedLead = {
+      ...lead,
+      dealValue: totalCatalogMrp,
+      notes: [
+        {
+          id: Date.now(),
+          type: "system",
+          content: `Reset Estimated Deal Value to full Catalog MRP: ₹${totalCatalogMrp.toLocaleString("en-IN")}.`,
+          date: new Date().toLocaleString(),
+        },
+        ...lead.notes,
+      ],
+    };
+    saveLead(updatedLead);
+    syncToLeadsList(updatedLead);
+    toast.success(`Deal value synced with Catalog MRP (₹${totalCatalogMrp.toLocaleString("en-IN")})`);
+  };
+
   // Action: Status Update
   const updateStatus = (newStatus: typeof lead.status) => {
     const updatedLead = {
@@ -290,7 +450,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
     setEditPhone(lead.phone);
     setEditAddress(lead.address);
     setEditSource(lead.source);
-    setEditDealValue(String(lead.dealValue || 20000));
+    setEditDealValue(String(lead.dealValue || totalCatalogMrp || 20000));
     setEditNote(lead.initialNote || lead.notes?.find((n: any) => n.type === "note")?.content || "");
     setIsEditingDetails(true);
   };
@@ -305,19 +465,28 @@ export function LeadDetailPage({ id }: { id?: string }) {
       return;
     }
 
+    const newDealValue = Number(editDealValue) || totalCatalogMrp || 20000;
+    const diff = totalCatalogMrp - newDealValue;
+    const diffPct = totalCatalogMrp > 0 ? (diff / totalCatalogMrp) * 100 : 0;
+
+    let noteContent = "Lead profile details were updated.";
+    if (newDealValue !== lead.dealValue) {
+      noteContent += ` Deal Value adjusted to ₹${newDealValue.toLocaleString("en-IN")}${diff > 0 ? ` (${diffPct.toFixed(1)}% off MRP)` : ""}.`;
+    }
+
     const updatedLead = {
       ...lead,
       customer: editName.trim(),
       phone: editPhone.trim(),
       address: editAddress.trim(),
       source: editSource.trim(),
-      dealValue: Number(editDealValue) || 20000,
+      dealValue: newDealValue,
       initialNote: editNote.trim(),
       notes: [
         {
           id: Date.now(),
           type: "system",
-          content: "Lead profile details were updated.",
+          content: noteContent,
           date: new Date().toLocaleString(),
         },
         ...lead.notes,
@@ -363,15 +532,19 @@ export function LeadDetailPage({ id }: { id?: string }) {
     const productsString = serializeProductItems(updatedItems);
     const newTotalMrp = updatedItems.reduce((acc, curr) => acc + curr.total, 0);
 
+    // If dealValue was matching previous MRP or undefined/0, auto-sync to newTotalMrp; otherwise preserve custom dealValue
+    const shouldSyncDealValue = !lead.dealValue || lead.dealValue === totalCatalogMrp;
+    const finalDealValue = shouldSyncDealValue ? newTotalMrp : lead.dealValue;
+
     const updatedLead = {
       ...lead,
       product: productsString,
-      dealValue: newTotalMrp,
+      dealValue: finalDealValue,
       notes: [
         {
           id: Date.now(),
           type: "system",
-          content: `Added product interest: "${selectedCatalogProduct}" (Qty: ${qty}, MRP: ₹${(productMrpMap[selectedCatalogProduct] || 20000) * qty}). Total Catalog MRP: ₹${newTotalMrp.toLocaleString("en-IN")}.`,
+          content: `Added product interest: "${selectedCatalogProduct}" (Qty: ${qty}, MRP: ₹${((productMrpMap[selectedCatalogProduct] || 20000) * qty).toLocaleString("en-IN")}). Total Catalog MRP updated to ₹${newTotalMrp.toLocaleString("en-IN")}.`,
           date: new Date().toLocaleString(),
         },
         ...lead.notes,
@@ -391,15 +564,18 @@ export function LeadDetailPage({ id }: { id?: string }) {
     const productsString = serializeProductItems(updatedItems);
     const newTotalMrp = updatedItems.reduce((acc, curr) => acc + curr.total, 0);
 
+    const shouldSyncDealValue = !lead.dealValue || lead.dealValue === totalCatalogMrp;
+    const finalDealValue = shouldSyncDealValue ? newTotalMrp : Math.min(lead.dealValue, newTotalMrp);
+
     const updatedLead = {
       ...lead,
       product: productsString,
-      dealValue: newTotalMrp > 0 ? newTotalMrp : (lead.dealValue || 0),
+      dealValue: newTotalMrp > 0 ? finalDealValue : 0,
       notes: [
         {
           id: Date.now(),
           type: "system",
-          content: `Removed product interest: "${prodName}".`,
+          content: `Removed product interest: "${prodName}". Total Catalog MRP is now ₹${newTotalMrp.toLocaleString("en-IN")}.`,
           date: new Date().toLocaleString(),
         },
         ...lead.notes,
@@ -545,8 +721,6 @@ export function LeadDetailPage({ id }: { id?: string }) {
     toast.success(newNoteType === "call" ? "Phone call logged" : "Note added successfully");
   };
 
-
-
   // Action: Convert to Customer (Purges Lead from Leads and moves to Customer list)
   const handleConvertToCustomer = () => {
     const searchParams = new URLSearchParams({
@@ -555,7 +729,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
       address: lead.address,
       source: lead.source,
       leadId: lead.id,
-      value: String(lead.dealValue || 20000),
+      value: String(lead.dealValue || totalCatalogMrp || 20000),
     });
 
     router.navigate({
@@ -565,10 +739,6 @@ export function LeadDetailPage({ id }: { id?: string }) {
   };
 
   const isFollowUpScheduled = lead.followUp && lead.followUp !== "—";
-  const parsedProductList = parseProductString(lead?.product || "");
-  const totalCatalogMrp = parsedProductList.length > 0
-    ? parsedProductList.reduce((sum, item) => sum + item.total, 0)
-    : (lead?.dealValue || 0);
 
   return (
     <AppShell>
@@ -652,7 +822,9 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   address: lead.address,
                   source: lead.source,
                   product: lead.product || "",
-                }}
+                  dealValue: String(lead.dealValue || totalCatalogMrp),
+                  value: String(lead.dealValue || totalCatalogMrp),
+                } as any}
               >
                 Share Quotation
               </Link>
@@ -672,7 +844,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
         {/* Grid layout */}
         <div className="grid gap-6 md:grid-cols-3">
 
-          {/* LEFT COLUMN: Overview Profiles */}
+          {/* LEFT COLUMN: Overview Profiles & Product Valuation */}
           <div className="md:col-span-1 space-y-6">
 
             {/* Lead Card Profile */}
@@ -683,7 +855,12 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   Lead Profile Details
                 </CardTitle>
                 {!isEditingDetails && (
-                  <Button variant="ghost" size="sm" onClick={handleStartEditing} className="h-7 w-7 p-0 hover:bg-muted">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleStartEditing}
+                    className="h-7 w-7 p-0 hover:bg-muted cursor-pointer"
+                  >
                     <Edit2 className="h-3.5 w-3.5 text-muted-foreground" />
                   </Button>
                 )}
@@ -703,8 +880,13 @@ export function LeadDetailPage({ id }: { id?: string }) {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase text-muted-foreground">Deal Value (₹)</label>
-                      <Input type="number" value={editDealValue} onChange={(e) => setEditDealValue(e.target.value)} className="h-8 text-xs" />
+                      <label className="text-[10px] font-bold uppercase text-muted-foreground">Estimated Deal Value (₹)</label>
+                      <Input
+                        type="number"
+                        value={editDealValue}
+                        onChange={(e) => setEditDealValue(e.target.value)}
+                        className="h-8 text-xs font-bold text-emerald-600"
+                      />
                     </div>
 
                     <div className="space-y-1">
@@ -729,10 +911,10 @@ export function LeadDetailPage({ id }: { id?: string }) {
                     </div>
 
                     <div className="flex gap-2 justify-end pt-2 border-t">
-                      <Button variant="outline" size="sm" onClick={() => setIsEditingDetails(false)} className="h-8 text-xs">
+                      <Button variant="outline" size="sm" onClick={() => setIsEditingDetails(false)} className="h-8 text-xs cursor-pointer">
                         Cancel
                       </Button>
-                      <Button size="sm" onClick={handleSaveDetails} className="h-8 text-xs font-bold gap-1">
+                      <Button size="sm" onClick={handleSaveDetails} className="h-8 text-xs font-bold gap-1 cursor-pointer">
                         <Check className="h-3 w-3" />
                         Save
                       </Button>
@@ -740,6 +922,79 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   </div>
                 ) : (
                   <div className="space-y-4">
+                    {/* Commercial Valuation Highlight Box */}
+                    <div className="rounded-xl border border-border/80 bg-gradient-to-br from-slate-50 to-muted/40 dark:from-slate-900/50 dark:to-muted/20 p-3.5 space-y-2.5 shadow-xs">
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                          <Coins className="h-3 w-3 text-primary" /> Commercial Valuation
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleOpenNegotiator}
+                          className="text-primary hover:underline flex items-center gap-0.5 cursor-pointer font-bold text-[10px]"
+                        >
+                          <SlidersHorizontal className="h-2.5 w-2.5" /> Negotiate
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-muted-foreground">Catalog Total MRP:</span>
+                          <span className="text-xs font-bold text-foreground">
+                            ₹ {totalCatalogMrp.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-foreground">Estimated Deal Value:</span>
+                          <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                            ₹ {(lead.dealValue ?? totalCatalogMrp).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Live Variance Badge */}
+                      <div className="pt-1.5 border-t border-border/60">
+                        {(() => {
+                          const val = lead.dealValue ?? totalCatalogMrp;
+                          const diff = totalCatalogMrp - val;
+                          const pct = totalCatalogMrp > 0 ? (diff / totalCatalogMrp) * 100 : 0;
+                          if (diff > 0) {
+                            return (
+                              <div className="flex items-center justify-between text-[11px] bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold px-2 py-1 rounded-md">
+                                <span>₹{diff.toLocaleString("en-IN")} Discount</span>
+                                <span className="font-bold">(-{pct.toFixed(1)}% off MRP)</span>
+                              </div>
+                            );
+                          }
+                          if (diff < 0) {
+                            return (
+                              <div className="flex items-center justify-between text-[11px] bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold px-2 py-1 rounded-md">
+                                <span>+₹{Math.abs(diff).toLocaleString("en-IN")} Premium</span>
+                                <span className="font-bold">(+{Math.abs(pct).toFixed(1)}% over MRP)</span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="text-center text-[11px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold px-2 py-1 rounded-md">
+                              Matches Exact Catalog MRP (0% discount)
+                            </div>
+                          );
+                        })()}
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleOpenNegotiator}
+                        className="w-full h-8 text-xs font-bold gap-1.5 mt-1 border-primary/30 hover:bg-primary/10 text-primary cursor-pointer"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        Adjust / Negotiate Offer
+                      </Button>
+                    </div>
+
                     <div className="flex items-start gap-3">
                       <Phone className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                       <div className="space-y-0.5">
@@ -747,33 +1002,6 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         <a href={`tel:${lead.phone}`} className="text-xs font-bold text-foreground hover:underline">
                           {lead.phone}
                         </a>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                      <DollarSign className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <div className="space-y-0.5">
-                        <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Total Catalog MRP (Worth)</span>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-xs font-black text-emerald-600">
-                            ₹ {totalCatalogMrp.toLocaleString("en-IN")}
-                          </span>
-                          {parsedProductList.length > 0 && (
-                            <span className="text-[10px] text-muted-foreground font-semibold">
-                              ({parsedProductList.reduce((sum, item) => sum + item.count, 0)} {parsedProductList.reduce((sum, item) => sum + item.count, 0) === 1 ? "unit" : "units"})
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                      <DollarSign className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                      <div className="space-y-0.5">
-                        <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Estimated Value</span>
-                        <span className="text-xs font-black text-slate-800">
-                          ₹ {lead.dealValue ? lead.dealValue.toLocaleString("en-IN") : "0"}
-                        </span>
                       </div>
                     </div>
 
@@ -812,58 +1040,95 @@ export function LeadDetailPage({ id }: { id?: string }) {
               </CardContent>
             </Card>
 
-            {/* Product Interest Card */}
+            {/* Product Interest & MRP Breakdown Card */}
             <Card className="border border-border/80 shadow-sm">
-              <CardHeader className="bg-muted/40 border-b py-3 px-4">
+              <CardHeader className="bg-muted/40 border-b py-3 px-4 flex flex-row items-center justify-between">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
                   <FileText className="h-4 w-4 text-primary" />
-                  Product Interest
+                  Product Interest & MRP
                 </CardTitle>
+                {parsedProductList.length > 0 && (
+                  <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                    {parsedProductList.reduce((sum, item) => sum + item.count, 0)} {parsedProductList.reduce((sum, item) => sum + item.count, 0) === 1 ? "Unit" : "Units"}
+                  </span>
+                )}
               </CardHeader>
 
               <CardContent className="p-4 space-y-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">Current Interest List:</span>
-                    {parsedProductList.length > 0 && (
-                      <span className="text-[10px] font-bold text-primary">
-                        {parsedProductList.reduce((sum, item) => sum + item.count, 0)} {parsedProductList.reduce((sum, item) => sum + item.count, 0) === 1 ? "Item" : "Items"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
+                {/* Itemized List with Unit MRPs and Line Totals */}
+                <div className="space-y-2">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">
+                    Selected Catalog Items:
+                  </span>
+                  <div className="space-y-2">
                     {parsedProductList.length > 0 ? (
                       parsedProductList.map((item, idx) => (
-                        <Badge
+                        <div
                           key={idx}
-                          variant="secondary"
-                          className="pl-2.5 pr-1.5 py-1 gap-1.5 text-[11px] font-semibold border border-border shadow-sm bg-background flex items-center"
+                          className="rounded-lg border border-border/70 bg-card p-2.5 flex items-center justify-between gap-2 shadow-xs hover:border-border transition-colors"
                         >
-                          <span>{item.name}</span>
-                          <span className="bg-primary/10 text-primary font-black px-1.5 py-0.5 rounded text-[10px]">
-                            × {item.count}
-                          </span>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-bold text-foreground truncate">{item.name}</span>
+                              <span className="inline-flex items-center bg-primary/10 text-primary font-black px-1.5 py-0.2 rounded text-[10px]">
+                                ×{item.count}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-muted-foreground flex items-center gap-2 font-medium">
+                              <span>Unit: ₹{item.mrp.toLocaleString("en-IN")}</span>
+                              {item.count > 1 && (
+                                <span className="font-semibold text-foreground">Total: ₹{item.total.toLocaleString("en-IN")}</span>
+                              )}
+                            </div>
+                          </div>
+
                           <button
                             type="button"
                             onClick={() => handleRemoveProduct(item.name)}
-                            title="Remove product"
-                            className="p-0.5 rounded-full hover:bg-destructive hover:text-white transition-colors cursor-pointer text-muted-foreground ml-0.5"
+                            title="Remove item from lead"
+                            className="p-1 rounded-md hover:bg-destructive/10 hover:text-destructive text-muted-foreground transition-colors cursor-pointer shrink-0"
                           >
-                            <X className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
-                        </Badge>
+                        </div>
                       ))
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">No products listed</span>
+                      <div className="py-4 text-center border border-dashed rounded-lg text-xs text-muted-foreground italic">
+                        No products selected for this lead.
+                      </div>
                     )}
                   </div>
                 </div>
 
+                {/* Summary Bar */}
+                {parsedProductList.length > 0 && (
+                  <div className="rounded-lg bg-muted/40 p-2.5 border border-border/60 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground block">Total Catalog MRP</span>
+                      <span className="font-black text-foreground text-sm">
+                        ₹ {totalCatalogMrp.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    {lead.dealValue && lead.dealValue !== totalCatalogMrp && (
+                      <button
+                        type="button"
+                        onClick={handleResetToCatalogMrp}
+                        className="text-[10px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Reset to MRP
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Select & Add Product Section */}
                 <div className="border-t pt-3.5 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">Select & Add Product:</span>
-                    <span className="text-[10px] text-muted-foreground font-medium">
-                      MRP: <strong className="text-slate-800">₹{(productMrpMap[selectedCatalogProduct] || 20000).toLocaleString("en-IN")}</strong>
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wide block">
+                      Add Product to Lead:
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-semibold">
+                      MRP: <strong className="text-foreground">₹{(productMrpMap[selectedCatalogProduct] || 20000).toLocaleString("en-IN")}</strong>
                     </span>
                   </div>
                   <div className="flex gap-2 items-center">
@@ -883,7 +1148,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         max={99}
                         value={productCount}
                         onChange={(e) => setProductCount(Math.max(1, parseInt(e.target.value) || 1))}
-                        className="h-9 w-16 text-xs text-center font-bold px-1 bg-white"
+                        className="h-9 w-14 text-xs text-center font-bold px-1 bg-background"
                         title="Count / Quantity"
                       />
                     </div>
@@ -1281,6 +1546,197 @@ export function LeadDetailPage({ id }: { id?: string }) {
 
           </div>
         </div>
+
+        {/* Deal Value & Offer Negotiator Modal */}
+        <Dialog open={isAdjustingValue} onOpenChange={setIsAdjustingValue}>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="text-base font-extrabold flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-primary" />
+                Deal Value & Offer Negotiator
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Update customer budget, negotiate deal value, and apply discount offers for <strong className="text-foreground">{lead.customer}</strong>.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-2">
+              {/* Dynamic Comparison Card */}
+              <div className="rounded-xl border bg-slate-50 dark:bg-slate-900/50 p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-muted-foreground border-b pb-2">
+                  <span>CATALOG BENCHMARK</span>
+                  <span>ESTIMATED OFFER VALUE</span>
+                </div>
+                
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <div>
+                    <div className="text-[10px] text-muted-foreground font-semibold uppercase">Total Catalog MRP</div>
+                    <div className="text-lg font-black text-slate-800 dark:text-slate-200">
+                      ₹ {totalCatalogMrp.toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-[9px] text-muted-foreground">
+                      {parsedProductList.reduce((sum, item) => sum + item.count, 0)} Units ({parsedProductList.length} items)
+                    </div>
+                  </div>
+
+                  <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <TrendingDown className="h-4 w-4" />
+                  </div>
+
+                  <div className="text-right">
+                    <div className="text-[10px] text-primary font-bold uppercase">Estimated Deal Target</div>
+                    <div className="text-lg font-black text-emerald-600">
+                      ₹ {Number(adjustTargetValue || 0).toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400">
+                      {(() => {
+                        const num = Number(adjustTargetValue) || 0;
+                        const diff = totalCatalogMrp - num;
+                        const pct = totalCatalogMrp > 0 ? (diff / totalCatalogMrp) * 100 : 0;
+                        if (diff > 0) return `Savings: ₹${diff.toLocaleString("en-IN")} (${pct.toFixed(1)}% Off)`;
+                        if (diff < 0) return `+₹${Math.abs(diff).toLocaleString("en-IN")} Above MRP`;
+                        return "100% Full List Price";
+                      })()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Synchronized Inputs */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground flex items-center gap-1">
+                    <DollarSign className="h-3.5 w-3.5 text-emerald-600" /> Target Deal Value (₹) *
+                  </label>
+                  <Input
+                    type="number"
+                    value={adjustTargetValue}
+                    onChange={(e) => handleTargetValueChange(e.target.value)}
+                    placeholder="e.g. 400000"
+                    className="font-bold text-sm h-9"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground flex items-center gap-1">
+                    <Percent className="h-3.5 w-3.5 text-primary" /> Discount Percentage (%)
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={adjustDiscountPercent}
+                    onChange={(e) => handleDiscountPercentChange(e.target.value)}
+                    placeholder="e.g. 20"
+                    className="font-bold text-sm h-9"
+                  />
+                </div>
+              </div>
+
+              {/* Quick Discount Presets */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">
+                  Quick Discount Presets:
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: "Match MRP (0%)", pct: 0 },
+                    { label: "5% Off", pct: 5 },
+                    { label: "10% Off", pct: 10 },
+                    { label: "15% Off", pct: 15 },
+                    { label: "20% Off", pct: 20 },
+                    { label: "25% Off", pct: 25 },
+                    { label: "30% Off", pct: 30 },
+                  ].map((preset) => {
+                    const isSelected = Math.abs(Number(adjustDiscountPercent) - preset.pct) < 0.1;
+                    return (
+                      <button
+                        key={preset.pct}
+                        type="button"
+                        onClick={() => handleApplyPresetDiscount(preset.pct)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer border ${
+                          isSelected
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground border-border"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Negotiation Reason Tags */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">
+                  Negotiation Context / Tag:
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    "Customer Budget Request",
+                    "Bulk Quantity Offer",
+                    "Festive / Promo Discount",
+                    "Competitor Price Match",
+                    "Referral Special",
+                    "Executive Discretion",
+                  ].map((reason) => (
+                    <button
+                      key={reason}
+                      type="button"
+                      onClick={() => setAdjustReasonTag(reason)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer border ${
+                        adjustReasonTag === reason
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                          : "bg-background hover:bg-muted text-muted-foreground border-border"
+                      }`}
+                    >
+                      {reason}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Custom Note */}
+              <div className="space-y-1">
+                <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">
+                  Staff Negotiation Notes (Optional)
+                </label>
+                <Textarea
+                  value={adjustCustomNote}
+                  onChange={(e) => setAdjustCustomNote(e.target.value)}
+                  placeholder="e.g. Customer stated maximum ceiling budget of ₹4 Lakhs for the whole project..."
+                  rows={2}
+                  className="text-xs resize-none"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
+              <Button variant="outline" size="sm" onClick={() => setIsAdjustingValue(false)} className="h-9 text-xs">
+                Cancel
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleSaveNegotiatedValue(true)}
+                  className="h-9 text-xs font-bold gap-1 text-primary hover:text-primary-foreground hover:bg-primary cursor-pointer"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Save & Share Quotation
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => handleSaveNegotiatedValue(false)}
+                  className="h-9 text-xs font-bold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow cursor-pointer"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  Save Value
+                </Button>
+              </div>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
       </div>
     </AppShell>

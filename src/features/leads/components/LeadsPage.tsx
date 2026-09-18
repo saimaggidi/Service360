@@ -42,6 +42,33 @@ type LeadRow = {
   status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
   source?: string;
   initialNote?: string;
+  dealValue?: number;
+};
+
+const productOptions = [
+  "Aqua Peral Copper RO+CAA",
+  "Aqua Grand+ RO UV UF",
+  "Aqua Bliss RO+UV",
+  "Aqua Active Copper RO+UV",
+  "Aqua Fresh EP RO+UV",
+  "Commercial RO Plant 250 LPH",
+  "Commercial RO Plant 500 LPH",
+  "Industrial RO System 1000 LPH",
+  "Whole House Automatic Water Softener",
+  "Solar Water Heating System 300L",
+];
+
+const productMrpMap: Record<string, number> = {
+  "Aqua Peral Copper RO+CAA": 24000,
+  "Aqua Grand+ RO UV UF": 18500,
+  "Aqua Bliss RO+UV": 15000,
+  "Aqua Active Copper RO+UV": 16500,
+  "Aqua Fresh EP RO+UV": 12500,
+  "Commercial RO Plant 250 LPH": 185000,
+  "Commercial RO Plant 500 LPH": 275000,
+  "Industrial RO System 1000 LPH": 500000,
+  "Whole House Automatic Water Softener": 45000,
+  "Solar Water Heating System 300L": 65000,
 };
 
 const leadRows: LeadRow[] = [
@@ -56,6 +83,7 @@ const leadRows: LeadRow[] = [
     followUp: "01/01/2026",
     status: "Interested",
     source: "WhatsApp",
+    dealValue: 24000,
   },
   {
     id: "L2",
@@ -67,6 +95,7 @@ const leadRows: LeadRow[] = [
     followUp: "05/01/2026",
     status: "Quotation Shared",
     source: "LinkedIn",
+    dealValue: 18500,
   },
   {
     id: "L3",
@@ -78,6 +107,7 @@ const leadRows: LeadRow[] = [
     followUp: "08/01/2026",
     status: "Follow-up",
     source: "Reference Person",
+    dealValue: 24000,
   },
   {
     id: "L4",
@@ -89,6 +119,7 @@ const leadRows: LeadRow[] = [
     followUp: "10/01/2026",
     status: "Converted",
     source: "Website Form",
+    dealValue: 15000,
   },
   {
     id: "L5",
@@ -100,6 +131,7 @@ const leadRows: LeadRow[] = [
     followUp: "12/01/2026",
     status: "Interested",
     source: "Instagram",
+    dealValue: 24000,
   },
   {
     id: "L6",
@@ -111,6 +143,7 @@ const leadRows: LeadRow[] = [
     followUp: "15/01/2026",
     status: "Not Interested",
     source: "Cold Call",
+    dealValue: 18500,
   },
   {
     id: "L7",
@@ -122,6 +155,7 @@ const leadRows: LeadRow[] = [
     followUp: "18/01/2026",
     status: "Quotation Shared",
     source: "Meta Ads",
+    dealValue: 24000,
   },
   {
     id: "L8",
@@ -133,6 +167,7 @@ const leadRows: LeadRow[] = [
     followUp: "20/01/2026",
     status: "Follow-up",
     source: "Google Ads",
+    dealValue: 15000,
   },
 ];
 
@@ -161,14 +196,6 @@ function StatBlock({ label, value }: { label: string; value: string }) {
     </Card>
   );
 }
-
-const productOptions = [
-  "Aqua Peral Copper RO+CAA",
-  "Aqua Grand+ RO UV UF",
-  "Aqua Bliss RO+UV",
-  "Aqua Active Copper RO+UV",
-  "Aqua Fresh EP RO+UV"
-];
 
 function MultiSelectProducts({
   selected,
@@ -284,12 +311,20 @@ export function LeadsPage() {
   const [formPhone, setFormPhone] = useState("");
   const [formAddress, setFormAddress] = useState("");
   const [formProducts, setFormProducts] = useState<string[]>(["Aqua Peral Copper RO+CAA"]);
+  const calculatedCatalogMrp = formProducts.reduce((sum, p) => sum + (productMrpMap[p] || 20000), 0);
+  const [formEstimatedValue, setFormEstimatedValue] = useState<string>("24000");
   const [formFollowUp, setFormFollowUp] = useState(new Date().toISOString().split("T")[0]);
   const [formStatus, setFormStatus] = useState<LeadRow["status"]>("Interested");
   const [formSource, setFormSource] = useState("WhatsApp");
   const [formRefName, setFormRefName] = useState("");
   const [formRefPhone, setFormRefPhone] = useState("");
   const [formNote, setFormNote] = useState("");
+
+  const handleProductsChange = (newProds: string[]) => {
+    setFormProducts(newProds);
+    const newMrp = newProds.reduce((sum, p) => sum + (productMrpMap[p] || 20000), 0);
+    setFormEstimatedValue(String(newMrp));
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -578,6 +613,10 @@ export function LeadsPage() {
 
     const newId = `L${Date.now()}`;
     const productsString = formProducts.join(", ");
+    const finalDealValue = formEstimatedValue && !isNaN(Number(formEstimatedValue))
+      ? Number(formEstimatedValue)
+      : calculatedCatalogMrp;
+
     const newLeadItem: LeadRow = {
       id: newId,
       sl: String(rows.length + 1).padStart(2, "0"),
@@ -589,6 +628,7 @@ export function LeadsPage() {
       status: formStatus,
       source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
       initialNote: formNote.trim(),
+      dealValue: finalDealValue,
     };
 
     const newLeadDetail = {
@@ -600,12 +640,12 @@ export function LeadsPage() {
       followUp: formFollowUp,
       status: formStatus,
       source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
-      dealValue: formSource === "Reference Person" ? 25000 : 20000,
+      dealValue: finalDealValue,
       createdDate: new Date().toISOString().split("T")[0],
       initialNote: formNote.trim(),
       notes: [
         ...(formNote.trim() ? [{ id: Date.now() + 2, type: "note", content: formNote.trim(), date: new Date().toLocaleString() }] : []),
-        { id: 1, type: "system", content: `Lead created via ${formSource}. Interested in: ${productsString}`, date: new Date().toLocaleString() }
+        { id: 1, type: "system", content: `Lead created via ${formSource}. Interested in: ${productsString}. Catalog MRP: ₹${calculatedCatalogMrp.toLocaleString("en-IN")}, Estimated Deal Value: ₹${finalDealValue.toLocaleString("en-IN")}`, date: new Date().toLocaleString() }
       ],
       quotations: [],
       tasks: [],
@@ -622,6 +662,7 @@ export function LeadsPage() {
     setFormPhone("");
     setFormAddress("");
     setFormProducts(["Aqua Peral Copper RO+CAA"]);
+    setFormEstimatedValue("24000");
     setFormFollowUp(new Date().toISOString().split("T")[0]);
     setFormStatus("Interested");
     setFormSource("WhatsApp");
@@ -718,7 +759,7 @@ export function LeadsPage() {
             <Field label="Product Interest" required>
               <MultiSelectProducts
                 selected={formProducts}
-                onChange={setFormProducts}
+                onChange={handleProductsChange}
                 options={productOptions}
               />
             </Field>
@@ -729,6 +770,79 @@ export function LeadsPage() {
                 value={formFollowUp} 
                 onChange={(e) => setFormFollowUp(e.target.value)} 
               />
+            </Field>
+          </div>
+
+          {/* Dynamic Commercial Valuation Box in Drawer */}
+          <div className="rounded-lg border border-border/80 bg-muted/30 p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Catalog Total MRP</span>
+                <div className="text-base font-bold text-foreground">
+                  ₹{calculatedCatalogMrp.toLocaleString("en-IN")}
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  {formProducts.length} Product{formProducts.length > 1 ? "s" : ""} Selected
+                </span>
+              </div>
+            </div>
+
+            <Field label="Estimated Deal Value (Customer Budget / Target ₹)" required>
+              <div className="space-y-2">
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">₹</span>
+                  <Input
+                    type="number"
+                    value={formEstimatedValue}
+                    onChange={(e) => setFormEstimatedValue(e.target.value)}
+                    placeholder="Enter target deal value"
+                    className="pl-7 font-bold text-emerald-600 dark:text-emerald-400 text-sm"
+                  />
+                </div>
+
+                {/* Variance indicator */}
+                {calculatedCatalogMrp > 0 && formEstimatedValue && !isNaN(Number(formEstimatedValue)) && (
+                  <div className="text-xs">
+                    {Number(formEstimatedValue) < calculatedCatalogMrp ? (
+                      <span className="text-amber-600 dark:text-amber-400 font-medium">
+                        ₹{(calculatedCatalogMrp - Number(formEstimatedValue)).toLocaleString("en-IN")} discount ({(((calculatedCatalogMrp - Number(formEstimatedValue)) / calculatedCatalogMrp) * 100).toFixed(1)}% off MRP)
+                      </span>
+                    ) : Number(formEstimatedValue) > calculatedCatalogMrp ? (
+                      <span className="text-blue-600 dark:text-blue-400 font-medium">
+                        ₹{(Number(formEstimatedValue) - calculatedCatalogMrp).toLocaleString("en-IN")} premium (+{(((Number(formEstimatedValue) - calculatedCatalogMrp) / calculatedCatalogMrp) * 100).toFixed(1)}% over MRP)
+                      </span>
+                    ) : (
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                        Matches Catalog MRP (0% discount)
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Quick Presets */}
+                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground mr-0.5">Presets:</span>
+                  {[
+                    { label: "0% MRP", factor: 1 },
+                    { label: "-5%", factor: 0.95 },
+                    { label: "-10%", factor: 0.90 },
+                    { label: "-15%", factor: 0.85 },
+                    { label: "-20%", factor: 0.80 },
+                    { label: "-25%", factor: 0.75 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setFormEstimatedValue(String(Math.round(calculatedCatalogMrp * preset.factor)))}
+                      className="rounded border border-border/60 bg-background hover:bg-accent px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </Field>
           </div>
           
@@ -985,7 +1099,7 @@ export function LeadsPage() {
                   <th className="px-4 py-3">SL.No</th>
                   <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3">Product Info</th>
+                  <th className="px-4 py-3">Product Info & Est. Value</th>
                   <th className="px-4 py-3">Next Follow-up</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
@@ -1004,7 +1118,14 @@ export function LeadsPage() {
                         {r.source || "WhatsApp"}
                       </span>
                     </td>
-                    <td className="px-4 py-4">{r.product}</td>
+                    <td className="px-4 py-4">
+                      <div className="font-semibold text-foreground">{r.product}</div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="inline-flex items-center text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                          Est: ₹{(r.dealValue || 20000).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </td>
                     <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.followUp}</td>
                     <td className="px-4 py-4">
                       <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
@@ -1051,9 +1172,17 @@ export function LeadsPage() {
                         <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Product Interest</span>
                         <span className="font-medium text-slate-850 dark:text-slate-200">{r.product}</span>
                       </div>
-                      <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Lead Source</span>
-                        <span className="font-semibold text-foreground">{r.source || "WhatsApp"}</span>
+                      <div className="flex items-center justify-between pt-1 border-t border-dashed border-border/60">
+                        <div>
+                          <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Est. Deal Value</span>
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                            ₹{(r.dealValue || 20000).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Lead Source</span>
+                          <span className="font-semibold text-foreground">{r.source || "WhatsApp"}</span>
+                        </div>
                       </div>
                       <div>
                         <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Next Follow-up</span>
