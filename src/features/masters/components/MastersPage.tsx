@@ -1853,222 +1853,218 @@ function DetailGrid({ rows }: { rows: Array<[string, any]> }) {
 }
 
 function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> {
-  if (master.key === "location") {
-    const rawAreas = r.meta?.mainAreas || (typeof r.description === "string" ? r.description.split(/\s*[\+,]\s*/).filter(Boolean) : []);
-    const mainAreas = Array.isArray(rawAreas) ? rawAreas : [String(rawAreas)];
-    return [
+  const getSpecificRows = (): Array<[string, any]> => {
+    if (master.key === "location") {
+      const rawAreas = r.meta?.mainAreas || (typeof r.description === "string" ? r.description.split(/\s*[\+,]\s*/).filter(Boolean) : []);
+      const mainAreas = Array.isArray(rawAreas) ? rawAreas : [String(rawAreas)];
+      return [
+        ["Code", <span className="font-mono">{r.code || "—"}</span>],
+        ["Zone", r.name || "—"],
+        ["Main Area", (
+          <div className="flex flex-wrap gap-1.5 max-w-md">
+            {mainAreas.length > 0 ? (
+              mainAreas.map((area: string, idx: number) => (
+                <Badge key={idx} variant="outline" className="bg-primary/15 text-primary border-primary/20 text-xs font-semibold px-2 py-0.5 rounded">
+                  {area}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </div>
+        )],
+        ["Display Order", r.order ?? 10],
+        ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
+        ["Default", r.isDefault ? "Yes" : "No"],
+      ];
+    }
+
+    const isDiscount = master.key === "disc-type";
+    const base: Array<[string, any]> = [
       ["Code", <span className="font-mono">{r.code || "—"}</span>],
-      ["Zone", r.name || "—"],
-      ["Main Area", (
-        <div className="flex flex-wrap gap-1.5 max-w-md">
-          {mainAreas.length > 0 ? (
-            mainAreas.map((area: string, idx: number) => (
-              <Badge key={idx} variant="outline" className="bg-primary/15 text-primary border-primary/20 text-xs font-semibold px-2 py-0.5 rounded">
-                {area}
-              </Badge>
-            ))
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          )}
-        </div>
-      )],
-      ["Display Order", r.order ?? 10],
+      [isDiscount ? "Discount Name" : "Name", r.name || "—"],
+      ["Description", r.description || "—"],
+      ...(master.key === "num-series" ? [["Invoice Type", r.meta?.invoiceType ?? "Invoice"] as [string, any]] : []),
+      ...(!isDiscount ? [["Display Order", r.order ?? 10] as [string, any]] : []),
       ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
       ["Default", r.isDefault ? "Yes" : "No"],
     ];
-  }
+    const m = r.meta ?? {};
+    switch (master.kind) {
+      case "product":
+        return [
+          ...base.filter(([k]) => k !== "Display Order"),
+          ["SKU", m.sku || r.code || "—"],
+          ["Brand", m.brand || m.brandName || "—"],
+          ["Category", m.category || m.categoryName || "—"],
+          ["Color", m.colorName || m.color || "—"],
+          ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+          ["Barcode", m.barcode || "—"],
+          ["MRP", formatMoney(m.mrp)],
+          ["Selling Price", formatMoney(m.sell ?? m.sellPrice ?? m.price)],
+          ["Cost", formatMoney(m.cost)],
+          ["Tax", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
+          ["HSN", m.hsn || "—"],
+          ["UoM", m.uom || m.unit || "—"],
+          ["Warranty", m.warrantyMonths ? `${m.warrantyMonths} months` : "—"],
+          ["Stock", m.stock ?? "—"],
+          ["Reorder Level", m.reorderLevel ?? m.reorder ?? "—"],
+          ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
+          ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : formatMoney(m.referralRewardValue || 0)],
+        ];
+      case "sparePart":
+        return [
+          ...base.filter(([k]) => k !== "Display Order"),
+          ["SKU", m.sku || r.code || "—"],
+          ["Parent / Compatible Product", m.parentProduct || m.productName || m.compatibleProduct || m.brand || "—"],
+          ["Brand", m.brand || m.brandName || "—"],
+          ["Category", m.category || m.categoryName || "—"],
+          ["Color", m.colorName || m.color || "—"],
+          ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
+          ["Barcode", m.barcode || "—"],
+          ["MRP", formatMoney(m.mrp)],
+          ["Selling Price", formatMoney(m.sellPrice ?? m.price ?? m.sell)],
+          ["Cost Price", formatMoney(m.cost)],
+          ["Estimated Margin", (m.sellPrice ?? m.price) !== undefined && m.cost !== undefined && !isNaN(Number(m.sellPrice ?? m.price)) && !isNaN(Number(m.cost)) ? formatMoney(Number(m.sellPrice ?? m.price) - Number(m.cost)) : "—"],
+          ["Tax Slab", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
+          ["HSN Code", m.hsn || "—"],
+          ["Unit of Measurement (UoM)", m.uom || m.unit || "—"],
+          ["Stock on Hand", m.stock ?? "—"],
+          ["Reorder Alert Level", m.reorderLevel ?? m.reorder ?? "—"],
+          ["Allow Negative Stock", m.negativeStockAllowed ? "Yes" : "No"],
+          ["Renewal Period", m.renewalMonths ? `${m.renewalMonths} months (${m.renewalType || "Recurring"})` : "—"],
+        ];
+      case "barcode":
+        return [
+          ...base,
+          ["Product SKU", m.productSku || "—"],
+          ["Barcode", m.barcode || "—"],
+          ["Barcode Type", m.type || "—"],
+        ];
+      case "productCategory":
+        return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "—"]];
+      case "tax":
+        return [
+          ...base,
+          ["Rate", m.rate !== undefined && m.rate !== null ? `${m.rate}%` : "—"],
+          ["CGST", m.cgst !== undefined && m.cgst !== null ? `${m.cgst}%` : "—"],
+          ["SGST", m.sgst !== undefined && m.sgst !== null ? `${m.sgst}%` : "—"],
+          ["IGST", m.igst !== undefined && m.igst !== null ? `${m.igst}%` : "—"],
+          ["Type", m.type || "—"],
+          ["HSN", m.hsn || "—"],
+        ];
+      case "discount":
+        return [
+          ...base,
+          ["Type", m.type || "—"],
+          ["Value", m.type === "Flat" ? formatMoney(m.value) : `${m.value ?? 0}%`],
+          ["Min Qty", m.minQty ?? "—"],
+          ["Max Amount", formatMoney(m.maxAmount)],
+          ["Applies To", m.appliesTo || "—"],
+          ["Valid From", m.validFrom || "—"],
+          ["Valid To", m.validTo || "—"],
+        ];
+      case "paymentMode":
+        const pType = r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash");
+        const baseDetail: Array<[string, any]> = [
+          ["Code", <span className="font-mono">{r.code || "—"}</span>],
+          ["Display Order", r.order ?? 10],
+          ["Description", r.description || "—"],
+          ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
+          ["Default", r.isDefault ? "Yes" : "No"],
+          ["Payment Mode Name", r.name || "—"],
+          ["Payment Type", <Badge variant="secondary">{pType}</Badge>],
+          ["Currency", m.currency ?? "INR"],
+        ];
+        if (pType === "UPI") {
+          return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
+        }
+        if (pType === "Bank") {
+          return [
+            ...baseDetail,
+            ["Bank Name", m.bankName ?? "—"],
+            ["Account Number", m.accountNo ?? "—"],
+            ["IFSC Code", m.ifsc ?? "—"],
+          ];
+        }
+        if (pType === "Card") {
+          return [
+            ...baseDetail,
+            ["Gateway", m.gateway ?? "—"],
+            ["Charge %", `${m.charge ?? 0}%`],
+            ["Ledger Account", m.account || m.ledgerAccount || "—"],
+            ["Instant Settlement", (m.instantSettlement ?? m.instant) ? "Yes" : "No"],
+          ];
+        }
+        return baseDetail;
+      case "warehouse":
+        return [...base, ["Address", m.address || "—"], ["In-charge", m.incharge || "—"], ["Capacity", m.capacity || "—"]];
+      case "amcPlan":
+        return [
+          ...base,
+          ["Visits / year", m.visits ?? "—"],
+          ["Price", formatMoney(m.price)],
+          ["Coverage", m.coverage || "—"],
+          ["Validity", m.validityMonths ? `${m.validityMonths} months` : "—"],
+        ];
+      case "template":
+        return [...base, ["Channel", m.channel || "—"], ["Subject", m.subject || "—"], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body || "—"}</pre>]];
+      case "supplier":
+        return [
+          ...base,
+          ["Contact Person", m.contactPerson || "—"],
+          ["Phone", m.phone || "—"],
+          ["Email", m.email || "—"],
+          ["Address", m.address || "—"],
+          ["GSTIN", m.gstin || "—"],
+          ["Supplier Type", m.supplierType || "—"],
+        ];
+      case "warranty":
+        return [
+          ...base,
+          ["Duration Warranty", m.duration || "—"],
+          ["Warranty Category", m.coverage || "—"],
+          ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
+        ];
+      case "serviceType":
+        return [
+          ...base,
+          ["Standard Price", formatMoney(m.price)],
+        ];
+      case "designation":
+      case "customerCategory":
+      case "customerType":
+      case "customerTag":
+      case "leadStatus":
+      case "brand":
+      case "uom":
+      case "employeeRole":
+      case "skill":
+      case "warrantyType":
+      case "stockAdjustmentReason":
+      case "expenseCategory":
+      case "color":
+        return base;
+      case "leadSource":
+        return [
+          ...base,
+          ["Reference Person", m.referencePerson ?? "—"],
+          ["Contact Number", m.referencePhone ?? "—"],
+        ];
+      default:
+        return base;
+    }
+  };
 
-  const isDiscount = master.key === "disc-type";
-  const base: Array<[string, any]> = [
-    ["Code", <span className="font-mono">{r.code || "—"}</span>],
-    [isDiscount ? "Discount Name" : "Name", r.name || "—"],
-    ["Description", r.description || "—"],
-    ...(master.key === "num-series" ? [["Invoice Type", r.meta?.invoiceType ?? "Invoice"] as [string, any]] : []),
-    ...(!isDiscount ? [["Display Order", r.order ?? 10] as [string, any]] : []),
-    ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
-    ["Default", r.isDefault ? "Yes" : "No"],
+  const rows = getSpecificRows();
+  const createdVal = r.createdAt || (r as any).createdDate || (r as any).created_at || (r as any).meta?.createdAt || (r as any).meta?.createdDate || "—";
+  const updatedVal = r.updatedAt || (r as any).updatedDate || (r as any).updated_at || (r as any).meta?.updatedAt || (r as any).meta?.updatedDate || createdVal;
+
+  return [
+    ...rows.filter(([k]) => k !== "Created" && k !== "Updated"),
+    ["Created", createdVal],
+    ["Updated", updatedVal],
   ];
-  const m = r.meta ?? {};
-  switch (master.kind) {
-    case "product":
-      return [
-        ...base.filter(([k]) => k !== "Display Order"),
-        ["SKU", m.sku || r.code || "—"],
-        ["Brand", m.brand || m.brandName || "—"],
-        ["Category", m.category || m.categoryName || "—"],
-        ["Color", m.colorName || m.color || "—"],
-        ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-        ["Barcode", m.barcode || "—"],
-        ["MRP", formatMoney(m.mrp)],
-        ["Selling Price", formatMoney(m.sell ?? m.sellPrice ?? m.price)],
-        ["Cost", formatMoney(m.cost)],
-        ["Tax", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
-        ["HSN", m.hsn || "—"],
-        ["UoM", m.uom || m.unit || "—"],
-        ["Warranty", m.warrantyMonths ? `${m.warrantyMonths} months` : "—"],
-        ["Stock", m.stock ?? "—"],
-        ["Reorder Level", m.reorderLevel ?? m.reorder ?? "—"],
-        ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
-        ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : formatMoney(m.referralRewardValue || 0)],
-        ["Created", r.createdAt || "—"],
-        ["Updated", r.updatedAt || "—"],
-      ];
-    case "sparePart":
-      return [
-        ...base.filter(([k]) => k !== "Display Order"),
-        ["SKU", m.sku || r.code || "—"],
-        ["Parent / Compatible Product", m.parentProduct || m.productName || m.compatibleProduct || m.brand || "—"],
-        ["Brand", m.brand || m.brandName || "—"],
-        ["Category", m.category || m.categoryName || "—"],
-        ["Color", m.colorName || m.color || "—"],
-        ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-        ["Barcode", m.barcode || "—"],
-        ["MRP", formatMoney(m.mrp)],
-        ["Selling Price", formatMoney(m.sellPrice ?? m.price ?? m.sell)],
-        ["Cost Price", formatMoney(m.cost)],
-        ["Estimated Margin", (m.sellPrice ?? m.price) !== undefined && m.cost !== undefined && !isNaN(Number(m.sellPrice ?? m.price)) && !isNaN(Number(m.cost)) ? formatMoney(Number(m.sellPrice ?? m.price) - Number(m.cost)) : "—"],
-        ["Tax Slab", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
-        ["HSN Code", m.hsn || "—"],
-        ["Unit of Measurement (UoM)", m.uom || m.unit || "—"],
-        ["Stock on Hand", m.stock ?? "—"],
-        ["Reorder Alert Level", m.reorderLevel ?? m.reorder ?? "—"],
-        ["Allow Negative Stock", m.negativeStockAllowed ? "Yes" : "No"],
-        ["Renewal Period", m.renewalMonths ? `${m.renewalMonths} months (${m.renewalType || "Recurring"})` : "—"],
-        ["Created", r.createdAt || "—"],
-        ["Updated", r.updatedAt || "—"],
-      ];
-    case "barcode":
-      return [
-        ...base,
-        ["Product SKU", m.productSku || "—"],
-        ["Barcode", m.barcode || "—"],
-        ["Barcode Type", m.type || "—"],
-      ];
-    case "productCategory":
-      return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "—"]];
-    case "tax":
-      return [
-        ...base,
-        ["Rate", m.rate !== undefined && m.rate !== null ? `${m.rate}%` : "—"],
-        ["CGST", m.cgst !== undefined && m.cgst !== null ? `${m.cgst}%` : "—"],
-        ["SGST", m.sgst !== undefined && m.sgst !== null ? `${m.sgst}%` : "—"],
-        ["IGST", m.igst !== undefined && m.igst !== null ? `${m.igst}%` : "—"],
-        ["Type", m.type || "—"],
-        ["HSN", m.hsn || "—"],
-      ];
-    case "discount":
-      return [
-        ...base,
-        ["Type", m.type || "—"],
-        ["Value", m.type === "Flat" ? formatMoney(m.value) : `${m.value ?? 0}%`],
-        ["Min Qty", m.minQty ?? "—"],
-        ["Max Amount", formatMoney(m.maxAmount)],
-        ["Applies To", m.appliesTo || "—"],
-        ["Valid From", m.validFrom || "—"],
-        ["Valid To", m.validTo || "—"],
-      ];
-    case "paymentMode":
-      const pType = r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash");
-      const baseDetail: Array<[string, any]> = [
-        ["Code", <span className="font-mono">{r.code || "—"}</span>],
-        ["Display Order", r.order ?? 10],
-        ["Description", r.description || "—"],
-        ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
-        ["Default", r.isDefault ? "Yes" : "No"],
-        ["Payment Mode Name", r.name || "—"],
-        ["Payment Type", <Badge variant="secondary">{pType}</Badge>],
-        ["Currency", m.currency ?? "INR"],
-      ];
-      if (pType === "UPI") {
-        return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
-      }
-      if (pType === "Bank") {
-        return [
-          ...baseDetail,
-          ["Bank Name", m.bankName ?? "—"],
-          ["Account Number", m.accountNo ?? "—"],
-          ["IFSC Code", m.ifsc ?? "—"],
-        ];
-      }
-      if (pType === "Card") {
-        return [
-          ...baseDetail,
-          ["Gateway", m.gateway ?? "—"],
-          ["Charge %", `${m.charge ?? 0}%`],
-          ["Ledger Account", m.account || m.ledgerAccount || "—"],
-          ["Instant Settlement", (m.instantSettlement ?? m.instant) ? "Yes" : "No"],
-        ];
-      }
-      return baseDetail;
-    case "warehouse":
-      return [...base, ["Address", m.address || "—"], ["In-charge", m.incharge || "—"], ["Capacity", m.capacity || "—"]];
-    case "amcPlan":
-      return [
-        ...base,
-        ["Visits / year", m.visits ?? "—"],
-        ["Price", formatMoney(m.price)],
-        ["Coverage", m.coverage || "—"],
-        ["Validity", m.validityMonths ? `${m.validityMonths} months` : "—"],
-      ];
-    case "template":
-      return [...base, ["Channel", m.channel || "—"], ["Subject", m.subject || "—"], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body || "—"}</pre>]];
-    case "supplier":
-      return [
-        ...base,
-        ["Contact Person", m.contactPerson || "—"],
-        ["Phone", m.phone || "—"],
-        ["Email", m.email || "—"],
-        ["Address", m.address || "—"],
-        ["GSTIN", m.gstin || "—"],
-        ["Supplier Type", m.supplierType || "—"],
-      ];
-    case "warranty":
-      return [
-        ...base,
-        ["Duration Warranty", m.duration || "—"],
-        ["Warranty Category", m.coverage || "—"],
-        ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
-      ];
-    case "serviceType":
-      return [
-        ...base,
-        ["Standard Price", formatMoney(m.price)],
-      ];
-    case "designation":
-      return base;
-    case "customerCategory":
-      return base;
-    case "customerType":
-      return base;
-    case "customerTag":
-      return base;
-    case "leadSource":
-      return [
-        ...base,
-        ["Reference Person", m.referencePerson ?? "—"],
-        ["Contact Number", m.referencePhone ?? "—"],
-      ];
-    case "leadStatus":
-      return base;
-    case "brand":
-      return base;
-    case "uom":
-      return base;
-    case "employeeRole":
-      return base;
-    case "skill":
-      return base;
-    case "warrantyType":
-      return base;
-    case "stockAdjustmentReason":
-      return base;
-    case "expenseCategory":
-      return base;
-    case "color":
-      return base;
-    default:
-      return [...base, ["Created", r.createdAt || "—"], ["Updated", r.updatedAt || "—"]];
-  }
 }
 
 /* ---------------- Add / Edit sheet with type-specific fields ---------------- */

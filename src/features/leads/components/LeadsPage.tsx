@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge, AddDrawer, Field, type StatusTone } from "@/components/data-primitives";
 import {
@@ -40,6 +41,7 @@ type LeadRow = {
   followUp: string;
   status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
   source?: string;
+  initialNote?: string;
 };
 
 const leadRows: LeadRow[] = [
@@ -287,6 +289,7 @@ export function LeadsPage() {
   const [formSource, setFormSource] = useState("WhatsApp");
   const [formRefName, setFormRefName] = useState("");
   const [formRefPhone, setFormRefPhone] = useState("");
+  const [formNote, setFormNote] = useState("");
 
   useEffect(() => {
     setCurrentPage(1);
@@ -584,6 +587,8 @@ export function LeadsPage() {
       product: productsString,
       followUp: formFollowUp,
       status: formStatus,
+      source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
+      initialNote: formNote.trim(),
     };
 
     const newLeadDetail = {
@@ -597,7 +602,11 @@ export function LeadsPage() {
       source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
       dealValue: formSource === "Reference Person" ? 25000 : 20000,
       createdDate: new Date().toISOString().split("T")[0],
-      notes: [{ id: 1, type: "system", content: `Lead created via ${formSource}. Interested in: ${productsString}`, date: new Date().toLocaleString() }],
+      initialNote: formNote.trim(),
+      notes: [
+        ...(formNote.trim() ? [{ id: Date.now() + 2, type: "note", content: formNote.trim(), date: new Date().toLocaleString() }] : []),
+        { id: 1, type: "system", content: `Lead created via ${formSource}. Interested in: ${productsString}`, date: new Date().toLocaleString() }
+      ],
       quotations: [],
       tasks: [],
     };
@@ -618,6 +627,7 @@ export function LeadsPage() {
     setFormSource("WhatsApp");
     setFormRefName("");
     setFormRefPhone("");
+    setFormNote("");
     setIsOpen(false);
 
     toast.success("Lead created successfully!");
@@ -734,6 +744,16 @@ export function LeadsPage() {
                 <SelectItem value="Not Interested">Not Interested</SelectItem>
               </SelectContent>
             </Select>
+          </Field>
+
+          <Field label="Note / Remarks">
+            <Textarea
+              placeholder="Enter initial lead notes, customer requirements, or remarks..."
+              value={formNote}
+              onChange={(e) => setFormNote(e.target.value)}
+              rows={2}
+              className="resize-none text-xs"
+            />
           </Field>
         </AddDrawer>
       }
