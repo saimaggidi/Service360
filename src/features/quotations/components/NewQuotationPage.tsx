@@ -28,7 +28,12 @@ const productCatalog = [
   "Aqua Grand+ RO UV UF",
   "Aqua Bliss RO+UV",
   "Aqua Active Copper RO+UV",
-  "Aqua Fresh EP RO+UV"
+  "Aqua Fresh EP RO+UV",
+  "Commercial RO Plant 250 LPH",
+  "Commercial RO Plant 500 LPH",
+  "Industrial RO System 1000 LPH",
+  "Whole House Automatic Water Softener",
+  "Solar Water Heating System 300L",
 ];
 
 // Map products to typical standard MRPs to make form entry faster and premium
@@ -38,6 +43,11 @@ const productMrpMap: Record<string, number> = {
   "Aqua Bliss RO+UV": 15000,
   "Aqua Active Copper RO+UV": 16500,
   "Aqua Fresh EP RO+UV": 12500,
+  "Commercial RO Plant 250 LPH": 185000,
+  "Commercial RO Plant 500 LPH": 275000,
+  "Industrial RO System 1000 LPH": 500000,
+  "Whole House Automatic Water Softener": 45000,
+  "Solar Water Heating System 300L": 65000,
 };
 
 const defaultLeadRows = [
@@ -188,6 +198,7 @@ type QuotationSearch = {
   referrerName?: string;
   referrerPhone?: string;
   product?: string;
+  dealValue?: string | number;
 };
 
 
@@ -238,21 +249,40 @@ export function NewQuotationPage() {
     "1. Tax Invoice will be generated upon completion of services.\n2. Interest at 18% per annum will be charged on all delayed payments.\n3. Manufacturer warranties apply directly as per standard terms."
   );
 
-  // Line Items
+  // Line Items with negotiated dealValue support
   const [items, setItems] = useState<ItemRow[]>(() => {
     if (search.product) {
-      const prods = search.product.split(",").map((p: any) => p.trim()).filter(Boolean);
-      if (prods.length > 0) {
-        return prods.map((prodName: string) => {
-          const standardProduct = productCatalog.find((p: string) => p.toLowerCase() === prodName.toLowerCase()) || prodName;
+      const rawProds = search.product.split(",").map((p: any) => p.trim()).filter(Boolean);
+      if (rawProds.length > 0) {
+        const parsedItems = rawProds.map((rawName: string) => {
+          let name = rawName;
+          let qty = 1;
+          const match = rawName.match(/^(.*?)\s*\(x(\d+)\)$/);
+          if (match) {
+            name = match[1].trim();
+            qty = parseInt(match[2], 10) || 1;
+          }
+          const standardProduct = productCatalog.find((p: string) => p.toLowerCase() === name.toLowerCase()) || name;
           const mrp = productMrpMap[standardProduct] || 20000;
           return {
             product: standardProduct,
-            quantity: 1,
+            quantity: qty,
             mrp: mrp,
-            offerPrice: Math.max(0, mrp - 2000),
           };
         });
+
+        const totalMrp = parsedItems.reduce((sum: number, item: { mrp: number; quantity: number }) => sum + (item.mrp * item.quantity), 0);
+        const targetDealVal = search.dealValue ? Number(search.dealValue) : null;
+        const discountRatio = (targetDealVal && targetDealVal > 0 && totalMrp > 0)
+          ? targetDealVal / totalMrp
+          : null;
+
+        return parsedItems.map((item: { product: string; quantity: number; mrp: number }) => ({
+          ...item,
+          offerPrice: discountRatio !== null
+            ? Math.round(item.mrp * discountRatio)
+            : Math.max(0, item.mrp - (item.mrp >= 100000 ? 10000 : 2000)),
+        }));
       }
     }
     return [
