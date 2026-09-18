@@ -312,7 +312,9 @@ export interface MasterAuditRecord {
   action: "INSERT" | "UPDATE" | "DELETE";
   fieldChanges: Record<string, { new?: any; old?: any }> | null;
   performedBy?: string | null;
+  performedByName?: string | null;
   performedDate: number;
+  [key: string]: any;
 }
 
 export interface MasterQueryParams {

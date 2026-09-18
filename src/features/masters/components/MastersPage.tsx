@@ -18,6 +18,8 @@ import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
 import { useMasterOptions } from "../hooks/useMasterOptions";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
+import { getActiveUser } from "@/lib/permissions";
+import { usersService } from "@/features/users/services/users.service";
 import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
   PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Ruler,
@@ -1116,6 +1118,31 @@ function AuditHistorySheet({
                   : "Just now";
 
                 const changes = log.fieldChanges ? Object.entries(log.fieldChanges) : [];
+                const performedByName =
+                  log.performedByName ||
+                  (log as any).performed_by_name ||
+                  (log as any).userName ||
+                  (log as any).user_name ||
+                  (() => {
+                    const rawBy = log.performedBy ? String(log.performedBy).trim() : "";
+                    if (!rawBy) return "Administrator";
+                    try {
+                      const active = getActiveUser();
+                      if (active && (active.id === rawBy || active.userId === rawBy || active.email === rawBy)) {
+                        return active.name || active.firstName || active.email || "Administrator";
+                      }
+                      const allUsers = usersService.getAll();
+                      const found = allUsers.find(
+                        (u: any) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
+                      );
+                      if (found) {
+                        const uName = found.name || found.fullName || (found.firstName ? `${found.firstName} ${found.lastName || ""}`.trim() : "") || found.email;
+                        if (uName) return uName;
+                      }
+                    } catch {}
+                    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawBy);
+                    return isUuid ? "Administrator" : rawBy;
+                  })();
 
                 return (
                   <Card key={log.auditId} className="p-3 border text-xs space-y-2">
@@ -1124,21 +1151,21 @@ function AuditHistorySheet({
                         <Badge variant="outline" className={cn("text-[10px] font-bold uppercase", actionTone)}>
                           {log.action}
                         </Badge>
-                        <span className="font-medium text-foreground">{log.performedBy || "Administrator"}</span>
+                        <span className="font-medium text-foreground">{performedByName}</span>
                       </div>
                       <span className="text-[11px] text-muted-foreground">{formattedDate}</span>
                     </div>
 
                     {changes.length > 0 && (
-                      <div className="rounded bg-muted/40 p-2 space-y-1 font-mono text-[11px]">
+                      <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
                         {changes.map(([field, diff]) => (
-                          <div key={field} className="flex items-start justify-between gap-2 border-b border-border/40 pb-1 last:border-0 last:pb-0">
-                            <span className="font-semibold text-muted-foreground">{field}:</span>
-                            <div className="text-right truncate max-w-[240px]">
-                              {diff?.old !== null && diff?.old !== undefined && (
-                                <span className="line-through text-red-500 mr-1.5">{String(diff.old)}</span>
+                          <div key={field} className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0">
+                            <span className="font-semibold text-muted-foreground shrink-0 select-none">{field}:</span>
+                            <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
+                              {diff?.old !== null && diff?.old !== undefined && diff?.old !== "" && (
+                                <span className="line-through text-red-500 mr-2 break-words">{String(diff.old)}</span>
                               )}
-                              <span className="text-emerald-600 font-semibold">{String(diff?.new ?? diff)}</span>
+                              <span className="text-emerald-600 font-semibold break-words">{String(diff?.new ?? diff)}</span>
                             </div>
                           </div>
                         ))}
