@@ -642,23 +642,44 @@ export function QuotationDetailPage() {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
-                    <th className="p-3 w-12 text-center">S.No</th>
+                    <th className="p-3 w-10 text-center">S.No</th>
                     <th className="p-3">Product / Description</th>
-                    <th className="p-3 w-20 text-center">Qty</th>
-                    <th className="p-3 w-32 text-right">Unit Rate (₹)</th>
-                    <th className="p-3 w-36 text-right">Total Amount (₹)</th>
+                    <th className="p-3 w-20 text-center">HSN/SAC</th>
+                    <th className="p-3 w-16 text-center">Qty</th>
+                    <th className="p-3 w-24 text-right">MRP (₹)</th>
+                    <th className="p-3 w-24 text-right">Discount</th>
+                    <th className="p-3 w-28 text-right">Net Rate (₹)</th>
+                    <th className="p-3 w-28 text-right">Total (₹)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(quote.itemsList || []).map((item: any, idx: number) => (
-                    <tr key={idx} className="hover:bg-slate-50/50">
-                      <td className="p-3 text-center text-slate-400 font-medium">{idx + 1}</td>
-                      <td className="p-3 font-semibold text-slate-800">{item.name}</td>
-                      <td className="p-3 text-center font-medium">{item.qty}</td>
-                      <td className="p-3 text-right font-medium">₹ {(item.rate || 0).toLocaleString("en-IN")}</td>
-                      <td className="p-3 text-right font-semibold text-slate-900">₹ {(item.total || 0).toLocaleString("en-IN")}</td>
-                    </tr>
-                  ))}
+                  {(quote.itemsList || []).map((item: any, idx: number) => {
+                    const itemMrp = item.mrp || item.rate || 0;
+                    const itemRate = item.rate || 0;
+                    const discountAmt = item.discountAmount || (itemMrp > itemRate ? itemMrp - itemRate : 0);
+                    const discountPct = item.discountPercent || (itemMrp > 0 ? Math.round((discountAmt / itemMrp) * 100) : 0);
+
+                    return (
+                      <tr key={idx} className="hover:bg-slate-50/50">
+                        <td className="p-3 text-center text-slate-400 font-medium">{idx + 1}</td>
+                        <td className="p-3 font-semibold text-slate-800">{item.name}</td>
+                        <td className="p-3 text-center font-mono text-slate-500">{item.hsn || "8421"}</td>
+                        <td className="p-3 text-center font-medium">{item.qty}</td>
+                        <td className="p-3 text-right text-slate-600">₹ {itemMrp.toLocaleString("en-IN")}</td>
+                        <td className="p-3 text-right">
+                          {discountAmt > 0 ? (
+                            <span className="text-emerald-600 font-semibold">
+                              -₹ {discountAmt.toLocaleString("en-IN")} ({discountPct}%)
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right font-medium">₹ {itemRate.toLocaleString("en-IN")}</td>
+                        <td className="p-3 text-right font-bold text-slate-900">₹ {(item.total || item.qty * itemRate).toLocaleString("en-IN")}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -686,7 +707,19 @@ export function QuotationDetailPage() {
 
              {/* Total Block */}
              <div className="w-full md:w-80 space-y-2">
-               <div className="flex justify-between items-center text-xs text-slate-600">
+               {quote.grossAmount && quote.discountAmount ? (
+                 <>
+                   <div className="flex justify-between items-center text-xs text-slate-600">
+                     <span>List Price Total</span>
+                     <span className="font-medium">₹ {Number(quote.grossAmount).toLocaleString("en-IN")}</span>
+                   </div>
+                   <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold">
+                     <span>Total Discount Savings</span>
+                     <span>- ₹ {Number(quote.discountAmount).toLocaleString("en-IN")}</span>
+                   </div>
+                 </>
+               ) : null}
+               <div className="flex justify-between items-center text-xs text-slate-600 pt-1 border-t">
                  <span>Subtotal (Net Amount)</span>
                  <span className="font-semibold">₹ {subtotal.toLocaleString("en-IN")}</span>
                </div>
