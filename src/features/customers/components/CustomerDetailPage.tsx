@@ -17,6 +17,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
+import { customerService } from "../services/customer.service";
 import {
   Dialog,
   DialogContent,
@@ -146,6 +147,11 @@ export interface ExtendedCustomer {
   note?: string;
   gstId?: string;
   registrationDate?: string;
+  customerCategory?: string;
+  customerTag?: string;
+  dob?: string;
+  specialDay?: string;
+  specialDate?: string;
   addressDetails?: {
     houseNumber?: string;
     buildingName?: string;
@@ -185,12 +191,18 @@ export function CustomerDetailPage() {
   const loaderData = useLoaderData({ strict: false }) as any;
   const baseCustomer = loaderData?.customer;
   const [customer, setCustomer] = useState<ExtendedCustomer>(() => {
+    if (baseCustomer?.id) {
+      const fromService = customerService.getCustomerById(baseCustomer.id);
+      if (fromService) return fromService as ExtendedCustomer;
+    }
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("customers_list");
+      const saved = localStorage.getItem("customers_list") || localStorage.getItem("customers");
       if (saved) {
-        const parsed = JSON.parse(saved);
-        const found = parsed.find((x: any) => x.id === baseCustomer.id);
-        if (found) return found;
+        try {
+          const parsed = JSON.parse(saved);
+          const found = parsed.find((x: any) => x.id === baseCustomer?.id);
+          if (found) return found;
+        } catch (e) {}
       }
     }
     return baseCustomer as ExtendedCustomer;
