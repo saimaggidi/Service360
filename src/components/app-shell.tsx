@@ -252,7 +252,7 @@ export function AppShell({
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
   const [isAuthChecking, setIsAuthChecking] = useState(true);
 
-  // Monitor user inactivity (15-minute auto-logout) and global auth events
+  // Monitor user inactivity (3-hour auto-logout) and global auth events
   useSessionTimeout();
 
   useEffect(() => {

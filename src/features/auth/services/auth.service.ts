@@ -2,7 +2,7 @@ import { apiClient } from "@/services/api/api-client";
 import { setActiveUser } from "@/lib/permissions";
 import type { RegisterInput, LoginInput, AuthResponse, UserSession } from "@/types/auth.types";
 
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes default
+const INACTIVITY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours default
 const STORAGE_KEYS = {
   TOKEN: "service360_auth_token",
   IS_LOGGED_IN: "service360_is_logged_in",
