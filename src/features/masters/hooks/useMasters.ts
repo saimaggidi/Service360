@@ -6,7 +6,7 @@ import {
   MASTER_KEY_TO_RESOURCE,
   type MasterRow,
 } from "../services/masters.service";
-import type { MasterAuditRecord, MasterCounts, MasterResourceKey } from "@/types/masters.types";
+import type { MasterAuditRecord, MasterCounts, MasterRecord, MasterResourceKey } from "@/types/masters.types";
 import { toast } from "sonner";
 import { invalidateMasterOptionCache } from "./useMasterOptions";
 export { useMasterOptions } from "./useMasterOptions";

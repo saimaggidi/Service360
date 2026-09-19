@@ -1,5 +1,5 @@
 import { useSearch, useNavigate } from "@tanstack/react-router";
-import React, { useMemo, useState, useEffect, ChangeEvent, isValidElement, type ReactNode } from "react";
+import React, { useMemo, useState, useEffect, useCallback, ChangeEvent, isValidElement, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -991,6 +991,7 @@ export function MastersPage() {
         row={mode.kind === "view" ? mode.row : undefined}
         onClose={() => setMode({ kind: "closed" })}
         onEdit={(r) => setMode({ kind: "edit", row: r })}
+        getAuditHistory={getAuditHistory}
       />
 
       {/* Barcode Designer Dialog */}
@@ -1035,6 +1036,38 @@ export function MastersPage() {
       </Dialog>
     </AppShell>
   );
+}
+
+function resolvePerformerName(log: MasterAuditRecord): string {
+  if (log.performedByName) return log.performedByName;
+  if ((log as any).performed_by_name) return (log as any).performed_by_name;
+  if ((log as any).userName) return (log as any).userName;
+  if ((log as any).user_name) return (log as any).user_name;
+
+  const rawBy = log.performedBy ? String(log.performedBy).trim() : "";
+  if (!rawBy) return "Administrator";
+
+  try {
+    const active = getActiveUser();
+    if (active && (active.id === rawBy || active.userId === rawBy || active.email === rawBy)) {
+      return active.name || active.firstName || active.email || "Administrator";
+    }
+    const allUsers = usersService.getAll();
+    const found = allUsers.find(
+      (u: any) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
+    );
+    if (found) {
+      const uName =
+        found.name ||
+        found.fullName ||
+        (found.firstName ? `${found.firstName} ${found.lastName || ""}`.trim() : "") ||
+        found.email;
+      if (uName) return uName;
+    }
+  } catch {}
+
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawBy);
+  return isUuid ? "Administrator" : rawBy;
 }
 
 function AuditHistorySheet({
@@ -1119,31 +1152,7 @@ function AuditHistorySheet({
                   : "Just now";
 
                 const changes = log.fieldChanges ? Object.entries(log.fieldChanges) : [];
-                const performedByName =
-                  log.performedByName ||
-                  (log as any).performed_by_name ||
-                  (log as any).userName ||
-                  (log as any).user_name ||
-                  (() => {
-                    const rawBy = log.performedBy ? String(log.performedBy).trim() : "";
-                    if (!rawBy) return "Administrator";
-                    try {
-                      const active = getActiveUser();
-                      if (active && (active.id === rawBy || active.userId === rawBy || active.email === rawBy)) {
-                        return active.name || active.firstName || active.email || "Administrator";
-                      }
-                      const allUsers = usersService.getAll();
-                      const found = allUsers.find(
-                        (u: any) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
-                      );
-                      if (found) {
-                        const uName = found.name || found.fullName || (found.firstName ? `${found.firstName} ${found.lastName || ""}`.trim() : "") || found.email;
-                        if (uName) return uName;
-                      }
-                    } catch {}
-                    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawBy);
-                    return isUuid ? "Administrator" : rawBy;
-                  })();
+                const performedByName = resolvePerformerName(log);
 
                 return (
                   <Card key={log.auditId} className="p-3 border text-xs space-y-2">
@@ -1689,7 +1698,7 @@ function renderSafe(val: any, fallback = "—"): ReactNode {
 function ProductThumb({ color = "#3B82F6", name = "", large }: { color?: string; name?: any; large?: boolean }) {
   const safeName = typeof name === "string" ? name.trim() : (typeof name === "object" && name !== null ? (name.name || name.label || name.code || "") : String(name || ""));
   const initial = safeName
-    ? safeName.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase()
+    ? safeName.split(/\s+/).filter(Boolean).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase()
     : "SP";
   return (
     <div
@@ -1722,10 +1731,48 @@ function formatMoney(val: any): string {
 
 /* ---------------- View sheet ---------------- */
 
-function MasterViewSheet({ open, master, row, onClose, onEdit }: {
-  open: boolean; master: MasterDef; row?: MasterRow;
-  onClose: () => void; onEdit: (r: MasterRow) => void;
+function MasterViewSheet({
+  open,
+  master,
+  row,
+  onClose,
+  onEdit,
+  getAuditHistory,
+}: {
+  open: boolean;
+  master: MasterDef;
+  row?: MasterRow;
+  onClose: () => void;
+  onEdit: (r: MasterRow) => void;
+  getAuditHistory?: (id: string) => Promise<MasterAuditRecord[]>;
 }) {
+  const [auditLogs, setAuditLogs] = useState<MasterAuditRecord[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const fetchAuditLogs = useCallback(async () => {
+    if (!row?.id || !getAuditHistory || master.kind === "tax") {
+      setAuditLogs([]);
+      return;
+    }
+    setAuditLoading(true);
+    try {
+      const res = await getAuditHistory(row.id);
+      setAuditLogs(res || []);
+    } catch {
+      setAuditLogs([]);
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [row?.id, getAuditHistory, master.kind]);
+
+  useEffect(() => {
+    if (open && row?.id) {
+      fetchAuditLogs();
+    } else {
+      setAuditLogs([]);
+    }
+  }, [open, row?.id, fetchAuditLogs]);
+
   if (!row) return null;
   const isProductish = master.kind === "product" || master.kind === "sparePart";
   const m = row.meta ?? {};
@@ -1848,16 +1895,89 @@ function MasterViewSheet({ open, master, row, onClose, onEdit }: {
             )}
 
             {master.kind !== "tax" && (
-              <TabsContent value="history" className="mt-4 space-y-2 text-sm">
-                {[
-                  { who: "Admin", what: "Updated pricing and details", when: row.updatedAt || "Recently" },
-                  { who: "System", what: "Record created / synchronized", when: row.createdAt || "Initial sync" },
-                ].map((e, i) => (
-                  <div key={i} className="flex gap-3 rounded-md border p-3">
-                    <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{(e.who || "U")[0]}</div>
-                    <div><div><span className="font-medium">{e.who}</span> — {e.what}</div><div className="text-xs text-muted-foreground">{e.when}</div></div>
+              <TabsContent value="history" className="mt-4 space-y-3">
+                <div className="flex items-center justify-between pb-1">
+                  <div>
+                    <h3 className="text-sm font-semibold tracking-tight text-foreground">Audit Trail</h3>
+                    <p className="text-xs text-muted-foreground">Live change logs & revision history for this record</p>
                   </div>
-                ))}
+                  {getAuditHistory && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={fetchAuditLogs}
+                      disabled={auditLoading}
+                      className="h-7 text-xs gap-1.5"
+                    >
+                      <RefreshCw className={cn("h-3 w-3", auditLoading && "animate-spin")} />
+                      Refresh
+                    </Button>
+                  )}
+                </div>
+
+                {auditLoading ? (
+                  <div className="flex flex-col items-center justify-center p-8 text-muted-foreground gap-2 rounded-lg border border-dashed">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <span className="text-xs font-medium">Fetching audit logs from server...</span>
+                  </div>
+                ) : auditLogs.length > 0 ? (
+                  <div className="space-y-3">
+                    {auditLogs.map((log) => {
+                      const actionTone =
+                        log.action === "INSERT"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400"
+                          : log.action === "UPDATE"
+                            ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
+                            : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
+
+                      const formattedDate = log.performedDate
+                        ? new Date(log.performedDate > 1e11 ? log.performedDate : log.performedDate * 1000).toLocaleString()
+                        : "Just now";
+
+                      const changes = log.fieldChanges ? Object.entries(log.fieldChanges) : [];
+                      const performedByName = resolvePerformerName(log);
+
+                      return (
+                        <Card key={log.auditId} className="p-3 border text-xs space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Badge variant="outline" className={cn("text-[10px] font-bold uppercase", actionTone)}>
+                                {log.action}
+                              </Badge>
+                              <span className="font-medium text-foreground">{performedByName}</span>
+                            </div>
+                            <span className="text-[11px] text-muted-foreground">{formattedDate}</span>
+                          </div>
+
+                          {changes.length > 0 && (
+                            <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
+                              {changes.map(([field, diff]) => (
+                                <div key={field} className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0">
+                                  <span className="font-semibold text-muted-foreground shrink-0 select-none">{field}:</span>
+                                  <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
+                                    {diff?.old !== null && diff?.old !== undefined && diff?.old !== "" && (
+                                      <span className="line-through text-red-500 mr-2 break-words">{String(diff.old)}</span>
+                                    )}
+                                    <span className="text-emerald-600 font-semibold break-words">{String(diff?.new ?? diff)}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </Card>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground space-y-2">
+                    <History className="h-6 w-6 mx-auto text-muted-foreground/50" />
+                    <p className="font-medium text-foreground/80">No audit events recorded for this entry yet</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Created: {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "Initial sync"}
+                      {row.updatedAt && ` · Updated: ${new Date(row.updatedAt).toLocaleDateString()}`}
+                    </p>
+                  </div>
+                )}
               </TabsContent>
             )}
           </Tabs>
@@ -2585,7 +2705,7 @@ function SearchableSelect({
   const filtered = useMemo(() => {
     if (!search.trim()) return options;
     const q = search.toLowerCase().trim();
-    return options.filter((opt) => {
+    return options.filter((opt: any) => {
       const optName = typeof opt?.name === "string" ? opt.name : (typeof opt?.name === "object" && opt?.name !== null ? (opt.name.name || opt.name.code || "") : String(opt?.name || ""));
       const optCode = typeof opt?.code === "string" ? opt.code : String(opt?.code || "");
       const optSku = typeof opt?.sku === "string" ? opt.sku : String(opt?.sku || "");
@@ -2691,7 +2811,7 @@ function SearchableSelect({
               {emptyText}
             </div>
           ) : (
-            filtered.map((opt) => {
+            filtered.map((opt: any) => {
               const optName = typeof opt?.name === "object" && opt?.name !== null ? (opt.name.name || opt.name.code || "") : String(opt?.name || "");
               const optSku = typeof opt?.sku === "object" && opt?.sku !== null ? (opt.sku.sku || opt.sku.code || "") : opt?.sku ? String(opt.sku) : undefined;
               const isSelected =

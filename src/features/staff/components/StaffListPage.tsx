@@ -137,6 +137,8 @@ type StaffRow = {
   documents: UploadedDoc[];
   emergencyPhone?: string;
   address?: string;
+  experience?: string;
+  notes?: string;
   
   // Custom designation specific states
   baseSalary: number;

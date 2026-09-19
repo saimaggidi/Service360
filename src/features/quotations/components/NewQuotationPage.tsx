@@ -812,7 +812,7 @@ export function NewQuotationPage() {
                                     <button
                                       key={pct}
                                       type="button"
-                                      onClick={() => handleApplyPresetDiscount(idx, pct)}
+                                      onClick={() => handleUpdateItem(idx, { discountType: "percent", discountValue: pct })}
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
                                         row.discountType === "percent" && row.discountValue === pct
                                           ? "bg-primary text-primary-foreground font-bold"
