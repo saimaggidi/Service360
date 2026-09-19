@@ -32,7 +32,7 @@ class CustomerService {
     const newCustomer: Customer = {
       ...customer,
       id: newId,
-      joinedDate: new Date().toISOString().split("T")[0],
+      joinedDate: customer.joinedDate || new Date().toISOString().split("T")[0],
     };
     return this.repo.create(newCustomer);
   }
