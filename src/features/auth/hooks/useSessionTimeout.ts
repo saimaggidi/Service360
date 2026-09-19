@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { authService } from "../services/auth.service";
 
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+const INACTIVITY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours
 const CHECK_INTERVAL_MS = 10 * 1000; // Check every 10 seconds
 const THROTTLE_MS = 5 * 1000; // Throttle activity updates to once every 5 seconds
 
@@ -15,7 +15,7 @@ export function useSessionTimeout(timeoutMs: number = INACTIVITY_TIMEOUT_MS) {
     authService.logout();
     
     if (reason === "inactivity") {
-      toast.warning("Session timed out after 15 minutes of inactivity. Please sign in again.", {
+      toast.warning("Session timed out after 3 hours of inactivity. Please sign in again.", {
         id: "session-timeout",
       });
     } else if (reason === "unauthorized") {
