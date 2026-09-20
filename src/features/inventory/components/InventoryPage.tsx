@@ -902,7 +902,7 @@ export function InventoryPage() {
             )}
           </TabsContent>
 
-          <TabsContent value="spares" className="mt-3 space-y-3">
+          <TabsContent value="spare" className="mt-3 space-y-3">
             <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="relative w-full lg:max-w-xs shrink-0">
