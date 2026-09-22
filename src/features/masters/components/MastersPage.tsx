@@ -1250,7 +1250,7 @@ function MasterTable({
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium">Brand</th>}
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">MRP / Sell</th>}
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
-              {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Price</th>}
+              {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">MRP / Sell</th>}
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
               {master.kind === "barcode" && (
                 <>
@@ -1354,14 +1354,21 @@ function MasterTable({
                       {renderSafe(r.meta?.brand || r.meta?.brandName)}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {r.meta?.price !== undefined && r.meta?.price !== null && r.meta?.price !== ""
-                      ? `₹${Number(r.meta.price).toLocaleString("en-IN")}`
-                      : r.meta?.sellPrice !== undefined && r.meta?.sellPrice !== null && r.meta?.sellPrice !== ""
-                      ? `₹${Number(r.meta.sellPrice).toLocaleString("en-IN")}`
-                      : r.meta?.sell !== undefined && r.meta?.sell !== null && r.meta?.sell !== ""
-                      ? `₹${Number(r.meta.sell).toLocaleString("en-IN")}`
-                      : "—"}
+                  <td className="px-3 py-3 text-right tabular-nums text-sm">
+                    <div>
+                      {r.meta?.price !== undefined && r.meta?.price !== null && r.meta?.price !== ""
+                        ? `₹${Number(r.meta.price).toLocaleString("en-IN")}`
+                        : r.meta?.sellPrice !== undefined && r.meta?.sellPrice !== null && r.meta?.sellPrice !== ""
+                        ? `₹${Number(r.meta.sellPrice).toLocaleString("en-IN")}`
+                        : r.meta?.sell !== undefined && r.meta?.sell !== null && r.meta?.sell !== ""
+                        ? `₹${Number(r.meta.sell).toLocaleString("en-IN")}`
+                        : "—"}
+                    </div>
+                    {r.meta?.mrp !== undefined && r.meta?.mrp !== null && r.meta?.mrp !== "" && Number(r.meta.mrp) > Number(r.meta?.price || r.meta?.sellPrice || r.meta?.sell || 0) ? (
+                      <div className="text-xs text-muted-foreground line-through">
+                        ₹{Number(r.meta.mrp).toLocaleString("en-IN")}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">
                     <span className={cn("font-medium", Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "text-warning" : "")}>
@@ -1565,7 +1572,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
             {master.kind === "sparePart" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <MetaTile label="Parent" value={r.meta?.parentProduct || r.meta?.productName || r.meta?.compatibleProduct || r.meta?.brand || "—"} />
-                <MetaTile label="Price" value={formatMoney(r.meta?.price ?? r.meta?.sellPrice ?? r.meta?.sell)} tone="primary" />
+                <MetaTile label="MRP / Sell" value={formatMoney(r.meta?.price ?? r.meta?.sellPrice ?? r.meta?.sell)} tone="primary" />
                 <MetaTile label="Stock" value={r.meta?.stock ?? "—"} tone={Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "warning" : "muted"} />
               </div>
             )}
@@ -2967,13 +2974,24 @@ function ProductBasicsForm({
               </Field>
               <Field label="Color">
                 <Select
-                  value={formData.meta?.color || ""}
+                  value={
+                    colors.find(
+                      (c) =>
+                        c.name?.toLowerCase() === (formData.meta?.color || formData.color || "").toLowerCase() ||
+                        c.color?.toLowerCase() === (formData.meta?.color || formData.color || "").toLowerCase() ||
+                        c.id === formData.meta?.colorId ||
+                        c.id === (formData.meta?.color || formData.color)
+                    )?.name || formData.meta?.color || formData.color || ""
+                  }
                   onValueChange={(val) => {
                     updateMeta("color", val);
                     const matched = colors.find((c) => c.name === val);
                     if (matched) {
                       updateMeta("colorId", matched.id);
                       if (matched.color) updateMeta("colorHex", matched.color);
+                      updateField("color", matched.color || val);
+                    } else {
+                      updateField("color", val);
                     }
                   }}
                 >
@@ -3283,13 +3301,15 @@ function ProductSpecsForm({
 
   const setSpares = (newSpares: Array<[string, number, number]>) => updateMeta("spares", newSpares);
 
-  const rawWarrantyVal = typeof formData.meta?.warranty === "object" && formData.meta?.warranty !== null
-    ? (formData.meta.warranty.name || formData.meta.warranty.label || formData.meta.warranty.code || "")
-    : (formData.meta?.warranty || (formData.meta?.warrantyMonths ? `${formData.meta.warrantyMonths} Months` : ""));
+  const rawWrtInput = formData.meta?.warranty || (formData.meta?.warrantyMonths ? `${formData.meta.warrantyMonths} Months` : "");
+  const rawWrtStr = typeof rawWrtInput === "object" && rawWrtInput !== null ? (rawWrtInput.name || rawWrtInput.label || rawWrtInput.code || "") : String(rawWrtInput || "");
+  const matchedWarranty = warranties.find(w => w.name?.toLowerCase() === rawWrtStr.toLowerCase() || w.id === rawWrtStr || w.id === formData.meta?.warrantyId || w.code?.toLowerCase() === rawWrtStr.toLowerCase() || (formData.meta?.warrantyMonths && w.meta?.warrantyMonths === Number(formData.meta.warrantyMonths)));
+  const rawWarrantyVal = matchedWarranty?.name || rawWrtStr;
 
-  const rawWarrantyTypeVal = typeof formData.meta?.warrantyType === "object" && formData.meta?.warrantyType !== null
-    ? (formData.meta.warrantyType.name || formData.meta.warrantyType.label || formData.meta.warrantyType.code || "")
-    : (formData.meta?.warrantyType || "");
+  const rawWtyInput = formData.meta?.warrantyType || "Manufacturer";
+  const rawWtyStr = typeof rawWtyInput === "object" && rawWtyInput !== null ? (rawWtyInput.name || rawWtyInput.label || rawWtyInput.code || "") : String(rawWtyInput || "");
+  const matchedWty = warrantyTypes.find(wt => wt.name?.toLowerCase() === rawWtyStr.toLowerCase() || wt.id === rawWtyStr || wt.id === formData.meta?.warrantyTypeId || wt.code?.toLowerCase() === rawWtyStr.toLowerCase());
+  const rawWarrantyTypeVal = matchedWty?.name || rawWtyStr || "Manufacturer";
 
   return (
     <div className="space-y-4">
@@ -5053,13 +5073,27 @@ function SparePartBasicsForm({
           </Field>
           <Field label="Color (Optional)">
             <Select
-              value={formData.meta?.color || ""}
+              value={
+                (() => {
+                  const raw = formData.meta?.color || formData.color || "";
+                  if (!raw || raw === "—") return "—";
+                  const matched = colors.find(
+                    (c) =>
+                      c.name?.toLowerCase() === raw.toLowerCase() ||
+                      c.color?.toLowerCase() === raw.toLowerCase() ||
+                      c.id === formData.meta?.colorId ||
+                      c.id === raw
+                  );
+                  return matched?.name || raw || "—";
+                })()
+              }
               onValueChange={(val) => {
                 const finalVal = val === "—" ? "" : val;
                 updateMeta("color", finalVal);
                 const matched = colors.find((c) => c.name === finalVal);
                 updateMeta("colorId", matched ? matched.id : undefined);
                 updateMeta("colorHex", matched?.color || undefined);
+                updateField("color", matched?.color || finalVal || "#3B82F6");
               }}
             >
               <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} /></SelectTrigger>
