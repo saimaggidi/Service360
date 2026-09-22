@@ -17,7 +17,7 @@ import {
 } from "@/lib/staff-data";
 import {
   ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, IndianRupee, Mail, AlertCircle,
-  MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil,
+  MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil, Award,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
@@ -784,6 +784,9 @@ export function StaffDetailPage() {
               <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" />{member.email}</span>
               <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{member.branch} · {member.zone}</span>
               <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" />{member.shift}</span>
+              {member.experience && (
+                <span className="inline-flex items-center gap-1 font-medium text-foreground"><Award className="h-3 w-3 text-primary" />{member.experience} Exp</span>
+              )}
             </div>
           </div>
           <div className="flex gap-2 shrink-0">
@@ -843,6 +846,7 @@ export function StaffDetailPage() {
                 <Row label="Address" value={member.address} />
                 <Row label="Emergency Contact" value={member.emergency} />
                 <Row label="Skills" value={member.skills.join(", ")} />
+                {member.notes && <Row label="Notes / Remarks" value={member.notes} />}
               </CardContent>
             </Card>
 

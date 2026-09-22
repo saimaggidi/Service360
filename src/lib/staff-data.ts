@@ -1,4 +1,5 @@
 import { type StatusTone } from "@/components/data-primitives";
+import type { StaffRow } from "@/types/staff.types";
 
 export interface StaffService {
   id: string;
@@ -78,6 +79,8 @@ export interface StaffMember {
   skills: string[];
   workingHours: string;
   weekOff: string;
+  experience?: string | number;
+  notes?: string;
   salary: {
     ctc: number;
     basic: number;
@@ -101,7 +104,7 @@ export interface StaffMember {
 
 export const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 
-const initialStaffSeed = [
+export const initialStaffSeed: StaffRow[] = [
   { 
     id: "S-01", 
     name: "Arjun Reddy",   
@@ -410,6 +413,8 @@ export const findStaff = (staffId: string): StaffMember | null => {
       skills: t.skills || [],
       workingHours: t.workingHours ? `${t.workingHours}h / day` : "9h / day",
       weekOff: t.weekOffs ? `${t.weekOffs} days / month` : "4 days / month",
+      experience: t.experience,
+      notes: t.notes,
       salary: {
         ctc: t.salaryCtc || (t.baseSalary ? t.baseSalary * 12 : 300000),
         basic: t.baseSalary || 25000,

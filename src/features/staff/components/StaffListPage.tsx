@@ -1,7 +1,7 @@
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
-import { AddDrawer, Field, StatusBadge, StatCard, DataTable, type StatusTone, type Column } from "@/components/data-primitives";
+import { Field, StatusBadge, StatCard, DataTable, type StatusTone, type Column } from "@/components/data-primitives";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +60,8 @@ import {
   CheckCircle,
   HelpCircle,
   FileCheck,
-  MoreHorizontal
+  MoreHorizontal,
+  Award,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -136,6 +137,8 @@ type StaffRow = {
   documents: UploadedDoc[];
   emergencyPhone?: string;
   address?: string;
+  experience?: string;
+  notes?: string;
   
   // Custom designation specific states
   baseSalary: number;
@@ -507,7 +510,6 @@ export function StaffListPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [staffCategoryFilter, setStaffCategoryFilter] = useState<"all" | "field" | "office">("all");
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (designationFilter !== "all" ? 1 : 0);
 
@@ -547,49 +549,12 @@ export function StaffListPage() {
     return initialStaff;
   });
 
-  // Drawer Form States
-  const [isOpen, setIsOpen] = useState(false);
-  const [editingRowId, setEditingRowId] = useState<string | null>(null);
-
-  const [formName, setFormName] = useState("");
-  const [formPhone, setFormPhone] = useState("");
-  const [formEmail, setFormEmail] = useState("");
-  const [formDesignation, setFormDesignation] = useState<string>("Field Service Agent");
-  const [formStaffType, setFormStaffType] = useState<"Field Agent" | "Office Staff">("Field Agent");
-  const [formZone, setFormZone] = useState("Bengaluru South");
-  const [formSkills, setFormSkills] = useState<string[]>([]);
-  const [formStatus, setFormStatus] = useState<StaffRow["status"]>("Available");
-  const [formJoinDate, setFormJoinDate] = useState("");
-  const [formBaseSalary, setFormBaseSalary] = useState(25000);
-  const [formEmergencyPhone, setFormEmergencyPhone] = useState("");
-  const [formAddress, setFormAddress] = useState("");
-  
-  // Timings & week off states
-  const [formShiftStart, setFormShiftStart] = useState("");
-  const [formShiftEnd, setFormShiftEnd] = useState("");
-  const [formWorkingHours, setFormWorkingHours] = useState("");
-  const [formWeekOffs, setFormWeekOffs] = useState("");
-
-  // Targets states for dynamic inputs
-  const [formInstallationTarget, setFormInstallationTarget] = useState("");
-  const [formAmcTarget, setFormAmcTarget] = useState("");
-  const [formNewLeadsTarget, setFormNewLeadsTarget] = useState("");
-  const [formSalesTarget, setFormSalesTarget] = useState("");
-
-  const [formDocs, setFormDocs] = useState<UploadedDoc[]>([]);
-
-  // Skill Input Text Tag state
-  const [newSkillText, setNewSkillText] = useState("");
-
-  // Document Upload Temp States
-  const [docTypeInput, setDocTypeInput] = useState<string>("Aadhaar Card");
-
   // Viewing ID card preview modal (Dialog)
   const [viewingDoc, setViewingDoc] = useState<{ doc: UploadedDoc; staffName: string } | null>(null);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [q, statusFilter, designationFilter, staffCategoryFilter]);
+  }, [q, statusFilter, designationFilter]);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -608,14 +573,9 @@ export function StaffListPage() {
       const matchesDesignation =
         designationFilter === "all" || r.designation.toLowerCase() === designationFilter.toLowerCase();
 
-      const matchesCategory =
-        staffCategoryFilter === "all" ||
-        (staffCategoryFilter === "field" && (r.staffType === "Field Agent" || r.designation === "Field Service Agent")) ||
-        (staffCategoryFilter === "office" && (r.staffType === "Office Staff" || r.designation !== "Field Service Agent"));
-
-      return matchesSearch && matchesStatus && matchesDesignation && matchesCategory;
+      return matchesSearch && matchesStatus && matchesDesignation;
     });
-  }, [rows, q, statusFilter, designationFilter, staffCategoryFilter]);
+  }, [rows, q, statusFilter, designationFilter]);
 
   const totalItems = filtered.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -626,158 +586,6 @@ export function StaffListPage() {
   const paginatedStaff = useMemo(() => {
     return filtered.slice(startIndex, endIndex);
   }, [filtered, startIndex, endIndex]);
-
-  // Form Submitter
-  const handleSaveStaff = () => {
-    if (!formName.trim()) {
-      toast.error("Staff Name is required");
-      return;
-    }
-    if (!formPhone.trim()) {
-      toast.error("Phone number is required");
-      return;
-    }
-    if (formSkills.length === 0) {
-      toast.error("Please add at least one expertise skill");
-      return;
-    }
-
-    const defaultDate = formJoinDate.trim() || new Date().toISOString().split("T")[0];
-
-    if (editingRowId) {
-      // Edit scenario: Update existing staff row
-      const updatedRows = rows.map((r) => {
-        if (r.id === editingRowId) {
-          return {
-            ...r,
-            name: formName.trim(),
-            phone: formPhone.trim(),
-            email: formEmail.trim() || `${formName.toLowerCase().replace(/\s+/g, "")}@synergy.com`,
-            designation: formDesignation,
-            staffType: formStaffType,
-            zone: formZone,
-            skills: formSkills,
-            status: formStatus,
-            joinDate: defaultDate,
-            baseSalary: Number(formBaseSalary) || 20000,
-            shiftStart: formShiftStart.trim() || undefined,
-            shiftEnd: formShiftEnd.trim() || undefined,
-            workingHours: formWorkingHours ? Number(formWorkingHours) : undefined,
-            weekOffs: formWeekOffs ? Number(formWeekOffs) : undefined,
-            installationTarget: formInstallationTarget ? Number(formInstallationTarget) : undefined,
-            amcTarget: formAmcTarget ? Number(formAmcTarget) : undefined,
-            newLeadsTarget: formNewLeadsTarget ? Number(formNewLeadsTarget) : undefined,
-            salesTarget: formSalesTarget ? Number(formSalesTarget) : undefined,
-            documents: formDocs,
-            emergencyPhone: formEmergencyPhone.trim() || undefined,
-            address: formAddress.trim() || undefined
-          };
-        }
-        return r;
-      });
-      setRows(updatedRows);
-      localStorage.setItem("staff_list_data", JSON.stringify(updatedRows));
-      toast.success("Staff profile updated successfully!");
-    } else {
-      // Add scenario: Create new staff row
-      const newId = `S-${String(rows.length + 1).padStart(2, "0")}`;
-      const newStaffItem: StaffRow = {
-        id: newId,
-        name: formName.trim(),
-        phone: formPhone.trim(),
-        email: formEmail.trim() || `${formName.toLowerCase().replace(/\s+/g, "")}@synergy.com`,
-        designation: formDesignation,
-        staffType: formStaffType,
-        zone: formZone,
-        skills: formSkills,
-        jobs: 0,
-        sla: 100,
-        rating: 5.0,
-        status: "Available",
-        joinDate: defaultDate,
-        baseSalary: Number(formBaseSalary) || 20000,
-        shiftStart: formShiftStart.trim() || undefined,
-        shiftEnd: formShiftEnd.trim() || undefined,
-        workingHours: formWorkingHours ? Number(formWorkingHours) : undefined,
-        weekOffs: formWeekOffs ? Number(formWeekOffs) : undefined,
-        installationTarget: formInstallationTarget ? Number(formInstallationTarget) : undefined,
-        amcTarget: formAmcTarget ? Number(formAmcTarget) : undefined,
-        newLeadsTarget: formNewLeadsTarget ? Number(formNewLeadsTarget) : undefined,
-        salesTarget: formSalesTarget ? Number(formSalesTarget) : undefined,
-        documents: formDocs,
-        emergencyPhone: formEmergencyPhone.trim() || undefined,
-        address: formAddress.trim() || undefined,
-        // seed designation specific fields
-        taRate: formStaffType === "Field Agent" ? 150 : undefined,
-        daRate: formStaffType === "Field Agent" ? 100 : undefined,
-        cashCollections: formStaffType === "Field Agent" ? [] : undefined,
-        salesDeals: formStaffType === "Office Staff" && formDesignation.toLowerCase().includes("sales") ? [] : undefined,
-        adminTasks: formStaffType === "Office Staff" && !formDesignation.toLowerCase().includes("sales") ? [] : undefined,
-        fieldServices: formStaffType === "Field Agent" ? [] : undefined,
-      };
-      const updatedRows = [...rows, newStaffItem];
-      setRows(updatedRows);
-      localStorage.setItem("staff_list_data", JSON.stringify(updatedRows));
-      toast.success("Staff Member added successfully!");
-    }
-
-    // Reset Form
-    setFormName("");
-    setFormPhone("");
-    setFormEmail("");
-    setFormDesignation("Field Service Agent");
-    setFormStaffType("Field Agent");
-    setFormZone("Bengaluru South");
-    setFormSkills([]);
-    setFormStatus("Available");
-    setFormJoinDate("");
-    setFormBaseSalary(25000);
-    setFormEmergencyPhone("");
-    setFormAddress("");
-    setFormShiftStart("");
-    setFormShiftEnd("");
-    setFormWorkingHours("");
-    setFormWeekOffs("");
-    setFormInstallationTarget("");
-    setFormAmcTarget("");
-    setFormNewLeadsTarget("");
-    setFormSalesTarget("");
-    setFormDocs([]);
-    setNewSkillText("");
-    setEditingRowId(null);
-    setIsOpen(false);
-    setFormShiftStart("");
-    setFormShiftEnd("");
-    setFormWorkingHours("");
-    setFormWeekOffs("");
-    setFormInstallationTarget("");
-    setFormAmcTarget("");
-    setFormNewLeadsTarget("");
-    setFormSalesTarget("");
-    setFormDocs([]);
-    setNewSkillText("");
-    setEditingRowId(null);
-    setIsOpen(false);
-  };
-
-  const handleCancelStaff = () => {
-    setEditingRowId(null);
-    setIsOpen(false);
-  };
-
-  const handleAddSkillText = () => {
-    if (newSkillText.trim()) {
-      if (!formSkills.includes(newSkillText.trim())) {
-        setFormSkills(prev => [...prev, newSkillText.trim()]);
-      }
-      setNewSkillText("");
-    }
-  };
-
-  const handleDeleteDoc = (idx: number) => {
-    setFormDocs(prev => prev.filter((_, i) => i !== idx));
-    toast.success("Attachment removed");
-  };
 
   // Toggle submission of collected invoice cash
   const handleToggleCollectionStatus = (staffId: string, colId: string) => {
@@ -877,42 +685,12 @@ export function StaffListPage() {
         title={`${t.name} — Profile Dashboard`}
         subtitle={`Designation-specific statistics, payrolls, verified ID, and logs ledger`}
         actions={
-          <div className="flex gap-2">
-            <Button 
-              variant="outline" 
-              onClick={() => {
-                setFormName(t.name);
-                setFormPhone(t.phone);
-                setFormEmail(t.email);
-                setFormDesignation(t.designation);
-                setFormZone(t.zone);
-                setFormSkills(t.skills);
-                setFormStatus(t.status);
-                setFormJoinDate(t.joinDate || "");
-                setFormBaseSalary(t.baseSalary || 22000);
-                setFormShiftStart(t.shiftStart || "");
-                setFormShiftEnd(t.shiftEnd || "");
-                setFormWorkingHours(t.workingHours ? String(t.workingHours) : "");
-                setFormWeekOffs(t.weekOffs ? String(t.weekOffs) : "");
-                setFormInstallationTarget(t.installationTarget ? String(t.installationTarget) : "");
-                setFormAmcTarget(t.amcTarget ? String(t.amcTarget) : "");
-                setFormNewLeadsTarget(t.newLeadsTarget ? String(t.newLeadsTarget) : "");
-                setFormSalesTarget(t.salesTarget ? String(t.salesTarget) : "");
-                setFormDocs(t.documents || []);
-                setEditingRowId(t.id);
-                setIsOpen(true);
-              }}
-              className="h-9 gap-1.5 cursor-pointer text-xs"
-            >
-              <Pencil className="h-4 w-4" /> Edit Profile Details
-            </Button>
-            <Button 
-              onClick={() => setSelectedStaffIdForDetails(null)}
-              className="h-9 gap-1.5 cursor-pointer bg-slate-900 text-white hover:bg-slate-800 text-xs"
-            >
-              <ArrowLeft className="h-4 w-4" /> Back to Staff Roster
-            </Button>
-          </div>
+          <Button 
+            onClick={() => setSelectedStaffIdForDetails(null)}
+            className="h-9 gap-1.5 cursor-pointer bg-slate-900 text-white hover:bg-slate-800 text-xs"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to Staff Roster
+          </Button>
         }
       >
         {/* Profile Info Banner */}
@@ -938,6 +716,9 @@ export function StaffListPage() {
                 <span className="inline-flex items-center gap-1"><PhoneCall className="h-3.5 w-3.5" />{t.phone}</span>
                 <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{t.zone}</span>
                 <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />Joined: {formatDate(t.joinDate)}</span>
+                {t.experience && (
+                  <span className="inline-flex items-center gap-1 font-medium text-foreground"><Award className="h-3.5 w-3.5 text-primary" />{t.experience} Exp</span>
+                )}
               </div>
             </div>
           </div>
@@ -1008,6 +789,10 @@ export function StaffListPage() {
                       <span className="text-[10px] uppercase font-bold text-slate-400">Service Location Office</span>
                       <div className="font-semibold text-slate-800 mt-0.5">{t.zone}</div>
                     </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400">Total Experience</span>
+                      <div className="font-semibold text-slate-800 mt-0.5">{t.experience || "Not Specified"}</div>
+                    </div>
                   </div>
 
                   <h3 className="font-bold text-sm text-slate-800 border-b pb-2 mt-6 flex items-center gap-1.5">
@@ -1050,6 +835,15 @@ export function StaffListPage() {
                       ))}
                     </div>
                   </div>
+
+                  {t.notes && (
+                    <div className="pt-3 border-t">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Staff Notes / Description</span>
+                      <p className="text-xs text-slate-700 bg-muted/30 rounded-lg p-2.5 border leading-relaxed whitespace-pre-wrap">
+                        {t.notes}
+                      </p>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
@@ -2269,357 +2063,12 @@ export function StaffListPage() {
       title="Staff List"
       subtitle="Manage field technicians, sales managers, office boy and administrative staff profiles"
       actions={
-        <AddDrawer
-          title={editingRowId ? "Edit Staff Profile" : "Add Staff Member"}
-          open={isOpen}
-          onOpenChange={setIsOpen}
-          onSave={handleSaveStaff}
-          onCancel={handleCancelStaff}
-          trigger={
-            <Button 
-              size="sm" 
-              onClick={() => {
-                // Clear fields for add scenario
-                setFormName("");
-                setFormPhone("");
-                setFormEmail("");
-                setFormDesignation("Field Service Agent");
-                setFormZone("Bengaluru South");
-                setFormSkills([]);
-                setFormStatus("Available");
-                setFormJoinDate("");
-                setFormBaseSalary(25000);
-                setFormShiftStart("");
-                setFormShiftEnd("");
-                setFormWorkingHours("");
-                setFormWeekOffs("");
-                setFormInstallationTarget("");
-                setFormAmcTarget("");
-                setFormNewLeadsTarget("");
-                setFormDocs([]);
-                setNewSkillText("");
-                setEditingRowId(null);
-                setIsOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              Add Staff Member
-            </Button>
-          }
-        >
-          <Field label="Staff Member Name" required>
-            <Input 
-              placeholder="Full name" 
-              value={formName} 
-              onChange={(e) => setFormName(e.target.value)} 
-            />
-          </Field>
-          
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Phone" required>
-              <Input 
-                placeholder="+91 98xxx xxxxx" 
-                value={formPhone} 
-                onChange={(e) => setFormPhone(e.target.value)} 
-              />
-            </Field>
-            
-            <Field label="Email Address">
-              <Input 
-                placeholder="name@company.com" 
-                value={formEmail} 
-                onChange={(e) => setFormEmail(e.target.value)} 
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Staff Type" required>
-              <Select value={formStaffType} onValueChange={(val) => setFormStaffType(val as any)}>
-                <SelectTrigger className="h-10 bg-background border shadow-sm">
-                  <SelectValue placeholder="Select Staff Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Field Agent">Field Agent</SelectItem>
-                  <SelectItem value="Office Staff">Office Staff</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field label="Joining Date" required>
-              <Input 
-                type="date"
-                value={formJoinDate}
-                onChange={(e) => setFormJoinDate(e.target.value)}
-                className="h-10"
-              />
-            </Field>
-          </div>
-
-          <div className="mt-3">
-            <Field label="Designation" required>
-              <Input 
-                placeholder="e.g. Senior Field Engineer, Sales Manager" 
-                value={formDesignation}
-                onChange={(e) => setFormDesignation(e.target.value)}
-                className="h-10"
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 mt-3">
-            <Field label="Service Zone / Office Location" required>
-              <Select value={formZone} onValueChange={setFormZone}>
-                <SelectTrigger className="h-10 bg-background border shadow-sm">
-                  <SelectValue placeholder="Select Location" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Bengaluru South">Bengaluru South</SelectItem>
-                  <SelectItem value="Bengaluru North">Bengaluru North</SelectItem>
-                  <SelectItem value="Hyderabad">Hyderabad</SelectItem>
-                  <SelectItem value="Chennai">Chennai</SelectItem>
-                  <SelectItem value="Kochi">Kochi</SelectItem>
-                  <SelectItem value="Pune">Pune</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-
-            {/* Display availability status ONLY in the edit scenario */}
-            {editingRowId ? (
-              <Field label="Availability Status" required>
-                <Select value={formStatus} onValueChange={(val) => setFormStatus(val as any)}>
-                  <SelectTrigger className="h-10 bg-background border shadow-sm">
-                    <SelectValue placeholder="Select Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Available">Available</SelectItem>
-                    <SelectItem value="Working">Working</SelectItem>
-                    <SelectItem value="On Duty">On Duty</SelectItem>
-                    <SelectItem value="Break">Break</SelectItem>
-                    <SelectItem value="On Leave">On Leave</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 mt-3">
-            <Field label="Emergency Phone Number">
-              <Input 
-                placeholder="e.g. +91 99000 12345" 
-                value={formEmergencyPhone} 
-                onChange={(e) => setFormEmergencyPhone(e.target.value)} 
-                className="h-10 text-xs bg-background"
-              />
-            </Field>
-
-            <Field label="Address">
-              <Input 
-                placeholder="e.g. Indiranagar, Bengaluru" 
-                value={formAddress} 
-                onChange={(e) => setFormAddress(e.target.value)} 
-                className="h-10 text-xs bg-background"
-              />
-            </Field>
-          </div>
-
-          {/* Shift Timings & Working Roster (Optional Section) */}
-          <div className="space-y-3 p-4 border border-dashed rounded-lg bg-muted/10 border-primary/20 mt-3">
-            <span className="font-bold text-slate-705 text-xs flex items-center gap-1.5">
-              <Clock className="h-4 w-4 text-primary" /> Shift Timings & Working Roster
-            </span>
-            
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Shift Start Time (Optional)">
-                <Input 
-                  type="time" 
-                  value={formShiftStart} 
-                  onChange={(e) => setFormShiftStart(e.target.value)} 
-                  className="h-9 text-xs"
-                />
-              </Field>
-              
-              <Field label="Shift End Time (Optional)">
-                <Input 
-                  type="time" 
-                  value={formShiftEnd} 
-                  onChange={(e) => setFormShiftEnd(e.target.value)} 
-                  className="h-9 text-xs"
-                />
-              </Field>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Daily Working Hours (Optional)">
-                <Input 
-                  type="number" 
-                  placeholder="e.g. 8" 
-                  value={formWorkingHours} 
-                  onChange={(e) => setFormWorkingHours(e.target.value)} 
-                  className="h-9 text-xs"
-                />
-              </Field>
-              
-              <Field label="Monthly Week Offs (Optional)">
-                <Input 
-                  type="number" 
-                  placeholder="e.g. 4" 
-                  value={formWeekOffs} 
-                  onChange={(e) => setFormWeekOffs(e.target.value)} 
-                  className="h-9 text-xs"
-                />
-              </Field>
-            </div>
-          </div>
-
-
-          
-          {/* Redesigned Chipset-style Skills Input Field */}
-          <div className="space-y-2">
-            <span className="text-[11px] font-medium text-slate-700 block">Expertise Skills Check (Chipset Input)</span>
-            
-            <div className="flex gap-2">
-              <Input
-                placeholder="Type skill & press Enter or click Add"
-                value={newSkillText}
-                onChange={(e) => setNewSkillText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddSkillText();
-                  }
-                }}
-                className="h-9 text-xs"
-              />
-              <Button
-                type="button"
-                onClick={handleAddSkillText}
-                className="h-9 px-3 text-xs cursor-pointer bg-primary text-white"
-              >
-                Add
-              </Button>
-            </div>
-
-            {/* Render selected skills as deletable badges (chips) */}
-            {formSkills.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5 p-2.5 rounded-lg border bg-muted/15 min-h-[44px]">
-                {formSkills.map((s) => (
-                  <Badge key={s} className="bg-primary text-primary-foreground gap-1 pr-1 font-bold text-xs shadow-xs border-0">
-                    {s}
-                    <button
-                      type="button"
-                      onClick={() => setFormSkills(prev => prev.filter(x => x !== s))}
-                      className="hover:bg-primary-foreground/20 rounded-full h-3.5 w-3.5 flex items-center justify-center font-bold text-[9px] cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <div className="text-muted-foreground text-xs italic p-2 border rounded-lg bg-slate-50">No expertise skills added yet.</div>
-            )}
-          </div>
-
-          {/* Document Verification & Dropzone Uploader */}
-          <div className="space-y-3 p-4 border-2 border-dashed rounded-xl bg-muted/10 border-primary/20 hover:border-primary/45 transition-colors">
-            <span className="font-bold text-slate-750 text-xs flex items-center gap-1.5">
-              <FileUp className="h-4 w-4 text-primary" />
-              Verified ID Proof Attachments
-            </span>
-
-            <div className="space-y-2">
-              <div className="grid grid-cols-1 gap-2">
-                <Field label="Step 1: Select ID Document Type first" required>
-                  <Select value={docTypeInput} onValueChange={setDocTypeInput}>
-                    <SelectTrigger className="h-10 bg-background">
-                      <SelectValue placeholder="Select Document Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Aadhaar Card">Aadhaar Card (UIDAI)</SelectItem>
-                      <SelectItem value="PAN Card">PAN Card (Income Tax)</SelectItem>
-                      <SelectItem value="Driving License">Driving License</SelectItem>
-                      <SelectItem value="Corporate ID Card">Corporate ID Card</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-
-              <div className="pt-1">
-                <span className="text-[11px] font-medium text-slate-500 block mb-1">Step 2: Choose one or more files to attach</span>
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-primary/20 rounded-lg py-5 px-4 bg-background hover:bg-primary/5 cursor-pointer transition-all duration-200 text-center group relative">
-                  <FileUp className="h-7 w-7 text-primary/60 group-hover:text-primary mb-2 transition-colors" />
-                  <span className="font-bold text-xs text-slate-800">Click to Select ID Documents</span>
-                  <span className="text-[10px] text-muted-foreground mt-1 font-semibold">Supports multiple file selection (Aadhaar, PAN, DL, etc.)</span>
-                  <input
-                    type="file"
-                    multiple
-                    className="absolute inset-0 opacity-0 cursor-pointer"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files.length > 0) {
-                        const newDocs: UploadedDoc[] = [];
-                        for (let i = 0; i < e.target.files.length; i++) {
-                          const file = e.target.files[i];
-                          const sizeStr = file.size > 1024 * 1024 
-                            ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
-                            : `${Math.round(file.size / 1024)} KB`;
-                          
-                          newDocs.push({
-                            type: docTypeInput,
-                            name: file.name,
-                            size: sizeStr
-                          });
-                        }
-                        setFormDocs(prev => [...prev, ...newDocs]);
-                        toast.success(`Attached ${e.target.files.length} document(s) successfully!`);
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* List of uploaded documents */}
-            {formDocs.length > 0 && (
-              <div className="space-y-1.5 pt-3 border-t border-slate-200">
-                <div className="flex justify-between items-center">
-                  <span className="text-[10px] uppercase font-extrabold text-slate-450 tracking-wider">Attached Documents ({formDocs.length})</span>
-                  <button 
-                    type="button" 
-                    onClick={() => { setFormDocs([]); toast.success("All attachments cleared"); }}
-                    className="text-[10px] text-rose-500 hover:text-rose-700 font-bold hover:underline"
-                  >
-                    Clear All
-                  </button>
-                </div>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                  {formDocs.map((doc, idx) => (
-                    <div key={idx} className="flex justify-between items-center bg-background border rounded-lg p-2 text-xs shadow-2xs hover:shadow-xs transition-shadow">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="h-4 w-4 text-primary shrink-0" />
-                        <div className="min-w-0">
-                          <span className="font-bold text-slate-800 block text-[11px] leading-tight">{doc.type}</span>
-                          <span className="text-[10px] text-muted-foreground truncate block">{doc.name}</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] text-slate-400 font-mono bg-slate-50 px-1.5 py-0.5 rounded border">{doc.size}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteDoc(idx)}
-                          className="text-rose-500 hover:text-rose-700 font-bold text-lg h-7 w-7 flex items-center justify-center rounded-full hover:bg-rose-50 transition-colors cursor-pointer"
-                          title="Remove attachment"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </AddDrawer>
+        <Button size="sm" asChild>
+          <Link to="/staff-list/new">
+            <Plus className="h-4 w-4" />
+            Add Staff Member
+          </Link>
+        </Button>
       }
     >
       {/* Stat cards */}
@@ -2630,84 +2079,48 @@ export function StaffListPage() {
         <StatCard label="Overall CSAT" value="4.7 / 5" hint="Direct reviews" icon={Star} tone="warning" />
       </div>
 
-      {/* Staff Category Tabs */}
-      <div className="mt-5 inline-flex items-center gap-1 p-1 rounded-lg border bg-muted/40 shadow-2xs">
-        <button
-          onClick={() => setStaffCategoryFilter("all")}
-          className={cn(
-            "rounded-md px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer border-0",
-            staffCategoryFilter === "all" 
-              ? "bg-background text-slate-800 shadow-xs" 
-              : "text-muted-foreground hover:text-slate-700 bg-transparent"
-          )}
-        >
-          All Staff
-        </button>
-        <button
-          onClick={() => setStaffCategoryFilter("field")}
-          className={cn(
-            "rounded-md px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer border-0",
-            staffCategoryFilter === "field" 
-              ? "bg-background text-slate-800 shadow-xs" 
-              : "text-muted-foreground hover:text-slate-700 bg-transparent"
-          )}
-        >
-          Field Agents
-        </button>
-        <button
-          onClick={() => setStaffCategoryFilter("office")}
-          className={cn(
-            "rounded-md px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer border-0",
-            staffCategoryFilter === "office" 
-              ? "bg-background text-slate-800 shadow-xs" 
-              : "text-muted-foreground hover:text-slate-700 bg-transparent"
-          )}
-        >
-          Office / Sales / Manager
-        </button>
-      </div>
-
       {/* Filter bar */}
-      <div className="mt-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-2 min-w-[280px]">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search name, designation, skills, zone…"
-                className="h-10 border-border/70 pl-9 text-xs bg-background"
-              />
-            </div>
+      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search name, designation, skills, zone…"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             <FilterToggleButton
               isOpen={showFilters}
               onToggle={() => setShowFilters(!showFilters)}
               activeCount={activeFilterCount}
             />
-          </div>
 
-          <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
-            <button
-              onClick={() => setView("table")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
-                view === "table" ? "bg-primary text-primary-foreground font-bold" : "text-muted-foreground hover:bg-muted",
-              )}
-            >
-              <List className="h-3.5 w-3.5" />
-              Table
-            </button>
-            <button
-              onClick={() => setView("grid")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
-                view === "grid" ? "bg-primary text-primary-foreground font-bold" : "text-muted-foreground hover:bg-muted",
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Cards
-            </button>
+            <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
+              <button
+                onClick={() => setView("table")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  view === "table" ? "bg-primary text-primary-foreground font-bold" : "text-muted-foreground hover:bg-muted",
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                Table
+              </button>
+              <button
+                onClick={() => setView("grid")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  view === "grid" ? "bg-primary text-primary-foreground font-bold" : "text-muted-foreground hover:bg-muted",
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Cards
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2881,37 +2294,6 @@ export function StaffListPage() {
                                View Profile
                              </Link>
                            </Button>
-                          <Button 
-                            variant="ghost"
-                            size="icon" 
-                            onClick={() => {
-                              setFormName(t.name);
-                              setFormPhone(t.phone);
-                              setFormEmail(t.email);
-                              setFormDesignation(t.designation);
-                              setFormStaffType(t.staffType || (t.designation === "Field Service Agent" ? "Field Agent" : "Office Staff"));
-                              setFormZone(t.zone);
-                              setFormSkills(t.skills);
-                              setFormStatus(t.status);
-                              setFormJoinDate(t.joinDate || "");
-                              setFormBaseSalary(t.baseSalary || 20000);
-                              setFormShiftStart(t.shiftStart || "");
-                              setFormShiftEnd(t.shiftEnd || "");
-                              setFormWorkingHours(t.workingHours ? String(t.workingHours) : "");
-                              setFormWeekOffs(t.weekOffs ? String(t.weekOffs) : "");
-                              setFormInstallationTarget(t.installationTarget ? String(t.installationTarget) : "");
-                              setFormAmcTarget(t.amcTarget ? String(t.amcTarget) : "");
-                              setFormNewLeadsTarget(t.newLeadsTarget ? String(t.newLeadsTarget) : "");
-                              setFormSalesTarget(t.salesTarget ? String(t.salesTarget) : "");
-                              setFormDocs(t.documents || []);
-                              setEditingRowId(t.id);
-                              setIsOpen(true);
-                            }}
-                            className="h-8 w-8 text-slate-500 hover:text-primary cursor-pointer"
-                            title="Edit Staff Member"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -2976,42 +2358,11 @@ export function StaffListPage() {
                     variant="outline" 
                     size="sm" 
                     asChild
-                    className="flex-grow h-8 text-xs font-semibold cursor-pointer"
+                    className="w-full h-8 text-xs font-semibold cursor-pointer"
                   >
                     <Link to="/staff-list/$staffId" params={{ staffId: t.id }}>
                       View Details
                     </Link>
-                  </Button>
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    onClick={() => {
-                      setFormName(t.name);
-                      setFormPhone(t.phone);
-                      setFormEmail(t.email);
-                      setFormDesignation(t.designation);
-                      setFormStaffType(t.staffType || (t.designation === "Field Service Agent" ? "Field Agent" : "Office Staff"));
-                      setFormZone(t.zone);
-                      setFormSkills(t.skills);
-                      setFormStatus(t.status);
-                      setFormJoinDate(t.joinDate || "");
-                      setFormBaseSalary(t.baseSalary || 20000);
-                      setFormShiftStart(t.shiftStart || "");
-                      setFormShiftEnd(t.shiftEnd || "");
-                      setFormWorkingHours(t.workingHours ? String(t.workingHours) : "");
-                      setFormWeekOffs(t.weekOffs ? String(t.weekOffs) : "");
-                      setFormInstallationTarget(t.installationTarget ? String(t.installationTarget) : "");
-                      setFormAmcTarget(t.amcTarget ? String(t.amcTarget) : "");
-                      setFormNewLeadsTarget(t.newLeadsTarget ? String(t.newLeadsTarget) : "");
-                      setFormSalesTarget(t.salesTarget ? String(t.salesTarget) : "");
-                      setFormDocs(t.documents || []);
-                      setEditingRowId(t.id);
-                      setIsOpen(true);
-                    }}
-                    className="h-8 w-8 text-slate-505 hover:text-primary cursor-pointer shrink-0 border rounded-md"
-                    title="Edit Staff Member"
-                  >
-                    <Pencil className="h-4 w-4" />
                   </Button>
                 </div>
               </CardContent>

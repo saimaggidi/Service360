@@ -171,14 +171,14 @@ const RESOURCE_TRANSFORMERS: Record<string, (record: MasterRecord) => MasterOpti
     id: safeStr(r.brandId || r.id || r._id || r.code || r.name),
     name: safeStr(r.name || r.brandName),
     code: safeStr(r.code),
-    color: typeof r.color === "object" ? r.color?.hex || r.color?.color : (r.color || undefined),
+    color: typeof r.color === "object" && r.color !== null ? ((r.color as any).hex || (r.color as any).color) : (r.color || undefined),
     meta: r,
   }),
   colors: (r) => ({
     id: safeStr(r.colorId || r.id || r._id || r.code || r.name),
     name: safeStr(r.name || r.colorName),
     code: safeStr(r.code),
-    color: (typeof r.color === "object" ? r.color?.hex || r.color?.color : r.color) || r.hex || (r.meta && r.meta.color) || "#3B82F6",
+    color: (typeof r.color === "object" && r.color !== null ? ((r.color as any).hex || (r.color as any).color) : r.color) || r.hex || (r.meta && (r.meta as any).color) || "#3B82F6",
     meta: r,
   }),
   taxes: (r) => {

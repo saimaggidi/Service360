@@ -6,7 +6,7 @@ import {
   MASTER_KEY_TO_RESOURCE,
   type MasterRow,
 } from "../services/masters.service";
-import type { MasterAuditRecord, MasterCounts, MasterResourceKey } from "@/types/masters.types";
+import type { MasterAuditRecord, MasterCounts, MasterRecord, MasterResourceKey } from "@/types/masters.types";
 import { toast } from "sonner";
 import { invalidateMasterOptionCache } from "./useMasterOptions";
 export { useMasterOptions } from "./useMasterOptions";
@@ -16,6 +16,7 @@ interface UseMastersOptions {
   page?: number;
   limit?: number;
   initialFallbackRows?: MasterRow[];
+  fetchCounts?: boolean;
 }
 
 function cloneRows(rows?: MasterRow[]): MasterRow[] {
@@ -125,6 +126,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       setError(null);
 
       try {
+        const shouldFetchCounts = options.fetchCounts !== false;
         const [listResult, countsResult] = await Promise.allSettled([
           mastersService.list(
             currentResourceKey,
@@ -135,7 +137,9 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
             },
             { signal }
           ),
-          mastersService.getCounts(currentResourceKey, { signal }),
+          shouldFetchCounts
+            ? mastersService.getCounts(currentResourceKey, { signal })
+            : Promise.resolve(null),
         ]);
 
         // Guard against race conditions if user switched tabs while in-flight

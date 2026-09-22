@@ -1,0 +1,540 @@
+import React, { useState, useEffect, useCallback } from "react";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/shared";
+import {
+  ProductThumb,
+  MetaTile,
+  ImageGallery,
+  formatMoney,
+  formatCatalogCode,
+  resolvePerformerName,
+} from "./CatalogPrimitives";
+import type { MasterAuditRecord } from "@/types/masters.types";
+import { cn } from "@/lib/utils";
+import { ArrowLeft, Pencil, History, Wrench, RefreshCw, Loader2 } from "lucide-react";
+
+export interface CatalogViewDrawerProps {
+  open: boolean;
+  type: "product" | "spare" | "pricing";
+  item: any;
+  onClose: () => void;
+  onEdit: (item: any) => void;
+  onDuplicate?: (item: any) => void;
+  getAuditHistory?: (id: string) => Promise<MasterAuditRecord[]>;
+}
+
+export function CatalogViewDrawer({
+  open,
+  type,
+  item,
+  onClose,
+  onEdit,
+  onDuplicate,
+  getAuditHistory,
+}: CatalogViewDrawerProps) {
+  const [auditLogs, setAuditLogs] = useState<MasterAuditRecord[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const fetchAuditLogs = useCallback(async () => {
+    if (!item?.id || !getAuditHistory) {
+      setAuditLogs([]);
+      return;
+    }
+    setAuditLoading(true);
+    try {
+      const res = await getAuditHistory(item.id);
+      setAuditLogs(res || []);
+    } catch {
+      setAuditLogs([]);
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [item?.id, getAuditHistory]);
+
+  useEffect(() => {
+    if (open && item?.id) {
+      fetchAuditLogs();
+    } else {
+      setAuditLogs([]);
+    }
+  }, [open, item?.id, fetchAuditLogs]);
+
+  if (!item) return null;
+  const isProductish = type === "product" || type === "spare";
+  const displayCode = formatCatalogCode(type, item.code, item.id);
+
+  const rawSpecs = item.specs;
+  let specEntries: Array<[string, string]> = [];
+  if (Array.isArray(rawSpecs)) {
+    specEntries = rawSpecs.map((s: any) => {
+      if (Array.isArray(s)) return [String(s[0] ?? ""), String(s[1] ?? "")];
+      if (s && typeof s === "object") {
+        return [
+          String(s.key || s.label || s.name || "Spec"),
+          String(s.value ?? s.val ?? ""),
+        ];
+      }
+      return ["Spec", String(s)];
+    });
+  } else if (rawSpecs && typeof rawSpecs === "object") {
+    specEntries = Object.entries(rawSpecs).map(([k, v]) => [String(k), String(v)]);
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0 bg-background border-l">
+        {/* Header Tools */}
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur flex justify-between items-center">
+          <button
+            onClick={onClose}
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground font-medium cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to List
+          </button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => onEdit(item)}>
+              <Pencil className="h-3.5 w-3.5" /> Edit
+            </Button>
+          </div>
+        </div>
+
+        {/* Content Body */}
+        <div className="px-6 py-5">
+          <div className="flex items-start gap-4">
+            {isProductish ? (
+              <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border bg-muted">
+                {item.image ? (
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <ProductThumb color={item.color} name={item.name} large />
+                )}
+              </div>
+            ) : (
+              <div
+                className="grid h-14 w-14 place-items-center rounded-xl border text-white font-bold"
+                style={{ backgroundColor: item.color || "#3B82F6" }}
+              >
+                <Wrench className="h-6 w-6" />
+              </div>
+            )}
+            <div className="flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-bold text-foreground leading-tight">
+                  {item.name}
+                </h2>
+                <StatusBadge
+                  tone={
+                    type === "pricing"
+                      ? item.status === "Active"
+                        ? "success"
+                        : "muted"
+                      : item.stock === 0
+                      ? "destructive"
+                      : item.stock < (item.reorder ?? 5)
+                      ? "warning"
+                      : "success"
+                  }
+                >
+                  {type === "pricing"
+                    ? item.status || "Active"
+                    : item.stock === 0
+                    ? "Out of Stock"
+                    : item.stock < (item.reorder ?? 5)
+                    ? "Low Stock"
+                    : "In Stock"}
+                </StatusBadge>
+              </div>
+              <div className="mt-1 font-mono text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground/90">{displayCode}</span>
+                {item.sku && item.sku !== displayCode && item.sku !== "—" ? ` · SKU: ${item.sku}` : ""}
+                {item.brand && item.brand !== "—" ? ` · Brand: ${item.brand}` : ""}
+                {item.order !== undefined && type === "pricing"
+                  ? ` · Order ${item.order}`
+                  : ""}
+              </div>
+              {item.description && (
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  {item.description}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <Tabs defaultValue="details" className="w-full mt-6">
+            <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+              <TabsTrigger value="details">Details</TabsTrigger>
+              {isProductish && <TabsTrigger value="media">Media Gallery</TabsTrigger>}
+              {isProductish && (
+                <TabsTrigger value="specs">Specifications</TabsTrigger>
+              )}
+              {isProductish && (
+                <TabsTrigger value="inventory">Inventory Stock</TabsTrigger>
+              )}
+              <TabsTrigger value="history" className="gap-1.5">
+                <History className="h-3.5 w-3.5" /> History
+              </TabsTrigger>
+            </TabsList>
+
+            {/* ────────── DETAILS TAB ────────── */}
+            <TabsContent value="details" className="mt-4">
+              <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
+                {type === "product" &&
+                  [
+                    ["Code", displayCode],
+                    ["SKU", item.sku || "—"],
+                    ["Brand", item.brand || "—"],
+                    ["Category", item.category || "—"],
+                    ["Color", item.color || "—"],
+                    [
+                      "Barcode Option",
+                      item.barcodeOption === "manual"
+                        ? "Enter Manually"
+                        : "Auto Generate",
+                    ],
+                    ["Barcode", item.barcode || "—"],
+                    ["MRP", formatMoney(item.mrp)],
+                    ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
+                    ["Cost", formatMoney(item.cost)],
+                    [
+                      "Tax",
+                      item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
+                    ],
+                    ["HSN", item.hsn || "—"],
+                    ["UoM", item.uom || "—"],
+                    [
+                      "Warranty",
+                      item.warrantyMonths
+                        ? `${item.warrantyMonths} months (${
+                            item.warrantyType || "Manufacturer"
+                          })`
+                        : "—",
+                    ],
+                    ["Stock", item.stock ?? "—"],
+                    ["Reorder Level", item.reorder ?? "—"],
+                    ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
+                    [
+                      "Referral Reward Type",
+                      item.referralRewardType || "Fixed Amount",
+                    ],
+                    [
+                      "Referral Reward Value",
+                      item.referralRewardType === "Percentage"
+                        ? `${item.referralRewardValue || 0}%`
+                        : formatMoney(item.referralRewardValue || 0),
+                    ],
+                    ["Status", item.status || "Active"],
+                  ].map(([k, v], i) => (
+                    <div
+                      key={i}
+                      className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
+                    >
+                      <span className="text-muted-foreground font-semibold uppercase tracking-wider">
+                        {k}
+                      </span>
+                      <span className="font-medium text-foreground">
+                        {String(v)}
+                      </span>
+                    </div>
+                  ))}
+
+                {type === "spare" &&
+                  [
+                    ["Code", displayCode],
+                    ["SKU", item.sku || "—"],
+                    [
+                      "Parent / Compatible Product",
+                      item.parentProduct || "—",
+                    ],
+                    ["Brand", item.brand || "—"],
+                    ["Category", item.category || "—"],
+                    ["Color", item.color || "—"],
+                    [
+                      "Barcode Option",
+                      item.barcodeOption === "manual"
+                        ? "Enter Manually"
+                        : "Auto Generate",
+                    ],
+                    ["Barcode", item.barcode || "—"],
+                    ["MRP", formatMoney(item.mrp)],
+                    ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
+                    ["Cost Price", formatMoney(item.cost)],
+                    [
+                      "Estimated Margin",
+                      item.price !== undefined &&
+                      item.cost !== undefined &&
+                      !isNaN(Number(item.price)) &&
+                      !isNaN(Number(item.cost))
+                        ? formatMoney(Number(item.price) - Number(item.cost))
+                        : "—",
+                    ],
+                    [
+                      "Tax Slab",
+                      item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
+                    ],
+                    ["HSN Code", item.hsn || "—"],
+                    ["Unit of Measurement (UoM)", item.uom || "—"],
+                    ["Stock on Hand", item.stock ?? "—"],
+                    ["Reorder Alert Level", item.reorder ?? "—"],
+                    ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
+                    [
+                      "Renewal Period",
+                      item.renewalMonths
+                        ? `${item.renewalMonths} months (${
+                            item.renewalType || "Recurring"
+                          })`
+                        : "—",
+                    ],
+                    ["Status", item.status || "Active"],
+                  ].map(([k, v], i) => (
+                    <div
+                      key={i}
+                      className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
+                    >
+                      <span className="text-muted-foreground font-semibold uppercase tracking-wider">
+                        {k}
+                      </span>
+                      <span className="font-medium text-foreground">
+                        {String(v)}
+                      </span>
+                    </div>
+                  ))}
+
+                {type === "pricing" &&
+                  [
+                    ["Code", item.code || item.id || "—"],
+                    ["Service Name", item.name || "—"],
+                    ["Display Order", item.order ?? 10],
+                    [
+                      "Service Price",
+                      formatMoney(item.labor ?? item.price),
+                    ],
+                    ["Status", item.status || "Active"],
+                    ["Description", item.description || "—"],
+                  ].map(([k, v], i) => (
+                    <div
+                      key={i}
+                      className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
+                    >
+                      <span className="text-muted-foreground font-semibold uppercase tracking-wider">
+                        {k}
+                      </span>
+                      <span className="font-medium text-foreground">
+                        {String(v)}
+                      </span>
+                    </div>
+                  ))}
+              </Card>
+            </TabsContent>
+
+            {/* ────────── MEDIA GALLERY TAB ────────── */}
+            {isProductish && (
+              <TabsContent value="media" className="mt-4">
+                <ImageGallery readOnly value={item.image || ""} />
+              </TabsContent>
+            )}
+
+            {/* ────────── SPECIFICATIONS TAB ────────── */}
+            {isProductish && (
+              <TabsContent value="specs" className="mt-4 space-y-4">
+                {specEntries.length > 0 ? (
+                  <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
+                    {specEntries.map(([k, v], i) => (
+                      <div
+                        key={i}
+                        className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
+                      >
+                        <span className="text-muted-foreground font-semibold uppercase tracking-wider">
+                          {k || "Spec"}
+                        </span>
+                        <span className="font-medium text-foreground">
+                          {v || "—"}
+                        </span>
+                      </div>
+                    ))}
+                  </Card>
+                ) : (
+                  <Card className="p-8 text-center border-dashed border-border/70 text-muted-foreground text-xs">
+                    No specifications recorded for this item.
+                  </Card>
+                )}
+              </TabsContent>
+            )}
+
+            {/* ────────── INVENTORY STOCK TAB ────────── */}
+            {isProductish && (
+              <TabsContent value="inventory" className="mt-4 space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <MetaTile
+                    label="On Hand"
+                    value={`${item.stock ?? 0} ${item.uom || ""}`}
+                    tone="primary"
+                  />
+                  <MetaTile
+                    label="Reorder Lvl"
+                    value={`${item.reorder ?? 5} ${item.uom || ""}`}
+                    tone="warning"
+                  />
+                  <MetaTile label="UoM" value={item.uom || "—"} />
+                  <MetaTile label="HSN" value={item.hsn || "—"} />
+                </div>
+
+                <Card className="border border-border/70 p-4 mt-3">
+                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Stock by warehouse
+                  </div>
+                  <div className="mt-3 divide-y text-xs">
+                    {["BLR-Main", "HYD-Regional", "CHN-Regional", "Van-01"].map(
+                      (wh, i) => (
+                        <div
+                          key={wh}
+                          className="flex justify-between items-center py-2"
+                        >
+                          <span className="font-medium text-foreground">{wh}</span>
+                          <span className="tabular-nums font-bold text-muted-foreground">
+                            {Math.max(
+                              0,
+                              Math.floor((Number(item.stock) || 0) / (i + 2))
+                            )}{" "}
+                            {item.uom || ""}
+                          </span>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </Card>
+              </TabsContent>
+            )}
+
+            {/* ────────── AUDIT HISTORY TAB ────────── */}
+            <TabsContent value="history" className="mt-4 space-y-3">
+              <div className="flex items-center justify-between pb-1">
+                <div>
+                  <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                    Audit Trail
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Live change logs & revision history for this record
+                  </p>
+                </div>
+                {getAuditHistory && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={fetchAuditLogs}
+                    disabled={auditLoading}
+                    className="h-7 text-xs gap-1.5"
+                  >
+                    <RefreshCw
+                      className={cn("h-3 w-3", auditLoading && "animate-spin")}
+                    />
+                    Refresh
+                  </Button>
+                )}
+              </div>
+
+              {auditLoading ? (
+                <div className="flex flex-col items-center justify-center p-8 text-muted-foreground gap-2 rounded-lg border border-dashed">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="text-xs font-medium">
+                    Fetching audit logs from server...
+                  </span>
+                </div>
+              ) : auditLogs.length > 0 ? (
+                <div className="space-y-3">
+                  {auditLogs.map((log) => {
+                    const actionTone =
+                      log.action === "INSERT"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400"
+                        : log.action === "UPDATE"
+                        ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
+                        : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
+
+                    const formattedDate = log.performedDate
+                      ? new Date(
+                          log.performedDate > 1e11
+                            ? log.performedDate
+                            : log.performedDate * 1000
+                        ).toLocaleString()
+                      : "Just now";
+
+                    const changes = log.fieldChanges
+                      ? Object.entries(log.fieldChanges)
+                      : [];
+                    const performedByName = resolvePerformerName(log);
+
+                    return (
+                      <Card
+                        key={log.auditId}
+                        className="p-3 border text-xs space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "text-[10px] font-bold uppercase",
+                                actionTone
+                              )}
+                            >
+                              {log.action}
+                            </Badge>
+                            <span className="font-medium text-foreground">
+                              {performedByName}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-muted-foreground">
+                            {formattedDate}
+                          </span>
+                        </div>
+
+                        {changes.length > 0 && (
+                          <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
+                            {changes.map(([field, diff]) => (
+                              <div
+                                key={field}
+                                className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0"
+                              >
+                                <span className="font-semibold text-muted-foreground shrink-0 select-none">
+                                  {field}:
+                                </span>
+                                <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
+                                  {diff?.old !== null &&
+                                    diff?.old !== undefined &&
+                                    diff?.old !== "" && (
+                                      <span className="line-through text-red-500 mr-2 break-words">
+                                        {String(diff.old)}
+                                      </span>
+                                    )}
+                                  <span className="text-emerald-600 font-semibold break-words">
+                                    {String(diff?.new ?? diff)}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </Card>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground space-y-2">
+                  <History className="h-8 w-8 mx-auto text-muted-foreground/50" />
+                  <div>No audit events recorded yet for this entry.</div>
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

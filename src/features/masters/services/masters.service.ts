@@ -447,7 +447,7 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   const order = rawOrder !== undefined && rawOrder !== null && !isNaN(Number(rawOrder)) ? Number(rawOrder) : 10;
 
   const rawColorVal = typeof record.color === "object" && record.color !== null
-    ? record.color.hex || record.color.color || record.color.name
+    ? (record.color as any).hex || (record.color as any).color || (record.color as any).name
     : record.color;
 
   const rawName = extractStringValue(record.name) ||

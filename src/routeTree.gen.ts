@@ -60,6 +60,7 @@ import { Route as ReferralsIdRouteImport } from './routes/referrals_.$id'
 import { Route as SalesNewRouteImport } from './routes/sales_.new'
 import { Route as ServicesNewRouteImport } from './routes/services_.new'
 import { Route as StaffListStaffIdRouteImport } from './routes/staff-list_.$staffId'
+import { Route as StaffListNewRouteImport } from './routes/staff-list_.new'
 import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
 import { Route as UsersIdRouteImport } from './routes/users_.$id'
 import { Route as CustomersIdAddProductRouteImport } from './routes/customers.$id_.add-product'
@@ -321,6 +322,11 @@ const StaffListStaffIdRoute = StaffListStaffIdRouteImport.update({
   path: '/staff-list/$staffId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffListNewRoute = StaffListNewRouteImport.update({
+  id: '/staff-list_/new',
+  path: '/staff-list/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SuppliersIdRoute = SuppliersIdRouteImport.update({
   id: '/suppliers_/$id',
   path: '/suppliers/$id',
@@ -398,6 +404,7 @@ export interface FileRoutesByFullPath {
   '/sales/new': typeof SalesNewRoute
   '/services/new': typeof ServicesNewRoute
   '/staff-list/$staffId': typeof StaffListStaffIdRoute
+  '/staff-list/new': typeof StaffListNewRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
@@ -456,6 +463,7 @@ export interface FileRoutesByTo {
   '/sales/new': typeof SalesNewRoute
   '/services/new': typeof ServicesNewRoute
   '/staff-list/$staffId': typeof StaffListStaffIdRoute
+  '/staff-list/new': typeof StaffListNewRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers': typeof CustomersIndexRoute
@@ -515,6 +523,7 @@ export interface FileRoutesById {
   '/sales_/new': typeof SalesNewRoute
   '/services_/new': typeof ServicesNewRoute
   '/staff-list_/$staffId': typeof StaffListStaffIdRoute
+  '/staff-list_/new': typeof StaffListNewRoute
   '/suppliers_/$id': typeof SuppliersIdRoute
   '/users_/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
@@ -575,6 +584,7 @@ export interface FileRouteTypes {
     | '/sales/new'
     | '/services/new'
     | '/staff-list/$staffId'
+    | '/staff-list/new'
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers/'
@@ -633,6 +643,7 @@ export interface FileRouteTypes {
     | '/sales/new'
     | '/services/new'
     | '/staff-list/$staffId'
+    | '/staff-list/new'
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers'
@@ -691,6 +702,7 @@ export interface FileRouteTypes {
     | '/sales_/new'
     | '/services_/new'
     | '/staff-list_/$staffId'
+    | '/staff-list_/new'
     | '/suppliers_/$id'
     | '/users_/$id'
     | '/customers/'
@@ -750,6 +762,7 @@ export interface RootRouteChildren {
   SalesNewRoute: typeof SalesNewRoute
   ServicesNewRoute: typeof ServicesNewRoute
   StaffListStaffIdRoute: typeof StaffListStaffIdRoute
+  StaffListNewRoute: typeof StaffListNewRoute
   SuppliersIdRoute: typeof SuppliersIdRoute
   UsersIdRoute: typeof UsersIdRoute
   CustomersIndexRoute: typeof CustomersIndexRoute
@@ -1117,6 +1130,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffListStaffIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-list_/new': {
+      id: '/staff-list_/new'
+      path: '/staff-list/new'
+      fullPath: '/staff-list/new'
+      preLoaderRoute: typeof StaffListNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/suppliers_/$id': {
       id: '/suppliers_/$id'
       path: '/suppliers/$id'
@@ -1206,6 +1226,7 @@ const rootRouteChildren: RootRouteChildren = {
   SalesNewRoute: SalesNewRoute,
   ServicesNewRoute: ServicesNewRoute,
   StaffListStaffIdRoute: StaffListStaffIdRoute,
+  StaffListNewRoute: StaffListNewRoute,
   SuppliersIdRoute: SuppliersIdRoute,
   UsersIdRoute: UsersIdRoute,
   CustomersIndexRoute: CustomersIndexRoute,
