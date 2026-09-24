@@ -91,11 +91,7 @@ export function PublicLeadFormPage() {
       customerName,
       phone,
       address,
-      productInterest: selectedProduct,
-      followUpDate: "—",
-      status: "New",
-      source: "Website",
-      notes,
+      initialNote: notes || `Product Interest: ${selectedProduct}`,
     });
 
     setIsSubmitted(true);

@@ -1,7 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LeadsPage, leadService } from "@/features/leads";
-
-export const leadRows = leadService.getLeads();
+import { LeadsPage } from "@/features/leads";
 
 export const Route = createFileRoute("/leads")({
   head: () => ({

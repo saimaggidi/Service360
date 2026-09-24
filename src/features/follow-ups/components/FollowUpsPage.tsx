@@ -162,11 +162,11 @@ export function FollowUpsPage() {
   const handleEntitySelect = (id: string) => {
     setSelectedEntityId(id);
     if (selectionMode === "lead") {
-      const lead = leadService.getLeads().find((l: any) => l.id === id);
+      const lead = leadService.getCachedLeads().find((l: any) => l.id === id);
       if (lead) {
         setNewCustomerName(lead.customerName);
         setNewPhone(lead.phone);
-        setNewProduct(lead.productInterest);
+        setNewProduct(lead.productsSummary || lead.address || "—");
         setNewAddress(lead.address);
       }
     } else if (selectionMode === "customer") {
@@ -474,9 +474,9 @@ export function FollowUpsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {selectionMode === "lead" ? (
-                    leadService.getLeads().map((lead: any) => (
+                    leadService.getCachedLeads().map((lead: any) => (
                       <SelectItem key={lead.id} value={lead.id}>
-                        {lead.customerName} ({lead.productInterest})
+                        {lead.customerName} ({lead.productsSummary || lead.phone})
                       </SelectItem>
                     ))
                   ) : (

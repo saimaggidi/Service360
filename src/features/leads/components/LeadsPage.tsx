@@ -21,176 +21,61 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Plus, UserPlus, Search, ChevronLeft, ChevronRight, Eye, ChevronDown, LayoutGrid, List, CalendarRange, Download, Upload, FileSpreadsheet, Filter, MoreVertical, RotateCcw, X, SlidersHorizontal } from "lucide-react";
-import { useState, useEffect } from "react";
+import {
+  Plus,
+  UserPlus,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Download,
+  Upload,
+  FileSpreadsheet,
+  MoreVertical,
+  RotateCcw,
+  X,
+  RefreshCw,
+  AlertCircle,
+  Clock,
+  PhoneCall,
+  CheckCircle2,
+} from "lucide-react";
+import { useState, useMemo } from "react";
 import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
 } from "@/components/shared";
 import { BulkUploadValidationDialog } from "./BulkUploadValidationDialog";
+import { useLeads } from "../hooks/useLeads";
+import { leadService } from "../services/lead.service";
 import { cn } from "@/lib/utils";
+import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
 
-
-type LeadRow = {
-  id: string;
-  sl: string;
-  customer: string;
-  phone: string;
-  address: string;
-  product: string;
-  followUp: string;
-  status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
-  source?: string;
-  initialNote?: string;
-  dealValue?: number;
-};
-
-const productOptions = [
-  "Aqua Peral Copper RO+CAA",
-  "Aqua Grand+ RO UV UF",
-  "Aqua Bliss RO+UV",
-  "Aqua Active Copper RO+UV",
-  "Aqua Fresh EP RO+UV",
-  "Commercial RO Plant 250 LPH",
-  "Commercial RO Plant 500 LPH",
-  "Industrial RO System 1000 LPH",
-  "Whole House Automatic Water Softener",
-  "Solar Water Heating System 300L",
-];
-
-const productMrpMap: Record<string, number> = {
-  "Aqua Peral Copper RO+CAA": 24000,
-  "Aqua Grand+ RO UV UF": 18500,
-  "Aqua Bliss RO+UV": 15000,
-  "Aqua Active Copper RO+UV": 16500,
-  "Aqua Fresh EP RO+UV": 12500,
-  "Commercial RO Plant 250 LPH": 185000,
-  "Commercial RO Plant 500 LPH": 275000,
-  "Industrial RO System 1000 LPH": 500000,
-  "Whole House Automatic Water Softener": 45000,
-  "Solar Water Heating System 300L": 65000,
-};
-
-const leadRows: LeadRow[] = [
-  {
-    id: "L1",
-    sl: "01",
-    customer: "Krishna",
-    phone: "9182029042",
-    address:
-      "F-NO: 101, SAI SHAKTI TOWERS, GOWTHAM NAGAR, GOWTHAM NAGAR, NIZAMABAD, 503165 Gowtham Nagar",
-    product: "Aqua Peral Copper RO+CAA",
-    followUp: "01/01/2026",
-    status: "Interested",
-    source: "WhatsApp",
-    dealValue: 24000,
-  },
-  {
-    id: "L2",
-    sl: "02",
-    customer: "Ramesh Kumar",
-    phone: "9848012345",
-    address: "H-NO: 4-2-88, HANUMAN NAGAR, KHAMMAM, 507002 Hanuman Nagar",
-    product: "Aqua Grand+ RO UV UF",
-    followUp: "05/01/2026",
-    status: "Quotation Shared",
-    source: "LinkedIn",
-    dealValue: 18500,
-  },
-  {
-    id: "L3",
-    sl: "03",
-    customer: "Suresh Reddy",
-    phone: "9701234567",
-    address: "PLOT 12, JUBILEE HILLS, ROAD NO 5, HYDERABAD, 500033 Jubilee Hills",
-    product: "Aqua Peral Copper RO+CAA",
-    followUp: "08/01/2026",
-    status: "Follow-up",
-    source: "Reference Person",
-    dealValue: 24000,
-  },
-  {
-    id: "L4",
-    sl: "04",
-    customer: "Lakshmi Devi",
-    phone: "9963321100",
-    address: "D.NO 22-15, GANDHI STREET, WARANGAL, 506002 Gandhi Nagar",
-    product: "Aqua Bliss RO+UV",
-    followUp: "10/01/2026",
-    status: "Converted",
-    source: "Website Form",
-    dealValue: 15000,
-  },
-  {
-    id: "L5",
-    sl: "05",
-    customer: "Ravi Teja",
-    phone: "9885544332",
-    address: "H.NO 5-6-77, SR NAGAR, KARIMNAGAR, 505001 SR Nagar",
-    product: "Aqua Peral Copper RO+CAA",
-    followUp: "12/01/2026",
-    status: "Interested",
-    source: "Instagram",
-    dealValue: 24000,
-  },
-  {
-    id: "L6",
-    sl: "06",
-    customer: "Anitha Rao",
-    phone: "9440011223",
-    address: "FLAT 202, PRASHANTH RESIDENCY, NIZAMABAD, 503001 Khaleelwadi",
-    product: "Aqua Grand+ RO UV UF",
-    followUp: "15/01/2026",
-    status: "Not Interested",
-    source: "Cold Call",
-    dealValue: 18500,
-  },
-  {
-    id: "L7",
-    sl: "07",
-    customer: "Prakash M.",
-    phone: "9391122334",
-    address: "PLOT 45, INDUSTRIAL AREA, MEDAK, 502110 IDA Medak",
-    product: "Aqua Peral Copper RO+CAA",
-    followUp: "18/01/2026",
-    status: "Quotation Shared",
-    source: "Meta Ads",
-    dealValue: 24000,
-  },
-  {
-    id: "L8",
-    sl: "08",
-    customer: "Sridevi",
-    phone: "9866778899",
-    address: "H.NO 12-3-45, MAIN ROAD, ADILABAD, 504001 Main Road",
-    product: "Aqua Bliss RO+UV",
-    followUp: "20/01/2026",
-    status: "Follow-up",
-    source: "Google Ads",
-    dealValue: 15000,
-  },
-];
-
-const statusTone: Record<LeadRow["status"], StatusTone> = {
-  Interested: "info",
-  "Quotation Shared": "warning",
-  Converted: "success",
-  "Not Interested": "destructive",
-  "Follow-up": "primary",
-};
-
-function StatBlock({ label, value }: { label: string; value: string }) {
+function StatBlock({
+  label,
+  value,
+  icon: Icon = UserPlus,
+  colorClass = "text-muted-foreground",
+}: {
+  label: string;
+  value: string | number;
+  icon?: any;
+  colorClass?: string;
+}) {
   return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card">
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="mt-2 text-3xl font-bold tracking-tight">{value}</div>
+            <div className="text-sm text-muted-foreground font-medium">{label}</div>
+            <div className="mt-2 text-3xl font-bold tracking-tight text-foreground">{value}</div>
           </div>
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-            <UserPlus className="h-4 w-4" />
+          <div className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted", colorClass)}>
+            <Icon className="h-4 w-4" />
           </div>
         </div>
       </CardContent>
@@ -199,23 +84,27 @@ function StatBlock({ label, value }: { label: string; value: string }) {
 }
 
 function MultiSelectProducts({
-  selected,
+  selectedIds,
   onChange,
   options,
 }: {
-  selected: string[];
-  onChange: (val: string[]) => void;
-  options: string[];
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
+  options: Array<{ id: string; name: string; mrp?: number; price?: number }>;
 }) {
   const [isOpen, setIsOpen] = useState(false);
 
-  const toggleOption = (option: string) => {
-    if (selected.includes(option)) {
-      onChange(selected.filter((item) => item !== option));
+  const toggleOption = (id: string) => {
+    if (selectedIds.includes(id)) {
+      onChange(selectedIds.filter((item) => item !== id));
     } else {
-      onChange([...selected, option]);
+      onChange([...selectedIds, id]);
     }
   };
+
+  const selectedNames = options
+    .filter((o) => selectedIds.includes(o.id))
+    .map((o) => o.name);
 
   return (
     <div className="relative">
@@ -225,29 +114,26 @@ function MultiSelectProducts({
         className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-left cursor-pointer"
       >
         <span className="truncate">
-          {selected.length === 0
+          {selectedNames.length === 0
             ? "Select Products"
-            : selected.length <= 2
-            ? selected.join(", ")
-            : `${selected.length} Products Selected`}
+            : selectedNames.length <= 2
+            ? selectedNames.join(", ")
+            : `${selectedNames.length} Products Selected`}
         </span>
         <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
       </button>
 
       {isOpen && (
         <>
-          <div
-            className="fixed inset-0 z-30"
-            onClick={() => setIsOpen(false)}
-          />
+          <div className="fixed inset-0 z-30" onClick={() => setIsOpen(false)} />
           <div className="absolute z-40 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md animate-in fade-in-50 slide-in-from-top-1 duration-100">
             {options.map((option) => {
-              const isChecked = selected.includes(option);
+              const isChecked = selectedIds.includes(option.id);
               return (
                 <div
-                  key={option}
-                  onClick={() => toggleOption(option)}
-                  className="relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+                  key={option.id}
+                  onClick={() => toggleOption(option.id)}
+                  className="relative flex w-full cursor-pointer select-none items-center justify-between rounded-sm py-2 pl-8 pr-3 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
                 >
                   <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
                     <input
@@ -257,7 +143,12 @@ function MultiSelectProducts({
                       className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
                     />
                   </span>
-                  <span className="font-medium text-foreground">{option}</span>
+                  <span className="font-medium text-foreground">{option.name}</span>
+                  {(option.mrp || option.price) && (
+                    <span className="text-xs text-muted-foreground font-semibold">
+                      ₹{(option.mrp || option.price || 0).toLocaleString("en-IN")}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -268,177 +159,364 @@ function MultiSelectProducts({
   );
 }
 
-const parseDate = (dStr: string) => {
-  if (!dStr) return null;
-  if (dStr.includes("-")) {
-    return new Date(dStr);
-  }
-  if (dStr.includes("/")) {
-    const parts = dStr.split("/");
-    if (parts.length === 3) {
-      const day = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1;
-      const year = parseInt(parts[2], 10);
-      return new Date(year, month, day);
-    }
-  }
-  return new Date(dStr);
-};
+// Fallback status tone resolver
+function getStatusTone(statusName?: string): StatusTone {
+  if (!statusName) return "info";
+  const lower = statusName.toLowerCase();
+  if (lower.includes("convert") || lower.includes("won")) return "success";
+  if (lower.includes("quotation") || lower.includes("quote")) return "warning";
+  if (lower.includes("not") || lower.includes("lost") || lower.includes("reject")) return "destructive";
+  if (lower.includes("follow")) return "primary";
+  return "info";
+}
 
 export function LeadsPage() {
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [sourceFilter, setSourceFilter] = useState("all");
-  const [productFilter, setProductFilter] = useState("all");
+  const {
+    leads,
+    stats,
+    loading,
+    refreshing,
+    error,
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    totalElements,
+    search,
+    setSearch,
+    statusFilter,
+    setStatusFilter,
+    sourceFilter,
+    setSourceFilter,
+    productFilter,
+    setProductFilter,
+    datePreset,
+    setDatePreset,
+    startDate,
+    setStartDate,
+    endDate,
+    setEndDate,
+    sources,
+    statuses,
+    products,
+    loadMasters,
+    refetch,
+    createLead,
+  } = useLeads();
+
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
-  const [datePreset, setDatePreset] = useState("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  // Leads list loaded from local storage
-  const [rows, setRows] = useState<LeadRow[]>(() => {
-    if (typeof window === "undefined") return leadRows.filter((x: any) => x.status !== "Converted");
-    const saved = localStorage.getItem("leads_list");
-    const parsed = saved ? JSON.parse(saved) : leadRows;
-    return parsed.filter((x: any) => x.status !== "Converted");
-  });
-
-  // Bulk Upload Preview Modal State
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
 
-  // Drawer Form States
-  const [isOpen, setIsOpen] = useState(false);
+  // Lazy load master options when Add Lead drawer or Bulk Upload or Filters is opened
+  const handleOpenAddDrawer = () => {
+    loadMasters();
+    setIsDrawerOpen(true);
+  };
+
+  const handleOpenBulkUpload = () => {
+    loadMasters();
+    setBulkUploadOpen(true);
+  };
+
+  const handleToggleFilters = () => {
+    if (!showFilters) {
+      loadMasters();
+    }
+    setShowFilters(!showFilters);
+  };
+
+  // Drawer Form States for Add Lead (POST /api/leads)
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formName, setFormName] = useState("");
   const [formPhone, setFormPhone] = useState("");
+  const [formEmail, setFormEmail] = useState("");
   const [formAddress, setFormAddress] = useState("");
-  const [formProducts, setFormProducts] = useState<string[]>(["Aqua Peral Copper RO+CAA"]);
-  const calculatedCatalogMrp = formProducts.reduce((sum, p) => sum + (productMrpMap[p] || 20000), 0);
-  const [formEstimatedValue, setFormEstimatedValue] = useState<string>("24000");
-  const [formFollowUp, setFormFollowUp] = useState(new Date().toISOString().split("T")[0]);
-  const [formStatus, setFormStatus] = useState<LeadRow["status"]>("Interested");
-  const [formSource, setFormSource] = useState("WhatsApp");
+  const [formSourceId, setFormSourceId] = useState<string>("");
   const [formRefName, setFormRefName] = useState("");
   const [formRefPhone, setFormRefPhone] = useState("");
+  const [formStatusId, setFormStatusId] = useState<string>("");
+  const [formProductIds, setFormProductIds] = useState<string[]>([]);
+  const [formEstimatedValue, setFormEstimatedValue] = useState<string>("");
+  const [formFollowUp, setFormFollowUp] = useState<string>(new Date().toISOString().split("T")[0]);
   const [formNote, setFormNote] = useState("");
 
-  const handleProductsChange = (newProds: string[]) => {
-    setFormProducts(newProds);
-    const newMrp = newProds.reduce((sum, p) => sum + (productMrpMap[p] || 20000), 0);
+  // Default fallback products if master API is loading
+  const effectiveProducts = useMemo(() => {
+    if (products.length > 0) return products;
+    return [
+      { id: "prd-1", name: "Aqua Peral Copper RO+CAA", mrp: 24000 },
+      { id: "prd-2", name: "Aqua Grand+ RO UV UF", mrp: 18500 },
+      { id: "prd-3", name: "Aqua Bliss RO+UV", mrp: 15000 },
+      { id: "prd-4", name: "Commercial RO Plant 250 LPH", mrp: 185000 },
+    ];
+  }, [products]);
+
+  // Default fallback sources if master API is loading
+  const effectiveSources = useMemo(() => {
+    if (sources.length > 0) return sources;
+    return [
+      { id: "src-1", name: "WhatsApp" },
+      { id: "src-2", name: "LinkedIn" },
+      { id: "src-3", name: "Instagram" },
+      { id: "src-4", name: "Meta Ads" },
+      { id: "src-5", name: "Reference Person" },
+      { id: "src-6", name: "Website Form" },
+      { id: "src-7", name: "Walk-in" },
+    ];
+  }, [sources]);
+
+  // Default fallback statuses if master API is loading
+  const effectiveStatuses = useMemo(() => {
+    if (statuses.length > 0) return statuses;
+    return [
+      { id: "st-1", name: "Interested", color: "#3B82F6" },
+      { id: "st-2", name: "Quotation Shared", color: "#F59E0B" },
+      { id: "st-3", name: "Follow-up", color: "#6366F1" },
+      { id: "st-4", name: "Converted", color: "#10B981" },
+      { id: "st-5", name: "Not Interested", color: "#EF4444" },
+    ];
+  }, [statuses]);
+
+  // Map for Bulk Upload Dialog
+  const productCatalogNames = useMemo(() => {
+    return effectiveProducts.map((p) => p.name);
+  }, [effectiveProducts]);
+
+  const productMrpMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    effectiveProducts.forEach((p) => {
+      map[p.name] = p.mrp || p.price || 24000;
+    });
+    return map;
+  }, [effectiveProducts]);
+
+  // Dynamic Catalog MRP calculation for Add Lead Drawer
+  const calculatedCatalogMrp = useMemo(() => {
+    return formProductIds.reduce((sum, pId) => {
+      const found = effectiveProducts.find((p) => p.id === pId);
+      return sum + (found?.mrp || found?.price || 20000);
+    }, 0);
+  }, [formProductIds, effectiveProducts]);
+
+  // When selected products change in drawer, auto calculate target deal value if empty
+  const handleProductSelectionChange = (newIds: string[]) => {
+    setFormProductIds(newIds);
+    const newMrp = newIds.reduce((sum, pId) => {
+      const found = effectiveProducts.find((p) => p.id === pId);
+      return sum + (found?.mrp || found?.price || 20000);
+    }, 0);
     setFormEstimatedValue(String(newMrp));
   };
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [q, statusFilter, sourceFilter, productFilter, datePreset, startDate, endDate]);
+  // Check if current selected source is Reference Person
+  const isReferencePersonSource = useMemo(() => {
+    const selected = effectiveSources.find((s) => s.id === formSourceId);
+    return selected?.name?.toLowerCase().includes("reference");
+  }, [formSourceId, effectiveSources]);
 
+  // Calculate Metrics from GET /api/leads/stats with fallback to current records
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
     (sourceFilter !== "all" ? 1 : 0) +
     (productFilter !== "all" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
 
-  const filtered = rows.filter((r) => {
-    const matchesSearch =
-      !q ||
-      r.customer.toLowerCase().includes(q.toLowerCase()) ||
-      r.phone.includes(q) ||
-      r.product.toLowerCase().includes(q.toLowerCase()) ||
-      (r.source && r.source.toLowerCase().includes(q.toLowerCase()));
+  const totalLeadsCount = stats?.total ?? totalElements;
 
-    const matchesStatus =
-      statusFilter === "all" ||
-      (statusFilter === "interested" && r.status === "Interested") ||
-      (statusFilter === "quotation" && r.status === "Quotation Shared") ||
-      (statusFilter === "followup" && r.status === "Follow-up") ||
-      (statusFilter === "converted" && r.status === "Converted") ||
-      (statusFilter === "not" && r.status === "Not Interested");
+  const quotationCount = useMemo(() => {
+    if (stats?.byStatus && Array.isArray(stats.byStatus)) {
+      const match = stats.byStatus.find(
+        (s) =>
+          s.name?.toLowerCase().includes("quotation") ||
+          s.name?.toLowerCase().includes("quote")
+      );
+      if (match) return match.count;
+    }
+    return leads.filter(
+      (l) =>
+        l.status?.name?.toLowerCase().includes("quotation") ||
+        l.status?.name?.toLowerCase().includes("quote")
+    ).length;
+  }, [stats, leads]);
 
-    const matchesSource =
-      sourceFilter === "all" ||
-      (r.source && r.source.toLowerCase() === sourceFilter.toLowerCase());
+  const todayMidnight = new Date().setHours(0, 0, 0, 0);
 
-    const matchesProduct =
-      productFilter === "all" ||
-      r.product.toLowerCase().includes(productFilter.toLowerCase());
+  const missedFollowUpCount = useMemo(() => {
+    if (stats && typeof stats.missedFollowUps === "number") {
+      return stats.missedFollowUps;
+    }
+    return leads.filter((l) => {
+      if (!l.nextFollowUpAt) return false;
+      const statusName = l.status?.name?.toLowerCase() || "";
+      if (statusName.includes("convert") || statusName.includes("not") || statusName.includes("lost")) return false;
+      return l.nextFollowUpAt < todayMidnight;
+    }).length;
+  }, [stats, leads, todayMidnight]);
 
-    let matchesDate = true;
-    if (datePreset !== "all") {
-      const fDate = parseDate(r.followUp);
-      if (fDate) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+  // Handle Add Lead Submission -> POST /api/leads
+  const handleSaveLead = async () => {
+    if (!formName.trim()) {
+      toast.error("Customer Name is required");
+      return;
+    }
+    if (!formPhone.trim()) {
+      toast.error("Phone number is required");
+      return;
+    }
+    if (!formAddress.trim()) {
+      toast.error("Address is required");
+      return;
+    }
 
-        if (datePreset === "today") {
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() !== today.getTime()) {
-            matchesDate = false;
-          }
-        } else if (datePreset === "yesterday") {
-          const yesterday = new Date(today);
-          yesterday.setDate(yesterday.getDate() - 1);
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() !== yesterday.getTime()) {
-            matchesDate = false;
-          }
-        } else if (datePreset === "last_7") {
-          const lastWeek = new Date(today);
-          lastWeek.setDate(lastWeek.getDate() - 7);
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() < lastWeek.getTime() || compDate.getTime() > today.getTime()) {
-            matchesDate = false;
-          }
-        } else if (datePreset === "custom") {
-          if (startDate) {
-            const sD = new Date(startDate);
-            sD.setHours(0, 0, 0, 0);
-            if (fDate.getTime() < sD.getTime()) {
-              matchesDate = false;
-            }
-          }
-          if (endDate) {
-            const eD = new Date(endDate);
-            eD.setHours(23, 59, 59, 999);
-            if (fDate.getTime() > eD.getTime()) {
-              matchesDate = false;
-            }
-          }
-        }
-      } else {
-        matchesDate = false;
+    if (isReferencePersonSource && (!formRefName.trim() || !formRefPhone.trim())) {
+      toast.error("Referrer Name and Phone are required when Source is Reference Person");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const nextFollowUpTimestamp = formFollowUp
+        ? new Date(formFollowUp).getTime()
+        : undefined;
+
+      const finalEstimatedValue = formEstimatedValue && !isNaN(Number(formEstimatedValue))
+        ? Number(formEstimatedValue)
+        : calculatedCatalogMrp;
+
+      const productsPayload = formProductIds.map((pId) => ({
+        productId: pId,
+        quantity: 1,
+      }));
+
+      const payload: CreateLeadInput = {
+        customerName: formName.trim(),
+        phone: formPhone.trim(),
+        email: formEmail.trim() || undefined,
+        address: formAddress.trim(),
+        leadSourceId: formSourceId || effectiveSources[0]?.id,
+        referrerName: formRefName.trim() || undefined,
+        referrerPhone: formRefPhone.trim() || undefined,
+        leadStatusId: formStatusId || effectiveStatuses[0]?.id,
+        products: productsPayload.length > 0 ? productsPayload : undefined,
+        estimatedValue: finalEstimatedValue,
+        nextFollowUpAt: nextFollowUpTimestamp,
+        initialNote: formNote.trim() || undefined,
+      };
+
+      await createLead(payload);
+
+      // Reset form
+      setFormName("");
+      setFormPhone("");
+      setFormEmail("");
+      setFormAddress("");
+      setFormSourceId("");
+      setFormRefName("");
+      setFormRefPhone("");
+      setFormStatusId("");
+      setFormProductIds([]);
+      setFormEstimatedValue("");
+      setFormFollowUp(new Date().toISOString().split("T")[0]);
+      setFormNote("");
+      setIsDrawerOpen(false);
+    } catch (err: any) {
+      console.error("[LeadsPage] Create lead failed:", err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Bulk Import Handler using live API
+  const handleImportBulkLeads = async (
+    imported: {
+      customer: string;
+      phone: string;
+      address: string;
+      product: string;
+      status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
+      followUp: string;
+      source: string;
+      dealValue: number;
+      notes: string;
+    }[]
+  ) => {
+    let successCount = 0;
+    let failCount = 0;
+
+    for (const lead of imported) {
+      try {
+        const matchedSource = effectiveSources.find(
+          (s) => s.name.toLowerCase() === lead.source?.toLowerCase()
+        );
+        const matchedStatus = effectiveStatuses.find(
+          (st) => st.name.toLowerCase() === lead.status?.toLowerCase()
+        );
+        const matchedProduct = effectiveProducts.find(
+          (p) => p.name.toLowerCase() === lead.product?.toLowerCase()
+        );
+
+        const payload: CreateLeadInput = {
+          customerName: lead.customer,
+          phone: lead.phone,
+          address: lead.address,
+          leadSourceId: matchedSource?.id || effectiveSources[0]?.id,
+          leadStatusId: matchedStatus?.id || effectiveStatuses[0]?.id,
+          products: matchedProduct ? [{ productId: matchedProduct.id, quantity: 1 }] : undefined,
+          estimatedValue: lead.dealValue,
+          nextFollowUpAt: lead.followUp ? new Date(lead.followUp).getTime() : undefined,
+          initialNote: lead.notes,
+        };
+
+        await leadService.createLead(payload);
+        successCount++;
+      } catch (e) {
+        failCount++;
       }
     }
 
-    return matchesSearch && matchesStatus && matchesSource && matchesProduct && matchesDate;
-  });
+    refetch();
+    if (successCount > 0) {
+      toast.success(`Successfully imported ${successCount} leads into backend CRM!`);
+    }
+    if (failCount > 0) {
+      toast.error(`${failCount} leads failed to import.`);
+    }
+  };
 
-  const totalItems = filtered.length;
-  const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const activePage = Math.min(currentPage, totalPages);
-
-  const startIndex = (activePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedLeads = filtered.slice(startIndex, endIndex);
-
+  // Export CSV Handler
   const handleExportCSV = () => {
-    const headers = ["SL.No", "Lead ID", "Customer Name", "Phone", "Lead Source", "Product Interest", "Next Follow-up", "Status"];
+    if (leads.length === 0) {
+      toast.info("No leads to export");
+      return;
+    }
+
+    const headers = [
+      "Lead Code",
+      "Customer Name",
+      "Phone",
+      "Lead Source",
+      "Product Interest",
+      "Estimated Value (₹)",
+      "Next Follow-up",
+      "Status",
+    ];
+
     const csvRows = [
       headers.join(","),
-      ...filtered.map((r) => [
-        `"${r.sl}"`,
-        `"${r.id}"`,
-        `"${r.customer.replace(/"/g, '""')}"`,
+      ...leads.map((r) => [
+        `"${r.code || r.id}"`,
+        `"${(r.customerName || "").replace(/"/g, '""')}"`,
         `"${r.phone}"`,
-        `"${(r.source || "WhatsApp").replace(/"/g, '""')}"`,
-        `"${r.product.replace(/"/g, '""')}"`,
-        `"${r.followUp}"`,
-        `"${r.status}"`
-      ].join(","))
+        `"${(r.source?.name || "WhatsApp").replace(/"/g, '""')}"`,
+        `"${(r.productsSummary || "").replace(/"/g, '""')}"`,
+        `"${r.estimatedValue || 0}"`,
+        `"${r.nextFollowUpAt ? new Date(r.nextFollowUpAt).toLocaleDateString() : "—"}"`,
+        `"${r.status?.name || "Interested"}"`,
+      ].join(",")),
     ];
 
     const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -469,175 +547,19 @@ export function LeadsPage() {
     toast.success("Bulk Upload CSV template downloaded!");
   };
 
-  const handleImportBulkLeads = (
-    imported: {
-      customer: string;
-      phone: string;
-      address: string;
-      product: string;
-      status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
-      followUp: string;
-      source: string;
-      dealValue: number;
-      notes: string;
-    }[]
-  ) => {
-    const newLeadItems: LeadRow[] = [];
-    const newLeadDetails: any[] = [];
-    const baseLength = rows.length;
+  const startIndex = (page - 1) * pageSize;
+  const endIndex = Math.min(startIndex + leads.length, totalElements);
 
-    imported.forEach((lead, i) => {
-      const newId = `L_BULK_${Date.now()}_${i}`;
-      const newLeadItem: LeadRow = {
-        id: newId,
-        sl: String(baseLength + newLeadItems.length + 1).padStart(2, "0"),
-        customer: lead.customer,
-        phone: lead.phone,
-        address: lead.address,
-        product: lead.product,
-        followUp: lead.followUp,
-        status: lead.status,
-        source: lead.source,
-        dealValue: lead.dealValue,
-      };
-
-      const newLeadDetail = {
-        id: newId,
-        customer: lead.customer,
-        phone: lead.phone,
-        address: lead.address,
-        product: lead.product,
-        followUp: lead.followUp,
-        status: lead.status,
-        source: lead.source,
-        dealValue: lead.dealValue,
-        createdDate: new Date().toISOString().split("T")[0],
-        notes: [
-          {
-            id: 1,
-            type: "system",
-            content: `Lead uploaded in bulk via CSV. Product: ${lead.product}. Source: ${lead.source}`,
-            date: new Date().toLocaleString(),
-          },
-          ...(lead.notes
-            ? [{ id: 2, type: "note", content: lead.notes, date: new Date().toLocaleString() }]
-            : []),
-        ],
-        quotations: [],
-        tasks: [],
-      };
-
-      newLeadItems.push(newLeadItem);
-      newLeadDetails.push(newLeadDetail);
-    });
-
-    const updatedRows = [...rows, ...newLeadItems];
-    setRows(updatedRows);
-    localStorage.setItem("leads_list", JSON.stringify(updatedRows));
-
-    newLeadDetails.forEach((detail) => {
-      localStorage.setItem(`lead_${detail.id}`, JSON.stringify(detail));
-    });
-  };
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const missedCount = rows.filter((r) => {
-    if (r.status === "Converted" || r.status === "Not Interested") return false;
-    const fDate = parseDate(r.followUp);
-    return fDate ? fDate < today : false;
-  }).length;
-
-  // Form Submitter
-  const handleSaveLead = () => {
-    if (!formName.trim()) {
-      toast.error("Customer Name is required");
-      return;
-    }
-    if (!formPhone.trim()) {
-      toast.error("Phone number is required");
-      return;
-    }
-    if (formProducts.length === 0) {
-      toast.error("Please select at least one Product Interest");
-      return;
-    }
-    if (formSource === "Reference Person" && (!formRefName.trim() || !formRefPhone.trim())) {
-      toast.error("Referrer Name and Phone are required when Source is Reference Person");
-      return;
-    }
-    if (!formAddress.trim()) {
-      toast.error("Address is required");
-      return;
-    }
-
-    const newId = `L${Date.now()}`;
-    const productsString = formProducts.join(", ");
-    const finalDealValue = formEstimatedValue && !isNaN(Number(formEstimatedValue))
-      ? Number(formEstimatedValue)
-      : calculatedCatalogMrp;
-
-    const newLeadItem: LeadRow = {
-      id: newId,
-      sl: String(rows.length + 1).padStart(2, "0"),
-      customer: formName.trim(),
-      phone: formPhone.trim(),
-      address: formAddress.trim(),
-      product: productsString,
-      followUp: formFollowUp,
-      status: formStatus,
-      source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
-      initialNote: formNote.trim(),
-      dealValue: finalDealValue,
-    };
-
-    const newLeadDetail = {
-      id: newId,
-      customer: formName.trim(),
-      phone: formPhone.trim(),
-      address: formAddress.trim(),
-      product: productsString,
-      followUp: formFollowUp,
-      status: formStatus,
-      source: formSource === "Reference Person" ? `Reference Person: ${formRefName.trim()} (${formRefPhone.trim()})` : formSource,
-      dealValue: finalDealValue,
-      createdDate: new Date().toISOString().split("T")[0],
-      initialNote: formNote.trim(),
-      notes: [
-        ...(formNote.trim() ? [{ id: Date.now() + 2, type: "note", content: formNote.trim(), date: new Date().toLocaleString() }] : []),
-        { id: 1, type: "system", content: `Lead created via ${formSource}. Interested in: ${productsString}. Catalog MRP: ₹${calculatedCatalogMrp.toLocaleString("en-IN")}, Estimated Deal Value: ₹${finalDealValue.toLocaleString("en-IN")}`, date: new Date().toLocaleString() }
-      ],
-      quotations: [],
-      tasks: [],
-    };
-
-    // Save to list & individual storage
-    const updatedRows = [...rows, newLeadItem];
-    setRows(updatedRows);
-    localStorage.setItem("leads_list", JSON.stringify(updatedRows));
-    localStorage.setItem(`lead_${newId}`, JSON.stringify(newLeadDetail));
-
-    // Reset Form
-    setFormName("");
-    setFormPhone("");
-    setFormAddress("");
-    setFormProducts(["Aqua Peral Copper RO+CAA"]);
-    setFormEstimatedValue("24000");
-    setFormFollowUp(new Date().toISOString().split("T")[0]);
-    setFormStatus("Interested");
-    setFormSource("WhatsApp");
-    setFormRefName("");
-    setFormRefPhone("");
-    setFormNote("");
-    setIsOpen(false);
-
-    toast.success("Lead created successfully!");
-  };
-
-  const handleCancelLead = () => {
-    setIsOpen(false);
-  };
+  // Prepare existing leads array for duplicate detection in bulk upload
+  const existingLeadsForBulk = useMemo(() => {
+    return leads.map((l) => ({
+      id: l.id,
+      customer: l.customerName,
+      phone: l.phone,
+      product: l.productsSummary,
+      status: l.status?.name,
+    }));
+  }, [leads]);
 
   return (
     <AppShell
@@ -647,7 +569,19 @@ export function LeadsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setBulkUploadOpen(true)}
+            onClick={() => refetch()}
+            disabled={refreshing}
+            className="h-8 gap-1.5 cursor-pointer bg-background hover:bg-accent border-border"
+            title="Refresh Leads Data"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin text-primary")} />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleOpenBulkUpload}
             className="h-8 gap-1.5 cursor-pointer bg-background hover:bg-accent border-border"
           >
             <Upload className="h-4 w-4 text-primary" />
@@ -656,200 +590,207 @@ export function LeadsPage() {
 
           <AddDrawer
             title="Add New Lead"
-            open={isOpen}
-            onOpenChange={setIsOpen}
+            open={isDrawerOpen}
+            onOpenChange={(open) => {
+              if (open) loadMasters();
+              setIsDrawerOpen(open);
+            }}
             onSave={handleSaveLead}
-            onCancel={handleCancelLead}
+            onCancel={() => setIsDrawerOpen(false)}
             trigger={
-              <Button size="sm" onClick={() => setIsOpen(true)}>
+              <Button size="sm" onClick={handleOpenAddDrawer} className="gap-1.5 font-semibold shadow-sm cursor-pointer">
                 <Plus className="h-4 w-4" />
                 Add Lead
               </Button>
             }
           >
-          <Field label="Customer Name" required>
-            <Input 
-              placeholder="Full name" 
-              value={formName} 
-              onChange={(e) => setFormName(e.target.value)} 
-            />
-          </Field>
-          
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Phone" required>
-              <Input 
-                placeholder="+91" 
-                value={formPhone} 
-                onChange={(e) => setFormPhone(e.target.value)} 
+            <Field label="Customer Name" required>
+              <Input
+                placeholder="Full customer name"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
               />
             </Field>
-            
-            <Field label="Lead Source" required>
-              <Select value={formSource} onValueChange={setFormSource}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select Source" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="WhatsApp">WhatsApp</SelectItem>
-                  <SelectItem value="LinkedIn">LinkedIn</SelectItem>
-                  <SelectItem value="Instagram">Instagram</SelectItem>
-                  <SelectItem value="Reference Person">Reference Person</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
 
-          {/* Conditional Person Inputs */}
-          {formSource === "Reference Person" && (
-            <div className="grid grid-cols-2 gap-3 border p-3 rounded-lg bg-muted/40 animate-in fade-in slide-in-from-top-2 duration-200">
-              <Field label="Referrer Name" required>
-                <Input 
-                  placeholder="Enter Name" 
-                  value={formRefName} 
-                  onChange={(e) => setFormRefName(e.target.value)} 
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Phone" required>
+                <Input
+                  placeholder="10-digit mobile number"
+                  value={formPhone}
+                  onChange={(e) => setFormPhone(e.target.value)}
                 />
               </Field>
-              <Field label="Referrer Phone" required>
-                <Input 
-                  placeholder="Enter Phone" 
-                  value={formRefPhone} 
-                  onChange={(e) => setFormRefPhone(e.target.value)} 
+
+              <Field label="Email">
+                <Input
+                  type="email"
+                  placeholder="customer@example.com"
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
                 />
               </Field>
             </div>
-          )}
 
-          <Field label="Address" required>
-            <Input 
-              placeholder="Door no, street, city, pincode" 
-              value={formAddress} 
-              onChange={(e) => setFormAddress(e.target.value)} 
-            />
-          </Field>
-          
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Product Interest" required>
-              <MultiSelectProducts
-                selected={formProducts}
-                onChange={handleProductsChange}
-                options={productOptions}
-              />
-            </Field>
-            
-            <Field label="Next Follow-up">
-              <Input 
-                type="date" 
-                value={formFollowUp} 
-                onChange={(e) => setFormFollowUp(e.target.value)} 
-              />
-            </Field>
-          </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Lead Source" required>
+                <Select value={formSourceId} onValueChange={setFormSourceId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Source" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {effectiveSources.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
 
-          {/* Dynamic Commercial Valuation Box in Drawer */}
-          <div className="rounded-lg border border-border/80 bg-muted/30 p-3 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Catalog Total MRP</span>
-                <div className="text-base font-bold text-foreground">
-                  ₹{calculatedCatalogMrp.toLocaleString("en-IN")}
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  {formProducts.length} Product{formProducts.length > 1 ? "s" : ""} Selected
-                </span>
-              </div>
+              <Field label="Lead Status" required>
+                <Select value={formStatusId} onValueChange={setFormStatusId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {effectiveStatuses.map((st) => (
+                      <SelectItem key={st.id} value={st.id}>
+                        {st.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
             </div>
 
-            <Field label="Estimated Deal Value (Customer Budget / Target ₹)" required>
-              <div className="space-y-2">
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">₹</span>
+            {/* Conditional Referrer Inputs if Source is Reference Person */}
+            {isReferencePersonSource && (
+              <div className="grid grid-cols-2 gap-3 border p-3 rounded-lg bg-muted/40 animate-in fade-in slide-in-from-top-2 duration-200">
+                <Field label="Referrer Name" required>
                   <Input
-                    type="number"
-                    value={formEstimatedValue}
-                    onChange={(e) => setFormEstimatedValue(e.target.value)}
-                    placeholder="Enter target deal value"
-                    className="pl-7 font-bold text-emerald-600 dark:text-emerald-400 text-sm"
+                    placeholder="Enter referrer name"
+                    value={formRefName}
+                    onChange={(e) => setFormRefName(e.target.value)}
                   />
-                </div>
+                </Field>
+                <Field label="Referrer Phone" required>
+                  <Input
+                    placeholder="Enter referrer phone"
+                    value={formRefPhone}
+                    onChange={(e) => setFormRefPhone(e.target.value)}
+                  />
+                </Field>
+              </div>
+            )}
 
-                {/* Variance indicator */}
-                {calculatedCatalogMrp > 0 && formEstimatedValue && !isNaN(Number(formEstimatedValue)) && (
-                  <div className="text-xs">
-                    {Number(formEstimatedValue) < calculatedCatalogMrp ? (
-                      <span className="text-amber-600 dark:text-amber-400 font-medium">
-                        ₹{(calculatedCatalogMrp - Number(formEstimatedValue)).toLocaleString("en-IN")} discount ({(((calculatedCatalogMrp - Number(formEstimatedValue)) / calculatedCatalogMrp) * 100).toFixed(1)}% off MRP)
-                      </span>
-                    ) : Number(formEstimatedValue) > calculatedCatalogMrp ? (
-                      <span className="text-blue-600 dark:text-blue-400 font-medium">
-                        ₹{(Number(formEstimatedValue) - calculatedCatalogMrp).toLocaleString("en-IN")} premium (+{(((Number(formEstimatedValue) - calculatedCatalogMrp) / calculatedCatalogMrp) * 100).toFixed(1)}% over MRP)
-                      </span>
-                    ) : (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                        Matches Catalog MRP (0% discount)
-                      </span>
-                    )}
+            <Field label="Address / Location" required>
+              <Input
+                placeholder="Door no, street, locality, city"
+                value={formAddress}
+                onChange={(e) => setFormAddress(e.target.value)}
+              />
+            </Field>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Product Interest">
+                <MultiSelectProducts
+                  selectedIds={formProductIds}
+                  onChange={handleProductSelectionChange}
+                  options={effectiveProducts}
+                />
+              </Field>
+
+              <Field label="Next Follow-up Date">
+                <Input
+                  type="date"
+                  value={formFollowUp}
+                  onChange={(e) => setFormFollowUp(e.target.value)}
+                />
+              </Field>
+            </div>
+
+            {/* Commercial Valuation Box in Drawer */}
+            <div className="rounded-lg border border-border/80 bg-muted/30 p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Catalog Total MRP</span>
+                  <div className="text-base font-bold text-foreground">
+                    ₹{calculatedCatalogMrp.toLocaleString("en-IN")}
                   </div>
-                )}
-
-                {/* Quick Presets */}
-                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground mr-0.5">Presets:</span>
-                  {[
-                    { label: "0% MRP", factor: 1 },
-                    { label: "-5%", factor: 0.95 },
-                    { label: "-10%", factor: 0.90 },
-                    { label: "-15%", factor: 0.85 },
-                    { label: "-20%", factor: 0.80 },
-                    { label: "-25%", factor: 0.75 },
-                  ].map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => setFormEstimatedValue(String(Math.round(calculatedCatalogMrp * preset.factor)))}
-                      className="rounded border border-border/60 bg-background hover:bg-accent px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
+                </div>
+                <div className="text-right">
+                  <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                    {formProductIds.length} Product{formProductIds.length > 1 ? "s" : ""} Selected
+                  </span>
                 </div>
               </div>
-            </Field>
-          </div>
-          
-          <Field label="Status">
-            <Select value={formStatus} onValueChange={(val) => setFormStatus(val as any)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Interested" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Interested">Interested</SelectItem>
-                <SelectItem value="Quotation Shared">Quotation Shared</SelectItem>
-                <SelectItem value="Follow-up">Follow-up</SelectItem>
-                <SelectItem value="Not Interested">Not Interested</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
 
-          <Field label="Note / Remarks">
-            <Textarea
-              placeholder="Enter initial lead notes, customer requirements, or remarks..."
-              value={formNote}
-              onChange={(e) => setFormNote(e.target.value)}
-              rows={2}
-              className="resize-none text-xs"
-            />
-          </Field>
-        </AddDrawer>
+              <Field label="Estimated Deal Value (Customer Budget / Target ₹)">
+                <div className="space-y-2">
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">₹</span>
+                    <Input
+                      type="number"
+                      value={formEstimatedValue}
+                      onChange={(e) => setFormEstimatedValue(e.target.value)}
+                      placeholder="Enter target deal value"
+                      className="pl-7 font-bold text-emerald-600 dark:text-emerald-400 text-sm"
+                    />
+                  </div>
+
+                  {/* Quick Presets */}
+                  {calculatedCatalogMrp > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground mr-0.5">Presets:</span>
+                      {[
+                        { label: "0% MRP", factor: 1 },
+                        { label: "-5%", factor: 0.95 },
+                        { label: "-10%", factor: 0.90 },
+                        { label: "-15%", factor: 0.85 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setFormEstimatedValue(String(Math.round(calculatedCatalogMrp * preset.factor)))}
+                          className="rounded border border-border/60 bg-background hover:bg-accent px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </Field>
+            </div>
+
+            <Field label="Initial Note / Remarks">
+              <Textarea
+                placeholder="Enter customer requirements, inquiry notes, or special instructions..."
+                value={formNote}
+                onChange={(e) => setFormNote(e.target.value)}
+                rows={2}
+                className="resize-none text-xs"
+              />
+            </Field>
+          </AddDrawer>
         </div>
       }
     >
-      {/* Stat cards */}
+      {/* Stat KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatBlock label="Total Leads" value={String(rows.length)} />
-        <StatBlock label="Quotation Shared" value={String(rows.filter(r => r.status === "Quotation Shared").length)} />
-        <StatBlock label="Missed Follow-ups" value={String(missedCount)} />
+        <StatBlock label="Total Leads" value={totalLeadsCount} icon={UserPlus} colorClass="text-primary" />
+        <StatBlock
+          label="Quotation Shared"
+          value={quotationCount}
+          icon={CheckCircle2}
+          colorClass="text-amber-600 dark:text-amber-400"
+        />
+        <StatBlock
+          label="Missed Follow-ups"
+          value={missedFollowUpCount}
+          icon={Clock}
+          colorClass="text-rose-600 dark:text-rose-400"
+        />
       </div>
 
       {/* Filter Toolbar & Actions Section */}
@@ -859,10 +800,13 @@ export function LeadsPage() {
           <div className="relative w-full lg:max-w-xs shrink-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search customer, phone..."
-              className="h-10 rounded-full border-border/70 pl-9"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search customer, phone, code..."
+              className="h-10 rounded-full border-border/70 pl-9 bg-background"
             />
           </div>
 
@@ -871,7 +815,7 @@ export function LeadsPage() {
             {/* Expandable Filter Toggle Button */}
             <FilterToggleButton
               isOpen={showFilters}
-              onToggle={() => setShowFilters(!showFilters)}
+              onToggle={handleToggleFilters}
               activeCount={activeFilterCount}
             />
 
@@ -921,7 +865,7 @@ export function LeadsPage() {
                   <span>Export CSV</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => setBulkUploadOpen(true)}
+                  onClick={handleOpenBulkUpload}
                   className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
                 >
                   <Upload className="h-4 w-4 text-primary" />
@@ -947,10 +891,11 @@ export function LeadsPage() {
           onReset={() => {
             setStatusFilter("all");
             setSourceFilter("all");
+            setProductFilter("all");
             setDatePreset("all");
             setStartDate("");
             setEndDate("");
-            setProductFilter("all");
+            setPage(1);
           }}
           customDateRange={
             datePreset === "custom" && (
@@ -960,7 +905,10 @@ export function LeadsPage() {
                   <Input
                     type="date"
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setPage(1);
+                    }}
                     className="h-9 w-full bg-background text-xs"
                   />
                 </div>
@@ -970,7 +918,10 @@ export function LeadsPage() {
                   <Input
                     type="date"
                     value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setPage(1);
+                    }}
                     className="h-9 w-full bg-background text-xs"
                   />
                 </div>
@@ -983,6 +934,7 @@ export function LeadsPage() {
               value={datePreset}
               onValueChange={(val) => {
                 setDatePreset(val);
+                setPage(1);
                 if (val !== "custom") {
                   setStartDate("");
                   setEndDate("");
@@ -1003,49 +955,66 @@ export function LeadsPage() {
           </FilterField>
 
           <FilterField label="Lead Status">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select
+              value={statusFilter}
+              onValueChange={(val) => {
+                setStatusFilter(val);
+                setPage(1);
+              }}
+            >
               <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Status" />
+                <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="interested">Interested</SelectItem>
-                <SelectItem value="quotation">Quotation Shared</SelectItem>
-                <SelectItem value="followup">Follow-up</SelectItem>
-                <SelectItem value="not">Not Interested</SelectItem>
+                {effectiveStatuses.map((st) => (
+                  <SelectItem key={st.id} value={st.id}>
+                    {st.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </FilterField>
 
           <FilterField label="Lead Source">
-            <Select value={sourceFilter} onValueChange={setSourceFilter}>
+            <Select
+              value={sourceFilter}
+              onValueChange={(val) => {
+                setSourceFilter(val);
+                setPage(1);
+              }}
+            >
               <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Source" />
+                <SelectValue placeholder="All Sources" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Sources</SelectItem>
-                <SelectItem value="WhatsApp">WhatsApp</SelectItem>
-                <SelectItem value="LinkedIn">LinkedIn</SelectItem>
-                <SelectItem value="Instagram">Instagram</SelectItem>
-                <SelectItem value="Reference Person">Reference Person</SelectItem>
-                <SelectItem value="Website Form">Website Form</SelectItem>
-                <SelectItem value="Cold Call">Cold Call</SelectItem>
-                <SelectItem value="Exhibition">Exhibition</SelectItem>
-                <SelectItem value="Meta Ads">Meta Ads</SelectItem>
-                <SelectItem value="Google Ads">Google Ads</SelectItem>
+                {effectiveSources.map((src) => (
+                  <SelectItem key={src.id} value={src.id}>
+                    {src.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </FilterField>
 
           <FilterField label="Product Interest">
-            <Select value={productFilter} onValueChange={setProductFilter}>
+            <Select
+              value={productFilter}
+              onValueChange={(val) => {
+                setProductFilter(val);
+                setPage(1);
+              }}
+            >
               <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Product Interest" />
+                <SelectValue placeholder="All Products" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Products</SelectItem>
-                {productOptions.map((prod) => (
-                  <SelectItem key={prod} value={prod}>{prod}</SelectItem>
+                {effectiveProducts.map((prod) => (
+                  <SelectItem key={prod.id} value={prod.id}>
+                    {prod.name}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -1053,14 +1022,37 @@ export function LeadsPage() {
         </FilterExpandablePanel>
       </div>
 
-      {/* List Container (Table or Grid) */}
+      {/* Error Banner with Retry */}
+      {error && (
+        <div className="mt-4 p-4 rounded-xl border border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-300 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+            <span>{error}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            className="h-7 text-xs border-rose-300 text-rose-700 hover:bg-rose-100 dark:hover:bg-rose-950"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Leads List Container (Table or Grid) */}
       <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
-        {viewMode === "table" ? (
+        {loading ? (
+          <div className="p-12 text-center space-y-3">
+            <RefreshCw className="h-6 w-6 animate-spin text-primary mx-auto" />
+            <p className="text-xs text-muted-foreground font-medium">Fetching leads from server...</p>
+          </div>
+        ) : viewMode === "table" ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-3">SL.No</th>
+                  <th className="px-4 py-3">Code / ID</th>
                   <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">Source</th>
                   <th className="px-4 py-3">Product Info & Est. Value</th>
@@ -1070,33 +1062,47 @@ export function LeadsPage() {
                 </tr>
               </thead>
               <tbody>
-                {paginatedLeads.map((r) => (
-                  <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30">
-                    <td className="px-4 py-4 text-muted-foreground">{r.sl}</td>
-                    <td className="px-4 py-4">
-                      <div className="font-semibold">{r.customer}</div>
-                      <div className="text-xs text-muted-foreground">{r.phone}</div>
+                {leads.map((r, idx) => (
+                  <tr key={r.id || idx} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-4 font-mono text-xs text-muted-foreground">
+                      {r.code || r.id || `#${idx + 1}`}
                     </td>
                     <td className="px-4 py-4">
-                      <span className="inline-flex items-center rounded-md bg-muted/80 px-2 py-0.5 text-xs font-semibold text-foreground border border-border/50">
-                        {r.source || "WhatsApp"}
+                      <div className="font-semibold text-foreground">{r.customerName}</div>
+                      <div className="text-xs text-muted-foreground font-mono mt-0.5">{r.phone}</div>
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-foreground border border-border/60">
+                        {r.source?.name || "Direct"}
                       </span>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="font-semibold text-foreground">{r.product}</div>
+                      <div className="font-semibold text-foreground">
+                        {r.productsSummary || (r.products && r.products.length > 0 ? r.products.map(p => p.productName || p.productId).join(", ") : "—")}
+                      </div>
                       <div className="flex items-center gap-2 mt-1">
                         <span className="inline-flex items-center text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                          Est: ₹{(r.dealValue || 20000).toLocaleString("en-IN")}
+                          Est: ₹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.followUp}</td>
+                    <td className="px-4 py-4 tabular-nums text-xs font-medium text-muted-foreground">
+                      {r.nextFollowUpAt ? (
+                        <span className={cn(r.nextFollowUpAt < todayMidnight ? "text-rose-600 dark:text-rose-400 font-bold" : "text-foreground")}>
+                          {new Date(r.nextFollowUpAt).toLocaleDateString()}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="px-4 py-4">
-                      <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
+                      <StatusBadge tone={getStatusTone(r.status?.name)}>
+                        {r.status?.name || "Interested"}
+                      </StatusBadge>
                     </td>
                     <td className="px-4 py-4 text-right">
                       <Button variant="outline" size="sm" asChild>
-                        <Link to="/leads/$id" params={{ id: r.id }} className="flex items-center gap-1">
+                        <Link to="/leads/$id" params={{ id: r.id }} className="flex items-center gap-1 cursor-pointer">
                           <Eye className="h-3.5 w-3.5" />
                           View
                         </Link>
@@ -1104,10 +1110,10 @@ export function LeadsPage() {
                     </td>
                   </tr>
                 ))}
-                {paginatedLeads.length === 0 && (
+                {leads.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-10 text-center text-muted-foreground">
-                      No leads found
+                    <td colSpan={7} className="p-12 text-center text-muted-foreground text-xs italic">
+                      No leads found matching current query or filters.
                     </td>
                   </tr>
                 )}
@@ -1117,40 +1123,44 @@ export function LeadsPage() {
         ) : (
           <div className="p-4 bg-muted/5">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {paginatedLeads.map((r) => (
-                <Card key={r.id} className="border border-border/60 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between h-full bg-card">
+              {leads.map((r, idx) => (
+                <Card key={r.id || idx} className="border border-border/60 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between h-full bg-card">
                   <div className="p-4 space-y-3">
                     {/* Top bar info */}
-                    <div className="flex items-start justify-between gap-2 border-b pb-2 border-slate-100 dark:border-slate-800">
+                    <div className="flex items-start justify-between gap-2 border-b pb-2 border-border/50">
                       <div>
-                        <span className="text-[10px] font-mono text-muted-foreground">SL. {r.sl} | ID: {r.id}</span>
-                        <h4 className="font-bold text-sm text-foreground mt-0.5">{r.customer}</h4>
-                        <p className="text-xs text-muted-foreground">{r.phone}</p>
+                        <span className="text-[10px] font-mono text-muted-foreground">{r.code || r.id}</span>
+                        <h4 className="font-bold text-sm text-foreground mt-0.5">{r.customerName}</h4>
+                        <p className="text-xs text-muted-foreground font-mono">{r.phone}</p>
                       </div>
-                      <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
+                      <StatusBadge tone={getStatusTone(r.status?.name)}>
+                        {r.status?.name || "Interested"}
+                      </StatusBadge>
                     </div>
 
                     {/* Product & Followup info */}
-                    <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                    <div className="space-y-1.5 text-xs text-muted-foreground">
                       <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Product Interest</span>
-                        <span className="font-medium text-slate-850 dark:text-slate-200">{r.product}</span>
+                        <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Product Interest</span>
+                        <span className="font-medium text-foreground">{r.productsSummary || "—"}</span>
                       </div>
                       <div className="flex items-center justify-between pt-1 border-t border-dashed border-border/60">
                         <div>
-                          <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Est. Deal Value</span>
+                          <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Est. Deal Value</span>
                           <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                            ₹{(r.dealValue || 20000).toLocaleString("en-IN")}
+                            ₹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
                           </span>
                         </div>
                         <div className="text-right">
-                          <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Lead Source</span>
-                          <span className="font-semibold text-foreground">{r.source || "WhatsApp"}</span>
+                          <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Lead Source</span>
+                          <span className="font-semibold text-foreground">{r.source?.name || "WhatsApp"}</span>
                         </div>
                       </div>
                       <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Next Follow-up</span>
-                        <span className="font-semibold text-primary">{r.followUp}</span>
+                        <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Next Follow-up</span>
+                        <span className="font-semibold text-primary">
+                          {r.nextFollowUpAt ? new Date(r.nextFollowUpAt).toLocaleDateString() : "—"}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1166,15 +1176,16 @@ export function LeadsPage() {
                   </div>
                 </Card>
               ))}
-              {paginatedLeads.length === 0 && (
-                <div className="col-span-full py-12 text-center text-muted-foreground italic">
+              {leads.length === 0 && (
+                <div className="col-span-full py-12 text-center text-muted-foreground italic text-xs">
                   No matching leads found for current filters.
                 </div>
               )}
             </div>
           </div>
         )}
-        {/* Pagination */}
+
+        {/* Server-Side Pagination Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
           <div className="flex items-center gap-2">
             <span>Show</span>
@@ -1182,7 +1193,7 @@ export function LeadsPage() {
               value={String(pageSize)}
               onValueChange={(val) => {
                 setPageSize(Number(val));
-                setCurrentPage(1);
+                setPage(1);
               }}
             >
               <SelectTrigger className="h-7 w-[70px] bg-background border-border">
@@ -1199,42 +1210,43 @@ export function LeadsPage() {
           </div>
 
           <span>
-            Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+            Showing {totalElements === 0 ? 0 : startIndex + 1} to {endIndex} of {totalElements} entries
           </span>
 
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={activePage === 1}
-              className="h-8 px-2"
+              onClick={() => setPage(Math.max(1, page - 1))}
+              disabled={page <= 1 || loading}
+              className="h-8 px-2 cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
               Prev
             </Button>
 
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <Button
-                key={p}
-                variant={p === activePage ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setCurrentPage(p)}
-                className={cn(
-                  "h-8 w-8 p-0",
-                  p === activePage && "bg-primary text-primary-foreground",
-                )}
-              >
-                {p}
-              </Button>
-            ))}
+            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+              const p = i + 1;
+              return (
+                <Button
+                  key={p}
+                  variant={p === page ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setPage(p)}
+                  disabled={loading}
+                  className={cn("h-8 w-8 p-0 cursor-pointer", p === page && "bg-primary text-primary-foreground font-bold")}
+                >
+                  {p}
+                </Button>
+              );
+            })}
 
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={activePage === totalPages}
-              className="h-8 px-2"
+              onClick={() => setPage(Math.min(totalPages, page + 1))}
+              disabled={page >= totalPages || loading}
+              className="h-8 px-2 cursor-pointer"
             >
               Next
               <ChevronRight className="h-4 w-4" />
@@ -1247,8 +1259,8 @@ export function LeadsPage() {
       <BulkUploadValidationDialog
         open={bulkUploadOpen}
         onClose={() => setBulkUploadOpen(false)}
-        existingLeads={rows}
-        productCatalog={productOptions}
+        existingLeads={existingLeadsForBulk}
+        productCatalog={productCatalogNames}
         productMrpMap={productMrpMap}
         onImportLeads={handleImportBulkLeads}
       />
