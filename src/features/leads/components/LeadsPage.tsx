@@ -28,6 +28,7 @@ import {
   FilterExpandablePanel,
   FilterField,
 } from "@/components/shared";
+import { BulkUploadValidationDialog } from "./BulkUploadValidationDialog";
 import { cn } from "@/lib/utils";
 
 
@@ -305,6 +306,9 @@ export function LeadsPage() {
     return parsed.filter((x: any) => x.status !== "Converted");
   });
 
+  // Bulk Upload Preview Modal State
+  const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
+
   // Drawer Form States
   const [isOpen, setIsOpen] = useState(false);
   const [formName, setFormName] = useState("");
@@ -465,118 +469,75 @@ export function LeadsPage() {
     toast.success("Bulk Upload CSV template downloaded!");
   };
 
-  const handleBulkUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const handleImportBulkLeads = (
+    imported: {
+      customer: string;
+      phone: string;
+      address: string;
+      product: string;
+      status: "Interested" | "Quotation Shared" | "Converted" | "Not Interested" | "Follow-up";
+      followUp: string;
+      source: string;
+      dealValue: number;
+      notes: string;
+    }[]
+  ) => {
+    const newLeadItems: LeadRow[] = [];
+    const newLeadDetails: any[] = [];
+    const baseLength = rows.length;
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const text = e.target?.result as string;
-      if (!text) {
-        toast.error("Failed to read the file");
-        return;
-      }
+    imported.forEach((lead, i) => {
+      const newId = `L_BULK_${Date.now()}_${i}`;
+      const newLeadItem: LeadRow = {
+        id: newId,
+        sl: String(baseLength + newLeadItems.length + 1).padStart(2, "0"),
+        customer: lead.customer,
+        phone: lead.phone,
+        address: lead.address,
+        product: lead.product,
+        followUp: lead.followUp,
+        status: lead.status,
+        source: lead.source,
+        dealValue: lead.dealValue,
+      };
 
-      const lines = text.split("\n").map(line => line.trim()).filter(line => line.length > 0);
-      if (lines.length <= 1) {
-        toast.error("CSV file is empty or only contains headers");
-        return;
-      }
+      const newLeadDetail = {
+        id: newId,
+        customer: lead.customer,
+        phone: lead.phone,
+        address: lead.address,
+        product: lead.product,
+        followUp: lead.followUp,
+        status: lead.status,
+        source: lead.source,
+        dealValue: lead.dealValue,
+        createdDate: new Date().toISOString().split("T")[0],
+        notes: [
+          {
+            id: 1,
+            type: "system",
+            content: `Lead uploaded in bulk via CSV. Product: ${lead.product}. Source: ${lead.source}`,
+            date: new Date().toLocaleString(),
+          },
+          ...(lead.notes
+            ? [{ id: 2, type: "note", content: lead.notes, date: new Date().toLocaleString() }]
+            : []),
+        ],
+        quotations: [],
+        tasks: [],
+      };
 
-      const headers = lines[0].split(",").map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
-      
-      const customerIdx = headers.findIndex(h => h.includes("customer") || h.includes("name"));
-      const phoneIdx = headers.findIndex(h => h.includes("phone") || h.includes("mobile"));
-      const addressIdx = headers.findIndex(h => h.includes("address") || h.includes("location"));
-      const productIdx = headers.findIndex(h => h.includes("product") || h.includes("interest"));
-      const statusIdx = headers.findIndex(h => h.includes("status"));
-      const followUpIdx = headers.findIndex(h => h.includes("follow") || h.includes("date"));
+      newLeadItems.push(newLeadItem);
+      newLeadDetails.push(newLeadDetail);
+    });
 
-      if (customerIdx === -1 || phoneIdx === -1) {
-        toast.error("Invalid CSV format. CSV must contain at least 'Customer Name' and 'Phone' columns.");
-        return;
-      }
+    const updatedRows = [...rows, ...newLeadItems];
+    setRows(updatedRows);
+    localStorage.setItem("leads_list", JSON.stringify(updatedRows));
 
-      const parsedLeads: LeadRow[] = [];
-      const newLeadDetails: any[] = [];
-      const baseLength = rows.length;
-
-      for (let i = 1; i < lines.length; i++) {
-        const rowData = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(",");
-        const cleanRow = rowData.map(v => v.trim().replace(/^["']|["']$/g, ''));
-
-        const name = cleanRow[customerIdx] || "";
-        const phone = cleanRow[phoneIdx] || "";
-        if (!name || !phone) continue;
-
-        const address = addressIdx !== -1 ? cleanRow[addressIdx] || "Not provided" : "Not provided";
-        const product = productIdx !== -1 ? cleanRow[productIdx] || "Aqua Peral Copper RO+CAA" : "Aqua Peral Copper RO+CAA";
-        
-        let status: LeadRow["status"] = "Interested";
-        if (statusIdx !== -1 && cleanRow[statusIdx]) {
-          const rawStatus = cleanRow[statusIdx].toLowerCase();
-          if (rawStatus.includes("share") || rawStatus.includes("quotation")) status = "Quotation Shared";
-          else if (rawStatus.includes("follow")) status = "Follow-up";
-          else if (rawStatus.includes("convert")) status = "Converted";
-          else if (rawStatus.includes("not")) status = "Not Interested";
-        }
-
-        const followUp = followUpIdx !== -1 ? cleanRow[followUpIdx] || new Date().toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
-
-        const newId = `L_BULK_${Date.now()}_${i}`;
-        const newLeadItem: LeadRow = {
-          id: newId,
-          sl: String(baseLength + parsedLeads.length + 1).padStart(2, "0"),
-          customer: name,
-          phone: phone,
-          address: address,
-          product: product,
-          followUp: followUp,
-          status: status
-        };
-
-        const newLeadDetail = {
-          id: newId,
-          customer: name,
-          phone: phone,
-          address: address,
-          product: product,
-          followUp: followUp,
-          status: status,
-          source: "Bulk CSV Upload",
-          dealValue: 20000,
-          createdDate: new Date().toISOString().split("T")[0],
-          notes: [{ id: 1, type: "system", content: `Lead uploaded in bulk via CSV. Product: ${product}`, date: new Date().toLocaleString() }],
-          quotations: [],
-          tasks: [],
-        };
-
-        parsedLeads.push(newLeadItem);
-        newLeadDetails.push(newLeadDetail);
-      }
-
-      if (parsedLeads.length === 0) {
-        toast.error("No valid leads found to import.");
-        return;
-      }
-
-      const updatedRows = [...rows, ...parsedLeads];
-      setRows(updatedRows);
-      localStorage.setItem("leads_list", JSON.stringify(updatedRows));
-      
-      newLeadDetails.forEach(detail => {
-        localStorage.setItem(`lead_${detail.id}`, JSON.stringify(detail));
-      });
-
-      event.target.value = "";
-      toast.success(`Successfully uploaded and imported ${parsedLeads.length} leads in bulk!`);
-    };
-
-    reader.onerror = () => {
-      toast.error("Error reading CSV file.");
-    };
-
-    reader.readAsText(file);
+    newLeadDetails.forEach((detail) => {
+      localStorage.setItem(`lead_${detail.id}`, JSON.stringify(detail));
+    });
   };
 
   const today = new Date();
@@ -682,19 +643,30 @@ export function LeadsPage() {
     <AppShell
       title="Leads Management"
       actions={
-        <AddDrawer
-          title="Add New Lead"
-          open={isOpen}
-          onOpenChange={setIsOpen}
-          onSave={handleSaveLead}
-          onCancel={handleCancelLead}
-          trigger={
-            <Button size="sm" onClick={() => setIsOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Add Lead
-            </Button>
-          }
-        >
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setBulkUploadOpen(true)}
+            className="h-8 gap-1.5 cursor-pointer bg-background hover:bg-accent border-border"
+          >
+            <Upload className="h-4 w-4 text-primary" />
+            <span>Bulk Upload</span>
+          </Button>
+
+          <AddDrawer
+            title="Add New Lead"
+            open={isOpen}
+            onOpenChange={setIsOpen}
+            onSave={handleSaveLead}
+            onCancel={handleCancelLead}
+            trigger={
+              <Button size="sm" onClick={() => setIsOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add Lead
+              </Button>
+            }
+          >
           <Field label="Customer Name" required>
             <Input 
               placeholder="Full name" 
@@ -870,6 +842,7 @@ export function LeadsPage() {
             />
           </Field>
         </AddDrawer>
+        </div>
       }
     >
       {/* Stat cards */}
@@ -948,7 +921,7 @@ export function LeadsPage() {
                   <span>Export CSV</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => document.getElementById("leads-bulk-upload-input")?.click()}
+                  onClick={() => setBulkUploadOpen(true)}
                   className="cursor-pointer gap-2 text-xs font-medium hover:bg-accent"
                 >
                   <Upload className="h-4 w-4 text-primary" />
@@ -963,15 +936,6 @@ export function LeadsPage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-
-            {/* Hidden Input for Bulk Upload */}
-            <input
-              id="leads-bulk-upload-input"
-              type="file"
-              accept=".csv"
-              onChange={handleBulkUpload}
-              className="hidden"
-            />
           </div>
         </div>
 
@@ -1278,6 +1242,16 @@ export function LeadsPage() {
           </div>
         </div>
       </Card>
+
+      {/* Bulk Upload Preview & Validation Dialog */}
+      <BulkUploadValidationDialog
+        open={bulkUploadOpen}
+        onClose={() => setBulkUploadOpen(false)}
+        existingLeads={rows}
+        productCatalog={productOptions}
+        productMrpMap={productMrpMap}
+        onImportLeads={handleImportBulkLeads}
+      />
     </AppShell>
   );
 }
