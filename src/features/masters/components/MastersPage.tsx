@@ -30,6 +30,7 @@ import {
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
   Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown,
+  ExternalLink, Sparkles, CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -185,6 +186,20 @@ const groups: MasterGroup[] = [
           ["No Budget", "Budget constraints"],
           ["No Need", "Requirement dropped"],
         ])
+      },
+      {
+        key: "lead-form",
+        name: "Lead Form Master",
+        description: "Configure whether all products or only selected products are displayed on the public quote request form",
+        icon: Sparkles,
+        kind: "generic",
+        rows: mk("LFM", [
+          ["Aqua Peral Copper RO+CAA", "Advanced active copper charger with alkaline pH balancing booster", "#3B82F6", true, { mrp: 18500, enabled: true, badge: "Best Seller" }],
+          ["Aqua Grand+ RO UV UF", "Double purification technology with active mineral retention control", "#10B981", true, { mrp: 16000, enabled: true, badge: "Popular" }],
+          ["Aqua Bliss RO+UV", "Compact wall-mount design optimal for low TDS input sources", "#F59E0B", true, { mrp: 14500, enabled: true, badge: "Eco-friendly" }],
+          ["Aqua Active Copper RO+UV", "Triple active copper charging nodes for enriched mineral health", "#8B5CF6", true, { mrp: 17500, enabled: true, badge: "New" }],
+          ["Aqua Fresh EP RO+UV", "High-capacity purification membrane for large family volumes", "#EC4899", true, { mrp: 15500, enabled: true, badge: "Heavy Duty" }],
+        ]),
       },
     ]
   },
@@ -856,7 +871,14 @@ export function MastersPage() {
                 <Upload className="h-4 w-4" />Import
               </Button>
             )}
-            {active.kind === "barcode" ? (
+            {activeKey === "lead-form" ? (
+              <Button variant="outline" size="sm" asChild className="gap-1.5 font-semibold text-xs cursor-pointer">
+                <a href="/leads/public-form" target="_blank" rel="noreferrer">
+                  <ExternalLink className="h-4 w-4 text-primary" />
+                  <span>Preview Public Form</span>
+                </a>
+              </Button>
+            ) : active.kind === "barcode" ? (
               <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
                 <Download className="h-4 w-4" />Bulk Download
               </Button>
@@ -870,6 +892,8 @@ export function MastersPage() {
           {/* Body */}
           {activeKey === "inv-tpl" ? (
             <InvoiceTemplatesVisualPanel />
+          ) : activeKey === "lead-form" ? (
+            <LeadFormMasterVisualPanel />
           ) : view === "list" ? (
             <MasterTable
               key={activeKey}
@@ -6116,6 +6140,769 @@ function InvoiceTemplatesVisualPanel() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/* ---------------- Lead Form Master Visual Panel ---------------- */
+
+const LEAD_FORM_STORAGE_KEY = "service360_lead_form_product_config";
+
+interface LeadFormProductItem {
+  id: string;
+  name: string;
+  mrp: number;
+  description: string;
+  badge: string;
+  enabled: boolean;
+  images: string[];
+  specs: Array<{ label: string; value: string }>;
+}
+
+interface LeadFormStorageConfig {
+  displayMode: "all" | "selected";
+  products: LeadFormProductItem[];
+  updatedAt: string;
+}
+
+const DEFAULT_LEAD_FORM_PRODUCTS: LeadFormProductItem[] = [
+  {
+    id: "lfp-1",
+    name: "Aqua Peral Copper RO+CAA",
+    mrp: 18500,
+    description: "Advanced active copper charger with alkaline pH balancing booster.",
+    badge: "Best Seller",
+    enabled: true,
+    images: [
+      "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80",
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV + UF + CAA" },
+      { label: "Storage Capacity", value: "8 Litres" },
+      { label: "Body Material", value: "ABS Food-Grade Plastic" },
+    ],
+  },
+  {
+    id: "lfp-2",
+    name: "Aqua Grand+ RO UV UF",
+    mrp: 16000,
+    description: "Double purification technology with active mineral retention control.",
+    badge: "Popular",
+    enabled: true,
+    images: [
+      "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80",
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV + UF" },
+      { label: "Storage Capacity", value: "9 Litres" },
+      { label: "Body Material", value: "High-Grade Engineered Plastic" },
+    ],
+  },
+  {
+    id: "lfp-3",
+    name: "Aqua Bliss RO+UV",
+    mrp: 14500,
+    description: "Compact wall-mount design optimal for low TDS input sources.",
+    badge: "Eco-friendly",
+    enabled: true,
+    images: [
+      "https://images.unsplash.com/photo-1527018601619-a508a2be00cd?w=800&auto=format&fit=crop&q=80",
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV" },
+      { label: "Storage Capacity", value: "7 Litres" },
+      { label: "Body Material", value: "ABS Food-Grade Plastic" },
+    ],
+  },
+  {
+    id: "lfp-4",
+    name: "Aqua Active Copper RO+UV",
+    mrp: 17500,
+    description: "Triple active copper charging nodes for enriched mineral health.",
+    badge: "New",
+    enabled: true,
+    images: [
+      "https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80",
+    ],
+    specs: [
+      { label: "Purification Tech", value: "RO + UV + Active Copper" },
+      { label: "Storage Capacity", value: "8 Litres" },
+      { label: "Body Material", value: "ABS Food-Grade Plastic" },
+    ],
+  },
+  {
+    id: "lfp-5",
+    name: "Aqua Fresh EP RO+UV",
+    mrp: 15500,
+    description: "High-capacity purification membrane for large family volumes.",
+    badge: "Heavy Duty",
+    enabled: true,
+    images: [
+      "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=800&auto=format&fit=crop&q=80",
+    ],
+    specs: [
+      { label: "Purification Tech", value: "Double RO + UV" },
+      { label: "Storage Capacity", value: "10 Litres" },
+      { label: "Body Material", value: "Heavy-Duty ABS Plastic" },
+    ],
+  },
+];
+
+function LeadFormMasterVisualPanel() {
+  const [displayMode, setDisplayMode] = useState<"all" | "selected">(() => {
+    if (typeof window === "undefined") return "all";
+    try {
+      const saved = localStorage.getItem(LEAD_FORM_STORAGE_KEY);
+      if (saved) {
+        const parsed: LeadFormStorageConfig = JSON.parse(saved);
+        if (parsed.displayMode) return parsed.displayMode;
+      }
+    } catch (e) {}
+    return "all";
+  });
+
+  const [products, setProducts] = useState<LeadFormProductItem[]>(() => {
+    if (typeof window === "undefined") return DEFAULT_LEAD_FORM_PRODUCTS;
+    try {
+      const saved = localStorage.getItem(LEAD_FORM_STORAGE_KEY);
+      if (saved) {
+        const parsed: LeadFormStorageConfig = JSON.parse(saved);
+        if (Array.isArray(parsed.products) && parsed.products.length > 0) {
+          return parsed.products;
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_LEAD_FORM_PRODUCTS;
+  });
+
+  const [search, setSearch] = useState("");
+  const [activeBadgeFilter, setActiveBadgeFilter] = useState("all");
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+
+  // New product dialog fields
+  const [newName, setNewName] = useState("");
+  const [newMrp, setNewMrp] = useState("");
+  const [newBadge, setNewBadge] = useState("Popular");
+  const [newDescription, setNewDescription] = useState("");
+  const [newTech, setNewTech] = useState("RO + UV");
+  const [newCapacity, setNewCapacity] = useState("8 Litres");
+
+  // Save changes to localStorage helper
+  const persistConfig = (mode: "all" | "selected", prods: LeadFormProductItem[]) => {
+    const config: LeadFormStorageConfig = {
+      displayMode: mode,
+      products: prods,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(LEAD_FORM_STORAGE_KEY, JSON.stringify(config));
+      window.dispatchEvent(new Event("storage"));
+    } catch (e) {
+      console.warn("Error saving lead form config", e);
+    }
+  };
+
+  const handleModeChange = (mode: "all" | "selected") => {
+    setDisplayMode(mode);
+    persistConfig(mode, products);
+    toast.success(
+      mode === "all"
+        ? "Display Mode updated: All products will be shown on public lead form."
+        : "Display Mode updated: Only selected products will be shown on public lead form."
+    );
+  };
+
+  const handleToggleProduct = (id: string, enabled: boolean) => {
+    const updated = products.map((p) => (p.id === id ? { ...p, enabled } : p));
+    setProducts(updated);
+    persistConfig(displayMode, updated);
+    toast.success("Updated product visibility on public lead form.");
+  };
+
+  const handleEnableAll = () => {
+    const updated = products.map((p) => ({ ...p, enabled: true }));
+    setProducts(updated);
+    persistConfig(displayMode, updated);
+    toast.success("All products enabled for public lead form.");
+  };
+
+  const handleDisableAll = () => {
+    const updated = products.map((p) => ({ ...p, enabled: false }));
+    setProducts(updated);
+    persistConfig(displayMode, updated);
+    toast.info("All products disabled for public lead form.");
+  };
+
+  const handleResetDefaults = () => {
+    setProducts(DEFAULT_LEAD_FORM_PRODUCTS);
+    setDisplayMode("all");
+    persistConfig("all", DEFAULT_LEAD_FORM_PRODUCTS);
+    toast.success("Lead form settings reset to defaults.");
+  };
+
+  const handleAddProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) {
+      toast.error("Please enter a product name");
+      return;
+    }
+    const mrpNum = Number(newMrp) || 15000;
+    const newProduct: LeadFormProductItem = {
+      id: `lfp-${Date.now()}`,
+      name: newName.trim(),
+      mrp: mrpNum,
+      description:
+        newDescription.trim() ||
+        "Advanced water purification system with multi-stage filtration technology.",
+      badge: newBadge.trim() || "New",
+      enabled: true,
+      images: [
+        "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80",
+      ],
+      specs: [
+        { label: "Purification Tech", value: newTech.trim() || "RO + UV" },
+        { label: "Storage Capacity", value: newCapacity.trim() || "8 Litres" },
+      ],
+    };
+
+    const updated = [newProduct, ...products];
+    setProducts(updated);
+    persistConfig(displayMode, updated);
+    setAddDialogOpen(false);
+    setNewName("");
+    setNewMrp("");
+    setNewDescription("");
+    toast.success(`Product "${newProduct.name}" added to Lead Form Master.`);
+  };
+
+  const handleDeleteProduct = (id: string, name: string) => {
+    const updated = products.filter((p) => p.id !== id);
+    setProducts(updated);
+    persistConfig(displayMode, updated);
+    toast.info(`Product "${name}" removed.`);
+  };
+
+  const enabledCount = products.filter((p) => p.enabled).length;
+
+  const filteredProducts = products.filter((p) => {
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const matchesSearch =
+        p.name.toLowerCase().includes(q) ||
+        p.badge.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q);
+      if (!matchesSearch) return false;
+    }
+    if (activeBadgeFilter === "enabled") return p.enabled;
+    if (activeBadgeFilter === "disabled") return !p.enabled;
+    return true;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header Overview Card */}
+      <div className="bg-card border rounded-2xl p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <h2 className="text-lg font-bold text-foreground tracking-tight">
+                Public Lead Form Product Display Master
+              </h2>
+            </div>
+            <p className="text-xs text-muted-foreground max-w-2xl">
+              Control which water purifier models are shown to public visitors requesting a quote on{" "}
+              <code className="bg-muted px-1.5 py-0.5 rounded text-foreground font-mono">/leads/public-form</code>.
+              Choose between showing all active catalog items or selectively handpicking enabled models.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline" size="sm" asChild className="gap-1.5 font-bold text-xs h-9 cursor-pointer">
+              <a href="/leads/public-form" target="_blank" rel="noreferrer">
+                <ExternalLink className="h-3.5 w-3.5 text-primary" />
+                <span>Open Public Form</span>
+              </a>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                persistConfig(displayMode, products);
+                toast.success("Lead form product configuration saved successfully!");
+              }}
+              className="gap-1.5 font-bold text-xs h-9 cursor-pointer shadow-xs"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Save Settings</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Stats Badges */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-border/60">
+          <div className="rounded-xl border bg-muted/30 p-3 flex items-center justify-between">
+            <span className="text-xs text-muted-foreground font-medium">Total Products</span>
+            <span className="text-sm font-extrabold text-foreground">{products.length} Models</span>
+          </div>
+
+          <div className="rounded-xl border bg-muted/30 p-3 flex items-center justify-between">
+            <span className="text-xs text-muted-foreground font-medium">Enabled on Form</span>
+            <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+              {displayMode === "all" ? `${products.length} (All Visible)` : `${enabledCount} Selected`}
+            </span>
+          </div>
+
+          <div className="rounded-xl border bg-muted/30 p-3 flex items-center justify-between">
+            <span className="text-xs text-muted-foreground font-medium">Active Policy</span>
+            <Badge
+              variant={displayMode === "all" ? "default" : "secondary"}
+              className="text-[11px] font-bold"
+            >
+              {displayMode === "all" ? "Display All" : "Selected Only"}
+            </Badge>
+          </div>
+        </div>
+      </div>
+
+      {/* Mode Selection Cards: All vs Selected */}
+      <div className="space-y-2">
+        <label className="text-xs font-bold text-foreground uppercase tracking-wider block">
+          Step 1: Choose Public Form Display Policy
+        </label>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Card 1: Display All Products */}
+          <div
+            onClick={() => handleModeChange("all")}
+            className={cn(
+              "relative rounded-xl border p-4 cursor-pointer transition-all duration-150 flex flex-col justify-between gap-3 shadow-xs",
+              displayMode === "all"
+                ? "bg-primary/5 border-primary ring-2 ring-primary/20 shadow-sm"
+                : "bg-card border-border hover:border-primary/40 hover:bg-muted/30"
+            )}
+          >
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={cn(
+                    "h-9 w-9 rounded-lg flex items-center justify-center transition-colors",
+                    displayMode === "all"
+                      ? "bg-primary text-primary-foreground font-bold"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  <Globe className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-foreground">Display All Products</h4>
+                  <p className="text-[11px] text-muted-foreground font-medium mt-0.5">
+                    Show all {products.length} models in the public dropdown
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className={cn(
+                  "h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
+                  displayMode === "all"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-muted-foreground/30 bg-transparent"
+                )}
+              >
+                {displayMode === "all" && <Check className="h-3 w-3 stroke-[3]" />}
+              </div>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Every active water purifier model in the catalog is automatically visible to visitors
+              on the public lead quote request form. Recommended when you want to maximize customer
+              selection options.
+            </p>
+
+            <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px] font-semibold">
+              <span className="text-muted-foreground">Status:</span>
+              <span className={displayMode === "all" ? "text-primary font-bold" : "text-muted-foreground"}>
+                {displayMode === "all" ? "✓ Currently Active" : "Click to Activate"}
+              </span>
+            </div>
+          </div>
+
+          {/* Card 2: Display Selected Products */}
+          <div
+            onClick={() => handleModeChange("selected")}
+            className={cn(
+              "relative rounded-xl border p-4 cursor-pointer transition-all duration-150 flex flex-col justify-between gap-3 shadow-xs",
+              displayMode === "selected"
+                ? "bg-primary/5 border-primary ring-2 ring-primary/20 shadow-sm"
+                : "bg-card border-border hover:border-primary/40 hover:bg-muted/30"
+            )}
+          >
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={cn(
+                    "h-9 w-9 rounded-lg flex items-center justify-center transition-colors",
+                    displayMode === "selected"
+                      ? "bg-primary text-primary-foreground font-bold"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-foreground">Display Selected Products Only</h4>
+                  <p className="text-[11px] text-muted-foreground font-medium mt-0.5">
+                    Filter dropdown to {enabledCount} enabled item(s) below
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className={cn(
+                  "h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
+                  displayMode === "selected"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-muted-foreground/30 bg-transparent"
+                )}
+              >
+                {displayMode === "selected" && <Check className="h-3 w-3 stroke-[3]" />}
+              </div>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Only explicitly toggled models below will appear in the public form. Perfect for
+              promoting specific featured models, managing out-of-stock items, or tailoring campaigns.
+            </p>
+
+            <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px] font-semibold">
+              <span className="text-muted-foreground">Status:</span>
+              <span
+                className={
+                  displayMode === "selected" ? "text-primary font-bold" : "text-muted-foreground"
+                }
+              >
+                {displayMode === "selected" ? "✓ Currently Active" : "Click to Activate"}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Step 2: Product Visibility Controls & Table */}
+      <div className="bg-card border rounded-2xl p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">
+              Step 2: Manage Products & Visibility Toggles
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {displayMode === "all"
+                ? "All products are visible under current 'Display All' mode. You can toggle switches below to prepare a custom selection."
+                : `Currently displaying ${enabledCount} of ${products.length} products on the public lead form.`}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleEnableAll}
+              className="h-8 text-xs font-semibold cursor-pointer"
+            >
+              Enable All
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDisableAll}
+              className="h-8 text-xs font-semibold cursor-pointer"
+            >
+              Disable All
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleResetDefaults}
+              className="h-8 text-xs font-semibold cursor-pointer"
+            >
+              Reset
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setAddDialogOpen(true)}
+              className="h-8 text-xs font-bold gap-1 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Product Model
+            </Button>
+          </div>
+        </div>
+
+        {/* Search & Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/60">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              placeholder="Search product model by name, tech or badge..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 pl-8 text-xs bg-background"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {[
+              { label: `All (${products.length})`, value: "all" },
+              { label: `Enabled (${enabledCount})`, value: "enabled" },
+              { label: `Disabled (${products.length - enabledCount})`, value: "disabled" },
+            ].map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => setActiveBadgeFilter(f.value)}
+                className={cn(
+                  "px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer border",
+                  activeBadgeFilter === f.value
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-muted/40 text-muted-foreground hover:bg-muted border-border"
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Product Rows Table */}
+        <div className="rounded-xl border overflow-hidden">
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="bg-muted/50 border-b text-left text-muted-foreground font-bold">
+                <th className="p-3 w-32">Form Status</th>
+                <th className="p-3">Product Model</th>
+                <th className="p-3 hidden md:table-cell">Specifications</th>
+                <th className="p-3">Catalog MRP</th>
+                <th className="p-3">Badge</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {filteredProducts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-muted-foreground italic">
+                    No products found matching &ldquo;{search}&rdquo;.
+                  </td>
+                </tr>
+              ) : (
+                filteredProducts.map((p) => {
+                  const isVisibleOnForm = displayMode === "all" || p.enabled;
+                  return (
+                    <tr
+                      key={p.id}
+                      className={cn(
+                        "hover:bg-muted/30 transition-colors",
+                        !p.enabled && displayMode === "selected" && "opacity-60 bg-muted/10"
+                      )}
+                    >
+                      {/* Toggle Column */}
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={p.enabled}
+                            onCheckedChange={(checked) => handleToggleProduct(p.id, checked)}
+                            className="cursor-pointer"
+                          />
+                          <span
+                            className={cn(
+                              "text-[11px] font-bold",
+                              p.enabled ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
+                            )}
+                          >
+                            {p.enabled ? "Visible" : "Hidden"}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Product Name & Details */}
+                      <td className="p-3">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-lg overflow-hidden border bg-background shrink-0 shadow-2xs">
+                            <img
+                              src={p.images[0] || "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200"}
+                              alt={p.name}
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-foreground text-xs flex items-center gap-1.5">
+                              <span>{p.name}</span>
+                              {isVisibleOnForm && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 font-semibold border border-emerald-500/20">
+                                  Live on Form
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground line-clamp-1 max-w-md">
+                              {p.description}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Specs */}
+                      <td className="p-3 hidden md:table-cell">
+                        <div className="text-[11px] text-muted-foreground space-y-0.5">
+                          {p.specs?.slice(0, 2).map((s, idx) => (
+                            <div key={idx} className="flex gap-1.5">
+                              <span className="font-semibold text-foreground">{s.label}:</span>
+                              <span>{s.value}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+
+                      {/* MRP */}
+                      <td className="p-3">
+                        <span className="font-mono font-bold text-foreground text-xs">
+                          ₹{p.mrp.toLocaleString("en-IN")}
+                        </span>
+                      </td>
+
+                      {/* Badge */}
+                      <td className="p-3">
+                        {p.badge && (
+                          <Badge variant="outline" className="text-[10px] font-bold">
+                            {p.badge}
+                          </Badge>
+                        )}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="p-3 text-right">
+                        {p.id.startsWith("lfp-") && !DEFAULT_LEAD_FORM_PRODUCTS.some((d) => d.id === p.id) ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteProduct(p.id, p.name)}
+                            className="h-7 w-7 text-destructive hover:bg-destructive/10 cursor-pointer"
+                            title="Delete custom model"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground font-mono">System</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add New Product Dialog */}
+      <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Plus className="h-4 w-4 text-primary" />
+              Add Product Model to Lead Form
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Add a new water purifier model with specifications and catalog MRP for the public form.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleAddProduct} className="space-y-3.5 py-2">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-foreground">Product Model Name *</label>
+              <Input
+                placeholder="e.g. Aqua Prime Alkaline RO+UV"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="h-9 text-xs"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Catalog MRP (₹) *</label>
+                <Input
+                  type="number"
+                  placeholder="e.g. 17500"
+                  value={newMrp}
+                  onChange={(e) => setNewMrp(e.target.value)}
+                  className="h-9 text-xs font-mono font-bold"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Badge Tag</label>
+                <Input
+                  placeholder="e.g. Best Seller, New"
+                  value={newBadge}
+                  onChange={(e) => setNewBadge(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Purification Tech</label>
+                <Input
+                  placeholder="e.g. RO + UV + Alkaline"
+                  value={newTech}
+                  onChange={(e) => setNewTech(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Storage Capacity</label>
+                <Input
+                  placeholder="e.g. 9 Litres"
+                  value={newCapacity}
+                  onChange={(e) => setNewCapacity(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-foreground">Short Description</label>
+              <Textarea
+                placeholder="Key benefits and feature highlights..."
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                rows={2}
+                className="text-xs resize-none"
+              />
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAddDialogOpen(false)}
+                className="h-8 text-xs cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" className="h-8 text-xs font-bold gap-1 cursor-pointer">
+                <Plus className="h-3.5 w-3.5" />
+                Add Model
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
