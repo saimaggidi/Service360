@@ -26,8 +26,12 @@ export function useLeads(initialParams?: LeadQueryParams) {
   const [error, setError] = useState<string | null>(null);
 
   // Pagination state
-  const [page, setPage] = useState(initialParams?.pageOffset ?? 1);
-  const [pageSize, setPageSize] = useState(initialParams?.pageSize ?? 10);
+  const [page, setPage] = useState(
+    initialParams?.page ?? (initialParams?.pageOffset !== undefined ? initialParams.pageOffset + 1 : 1)
+  );
+  const [pageSize, setPageSize] = useState(
+    initialParams?.limit ?? initialParams?.pageSize ?? 10
+  );
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
 
@@ -61,47 +65,56 @@ export function useLeads(initialParams?: LeadQueryParams) {
         mastersService.list("products", { limit: 100, isActive: true }),
       ]);
 
+      const parseMasterRecords = (value: unknown): Array<Record<string, unknown>> => {
+        if (Array.isArray(value)) return value as Array<Record<string, unknown>>;
+        if (value && typeof value === "object" && "data" in value && Array.isArray((value as { data: unknown[] }).data)) {
+          return (value as { data: Array<Record<string, unknown>> }).data;
+        }
+        return [];
+      };
+
       if (sourcesRes.status === "fulfilled") {
-        const raw = Array.isArray(sourcesRes.value)
-          ? sourcesRes.value
-          : (sourcesRes.value as any)?.data || [];
-        const mapped = raw.map((r: any) => ({
-          id: r.leadSourceId || r.id || r._id || r.code || r.name,
-          name: r.name || r.sourceName || r.code,
-          code: r.code,
-          color: r.color,
+        const raw = parseMasterRecords(sourcesRes.value);
+        const mapped = raw.map((r) => ({
+          id: String(r.leadSourceId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || r.sourceName || r.code || ""),
+          code: typeof r.code === "string" ? r.code : undefined,
+          color: typeof r.color === "string" ? r.color : undefined,
         }));
         if (mapped.length > 0) setSources(mapped);
       }
 
       if (statusesRes.status === "fulfilled") {
-        const raw = Array.isArray(statusesRes.value)
-          ? statusesRes.value
-          : (statusesRes.value as any)?.data || [];
-        const mapped = raw.map((r: any) => ({
-          id: r.leadStatusId || r.id || r._id || r.code || r.name,
-          name: r.name || r.statusName || r.code,
-          code: r.code,
-          color: r.color || (r.code === "CONV" ? "#10B981" : r.code === "LOST" ? "#EF4444" : "#3B82F6"),
+        const raw = parseMasterRecords(statusesRes.value);
+        const mapped = raw.map((r) => ({
+          id: String(r.leadStatusId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || r.statusName || r.code || ""),
+          code: typeof r.code === "string" ? r.code : undefined,
+          color:
+            typeof r.color === "string"
+              ? r.color
+              : r.code === "CONV"
+              ? "#10B981"
+              : r.code === "LOST"
+              ? "#EF4444"
+              : "#3B82F6",
         }));
         if (mapped.length > 0) setStatuses(mapped);
       }
 
       if (productsRes.status === "fulfilled") {
-        const raw = Array.isArray(productsRes.value)
-          ? productsRes.value
-          : (productsRes.value as any)?.data || [];
-        const mapped = raw.map((r: any) => ({
-          id: r.productId || r.id || r._id || r.code || r.name,
-          name: r.name || r.productName || r.code,
-          code: r.code,
-          mrp: r.mrp || r.price || r.sellPrice || 24000,
-          price: r.sellPrice || r.price || 24000,
+        const raw = parseMasterRecords(productsRes.value);
+        const mapped = raw.map((r) => ({
+          id: String(r.productId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || r.productName || r.code || ""),
+          code: typeof r.code === "string" ? r.code : undefined,
+          mrp: Number(r.mrp || r.price || r.sellPrice || 24000),
+          price: Number(r.sellPrice || r.price || 24000),
         }));
         if (mapped.length > 0) setProducts(mapped);
       }
       mastersLoadedRef.current = true;
-    } catch (err) {
+    } catch (err: unknown) {
       console.warn("[useLeads] Failed to load masters on demand:", err);
     } finally {
       setLoadingMasters(false);
@@ -165,8 +178,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
         const [leadsRes, statsRes] = await Promise.allSettled([
           leadService.getLeads(
             {
-              pageOffset: Math.max(0, page - 1),
-              pageSize,
+              page,
+              limit: pageSize,
               search: search.trim() || undefined,
               statusId: statusFilter !== "all" ? statusFilter : undefined,
               sourceId: sourceFilter !== "all" ? sourceFilter : undefined,
@@ -195,9 +208,10 @@ export function useLeads(initialParams?: LeadQueryParams) {
         } else if (statsRes.reason?.name !== "AbortError") {
           console.warn("[useLeads] Error fetching lead stats:", statsRes.reason);
         }
-      } catch (err: any) {
-        if (err.name !== "AbortError") {
-          const message = err?.message || "Failed to load leads from server";
+      } catch (err: unknown) {
+        const errorObj = err instanceof Error ? err : new Error(String(err));
+        if (errorObj.name !== "AbortError") {
+          const message = errorObj.message || "Failed to load leads from server";
           setError(message);
           console.error("[useLeads] Error fetching leads:", err);
         }
@@ -226,8 +240,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
       // Refetch page
       fetchLeads(true);
       return created;
-    } catch (err: any) {
-      const message = err?.message || "Failed to create lead";
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to create lead";
       toast.error(message);
       throw err;
     }
@@ -239,8 +253,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
       await leadService.deleteLead(id);
       toast.success("Lead removed successfully");
       fetchLeads(true);
-    } catch (err: any) {
-      const message = err?.message || "Failed to delete lead";
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to delete lead";
       toast.error(message);
       throw err;
     }
@@ -256,6 +270,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
     setPage,
     pageSize,
     setPageSize,
+    limit: pageSize,
+    setLimit: setPageSize,
     totalPages,
     totalElements,
     search,

@@ -90,9 +90,10 @@ function MultiSelectProducts({
 }: {
   selectedIds: string[];
   onChange: (ids: string[]) => void;
-  options: Array<{ id: string; name: string; mrp?: number; price?: number }>;
+  options: Array<{ id: string; name: string; mrp?: number; price?: number; code?: string }>;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const toggleOption = (id: string) => {
     if (selectedIds.includes(id)) {
@@ -102,6 +103,16 @@ function MultiSelectProducts({
     }
   };
 
+  const filteredOptions = useMemo(() => {
+    if (!searchQuery.trim()) return options;
+    const q = searchQuery.toLowerCase().trim();
+    return options.filter(
+      (o) =>
+        o.name.toLowerCase().includes(q) ||
+        (o.code && o.code.toLowerCase().includes(q))
+    );
+  }, [options, searchQuery]);
+
   const selectedNames = options
     .filter((o) => selectedIds.includes(o.id))
     .map((o) => o.name);
@@ -110,7 +121,10 @@ function MultiSelectProducts({
     <div className="relative">
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          setIsOpen(!isOpen);
+          if (isOpen) setSearchQuery("");
+        }}
         className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-left cursor-pointer"
       >
         <span className="truncate">
@@ -120,38 +134,103 @@ function MultiSelectProducts({
             ? selectedNames.join(", ")
             : `${selectedNames.length} Products Selected`}
         </span>
-        <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+        <ChevronDown className={cn("h-4 w-4 opacity-50 shrink-0 transition-transform duration-200", isOpen && "rotate-180")} />
       </button>
 
       {isOpen && (
         <>
-          <div className="fixed inset-0 z-30" onClick={() => setIsOpen(false)} />
-          <div className="absolute z-40 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md animate-in fade-in-50 slide-in-from-top-1 duration-100">
-            {options.map((option) => {
-              const isChecked = selectedIds.includes(option.id);
-              return (
-                <div
-                  key={option.id}
-                  onClick={() => toggleOption(option.id)}
-                  className="relative flex w-full cursor-pointer select-none items-center justify-between rounded-sm py-2 pl-8 pr-3 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+          <div
+            className="fixed inset-0 z-30"
+            onClick={() => {
+              setIsOpen(false);
+              setSearchQuery("");
+            }}
+          />
+          <div className="absolute z-40 mt-1 max-h-72 w-full rounded-md border bg-popover text-popover-foreground shadow-lg animate-in fade-in-50 slide-in-from-top-1 duration-100 flex flex-col overflow-hidden">
+            {/* Search input placed directly at the top of the dropdown list */}
+            <div className="p-2 border-b bg-popover shrink-0">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  autoFocus
+                  type="text"
+                  placeholder="Type to search products..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-8 pr-7 h-8 text-xs bg-background"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2 top-2 text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
+                    title="Clear search"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div className="flex items-center justify-between px-2.5 py-1 text-[11px] bg-muted/60 border-b text-muted-foreground shrink-0">
+                <span>{selectedIds.length} selected</span>
+                <button
+                  type="button"
+                  onClick={() => onChange([])}
+                  className="text-primary hover:underline font-semibold cursor-pointer"
                 >
-                  <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      readOnly
-                      className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
-                    />
-                  </span>
-                  <span className="font-medium text-foreground">{option.name}</span>
-                  {(option.mrp || option.price) && (
-                    <span className="text-xs text-muted-foreground font-semibold">
-                      ₹{(option.mrp || option.price || 0).toLocaleString("en-IN")}
-                    </span>
-                  )}
+                  Clear all
+                </button>
+              </div>
+            )}
+
+            {/* Scrollable list */}
+            <div className="max-h-52 overflow-y-auto p-1 space-y-0.5">
+              {filteredOptions.length === 0 ? (
+                <div className="py-4 text-center text-xs text-muted-foreground italic">
+                  No products found matching &ldquo;{searchQuery}&rdquo;
                 </div>
-              );
-            })}
+              ) : (
+                filteredOptions.map((option) => {
+                  const isChecked = selectedIds.includes(option.id);
+                  return (
+                    <div
+                      key={option.id}
+                      onClick={() => toggleOption(option.id)}
+                      className={cn(
+                        "relative flex w-full cursor-pointer select-none items-center justify-between rounded-sm py-2 pl-8 pr-3 text-xs outline-none transition-colors",
+                        isChecked
+                          ? "bg-primary/10 text-primary font-medium"
+                          : "hover:bg-accent hover:text-accent-foreground text-foreground"
+                      )}
+                    >
+                      <span className="absolute left-2.5 flex h-3.5 w-3.5 items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          readOnly
+                          className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                        />
+                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0 pr-2">
+                        <span className="font-medium truncate">{option.name}</span>
+                        {option.code && (
+                          <span className="text-[9px] px-1 py-0.2 rounded bg-muted text-muted-foreground font-mono shrink-0">
+                            {option.code}
+                          </span>
+                        )}
+                      </div>
+                      {(option.mrp || option.price) && (
+                        <span className="text-[11px] text-muted-foreground font-semibold font-mono shrink-0">
+                          ₹{(option.mrp || option.price || 0).toLocaleString("en-IN")}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </>
       )}

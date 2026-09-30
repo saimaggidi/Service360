@@ -63,9 +63,15 @@ export interface LeadApiItem {
 export interface LeadListApiResponse {
   totalPages: number;
   totalElements: number;
-  pageOffset: number;
-  pageSize: number;
+  total?: number;
+  page?: number;
+  limit?: number;
+  pageOffset?: number;
+  pageSize?: number;
   data: LeadApiItem[];
+  items?: LeadApiItem[];
+  rows?: LeadApiItem[];
+  leads?: LeadApiItem[];
 }
 
 export interface LeadStatusCount {
@@ -80,7 +86,168 @@ export interface LeadStatsApiResponse {
   missedFollowUps: number;
 }
 
+export interface LeadProductDetail {
+  id?: string;
+  productId: string;
+  productName?: string;
+  productCode?: string;
+  quantity: number;
+  unitMrp?: number;
+  lineMrp?: number;
+}
+
+export interface AddLeadProductInput {
+  productId: string;
+  quantity: number;
+}
+
+export interface UpdateLeadProductInput {
+  quantity: number;
+}
+
+export interface LeadFollowUpItem {
+  id: string;
+  followUpTypeId?: string;
+  followUpTypeName?: string;
+  scheduledAt: number;
+  status?: string;
+  callHappened?: boolean;
+  followUpResultId?: string;
+  followUpResultName?: string;
+  outcomeNotes?: string;
+  completedAt?: number;
+  createdAt?: number;
+}
+
+export interface ScheduleFollowUpInput {
+  scheduledAt: number; // Unix seconds
+  followUpTypeId?: string;
+}
+
+export interface RescheduleFollowUpInput {
+  scheduledAt: number; // Unix seconds
+}
+
+export interface FollowUpOutcomeInput {
+  callHappened?: boolean;
+  followUpResultId?: string;
+  outcomeNotes?: string;
+  newStatusId?: string;
+  lostReasonId?: string;
+}
+
+export interface AddLeadNoteInput {
+  note: string;
+}
+
+export type LeadLogType =
+  | "system"
+  | "note"
+  | "call"
+  | "status_change"
+  | "product_change"
+  | "deal_value_change"
+  | "quotation"
+  | "follow_up"
+  | "conversion";
+
+export interface LeadLogsQueryParams {
+  page?: number;
+  limit?: number;
+  logType?: LeadLogType | string;
+}
+
+export interface LeadLogsApiResponse {
+  totalPages: number;
+  totalElements: number;
+  pageOffset: number;
+  pageSize: number;
+  data: LeadLogItem[];
+}
+
+export interface LeadLogItem {
+  id: string;
+  logType?: string;
+  message: string;
+  metadata?: Record<string, unknown>;
+  performedBy?: string;
+  createdAt?: number;
+}
+
+export interface LeadQuotationItem {
+  id?: string;
+  quotationNumber?: string;
+  amount?: number;
+  totalAmount?: number;
+  date?: string;
+  createdAt?: number | string;
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface LeadValueAdjustment {
+  id: string;
+  catalogMrp?: number;
+  previousValue?: number;
+  newValue?: number;
+  discountPercent?: number;
+  reason?: string;
+  note?: string;
+  createdBy?: string;
+  createdAt?: number;
+}
+
+export interface CreateValueAdjustmentInput {
+  newValue: number;
+  reason?: string;
+  note?: string;
+}
+
+export interface LeadDetailApiResponse {
+  id: string;
+  _id?: string;
+  leadId?: string;
+  code?: string;
+  customerName: string;
+  name?: string;
+  phone: string;
+  contactPhone?: string;
+  email?: string;
+  address: string;
+  location?: string;
+  source?: LeadSourceObj;
+  leadSourceId?: string;
+  sourceName?: string;
+  referrerName?: string;
+  referrerPhone?: string;
+  status?: LeadStatusObj;
+  leadStatusId?: string;
+  statusName?: string;
+  statusColor?: string;
+  lostReasonId?: string;
+  assignedTo?: string;
+  priorityId?: string;
+  catalogMrp?: number;
+  estimatedValue?: number;
+  initialNote?: string;
+  nextFollowUpAt?: number;
+  convertedCustomerId?: string;
+  convertedAt?: number;
+  origin?: string;
+  products?: LeadProductDetail[];
+  productIds?: string[];
+  openFollowUp?: LeadFollowUpItem;
+  followUps?: LeadFollowUpItem[];
+  logs?: LeadLogItem[];
+  quotations?: Array<LeadQuotationItem | string>;
+  valueAdjustments?: LeadValueAdjustment[];
+  createdAt?: number;
+  updatedAt?: number;
+}
+
 export interface LeadQueryParams {
+  page?: number;
+  limit?: number;
   pageOffset?: number;
   pageSize?: number;
   search?: string;

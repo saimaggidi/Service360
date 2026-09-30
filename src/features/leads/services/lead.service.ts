@@ -1,14 +1,25 @@
 import { apiClient } from "@/services/api/api-client";
 import type {
   LeadApiItem,
+  LeadDetailApiResponse,
   LeadListApiResponse,
   LeadStatsApiResponse,
   CreateLeadInput,
   LeadQueryParams,
+  AddLeadProductInput,
+  UpdateLeadProductInput,
+  ScheduleFollowUpInput,
+  RescheduleFollowUpInput,
+  FollowUpOutcomeInput,
+  AddLeadNoteInput,
+  LeadLogsQueryParams,
+  LeadLogsApiResponse,
+  CreateValueAdjustmentInput,
 } from "@/types/lead.types";
 
 class LeadService {
   private inMemoryCache: LeadApiItem[] = [];
+  private inFlightLeadDetailRequests = new Map<string, Promise<LeadDetailApiResponse>>();
 
   public getCachedLeads(): LeadApiItem[] {
     if (this.inMemoryCache.length > 0) return this.inMemoryCache;
@@ -37,8 +48,24 @@ class LeadService {
     const queryParams: Record<string, string | number | undefined> = {};
 
     if (params) {
-      if (params.pageOffset !== undefined) queryParams.pageOffset = params.pageOffset;
-      if (params.pageSize !== undefined) queryParams.pageSize = params.pageSize;
+      // Send page and limit in query parameters
+      const page =
+        params.page !== undefined
+          ? params.page
+          : params.pageOffset !== undefined
+          ? params.pageOffset + 1
+          : 1;
+
+      const limit =
+        params.limit !== undefined
+          ? params.limit
+          : params.pageSize !== undefined
+          ? params.pageSize
+          : 10;
+
+      queryParams.page = page;
+      queryParams.limit = limit;
+
       if (params.search?.trim()) queryParams.search = params.search.trim();
       if (params.statusId && params.statusId !== "all") queryParams.statusId = params.statusId;
       if (params.sourceId && params.sourceId !== "all") queryParams.sourceId = params.sourceId;
@@ -59,30 +86,48 @@ class LeadService {
 
       // Normalize response structure
       let result: LeadListApiResponse;
+      const requestedPage = (queryParams.page as number) || 1;
+      const requestedLimit = (queryParams.limit as number) || 10;
 
       if (Array.isArray(response)) {
         result = {
           totalPages: 1,
           totalElements: response.length,
-          pageOffset: params?.pageOffset || 0,
-          pageSize: params?.pageSize || response.length,
+          page: 1,
+          limit: response.length,
+          pageOffset: 0,
+          pageSize: response.length,
           data: response,
         };
-      } else if (response && Array.isArray((response as any).data)) {
+      } else if (response && Array.isArray(response.data)) {
+        const total = response.totalElements ?? response.total ?? response.data.length;
+        const limit = response.limit ?? response.pageSize ?? requestedLimit;
+        const page = response.page ?? (response.pageOffset !== undefined ? response.pageOffset + 1 : requestedPage);
+        const totalPages = response.totalPages ?? Math.max(1, Math.ceil(total / (limit || 10)));
+
         result = {
-          totalPages: response.totalPages ?? Math.ceil(((response.totalElements ?? response.data.length) / (response.pageSize || 10))),
-          totalElements: response.totalElements ?? response.data.length,
-          pageOffset: response.pageOffset ?? (params?.pageOffset || 0),
-          pageSize: response.pageSize ?? (params?.pageSize || 10),
+          totalPages,
+          totalElements: total,
+          page,
+          limit,
+          pageOffset: Math.max(0, page - 1),
+          pageSize: limit,
           data: response.data,
         };
       } else {
-        const rawData = (response as any)?.items || (response as any)?.rows || [];
+        const rawData = response?.items || response?.rows || response?.leads || [];
+        const total = response?.totalElements ?? response?.total ?? rawData.length;
+        const limit = response?.limit ?? response?.pageSize ?? (rawData.length || requestedLimit);
+        const page = response?.page ?? requestedPage;
+        const totalPages = response?.totalPages ?? Math.max(1, Math.ceil(total / (limit || 10)));
+
         result = {
-          totalPages: 1,
-          totalElements: rawData.length,
-          pageOffset: 0,
-          pageSize: rawData.length || 10,
+          totalPages,
+          totalElements: total,
+          page,
+          limit,
+          pageOffset: Math.max(0, page - 1),
+          pageSize: limit,
           data: rawData,
         };
       }
@@ -129,12 +174,7 @@ class LeadService {
         "/api/leads",
         payload
       );
-
-      if (response && typeof response === "object" && "data" in response && (response as any).data) {
-        return (response as any).data as LeadApiItem;
-      }
-
-      return response as LeadApiItem;
+      return this.unwrap<LeadApiItem>(response);
     } catch (error) {
       console.error("[LeadService] Error creating lead via POST /api/leads:", error);
       throw error;
@@ -144,19 +184,79 @@ class LeadService {
   /**
    * GET /api/leads/{id}
    */
-  public async getLeadById(id: string): Promise<LeadApiItem> {
-    try {
-      const response = await apiClient.get<LeadApiItem | { success: boolean; data: LeadApiItem }>(
-        `/api/leads/${encodeURIComponent(id)}`
-      );
+  public async getLeadById(
+    id: string,
+    options?: { signal?: AbortSignal; forceFresh?: boolean }
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
 
-      if (response && typeof response === "object" && "data" in response && (response as any).data) {
-        return (response as any).data as LeadApiItem;
+    // Reuse in-flight request to prevent duplicate concurrent network calls
+    if (!options?.forceFresh && this.inFlightLeadDetailRequests.has(id)) {
+      return this.inFlightLeadDetailRequests.get(id)!;
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        const response = await apiClient.get<LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }>(
+          `/api/leads/${encodeURIComponent(id)}`,
+          undefined,
+          options
+        );
+        return this.unwrap<LeadDetailApiResponse>(response);
+      } catch (error) {
+        console.error(`[LeadService] Error fetching lead ${id}:`, error);
+        throw error;
+      } finally {
+        this.inFlightLeadDetailRequests.delete(id);
       }
+    })();
 
-      return response as LeadApiItem;
-    } catch (error) {
-      console.error(`[LeadService] Error fetching lead ${id}:`, error);
+    this.inFlightLeadDetailRequests.set(id, fetchPromise);
+    return fetchPromise;
+  }
+
+  /**
+   * PATCH /api/leads/{id}/status
+   * Changes the lead status (Quick status workflow or status change)
+   */
+  public async changeStatus(
+    id: string,
+    statusId: string,
+    lostReasonId?: string | null
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const payload: { statusId: string; lostReasonId?: string | null } = { statusId };
+      if (lostReasonId !== undefined) {
+        payload.lostReasonId = lostReasonId;
+      }
+      const response = await apiClient.patch<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/status`, payload);
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error changing status of lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * POST /api/leads/{id}/convert
+   */
+  public async convertLead(
+    id: string,
+    input?: { convertedCustomerId?: string; statusId?: string }
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.post<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/convert`, input || {});
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error converting lead ${id}:`, error);
       throw error;
     }
   }
@@ -164,20 +264,104 @@ class LeadService {
   /**
    * PUT /api/leads/{id}
    */
-  public async updateLead(id: string, updates: Partial<CreateLeadInput>): Promise<LeadApiItem> {
-    try {
-      const response = await apiClient.put<LeadApiItem | { success: boolean; data: LeadApiItem }>(
-        `/api/leads/${encodeURIComponent(id)}`,
-        updates
-      );
+  public async updateLead(id: string, updates: Partial<CreateLeadInput>): Promise<LeadDetailApiResponse> {
+    this.inFlightLeadDetailRequests.delete(id);
 
-      if (response && typeof response === "object" && "data" in response && (response as any).data) {
-        return (response as any).data as LeadApiItem;
+    const { leadStatusId, products, ...cleanUpdates } = updates as Record<string, unknown>;
+
+    let result: LeadDetailApiResponse | null = null;
+
+    // Status change is routed through PATCH /api/leads/{id}/status per Swagger specification
+    if (typeof leadStatusId === "string" && leadStatusId.trim()) {
+      result = await this.changeStatus(id, leadStatusId.trim());
+    }
+
+    // Profile updates are sent to PUT /api/leads/{id}
+    const hasProfileUpdates = Object.keys(cleanUpdates).length > 0;
+    if (hasProfileUpdates) {
+      try {
+        const response = await apiClient.put<LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }>(
+          `/api/leads/${encodeURIComponent(id)}`,
+          cleanUpdates
+        );
+        result = this.unwrap<LeadDetailApiResponse>(response);
+      } catch (error: unknown) {
+        console.error(`[LeadService] Error updating lead ${id}:`, error);
+        throw error;
       }
+    }
 
-      return response as LeadApiItem;
-    } catch (error) {
-      console.error(`[LeadService] Error updating lead ${id}:`, error);
+    if (result) return result;
+    return this.getLeadById(id, { forceFresh: true });
+  }
+
+  /**
+   * POST /api/leads/{id}/products
+   * Adds a product-interest line; catalog MRP is recalculated.
+   */
+  public async addProductToLead(
+    id: string,
+    input: AddLeadProductInput
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.post<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/products`, {
+        productId: input.productId,
+        quantity: Number(input.quantity) || 1,
+      });
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error adding product to lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * PUT /api/leads/{id}/products/{lineId}
+   * Changes a product-line quantity; catalog MRP is recalculated.
+   */
+  public async updateProductQuantity(
+    id: string,
+    lineId: string,
+    quantity: number
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    if (!lineId) throw new Error("Line ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.put<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/products/${encodeURIComponent(lineId)}`, {
+        quantity: Number(quantity),
+      });
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error updating product quantity ${lineId} on lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * DELETE /api/leads/{id}/products/{lineId}
+   * Removes a product-interest line; catalog MRP is recalculated.
+   */
+  public async removeProductFromLead(
+    id: string,
+    lineId: string
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    if (!lineId) throw new Error("Line ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.delete<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/products/${encodeURIComponent(lineId)}`);
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error removing product ${lineId} from lead ${id}:`, error);
       throw error;
     }
   }
@@ -186,6 +370,7 @@ class LeadService {
    * DELETE /api/leads/{id}
    */
   public async deleteLead(id: string): Promise<{ success: boolean }> {
+    this.inFlightLeadDetailRequests.delete(id);
     try {
       return await apiClient.delete<{ success: boolean }>(`/api/leads/${encodeURIComponent(id)}`);
     } catch (error) {
@@ -205,16 +390,192 @@ class LeadService {
         undefined,
         options
       );
-
-      if (response && typeof response === "object" && "data" in response && (response as any).data) {
-        return (response as any).data as LeadStatsApiResponse;
-      }
-
-      return response as LeadStatsApiResponse;
+      return this.unwrap<LeadStatsApiResponse>(response);
     } catch (error) {
       console.error("[LeadService] Error fetching /api/leads/stats:", error);
       throw error;
     }
+  }
+
+  /**
+   * POST /api/leads/{id}/follow-ups
+   * Schedules a follow-up (one open Scheduled row per lead).
+   */
+  public async scheduleFollowUp(
+    id: string,
+    input: ScheduleFollowUpInput
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.post<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/follow-ups`, {
+        scheduledAt: Number(input.scheduledAt),
+        followUpTypeId: input.followUpTypeId || undefined,
+      });
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error scheduling follow-up for lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * PUT /api/leads/{id}/follow-ups/{followUpId}
+   * Reschedules the open Scheduled follow-up.
+   */
+  public async rescheduleFollowUp(
+    id: string,
+    followUpId: string,
+    input: RescheduleFollowUpInput
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    if (!followUpId) throw new Error("Follow-up ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.put<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/follow-ups/${encodeURIComponent(followUpId)}`, {
+        scheduledAt: Number(input.scheduledAt),
+      });
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error rescheduling follow-up ${followUpId} on lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * POST /api/leads/{id}/follow-ups/{followUpId}/outcome
+   * Logs outcome of open follow-up: marks Completed, clears next follow-up, and optionally changes status.
+   */
+  public async completeFollowUp(
+    id: string,
+    followUpId: string,
+    input: FollowUpOutcomeInput
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    if (!followUpId) throw new Error("Follow-up ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.post<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/follow-ups/${encodeURIComponent(followUpId)}/outcome`, {
+        callHappened: input.callHappened ?? true,
+        followUpResultId: input.followUpResultId || undefined,
+        outcomeNotes: input.outcomeNotes?.trim() || undefined,
+        newStatusId: input.newStatusId || undefined,
+        lostReasonId: input.lostReasonId || undefined,
+      });
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error completing follow-up ${followUpId} on lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * POST /api/leads/{id}/follow-ups/{followUpId}/cancel
+   * Cancels the open Scheduled follow-up.
+   */
+  public async cancelFollowUp(
+    id: string,
+    followUpId: string
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    if (!followUpId) throw new Error("Follow-up ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.post<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/follow-ups/${encodeURIComponent(followUpId)}/cancel`);
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error cancelling follow-up ${followUpId} on lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * POST /api/leads/{id}/notes
+   * Adds a note to the visible lead timeline.
+   */
+  public async addNote(
+    id: string,
+    input: AddLeadNoteInput
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.post<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/notes`, {
+        note: input.note.trim(),
+      });
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error adding note to lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * POST /api/leads/{id}/value-adjustments
+   * Negotiates the deal value; records the adjustment with a reason.
+   */
+  public async adjustValue(
+    id: string,
+    input: CreateValueAdjustmentInput
+  ): Promise<LeadDetailApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    this.inFlightLeadDetailRequests.delete(id);
+    try {
+      const response = await apiClient.post<
+        LeadDetailApiResponse | { success: boolean; data: LeadDetailApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/value-adjustments`, {
+        newValue: Number(input.newValue),
+        reason: input.reason || undefined,
+        note: input.note ? input.note.trim() : undefined,
+      });
+      return this.unwrap<LeadDetailApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error adjusting value for lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * GET /api/leads/{id}/logs
+   * Paginated lead timeline with optional logType filter.
+   */
+  public async getLeadLogs(
+    id: string,
+    params?: LeadLogsQueryParams,
+    options?: { signal?: AbortSignal }
+  ): Promise<LeadLogsApiResponse> {
+    if (!id) throw new Error("Lead ID is required");
+    try {
+      const queryParams: Record<string, string | number> = {};
+      if (params?.page) queryParams.page = params.page;
+      if (params?.limit) queryParams.limit = params.limit;
+      if (params?.logType) queryParams.logType = params.logType;
+
+      const response = await apiClient.get<
+        LeadLogsApiResponse | { data: LeadLogsApiResponse }
+      >(`/api/leads/${encodeURIComponent(id)}/logs`, queryParams, options);
+      return this.unwrap<LeadLogsApiResponse>(response);
+    } catch (error: unknown) {
+      console.error(`[LeadService] Error fetching logs for lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  private unwrap<T>(res: T | { data: T }): T {
+    if (res && typeof res === "object" && "data" in res) {
+      return (res as { data: T }).data;
+    }
+    return res as T;
   }
 }
 
