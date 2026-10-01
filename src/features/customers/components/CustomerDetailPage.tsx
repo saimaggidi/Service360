@@ -188,25 +188,54 @@ const getWarrantyEndDate = (purchaseDateStr: string, warranty: string) => {
 };
 
 export function CustomerDetailPage() {
-  const loaderData = useLoaderData({ strict: false }) as any;
+  const loaderData = useLoaderData({ strict: false }) as { customer?: ExtendedCustomer } | undefined;
   const baseCustomer = loaderData?.customer;
   const [customer, setCustomer] = useState<ExtendedCustomer>(() => {
     if (baseCustomer?.id) {
       const fromService = customerService.getCustomerById(baseCustomer.id);
-      if (fromService) return fromService as ExtendedCustomer;
+      if (fromService) return fromService as unknown as ExtendedCustomer;
     }
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && baseCustomer?.id) {
       const saved = localStorage.getItem("customers_list") || localStorage.getItem("customers");
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          const found = parsed.find((x: any) => x.id === baseCustomer?.id);
-          if (found) return found;
-        } catch (e) {}
+          if (Array.isArray(parsed)) {
+            const found = parsed.find((x: { id?: string }) => x.id === baseCustomer.id);
+            if (found) return found as ExtendedCustomer;
+          }
+        } catch {}
       }
     }
-    return baseCustomer as ExtendedCustomer;
+    return (baseCustomer || {
+      id: "unknown",
+      name: "Customer Profile",
+      contact: "Primary Contact",
+      phone: "+91 98450 00000",
+      city: "Bengaluru",
+      type: "Corporate",
+      industry: "Retail & Services",
+      value: 50000,
+      amc: "Active Comprehensive AMC",
+      status: "Active",
+    }) as ExtendedCustomer;
   });
+
+  // Re-sync customer state if baseCustomer changes or fresh data arrives
+  useEffect(() => {
+    if (baseCustomer?.id) {
+      const existing = customerService.getCustomerById(baseCustomer.id);
+      if (existing) {
+        setCustomer(existing as unknown as ExtendedCustomer);
+      } else {
+        customerService.fetchCustomerById(baseCustomer.id).then((fresh) => {
+          if (fresh) {
+            setCustomer(fresh as unknown as ExtendedCustomer);
+          }
+        });
+      }
+    }
+  }, [baseCustomer?.id]);
 
   // Local states
   const [timelineList, setTimelineList] = useState(() => {

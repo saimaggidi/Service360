@@ -66,3 +66,89 @@ export type Customer = {
   products?: CustomerProduct[];
   services?: CustomerServiceRecord[];
 };
+
+export interface CreateCustomerApiInput {
+  name: string;
+  phone: string;
+  contactPerson: string;
+  email: string;
+  whatsapp: string;
+  gstin: string;
+  dob: number;
+  specialDay: string;
+  specialDate: number;
+  notes: string;
+  customerTypeId: string;
+  customerCategoryId?: string;
+  customerTagId?: string;
+  zoneId: string;
+  mainArea: string;
+  customerSourceId?: string;
+  houseNumber: string;
+  buildingName: string;
+  landmark: string;
+  addressArea: string;
+  pincode: string;
+  city: string;
+  mapLink: string;
+  address: string;
+  status: "Active" | "Inactive" | string;
+  sourceLeadId?: string;
+}
+
+export interface CustomerApiItem {
+  id: string;
+  code?: string;
+  name: string;
+  contactPerson?: string;
+  phone: string;
+  whatsapp?: string;
+  email?: string;
+  city?: string;
+  zoneId?: string;
+  zoneName?: string;
+  mainArea?: string;
+  status: "Active" | "Inactive" | "VIP" | "Blacklisted" | string;
+  totalSpent?: number;
+  productsCount?: number;
+  createdAt?: number | string;
+}
+
+export interface CustomerListApiResponse {
+  totalPages: number;
+  totalElements: number;
+  pageOffset: number;
+  pageSize: number;
+  data: CustomerApiItem[];
+}
+
+export interface CustomerQueryParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  zoneId?: string;
+  status?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+}
+
+export interface CustomerStatusStat {
+  status: string;
+  count: number;
+}
+
+export interface CustomerTypeStat {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface CustomerStatsApiResponse {
+  total: number;
+  byStatus: CustomerStatusStat[];
+  byType: CustomerTypeStat[];
+  totalSpent: number;
+  productsSold: number;
+  newThisMonth: number;
+}
+
