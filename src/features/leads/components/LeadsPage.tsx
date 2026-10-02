@@ -44,6 +44,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Kanban,
 } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import {
@@ -60,6 +61,7 @@ import {
   FilterField,
 } from "@/components/shared";
 import { BulkUploadValidationDialog } from "./BulkUploadValidationDialog";
+import { LeadFunnelView } from "./LeadFunnelView";
 import { useLeads } from "../hooks/useLeads";
 import { leadService } from "../services/lead.service";
 import { cn } from "@/lib/utils";
@@ -292,10 +294,11 @@ export function LeadsPage() {
     loadMasters,
     refetch,
     createLead,
+    updateLeadStatus,
   } = useLeads();
 
   const [showFilters, setShowFilters] = useState(false);
-  const [viewMode, setViewMode] = useState<"table" | "grid">("table");
+  const [viewMode, setViewMode] = useState<"table" | "grid" | "funnel">("table");
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const [leadFormDialogOpen, setLeadFormDialogOpen] = useState(false);
   const [publicFormUrl, setPublicFormUrl] = useState("");
@@ -924,7 +927,7 @@ export function LeadsPage() {
               activeCount={activeFilterCount}
             />
 
-            {/* Grid & Table View Switcher */}
+            {/* Grid & Table & Funnel View Switcher */}
             <div className="flex items-center gap-0.5 rounded-lg border bg-muted/45 p-0.5 shrink-0">
               <Button
                 variant={viewMode === "table" ? "secondary" : "ghost"}
@@ -940,9 +943,25 @@ export function LeadsPage() {
                 size="icon"
                 className="h-8 w-8 cursor-pointer p-0"
                 onClick={() => setViewMode("grid")}
-                title="Grid View"
+                title="Grid / Card View"
               >
                 <LayoutGrid className="h-4 w-4" />
+              </Button>
+              <Button
+                variant={viewMode === "funnel" ? "secondary" : "ghost"}
+                size="icon"
+                className={cn(
+                  "h-8 w-8 cursor-pointer p-0 transition-colors",
+                  viewMode === "funnel" && "text-primary font-bold shadow-xs bg-background"
+                )}
+                onClick={() => {
+                  loadMasters();
+                  setViewMode("funnel");
+                  if (pageSize < 50) setPageSize(50);
+                }}
+                title="Pipeline Funnel Board (Drag & Drop)"
+              >
+                <Kanban className="h-4 w-4" />
               </Button>
             </div>
 
@@ -1145,8 +1164,22 @@ export function LeadsPage() {
         </div>
       )}
 
-      {/* Leads List Container (Table or Grid) */}
-      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+      {/* Leads List Container (Funnel, Table, or Grid) */}
+      {viewMode === "funnel" ? (
+        <LeadFunnelView
+          leads={leads}
+          statuses={effectiveStatuses}
+          onStatusChange={updateLeadStatus}
+          loading={loading || refreshing}
+          onRefresh={() => refetch()}
+          searchQuery={search}
+          onSearchChange={(q) => {
+            setSearch(q);
+            setPage(1);
+          }}
+        />
+      ) : (
+        <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
         {loading ? (
           <div className="p-12 text-center space-y-3">
             <RefreshCw className="h-6 w-6 animate-spin text-primary mx-auto" />
@@ -1359,6 +1392,7 @@ export function LeadsPage() {
           </div>
         </div>
       </Card>
+      )}
 
       {/* Bulk Upload Preview & Validation Dialog */}
       <BulkUploadValidationDialog
