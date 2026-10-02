@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
+import { formatDisplayDate, toSafeDate } from "@/lib/date-utils";
 import {
   Dialog,
   DialogContent,
@@ -168,21 +169,12 @@ export interface ExtendedCustomer {
   documents?: Array<{ name: string; type: string; size: string; data?: string }>;
 }
 
-const formatDate = (dateString: string) => {
-  if (!dateString || dateString === "—") return "—";
-  const date = new Date(dateString);
-  if (isNaN(date.getTime())) return dateString;
-  const day = date.getDate();
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const month = months[date.getMonth()];
-  const year = date.getFullYear();
-  return `${day} ${month} ${year}`;
-};
+const formatDate = (dateString?: string | number | null) => formatDisplayDate(dateString);
 
 const getWarrantyEndDate = (purchaseDateStr: string, warranty: string) => {
   if (!purchaseDateStr || purchaseDateStr === "—" || warranty === "Expired") return "—";
-  const date = new Date(purchaseDateStr);
-  if (isNaN(date.getTime())) return "—";
+  const date = toSafeDate(purchaseDateStr);
+  if (!date) return "—";
   date.setFullYear(date.getFullYear() + 1);
   return date.toISOString().split("T")[0];
 };

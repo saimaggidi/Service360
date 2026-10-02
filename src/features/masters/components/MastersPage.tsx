@@ -20,6 +20,7 @@ import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import { getActiveUser } from "@/lib/permissions";
 import { usersService } from "@/features/users/services/users.service";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import { LeadFormMasterPanel } from "./LeadFormMasterPanel";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import {
@@ -1060,10 +1061,11 @@ export function MastersPage() {
 }
 
 function resolvePerformerName(log: MasterAuditRecord): string {
+  const recordObj = log as Record<string, unknown>;
   if (log.performedByName) return log.performedByName;
-  if ((log as any).performed_by_name) return (log as any).performed_by_name;
-  if ((log as any).userName) return (log as any).userName;
-  if ((log as any).user_name) return (log as any).user_name;
+  if (typeof recordObj.performed_by_name === "string") return recordObj.performed_by_name;
+  if (typeof recordObj.userName === "string") return recordObj.userName;
+  if (typeof recordObj.user_name === "string") return recordObj.user_name;
 
   const rawBy = log.performedBy ? String(log.performedBy).trim() : "";
   if (!rawBy) return "Administrator";
@@ -1075,7 +1077,7 @@ function resolvePerformerName(log: MasterAuditRecord): string {
     }
     const allUsers = usersService.getAll();
     const found = allUsers.find(
-      (u: any) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
+      (u: { id?: string; userId?: string; email?: string }) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
     );
     if (found) {
       const uName =
@@ -1168,9 +1170,7 @@ function AuditHistorySheet({
                       ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
                       : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
 
-                const formattedDate = log.performedDate
-                  ? new Date(log.performedDate > 1e11 ? log.performedDate : log.performedDate * 1000).toLocaleString()
-                  : "Just now";
+                const formattedDate = formatDisplayDateTime(log.performedDate, "Just now");
 
                 const changes = log.fieldChanges ? Object.entries(log.fieldChanges) : [];
                 const performedByName = resolvePerformerName(log);
@@ -1189,17 +1189,20 @@ function AuditHistorySheet({
 
                     {changes.length > 0 && (
                       <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
-                        {changes.map(([field, diff]) => (
-                          <div key={field} className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0">
-                            <span className="font-semibold text-muted-foreground shrink-0 select-none">{field}:</span>
-                            <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
-                              {diff?.old !== null && diff?.old !== undefined && diff?.old !== "" && (
-                                <span className="line-through text-red-500 mr-2 break-words">{String(diff.old)}</span>
-                              )}
-                              <span className="text-emerald-600 font-semibold break-words">{String(diff?.new ?? diff)}</span>
+                        {changes.map(([field, diff]) => {
+                          const diffObj = diff as { old?: unknown; new?: unknown } | undefined;
+                          return (
+                            <div key={field} className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0">
+                              <span className="font-semibold text-muted-foreground shrink-0 select-none">{field}:</span>
+                              <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
+                                {diffObj?.old !== null && diffObj?.old !== undefined && diffObj?.old !== "" && (
+                                  <span className="line-through text-red-500 mr-2 break-words">{String(diffObj.old)}</span>
+                                )}
+                                <span className="text-emerald-600 font-semibold break-words">{String(diffObj?.new ?? diff)}</span>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </Card>
@@ -1707,7 +1710,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
   );
 }
 
-function renderSafe(val: any, fallback = "—"): ReactNode {
+function renderSafe(val: unknown, fallback = "—"): ReactNode {
   if (val === undefined || val === null || val === "") return fallback;
   if (isValidElement(val)) return val;
   if (typeof val === "object") {
@@ -1718,13 +1721,15 @@ function renderSafe(val: any, fallback = "—"): ReactNode {
         </span>
       ));
     }
-    return val.name || val.label || val.title || val.code || val.brand || val.category || fallback;
+    const obj = val as Record<string, unknown>;
+    const resolved = obj.name || obj.label || obj.title || obj.code || obj.brand || obj.category;
+    return typeof resolved === "string" ? resolved : fallback;
   }
   return String(val);
 }
 
-function ProductThumb({ color = "#3B82F6", name = "", large }: { color?: string; name?: any; large?: boolean }) {
-  const safeName = typeof name === "string" ? name.trim() : (typeof name === "object" && name !== null ? (name.name || name.label || name.code || "") : String(name || ""));
+function ProductThumb({ color = "#3B82F6", name = "", large }: { color?: string; name?: unknown; large?: boolean }) {
+  const safeName = typeof name === "string" ? name.trim() : (typeof name === "object" && name !== null ? (((name as Record<string, unknown>).name || (name as Record<string, unknown>).label || (name as Record<string, unknown>).code || "") as string) : String(name || ""));
   const initial = safeName
     ? safeName.split(/\s+/).filter(Boolean).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase()
     : "SP";
@@ -1741,7 +1746,7 @@ function ProductThumb({ color = "#3B82F6", name = "", large }: { color?: string;
   );
 }
 
-function MetaTile({ label, value, tone = "muted" }: { label: string; value: any; tone?: "muted" | "primary" | "warning" }) {
+function MetaTile({ label, value, tone = "muted" }: { label: string; value: unknown; tone?: "muted" | "primary" | "warning" }) {
   const cls = { muted: "", primary: "text-primary", warning: "text-warning" }[tone];
   const displayVal = renderSafe(value, "—");
   return (
@@ -1752,7 +1757,7 @@ function MetaTile({ label, value, tone = "muted" }: { label: string; value: any;
   );
 }
 
-function formatMoney(val: any): string {
+function formatMoney(val: unknown): string {
   if (val === undefined || val === null || val === "" || isNaN(Number(val))) return "—";
   return `₹${Number(val).toLocaleString("en-IN")}`;
 }
@@ -1958,9 +1963,7 @@ function MasterViewSheet({
                             ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
                             : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
 
-                      const formattedDate = log.performedDate
-                        ? new Date(log.performedDate > 1e11 ? log.performedDate : log.performedDate * 1000).toLocaleString()
-                        : "Just now";
+                      const formattedDate = formatDisplayDateTime(log.performedDate, "Just now");
 
                       const changes = log.fieldChanges ? Object.entries(log.fieldChanges) : [];
                       const performedByName = resolvePerformerName(log);
@@ -1979,17 +1982,20 @@ function MasterViewSheet({
 
                           {changes.length > 0 && (
                             <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
-                              {changes.map(([field, diff]) => (
-                                <div key={field} className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0">
-                                  <span className="font-semibold text-muted-foreground shrink-0 select-none">{field}:</span>
-                                  <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
-                                    {diff?.old !== null && diff?.old !== undefined && diff?.old !== "" && (
-                                      <span className="line-through text-red-500 mr-2 break-words">{String(diff.old)}</span>
-                                    )}
-                                    <span className="text-emerald-600 font-semibold break-words">{String(diff?.new ?? diff)}</span>
+                              {changes.map(([field, diff]) => {
+                                const diffObj = diff as { old?: unknown; new?: unknown } | undefined;
+                                return (
+                                  <div key={field} className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0">
+                                    <span className="font-semibold text-muted-foreground shrink-0 select-none">{field}:</span>
+                                    <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
+                                      {diffObj?.old !== null && diffObj?.old !== undefined && diffObj?.old !== "" && (
+                                        <span className="line-through text-red-500 mr-2 break-words">{String(diffObj.old)}</span>
+                                      )}
+                                      <span className="text-emerald-600 font-semibold break-words">{String(diffObj?.new ?? diff)}</span>
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           )}
                         </Card>
@@ -2233,8 +2239,12 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
   };
 
   const rows = getSpecificRows();
-  const createdVal = r.createdAt || (r as any).createdDate || (r as any).created_at || (r as any).meta?.createdAt || (r as any).meta?.createdDate || "—";
-  const updatedVal = r.updatedAt || (r as any).updatedDate || (r as any).updated_at || (r as any).meta?.updatedAt || (r as any).meta?.updatedDate || createdVal;
+  const rObj = r as unknown as Record<string, unknown>;
+  const rMeta = (r.meta || {}) as Record<string, unknown>;
+  const rawCreated = r.createdAt || rObj.createdDate || rObj.created_at || rMeta.createdAt || rMeta.createdDate;
+  const rawUpdated = r.updatedAt || rObj.updatedDate || rObj.updated_at || rMeta.updatedAt || rMeta.updatedDate || rawCreated;
+  const createdVal = formatDisplayDateTime(rawCreated as string | number | null, "—");
+  const updatedVal = formatDisplayDateTime(rawUpdated as string | number | null, createdVal);
 
   return [
     ...rows.filter(([k]) => k !== "Created" && k !== "Updated"),

@@ -1,5 +1,6 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
+import { formatDateISO } from "@/lib/date-utils";
 import type {
   Customer,
   CreateCustomerApiInput,
@@ -25,14 +26,14 @@ const initialCustomers: Customer[] = (defaultCustomersData as RawMockCustomer[])
   id: c.id || `CUS-${1000 + index}`,
   sl: String(index + 1).padStart(2, "0"),
   name: c.name,
-  phone: c.phone || "+91 98450 00000",
+  phone: c.phone || "",
   email: c.contact ? `${c.contact.toLowerCase().replace(/\s+/g, ".")}@example.com` : undefined,
   address: `${c.city || "Bengaluru"}, India`,
   city: c.city || "Bengaluru",
   status: (c.status === "Inactive" || c.status === "VIP" || c.status === "Blacklisted" ? c.status : "Active") as CustomerStatus,
   joinedDate: "2025-01-15",
-  totalSpent: c.value || 50000,
-  productsCount: 2,
+  totalSpent: c.value || 0,
+  productsCount: 0,
 }));
 
 export interface CreateCustomerExtraData {
@@ -62,41 +63,30 @@ class CustomerService {
 
   /**
    * Transforms an API customer item into a full Customer object,
-   * using real API values for all provided fields and clean dummy fallbacks for remaining fields.
+   * using real API values and clean fallbacks.
    */
   public mapApiItemToCustomer(item: CustomerApiItem): Customer {
-    const defaultAddress = [item.mainArea, item.city].filter(Boolean).join(", ") || `${item.city || "Bengaluru"}, India`;
-    const timestampMs = (() => {
-      if (!item.createdAt) return null;
-      const num = Number(item.createdAt);
-      if (!isNaN(num) && num > 0) {
-        return num < 1e11 ? num * 1000 : num;
-      }
-      const parsed = new Date(item.createdAt).getTime();
-      return isNaN(parsed) ? null : parsed;
-    })();
-
-    const regDate = timestampMs
-      ? new Date(timestampMs).toISOString().split("T")[0]
-      : new Date().toISOString().split("T")[0];
+    const customerId = String(item.customerId || item.id || item.code || "");
+    const defaultAddress = [item.mainArea, item.city].filter(Boolean).join(", ") || (item.city ? `${item.city}, India` : "");
+    const regDate = formatDateISO(item.createdAt) || new Date().toISOString().split("T")[0];
 
     return {
-      id: item.id,
+      id: customerId,
       sl: item.code || "01",
       name: item.name,
       contact: item.contactPerson || item.name,
-      phone: item.phone || "+91 98450 00000",
+      phone: item.phone || "",
       whatsapp: item.whatsapp || item.phone,
-      email: item.email || (item.contactPerson ? `${item.contactPerson.toLowerCase().replace(/\s+/g, ".")}@example.com` : undefined),
+      email: item.email || undefined,
       address: defaultAddress,
-      city: item.city || "Bengaluru",
-      area: item.mainArea || "Central Area",
+      city: item.city || "",
+      area: item.mainArea || "",
       type: "Corporate",
       customerType: "Commercial Enterprise",
       industry: "Retail & Services",
-      value: typeof item.totalSpent === "number" ? item.totalSpent : 45000,
-      totalSpent: typeof item.totalSpent === "number" ? item.totalSpent : 45000,
-      productsCount: typeof item.productsCount === "number" ? item.productsCount : 2,
+      value: typeof item.totalSpent === "number" ? item.totalSpent : 0,
+      totalSpent: typeof item.totalSpent === "number" ? item.totalSpent : 0,
+      productsCount: typeof item.productsCount === "number" ? item.productsCount : 0,
       amc: "Active Comprehensive AMC",
       status: (item.status === "Inactive" || item.status === "VIP" || item.status === "Blacklisted" ? item.status : "Active") as CustomerStatus,
       joinedDate: regDate,
@@ -104,44 +94,24 @@ class CustomerService {
       customerCategory: "Regular Priority",
       customerTag: "Direct Client",
       addressDetails: {
-        houseNumber: "Plot 42",
-        buildingName: "Commerce Tower",
-        landmark: "Near City Center",
-        mainArea: item.mainArea || "Commercial Sector",
-        pincode: "500001",
+        houseNumber: "",
+        buildingName: "",
+        landmark: "",
+        mainArea: item.mainArea || "",
+        pincode: "",
       },
       operationalDetails: {
-        zone: item.zoneName || "South Zone",
+        zone: item.zoneName || "",
         referenceSource: "Direct Walk-in",
       },
-      products: [
-        {
-          id: `PRD-${item.id.slice(0, 4)}`,
-          name: "Industrial RO Water Purifier 250 LPH",
-          serialNo: `SN-IND-${item.code || "2025"}`,
-          installDate: regDate,
-          warrantyUntil: "2026-12-31",
-          amcActive: true,
-          amcType: "Comprehensive AMC",
-          status: "Working",
-        },
-      ],
-      services: [
-        {
-          id: `SRV-${item.id.slice(0, 4)}`,
-          date: regDate,
-          type: "Installation",
-          technician: "Ramesh Sharma",
-          status: "Completed",
-          cost: 0,
-        },
-      ],
+      products: [],
+      services: [],
     };
   }
 
   /**
    * Fetches a customer by ID either from the local repository, direct API call,
-   * or by searching the customer list, populating dummy fallbacks for missing fields.
+   * or by searching the customer list.
    */
   public async fetchCustomerById(id: string): Promise<Customer | undefined> {
     const cached = this.repo.getById(id);
@@ -153,7 +123,8 @@ class CustomerService {
       const response = await apiClient.get<Record<string, unknown>>(`/api/customers/${id}`);
       if (response && typeof response === "object") {
         const item = (response.data && typeof response.data === "object" ? response.data : response) as Record<string, unknown>;
-        if (item.id || item.name) {
+        const candidateId = item.id || item.customerId || item._id;
+        if (candidateId || item.name) {
           const customer = this.mapApiItemToCustomer(item as unknown as CustomerApiItem);
           this.repo.create(customer);
           return customer;
@@ -165,7 +136,7 @@ class CustomerService {
 
     try {
       const listRes = await this.listCustomers({ limit: 100 });
-      const found = listRes.data.find((c) => c.id === id || c.code === id);
+      const found = listRes.data.find((c) => c.id === id || c.customerId === id || c.code === id);
       if (found) {
         const customer = this.mapApiItemToCustomer(found);
         this.repo.create(customer);
@@ -227,6 +198,12 @@ class CustomerService {
           totalPages = typeof resObj.totalPages === "number" ? resObj.totalPages : Math.max(1, Math.ceil(total / (pageSize || 10)));
           pageOffset = typeof resObj.pageOffset === "number" ? resObj.pageOffset : ((params?.page || 1) - 1);
         }
+
+        // Normalize customer IDs to prevent missing/undefined IDs when backend returns customerId
+        finalData = finalData.map((item) => ({
+          ...item,
+          id: String(item.customerId || item.id || item.code || ""),
+        }));
 
         // Upsert fetched items into repo so clicking "View" resolves instantaneously
         for (const item of finalData) {

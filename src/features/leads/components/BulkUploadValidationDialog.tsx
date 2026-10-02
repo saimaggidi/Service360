@@ -503,7 +503,7 @@ export function BulkUploadValidationDialog({
   };
 
   // Row field inline editor updater
-  const handleUpdateRowField = (id: string, field: keyof ParsedLeadItem, value: any) => {
+  const handleUpdateRowField = <K extends keyof ParsedLeadItem>(id: string, field: K, value: ParsedLeadItem[K]) => {
     setRows((prev) => {
       const updated = prev.map((r) => (r.id === id ? { ...r, [field]: value } : r));
       return validateRows(updated);
@@ -955,7 +955,7 @@ export function BulkUploadValidationDialog({
                     </span>
                     <Select
                       value={duplicateStrategy}
-                      onValueChange={(val) => setDuplicateStrategy(val as any)}
+                      onValueChange={(val) => setDuplicateStrategy(val as "skip" | "allow")}
                     >
                       <SelectTrigger className="h-8 text-xs bg-background border-border w-[175px]">
                         <SelectValue />
@@ -1298,7 +1298,7 @@ export function BulkUploadValidationDialog({
                               <Select
                                 value={r.status}
                                 onValueChange={(val) =>
-                                  handleUpdateRowField(r.id, "status", val)
+                                  handleUpdateRowField(r.id, "status", val as ParsedLeadItem["status"])
                                 }
                               >
                                 <SelectTrigger className="h-8 text-xs bg-background">

@@ -112,6 +112,7 @@ export interface CustomerApiItem {
   totalSpent?: number;
   productsCount?: number;
   createdAt?: number | string;
+  customerId?: string;
 }
 
 export interface CustomerListApiResponse {
