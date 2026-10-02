@@ -1,0 +1,68 @@
+/**
+ * Standard Reusable Date Utilities
+ * Handles epoch seconds, epoch milliseconds, ISO strings, and Date objects safely.
+ */
+
+export function toSafeDate(value?: number | string | Date | null): Date | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
+  const num = Number(value);
+  if (!isNaN(num) && num > 0) {
+    // If epoch seconds (< 1e10), convert to milliseconds
+    const ms = num < 1e10 ? num * 1000 : num;
+    const d = new Date(ms);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(String(value));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Format date for display: e.g. "02 Oct 2026"
+ */
+export function formatDisplayDate(
+  value?: number | string | Date | null,
+  options?: Intl.DateTimeFormatOptions,
+  fallback = "—"
+): string {
+  const d = toSafeDate(value);
+  if (!d) return fallback;
+  const defaultOpts: Intl.DateTimeFormatOptions = {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    ...options,
+  };
+  return d.toLocaleDateString("en-IN", defaultOpts);
+}
+
+/**
+ * Format date and time for display: e.g. "02 Oct 2026, 08:30 PM"
+ */
+export function formatDisplayDateTime(
+  value?: number | string | Date | null,
+  fallback = "—"
+): string {
+  const d = toSafeDate(value);
+  if (!d) return fallback;
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+/**
+ * Format date to standard ISO format "YYYY-MM-DD" for inputs and query params
+ */
+export function formatDateISO(
+  value?: number | string | Date | null,
+  fallback = ""
+): string {
+  const d = toSafeDate(value);
+  if (!d) return fallback;
+  return d.toISOString().split("T")[0];
+}

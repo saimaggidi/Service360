@@ -1,5 +1,6 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
+import { formatDateISO as formatDate } from "@/lib/date-utils";
 import type {
   MasterResourceKey,
   MasterRecord,
@@ -256,14 +257,7 @@ export function getMasterRecordId(record: MasterRecord, resourceOrKey?: string):
   );
 }
 
-function formatDate(epochSec: number | string | undefined): string {
-  if (!epochSec) return new Date().toISOString().split("T")[0];
-  const num = typeof epochSec === "string" ? parseInt(epochSec, 10) : epochSec;
-  if (isNaN(num)) return String(epochSec);
-  // If epoch is in seconds (10 digits), multiply by 1000
-  const date = new Date(num > 1e11 ? num : num * 1000);
-  return isNaN(date.getTime()) ? new Date().toISOString().split("T")[0] : date.toISOString().split("T")[0];
-}
+
 
 export function extractStringValue(val: any): string | undefined {
   if (val === undefined || val === null) return undefined;

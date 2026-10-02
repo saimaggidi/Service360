@@ -46,7 +46,7 @@ import {
   ExternalLink,
   Kanban,
 } from "lucide-react";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -65,6 +65,7 @@ import { LeadFunnelView } from "./LeadFunnelView";
 import { useLeads } from "../hooks/useLeads";
 import { leadService } from "../services/lead.service";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate } from "@/lib/date-utils";
 import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
 
 function StatBlock({
@@ -75,7 +76,7 @@ function StatBlock({
 }: {
   label: string;
   value: string | number;
-  icon?: any;
+  icon?: React.ComponentType<{ className?: string }>;
   colorClass?: string;
 }) {
   return (
@@ -291,6 +292,8 @@ export function LeadsPage() {
     sources,
     statuses,
     products,
+    defaultSource,
+    defaultStatus,
     loadMasters,
     refetch,
     createLead,
@@ -337,6 +340,41 @@ export function LeadsPage() {
   };
 
   // Lazy load master options when Add Lead drawer or Bulk Upload or Filters is opened
+  // Drawer Form States for Add Lead (POST /api/leads)
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formName, setFormName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formAddress, setFormAddress] = useState("");
+  const [formSourceId, setFormSourceId] = useState<string>("");
+  const [formRefName, setFormRefName] = useState("");
+  const [formRefPhone, setFormRefPhone] = useState("");
+  const [formStatusId, setFormStatusId] = useState<string>("");
+  const [formProductIds, setFormProductIds] = useState<string[]>([]);
+  const [formEstimatedValue, setFormEstimatedValue] = useState<string>("");
+  const [formFollowUp, setFormFollowUp] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [formNote, setFormNote] = useState("");
+
+  // Active selected source & status: user selection or default from API masters
+  const selectedSourceId = formSourceId || defaultSource?.id || "";
+  const selectedStatusId = formStatusId || defaultStatus?.id || "";
+
+  const resetAddLeadForm = useCallback(() => {
+    setFormName("");
+    setFormPhone("");
+    setFormEmail("");
+    setFormAddress("");
+    setFormSourceId("");
+    setFormRefName("");
+    setFormRefPhone("");
+    setFormStatusId("");
+    setFormProductIds([]);
+    setFormEstimatedValue("");
+    setFormFollowUp(new Date().toISOString().split("T")[0]);
+    setFormNote("");
+  }, []);
+
   const handleOpenAddDrawer = () => {
     loadMasters();
     setIsDrawerOpen(true);
@@ -354,95 +392,42 @@ export function LeadsPage() {
     setShowFilters(!showFilters);
   };
 
-  // Drawer Form States for Add Lead (POST /api/leads)
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formName, setFormName] = useState("");
-  const [formPhone, setFormPhone] = useState("");
-  const [formEmail, setFormEmail] = useState("");
-  const [formAddress, setFormAddress] = useState("");
-  const [formSourceId, setFormSourceId] = useState<string>("");
-  const [formRefName, setFormRefName] = useState("");
-  const [formRefPhone, setFormRefPhone] = useState("");
-  const [formStatusId, setFormStatusId] = useState<string>("");
-  const [formProductIds, setFormProductIds] = useState<string[]>([]);
-  const [formEstimatedValue, setFormEstimatedValue] = useState<string>("");
-  const [formFollowUp, setFormFollowUp] = useState<string>(new Date().toISOString().split("T")[0]);
-  const [formNote, setFormNote] = useState("");
-
-  // Default fallback products if master API is loading
-  const effectiveProducts = useMemo(() => {
-    if (products.length > 0) return products;
-    return [
-      { id: "prd-1", name: "Aqua Peral Copper RO+CAA", mrp: 24000 },
-      { id: "prd-2", name: "Aqua Grand+ RO UV UF", mrp: 18500 },
-      { id: "prd-3", name: "Aqua Bliss RO+UV", mrp: 15000 },
-      { id: "prd-4", name: "Commercial RO Plant 250 LPH", mrp: 185000 },
-    ];
-  }, [products]);
-
-  // Default fallback sources if master API is loading
-  const effectiveSources = useMemo(() => {
-    if (sources.length > 0) return sources;
-    return [
-      { id: "src-1", name: "WhatsApp" },
-      { id: "src-2", name: "LinkedIn" },
-      { id: "src-3", name: "Instagram" },
-      { id: "src-4", name: "Meta Ads" },
-      { id: "src-5", name: "Reference Person" },
-      { id: "src-6", name: "Website Form" },
-      { id: "src-7", name: "Walk-in" },
-    ];
-  }, [sources]);
-
-  // Default fallback statuses if master API is loading
-  const effectiveStatuses = useMemo(() => {
-    if (statuses.length > 0) return statuses;
-    return [
-      { id: "st-1", name: "Interested", color: "#3B82F6" },
-      { id: "st-2", name: "Quotation Shared", color: "#F59E0B" },
-      { id: "st-3", name: "Follow-up", color: "#6366F1" },
-      { id: "st-4", name: "Converted", color: "#10B981" },
-      { id: "st-5", name: "Not Interested", color: "#EF4444" },
-    ];
-  }, [statuses]);
-
-  // Map for Bulk Upload Dialog
+  // Product names and MRP map for Bulk Upload directly from API products
   const productCatalogNames = useMemo(() => {
-    return effectiveProducts.map((p) => p.name);
-  }, [effectiveProducts]);
+    return products.map((p) => p.name);
+  }, [products]);
 
   const productMrpMap = useMemo(() => {
     const map: Record<string, number> = {};
-    effectiveProducts.forEach((p) => {
-      map[p.name] = p.mrp || p.price || 24000;
+    products.forEach((p) => {
+      map[p.name] = p.mrp || p.price || 0;
     });
     return map;
-  }, [effectiveProducts]);
+  }, [products]);
 
   // Dynamic Catalog MRP calculation for Add Lead Drawer
   const calculatedCatalogMrp = useMemo(() => {
     return formProductIds.reduce((sum, pId) => {
-      const found = effectiveProducts.find((p) => p.id === pId);
-      return sum + (found?.mrp || found?.price || 20000);
+      const found = products.find((p) => p.id === pId);
+      return sum + (found?.mrp || found?.price || 0);
     }, 0);
-  }, [formProductIds, effectiveProducts]);
+  }, [formProductIds, products]);
 
   // When selected products change in drawer, auto calculate target deal value if empty
   const handleProductSelectionChange = (newIds: string[]) => {
     setFormProductIds(newIds);
     const newMrp = newIds.reduce((sum, pId) => {
-      const found = effectiveProducts.find((p) => p.id === pId);
-      return sum + (found?.mrp || found?.price || 20000);
+      const found = products.find((p) => p.id === pId);
+      return sum + (found?.mrp || found?.price || 0);
     }, 0);
     setFormEstimatedValue(String(newMrp));
   };
 
   // Check if current selected source is Reference Person
   const isReferencePersonSource = useMemo(() => {
-    const selected = effectiveSources.find((s) => s.id === formSourceId);
-    return selected?.name?.toLowerCase().includes("reference");
-  }, [formSourceId, effectiveSources]);
+    const selected = sources.find((s) => s.id === selectedSourceId);
+    return selected?.name?.toLowerCase().includes("reference") ?? false;
+  }, [selectedSourceId, sources]);
 
   // Calculate Metrics from GET /api/leads/stats with fallback to current records
   const activeFilterCount =
@@ -524,10 +509,10 @@ export function LeadsPage() {
         phone: formPhone.trim(),
         email: formEmail.trim() || undefined,
         address: formAddress.trim(),
-        leadSourceId: formSourceId || effectiveSources[0]?.id,
+        leadSourceId: selectedSourceId || undefined,
         referrerName: formRefName.trim() || undefined,
         referrerPhone: formRefPhone.trim() || undefined,
-        leadStatusId: formStatusId || effectiveStatuses[0]?.id,
+        leadStatusId: selectedStatusId || undefined,
         products: productsPayload.length > 0 ? productsPayload : undefined,
         estimatedValue: finalEstimatedValue,
         nextFollowUpAt: nextFollowUpTimestamp,
@@ -536,21 +521,10 @@ export function LeadsPage() {
 
       await createLead(payload);
 
-      // Reset form
-      setFormName("");
-      setFormPhone("");
-      setFormEmail("");
-      setFormAddress("");
-      setFormSourceId("");
-      setFormRefName("");
-      setFormRefPhone("");
-      setFormStatusId("");
-      setFormProductIds([]);
-      setFormEstimatedValue("");
-      setFormFollowUp(new Date().toISOString().split("T")[0]);
-      setFormNote("");
+      // Reset form to defaults
+      resetAddLeadForm();
       setIsDrawerOpen(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("[LeadsPage] Create lead failed:", err);
     } finally {
       setIsSubmitting(false);
@@ -576,13 +550,13 @@ export function LeadsPage() {
 
     for (const lead of imported) {
       try {
-        const matchedSource = effectiveSources.find(
+        const matchedSource = sources.find(
           (s) => s.name.toLowerCase() === lead.source?.toLowerCase()
         );
-        const matchedStatus = effectiveStatuses.find(
+        const matchedStatus = statuses.find(
           (st) => st.name.toLowerCase() === lead.status?.toLowerCase()
         );
-        const matchedProduct = effectiveProducts.find(
+        const matchedProduct = products.find(
           (p) => p.name.toLowerCase() === lead.product?.toLowerCase()
         );
 
@@ -590,8 +564,8 @@ export function LeadsPage() {
           customerName: lead.customer,
           phone: lead.phone,
           address: lead.address,
-          leadSourceId: matchedSource?.id || effectiveSources[0]?.id,
-          leadStatusId: matchedStatus?.id || effectiveStatuses[0]?.id,
+          leadSourceId: matchedSource?.id || sources[0]?.id,
+          leadStatusId: matchedStatus?.id || statuses[0]?.id,
           products: matchedProduct ? [{ productId: matchedProduct.id, quantity: 1 }] : undefined,
           estimatedValue: lead.dealValue,
           nextFollowUpAt: lead.followUp ? new Date(lead.followUp).getTime() : undefined,
@@ -641,7 +615,7 @@ export function LeadsPage() {
         `"${(r.source?.name || "WhatsApp").replace(/"/g, '""')}"`,
         `"${(r.productsSummary || "").replace(/"/g, '""')}"`,
         `"${r.estimatedValue || 0}"`,
-        `"${r.nextFollowUpAt ? new Date(r.nextFollowUpAt).toLocaleDateString() : "—"}"`,
+        `"${formatDisplayDate(r.nextFollowUpAt)}"`,
         `"${r.status?.name || "Interested"}"`,
       ].join(",")),
     ];
@@ -724,7 +698,10 @@ export function LeadsPage() {
               setIsDrawerOpen(open);
             }}
             onSave={handleSaveLead}
-            onCancel={() => setIsDrawerOpen(false)}
+            onCancel={() => {
+              resetAddLeadForm();
+              setIsDrawerOpen(false);
+            }}
             trigger={
               <Button size="sm" onClick={handleOpenAddDrawer} className="gap-1.5 font-semibold shadow-sm cursor-pointer">
                 <Plus className="h-4 w-4" />
@@ -761,12 +738,12 @@ export function LeadsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Lead Source" required>
-                <Select value={formSourceId} onValueChange={setFormSourceId}>
+                <Select value={selectedSourceId} onValueChange={setFormSourceId}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select Source" />
                   </SelectTrigger>
                   <SelectContent>
-                    {effectiveSources.map((s) => (
+                    {sources.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
                       </SelectItem>
@@ -776,14 +753,22 @@ export function LeadsPage() {
               </Field>
 
               <Field label="Lead Status" required>
-                <Select value={formStatusId} onValueChange={setFormStatusId}>
+                <Select value={selectedStatusId} onValueChange={setFormStatusId}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select Status" />
                   </SelectTrigger>
                   <SelectContent>
-                    {effectiveStatuses.map((st) => (
+                    {statuses.map((st) => (
                       <SelectItem key={st.id} value={st.id}>
-                        {st.name}
+                        <div className="flex items-center gap-2">
+                          {st.color && (
+                            <span
+                              className="h-2 w-2 rounded-full shrink-0"
+                              style={{ backgroundColor: st.color }}
+                            />
+                          )}
+                          <span>{st.name}</span>
+                        </div>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -824,7 +809,7 @@ export function LeadsPage() {
                 <MultiSelectProducts
                   selectedIds={formProductIds}
                   onChange={handleProductSelectionChange}
-                  options={effectiveProducts}
+                  options={products}
                 />
               </Field>
 
@@ -1113,7 +1098,7 @@ export function LeadsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
-                {effectiveStatuses.map((st) => (
+                {statuses.map((st) => (
                   <SelectItem key={st.id} value={st.id}>
                     {st.name}
                   </SelectItem>
@@ -1135,7 +1120,7 @@ export function LeadsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Sources</SelectItem>
-                {effectiveSources.map((src) => (
+                {sources.map((src) => (
                   <SelectItem key={src.id} value={src.id}>
                     {src.name}
                   </SelectItem>
@@ -1157,7 +1142,7 @@ export function LeadsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Products</SelectItem>
-                {effectiveProducts.map((prod) => (
+                {products.map((prod) => (
                   <SelectItem key={prod.id} value={prod.id}>
                     {prod.name}
                   </SelectItem>
@@ -1190,7 +1175,7 @@ export function LeadsPage() {
       {viewMode === "funnel" ? (
         <LeadFunnelView
           leads={leads}
-          statuses={effectiveStatuses}
+          statuses={statuses}
           onStatusChange={updateLeadStatus}
           loading={loading || refreshing}
           onRefresh={() => refetch()}
@@ -1249,7 +1234,7 @@ export function LeadsPage() {
                     <td className="px-4 py-4 tabular-nums text-xs font-medium text-muted-foreground">
                       {r.nextFollowUpAt ? (
                         <span className={cn(r.nextFollowUpAt < todayMidnight ? "text-rose-600 dark:text-rose-400 font-bold" : "text-foreground")}>
-                          {new Date(r.nextFollowUpAt).toLocaleDateString()}
+                          {formatDisplayDate(r.nextFollowUpAt)}
                         </span>
                       ) : (
                         "—"
@@ -1319,7 +1304,7 @@ export function LeadsPage() {
                       <div>
                         <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Next Follow-up</span>
                         <span className="font-semibold text-primary">
-                          {r.nextFollowUpAt ? new Date(r.nextFollowUpAt).toLocaleDateString() : "—"}
+                          {formatDisplayDate(r.nextFollowUpAt)}
                         </span>
                       </div>
                     </div>
