@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,6 @@ import {
   X,
   User,
   MapPin,
-  ShieldCheck,
   Settings,
   UploadCloud,
   FileCheck,
@@ -29,6 +28,8 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { customerService } from "../services/customer.service";
+import type { CreateCustomerApiInput } from "@/types/customer.types";
+import { useMasterOptions } from "@/features/masters";
 import { toast } from "sonner";
 
 export interface CustomerNewSearchProps {
@@ -47,53 +48,12 @@ interface DocumentAttachment {
   data?: string;
 }
 
-const CUSTOMER_TYPE_OPTIONS = [
-  "Individual",
-  "Corporate / Commercial",
-  "Healthcare",
-  "Housing Society",
-  "Industrial",
-  "Government / Institutional",
-] as const;
-
 const ZONE_OPTIONS = [
   "South Zone",
   "North Zone",
   "Central Zone",
   "East Zone",
   "West Zone",
-] as const;
-
-const LOCAL_AREA_OPTIONS = [
-  "KA",
-  "Gowtham Nagar",
-  "Hanuman Nagar",
-  "Gandhi Chowk",
-  "Subhash Nagar",
-  "Kanteshwar",
-  "Vinayak Nagar",
-  "Maruthi Nagar",
-  "Armoor Road",
-  "Bodhan Road",
-  "Koramangala",
-  "Indiranagar",
-  "Whitefield",
-  "HSR Layout",
-  "Jayanagar",
-] as const;
-
-const REFERENCE_SOURCE_OPTIONS = [
-  "Customer Referral",
-  "WhatsApp",
-  "LinkedIn",
-  "Instagram",
-  "Reference Person",
-  "Website Form",
-  "Cold Call",
-  "Meta Ads",
-  "Google Ads",
-  "Direct Walk-in",
-  "Existing Client",
 ] as const;
 
 const SPECIAL_DAY_OPTIONS = [
@@ -104,98 +64,6 @@ const SPECIAL_DAY_OPTIONS = [
   { value: "House Warming / Opening", label: "House Warming / Opening" },
   { value: "Other Special Day", label: "Other Special Day" },
 ] as const;
-
-const FALLBACK_CATEGORIES = [
-  "Residential",
-  "Commercial",
-  "Industrial",
-  "Government",
-  "Corporate",
-  "Healthcare",
-  "Hospitality",
-  "Education",
-];
-
-const FALLBACK_TAGS = [
-  "VIP",
-  "Repeat Buyer",
-  "At Risk",
-  "New Lead",
-  "High Priority",
-  "Regular",
-  "Corporate Account",
-];
-
-/**
- * Loads dynamic categories from master repository or falls back to system defaults
- */
-function useMasterOptions() {
-  return useMemo(() => {
-    let categories = FALLBACK_CATEGORIES;
-    let tags = FALLBACK_TAGS;
-
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem("system_masters");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            const catRows = parsed
-              .filter(
-                (r: any) =>
-                  (r.resourceKey === "customer-categories" ||
-                    r.kind === "customerCategory" ||
-                    r.code?.startsWith("CCT")) &&
-                  r.status !== "Inactive"
-              )
-              .map((r: any) => r.name)
-              .filter(Boolean);
-
-            if (catRows.length > 0) {
-              categories = Array.from(new Set([...FALLBACK_CATEGORIES, ...catRows]));
-            }
-
-            const tagRows = parsed
-              .filter(
-                (r: any) =>
-                  (r.resourceKey === "customer-tags" ||
-                    r.kind === "customerTag" ||
-                    r.code?.startsWith("TAG")) &&
-                  r.status !== "Inactive"
-              )
-              .map((r: any) => r.name)
-              .filter(Boolean);
-
-            if (tagRows.length > 0) {
-              tags = Array.from(new Set([...FALLBACK_TAGS, ...tagRows]));
-            }
-          }
-        }
-      } catch {
-        // Fallbacks remain intact
-      }
-    }
-    return { categories, tags };
-  }, []);
-}
-
-/**
- * Maps raw source text from leads into standard source options
- */
-function mapReferenceSource(source?: string): string {
-  if (!source) return "Customer Referral";
-  const s = source.toLowerCase();
-  if (s.includes("whatsapp")) return "WhatsApp";
-  if (s.includes("linkedin")) return "LinkedIn";
-  if (s.includes("instagram")) return "Instagram";
-  if (s.includes("referral") || s.includes("reference")) return "Customer Referral";
-  if (s.includes("person")) return "Reference Person";
-  if (s.includes("form") || s.includes("website")) return "Website Form";
-  if (s.includes("cold") || s.includes("call")) return "Cold Call";
-  if (s.includes("meta") || s.includes("facebook")) return "Meta Ads";
-  if (s.includes("google")) return "Google Ads";
-  return "Customer Referral";
-}
 
 /**
  * Intelligently decomposes unstructured address strings into discrete fields
@@ -288,7 +156,6 @@ function parseInitialAddress(rawAddress?: string) {
 
 export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNewSearchProps }) {
   const router = useRouter();
-  const { categories, tags } = useMasterOptions();
   const parsedAddress = useMemo(() => parseInitialAddress(initialValues?.address), [initialValues?.address]);
 
   // Form State
@@ -296,9 +163,12 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     // Customer Profile
     customerName: initialValues?.name || "",
     contactPerson: initialValues?.name || "",
-    customerType: "Individual",
-    customerCategory: "Residential",
-    customerTag: "New Lead",
+    customerType: "",
+    customerTypeId: "",
+    customerCategory: "",
+    customerCategoryId: "",
+    customerTag: "",
+    customerTagId: "",
     phone: initialValues?.phone || "",
     whatsapp: initialValues?.phone || "",
     email: "",
@@ -308,14 +178,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     specialDate: "",
     notes: "",
 
-    // Taxes & Compliance
     gstId: "",
-    registrationDate: "",
 
     // Operational Details
     zone: "South Zone",
+    zoneId: "",
     mainArea: parsedAddress.mainArea || "KA",
-    referenceSource: mapReferenceSource(initialValues?.source),
+    referenceSource: initialValues?.source || "",
+    customerSourceId: "",
 
     // Address
     houseNumber: parsedAddress.houseNumber || "",
@@ -326,6 +196,130 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     city: parsedAddress.city || "Nizamabad",
     mapLink: "",
   }));
+
+  // Master Dropdown Options loaded via APIs
+  const {
+    customerTypes: apiCustomerTypes,
+    customerCategories: apiCustomerCategories,
+    customerTags: apiCustomerTags,
+    leadSources: apiLeadSources,
+    locations: apiLocations,
+  } = useMasterOptions([
+    "customer-types",
+    "customer-categories",
+    "customer-tags",
+    "lead-sources",
+    "locations",
+  ]);
+
+  const zoneOptionsList = useMemo(() => {
+    if (apiLocations && apiLocations.length > 0) {
+      return apiLocations.map((loc) => ({
+        id: loc.id,
+        name: loc.name,
+      }));
+    }
+    return ZONE_OPTIONS.map((name) => ({
+      id: name,
+      name: name,
+    }));
+  }, [apiLocations]);
+
+  // Find the selected location item based on zoneId or zone name
+  const selectedZoneItem = useMemo(() => {
+    return apiLocations.find((loc) => {
+      if (formData.zoneId && loc.id === formData.zoneId) return true;
+      if (formData.zone && loc.name.toLowerCase() === formData.zone.toLowerCase()) return true;
+      return false;
+    });
+  }, [apiLocations, formData.zoneId, formData.zone]);
+
+  // Dynamic Main Areas for the currently selected Zone from the API
+  const mainAreaOptions = useMemo<string[]>(() => {
+    if (selectedZoneItem?.mainAreas && selectedZoneItem.mainAreas.length > 0) {
+      return selectedZoneItem.mainAreas;
+    }
+    const metaAreas = selectedZoneItem?.meta?.mainAreas;
+    if (Array.isArray(metaAreas) && metaAreas.length > 0) {
+      return metaAreas.map((a: unknown) => String(a).trim()).filter(Boolean);
+    }
+    return [];
+  }, [selectedZoneItem]);
+
+  // Synchronize master IDs when API options or initial values resolve
+  useEffect(() => {
+    if (apiCustomerTypes.length > 0 && !formData.customerTypeId && formData.customerType) {
+      const match = apiCustomerTypes.find(
+        (t) => t.name.toLowerCase() === formData.customerType.toLowerCase() || t.id === formData.customerType
+      );
+      if (match) {
+        setFormData((prev) => ({ ...prev, customerTypeId: match.id, customerType: match.name }));
+      }
+    }
+  }, [apiCustomerTypes, formData.customerTypeId, formData.customerType]);
+
+  useEffect(() => {
+    if (apiCustomerCategories.length > 0 && !formData.customerCategoryId && formData.customerCategory) {
+      const match = apiCustomerCategories.find(
+        (c) => c.name.toLowerCase() === formData.customerCategory.toLowerCase() || c.id === formData.customerCategory
+      );
+      if (match) {
+        setFormData((prev) => ({ ...prev, customerCategoryId: match.id, customerCategory: match.name }));
+      }
+    }
+  }, [apiCustomerCategories, formData.customerCategoryId, formData.customerCategory]);
+
+  useEffect(() => {
+    if (apiCustomerTags.length > 0 && !formData.customerTagId && formData.customerTag) {
+      const match = apiCustomerTags.find(
+        (tg) => tg.name.toLowerCase() === formData.customerTag.toLowerCase() || tg.id === formData.customerTag
+      );
+      if (match) {
+        setFormData((prev) => ({ ...prev, customerTagId: match.id, customerTag: match.name }));
+      }
+    }
+  }, [apiCustomerTags, formData.customerTagId, formData.customerTag]);
+
+  useEffect(() => {
+    if (apiLeadSources.length > 0) {
+      const targetSource = formData.referenceSource || initialValues?.source;
+      if (!formData.customerSourceId && targetSource) {
+        const match = apiLeadSources.find(
+          (s) => s.name.toLowerCase() === targetSource.toLowerCase() || s.id === targetSource
+        );
+        if (match) {
+          setFormData((prev) => ({ ...prev, customerSourceId: match.id, referenceSource: match.name }));
+        }
+      }
+    }
+  }, [apiLeadSources, formData.customerSourceId, formData.referenceSource, initialValues?.source]);
+
+  useEffect(() => {
+    if (zoneOptionsList.length > 0 && !formData.zoneId && formData.zone) {
+      const match = zoneOptionsList.find(
+        (z) => z.name.toLowerCase() === formData.zone.toLowerCase() || z.id === formData.zone
+      );
+      if (match) {
+        setFormData((prev) => ({ ...prev, zoneId: match.id, zone: match.name }));
+      }
+    }
+  }, [zoneOptionsList, formData.zoneId, formData.zone]);
+
+  // Synchronize mainArea with the selected zone's mainAreas
+  useEffect(() => {
+    if (mainAreaOptions.length > 0) {
+      if (!formData.mainArea || !mainAreaOptions.includes(formData.mainArea)) {
+        setFormData((prev) => ({
+          ...prev,
+          mainArea: mainAreaOptions[0],
+          addressMainArea:
+            !prev.addressMainArea || prev.addressMainArea === "KA" || !mainAreaOptions.includes(prev.addressMainArea)
+              ? mainAreaOptions[0]
+              : prev.addressMainArea,
+        }));
+      }
+    }
+  }, [mainAreaOptions, formData.mainArea]);
 
   // Attachments State
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -382,8 +376,8 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     setDocuments((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
-  // Form Submit Handler
-  const handleSubmit = (e: React.FormEvent) => {
+  // Form Submit Handler connecting to POST /api/customers
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const {
@@ -394,17 +388,21 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       email,
       notes,
       customerType,
+      customerTypeId,
       customerCategory,
+      customerCategoryId,
       customerTag,
+      customerTagId,
       dob,
       specialDay,
       customSpecialDayName,
       specialDate,
       gstId,
-      registrationDate,
       zone,
+      zoneId,
       mainArea,
       referenceSource,
+      customerSourceId,
       houseNumber,
       buildingName,
       landmark,
@@ -416,10 +414,6 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
     if (!customerName.trim()) {
       toast.error("Customer / Company Name is required.");
-      return;
-    }
-    if (!contactPerson.trim()) {
-      toast.error("Contact Person is required.");
       return;
     }
     if (!phone.trim()) {
@@ -435,67 +429,99 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
     try {
       const fullAddressParts = [
-        houseNumber,
-        buildingName,
-        landmark,
-        addressMainArea || mainArea,
-        city,
-        pincode ? `PIN: ${pincode}` : "",
+        houseNumber.trim(),
+        buildingName.trim(),
+        landmark.trim(),
+        (addressMainArea || mainArea).trim(),
+        city.trim(),
+        pincode.trim() ? `PIN: ${pincode.trim()}` : "",
       ].filter(Boolean);
 
-      const consolidatedAddress = fullAddressParts.join(", ") || `${city}, India`;
+      const consolidatedAddress = fullAddressParts.join(", ") || `${city.trim() || "Nizamabad"}, India`;
 
       const chosenSpecialDay =
         specialDay !== "none"
           ? specialDay === "Other Special Day" && customSpecialDayName.trim()
             ? customSpecialDayName.trim()
             : specialDay
-          : undefined;
+          : "";
 
-      const createdCustomer = customerService.createCustomer({
+      const parseDateToTimestamp = (dateStr?: string): number => {
+        if (!dateStr) return 0;
+        const ts = new Date(dateStr).getTime();
+        return isNaN(ts) ? 0 : ts;
+      };
+
+      const resolvedCustomerTypeId =
+        customerTypeId ||
+        (apiCustomerTypes.find((t) => t.name === customerType || t.id === customerType)?.id || "");
+
+      const resolvedCustomerCategoryId =
+        customerCategoryId ||
+        (apiCustomerCategories.find((c) => c.name === customerCategory || c.id === customerCategory)?.id || "");
+
+      const resolvedCustomerTagId =
+        customerTagId ||
+        (apiCustomerTags.find((tg) => tg.name === customerTag || tg.id === customerTag)?.id || "");
+
+      const resolvedZoneId =
+        zoneId ||
+        (zoneOptionsList.find((z) => z.name === zone || z.id === zone)?.id || zone || "");
+
+      const resolvedCustomerSourceId =
+        customerSourceId ||
+        (apiLeadSources.find((s) => s.name === referenceSource || s.id === referenceSource)?.id || "");
+
+      const isUuid = (val?: string): boolean =>
+        Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim()));
+
+      // Strictly typed payload according to OpenAPI POST /api/customers schema
+      const payload: CreateCustomerApiInput = {
         name: customerName.trim(),
-        contact: contactPerson.trim(),
         phone: phone.trim(),
+        contactPerson: contactPerson.trim() || customerName.trim(),
+        email: email.trim(),
         whatsapp: whatsapp.trim() || phone.trim(),
-        email: email.trim() || undefined,
-        note: notes.trim() || undefined,
-        customerType,
-        type: customerType,
-        customerCategory,
-        customerTag,
-        dob: dob || undefined,
+        gstin: gstId.trim(),
+        dob: parseDateToTimestamp(dob),
         specialDay: chosenSpecialDay,
-        specialDate: specialDay !== "none" && specialDate ? specialDate : undefined,
-        status: "Active",
-        joinedDate: new Date().toISOString().split("T")[0],
+        specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
+        notes: notes.trim(),
+        customerTypeId: resolvedCustomerTypeId,
+        ...(isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
+        ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
+        zoneId: resolvedZoneId,
+        mainArea: mainArea.trim() || "KA",
+        ...(isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+        houseNumber: houseNumber.trim(),
+        buildingName: buildingName.trim(),
+        landmark: landmark.trim(),
+        addressArea: (addressMainArea || mainArea).trim(),
+        pincode: pincode.trim(),
+        city: city.trim() || "Nizamabad",
+        mapLink: mapLink.trim(),
         address: consolidatedAddress,
-        city: city.trim(),
-        pincode: pincode.trim() || undefined,
-        area: addressMainArea || mainArea,
-        gstId: gstId.trim() || undefined,
-        registrationDate: registrationDate || undefined,
-        addressDetails: {
-          houseNumber: houseNumber.trim() || undefined,
-          buildingName: buildingName.trim() || undefined,
-          landmark: landmark.trim() || undefined,
-          mainArea: (addressMainArea || mainArea).trim() || undefined,
-          pincode: pincode.trim() || undefined,
-          mapLink: mapLink.trim() || undefined,
-        },
-        operationalDetails: {
-          zone,
-          referenceSource,
-        },
+        status: "Active",
+        ...(initialValues?.leadId && isUuid(initialValues.leadId) ? { sourceLeadId: initialValues.leadId } : {}),
+      };
+
+      const createdCustomer = await customerService.createCustomer(payload, {
         profileImage: photoPreview || undefined,
         documents: documents.length > 0 ? documents : undefined,
         totalSpent: initialValues?.value ? parseFloat(initialValues.value) || 0 : 0,
-        productsCount: 0,
+        customerType: customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name,
+        customerCategory: customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name,
+        customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
+        referenceSource: referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name,
+        zone: zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name,
       });
 
       toast.success(`Customer profile "${createdCustomer.name}" created successfully!`);
       router.navigate({ to: "/customers/$id", params: { id: createdCustomer.id } });
-    } catch {
-      toast.error("An error occurred while saving customer profile.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "An error occurred while saving customer profile.";
+      toast.error(message);
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -554,14 +580,13 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
                 <div>
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    Contact Person <span className="text-destructive font-bold">*</span>
+                    Contact Person
                   </Label>
                   <Input
                     placeholder="Full name of primary contact person"
                     value={formData.contactPerson}
                     onChange={(e) => updateField("contactPerson", e.target.value)}
                     className="h-10 text-sm bg-background"
-                    required
                   />
                 </div>
               </div>
@@ -573,16 +598,23 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     Customer Type <span className="text-destructive font-bold">*</span>
                   </Label>
                   <Select
-                    value={formData.customerType}
-                    onValueChange={(val) => updateField("customerType", val)}
+                    value={formData.customerTypeId || (apiCustomerTypes.find((t) => t.name === formData.customerType)?.id || "")}
+                    onValueChange={(val) => {
+                      const match = apiCustomerTypes.find((t) => t.id === val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        customerTypeId: val,
+                        customerType: match ? match.name : prev.customerType,
+                      }));
+                    }}
                   >
                     <SelectTrigger className="h-10 text-sm bg-background">
                       <SelectValue placeholder="Select Customer Type" />
                     </SelectTrigger>
                     <SelectContent>
-                      {CUSTOMER_TYPE_OPTIONS.map((type) => (
-                        <SelectItem key={type} value={type}>
-                          {type}
+                      {apiCustomerTypes.map((type) => (
+                        <SelectItem key={type.id} value={type.id}>
+                          {type.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -595,16 +627,23 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     <span>Customer Category</span>
                   </Label>
                   <Select
-                    value={formData.customerCategory}
-                    onValueChange={(val) => updateField("customerCategory", val)}
+                    value={formData.customerCategoryId || (apiCustomerCategories.find((c) => c.name === formData.customerCategory)?.id || "")}
+                    onValueChange={(val) => {
+                      const match = apiCustomerCategories.find((c) => c.id === val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        customerCategoryId: val,
+                        customerCategory: match ? match.name : prev.customerCategory,
+                      }));
+                    }}
                   >
                     <SelectTrigger className="h-10 text-sm bg-background">
                       <SelectValue placeholder="Select Category" />
                     </SelectTrigger>
                     <SelectContent>
-                      {categories.map((cat) => (
-                        <SelectItem key={cat} value={cat}>
-                          {cat}
+                      {apiCustomerCategories.map((cat) => (
+                        <SelectItem key={cat.id} value={cat.id}>
+                          {cat.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -620,16 +659,23 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     <span>Customer Tag</span>
                   </Label>
                   <Select
-                    value={formData.customerTag}
-                    onValueChange={(val) => updateField("customerTag", val)}
+                    value={formData.customerTagId || (apiCustomerTags.find((tg) => tg.name === formData.customerTag)?.id || "")}
+                    onValueChange={(val) => {
+                      const match = apiCustomerTags.find((tg) => tg.id === val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        customerTagId: val,
+                        customerTag: match ? match.name : prev.customerTag,
+                      }));
+                    }}
                   >
                     <SelectTrigger className="h-10 text-sm bg-background">
                       <SelectValue placeholder="Select Tag" />
                     </SelectTrigger>
                     <SelectContent>
-                      {tags.map((tg) => (
-                        <SelectItem key={tg} value={tg}>
-                          {tg}
+                      {apiCustomerTags.map((tg) => (
+                        <SelectItem key={tg.id} value={tg.id}>
+                          {tg.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -678,7 +724,23 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </div>
               </div>
 
-              {/* Row 5: Date of Birth & Special Day Dropdown */}
+              {/* Row 5: GST ID (GSTIN) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                    GST ID (GSTIN)
+                  </Label>
+                  <Input
+                    placeholder="15-character GSTIN (e.g. 29ABCDE1234F1Z5)"
+                    maxLength={15}
+                    value={formData.gstId}
+                    onChange={(e) => updateField("gstId", e.target.value.toUpperCase())}
+                    className="h-10 text-sm bg-background uppercase font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Row 6: Date of Birth & Special Day Dropdown */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
@@ -774,123 +836,115 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
             </div>
           </div>
 
-          {/* 2 & 3: Taxes & Compliance + Operational Details (2 Columns) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Taxes & Compliance Card */}
-            <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                <span>Taxes & Compliance</span>
-              </div>
-
-              <div className="space-y-4 pt-1">
-                <div>
-                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    GST ID (GSTIN)
-                  </Label>
-                  <Input
-                    placeholder="15-character GSTIN (e.g. 29ABCDE1234F1Z5)"
-                    value={formData.gstId}
-                    onChange={(e) => updateField("gstId", e.target.value)}
-                    className="h-10 text-sm bg-background uppercase font-mono"
-                  />
-                </div>
-
-                <div>
-                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    Registration Date
-                  </Label>
-                  <Input
-                    type="date"
-                    placeholder="dd-mm-yyyy"
-                    value={formData.registrationDate}
-                    onChange={(e) => updateField("registrationDate", e.target.value)}
-                    className="h-10 text-sm bg-background"
-                  />
-                </div>
-              </div>
+          {/* 2. Operational Details Card */}
+          <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
+              <Settings className="h-4 w-4 text-primary" />
+              <span>Operational Details</span>
             </div>
 
-            {/* Operational Details Card */}
-            <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-                <Settings className="h-4 w-4 text-primary" />
-                <span>Operational Details</span>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+              <div>
+                <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                  Select Zone <span className="text-destructive font-bold">*</span>
+                </Label>
+                <Select
+                  value={formData.zoneId || (zoneOptionsList.find((z) => z.name === formData.zone)?.id || formData.zone)}
+                  onValueChange={(val) => {
+                    const match = zoneOptionsList.find((z) => z.id === val || z.name === val);
+                    const newZoneId = match ? match.id : val;
+                    const newZoneName = match ? match.name : val;
+                    const loc = apiLocations.find(
+                      (l) => l.id === newZoneId || l.name.toLowerCase() === newZoneName.toLowerCase()
+                    );
+                    const rawAreas = loc?.mainAreas ?? (loc?.meta as Record<string, unknown> | undefined)?.mainAreas;
+                    const areas = Array.isArray(rawAreas)
+                      ? rawAreas.map((item: unknown) => String(item).trim()).filter(Boolean)
+                      : [];
+                    const defaultArea = areas.length > 0 ? areas[0] : "";
+
+                    setFormData((prev) => ({
+                      ...prev,
+                      zoneId: newZoneId,
+                      zone: newZoneName,
+                      mainArea: defaultArea,
+                      addressMainArea: defaultArea || prev.addressMainArea,
+                    }));
+                  }}
+                >
+                  <SelectTrigger className="h-10 text-sm bg-background">
+                    <SelectValue placeholder="Select Zone" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {zoneOptionsList.map((z) => (
+                      <SelectItem key={z.id} value={z.id}>
+                        {z.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="space-y-4 pt-1">
-                <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    Select Zone <span className="text-destructive font-bold">*</span>
-                  </Label>
-                  <Select
-                    value={formData.zone}
-                    onValueChange={(val) => updateField("zone", val)}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Zone" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ZONE_OPTIONS.map((z) => (
-                        <SelectItem key={z} value={z}>
-                          {z}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    Main Area <span className="text-destructive font-bold">*</span>
-                  </Label>
-                  <Select
-                    value={formData.mainArea}
-                    onValueChange={(val) => {
-                      updateField("mainArea", val);
-                      if (!formData.addressMainArea || formData.addressMainArea === "KA") {
-                        updateField("addressMainArea", val);
+              <div>
+                <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                  Main Area <span className="text-destructive font-bold">*</span>
+                </Label>
+                <Select
+                  value={formData.mainArea}
+                  onValueChange={(val) => {
+                    updateField("mainArea", val);
+                    updateField("addressMainArea", val);
+                  }}
+                  disabled={mainAreaOptions.length === 0}
+                >
+                  <SelectTrigger className="h-10 text-sm bg-background">
+                    <SelectValue
+                      placeholder={
+                        mainAreaOptions.length === 0 ? "No areas in this zone" : "Select Area"
                       }
-                    }}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Area" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {LOCAL_AREA_OPTIONS.map((area) => (
-                        <SelectItem key={area} value={area}>
-                          {area}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {mainAreaOptions.map((area) => (
+                      <SelectItem key={area} value={area}>
+                        {area}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-                <div>
-                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    Reference Source
-                  </Label>
-                  <Select
-                    value={formData.referenceSource}
-                    onValueChange={(val) => updateField("referenceSource", val)}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Source" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {REFERENCE_SOURCE_OPTIONS.map((source) => (
-                        <SelectItem key={source} value={source}>
-                          {source}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div>
+                <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                  Reference Source
+                </Label>
+                <Select
+                  value={formData.customerSourceId || (apiLeadSources.find((s) => s.name === formData.referenceSource)?.id || "")}
+                  onValueChange={(val) => {
+                    const match = apiLeadSources.find((s) => s.id === val);
+                    setFormData((prev) => ({
+                      ...prev,
+                      customerSourceId: val,
+                      referenceSource: match ? match.name : prev.referenceSource,
+                    }));
+                  }}
+                >
+                  <SelectTrigger className="h-10 text-sm bg-background">
+                    <SelectValue placeholder="Select Source" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {apiLeadSources.map((source) => (
+                      <SelectItem key={source.id} value={source.id}>
+                        {source.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>
 
-          {/* 4. Address Card */}
+          {/* 3. Address Card */}
           <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
               <MapPin className="h-4 w-4 text-primary" />
@@ -996,7 +1050,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
             </div>
           </div>
 
-          {/* 5. Optional Attachments & Photos Card */}
+          {/* 4. Optional Attachments & Photos Card */}
           <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
               <UploadCloud className="h-4 w-4 text-primary" />

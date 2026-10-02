@@ -163,7 +163,7 @@ export function ReportsPage() {
     return saved ? JSON.parse(saved) : mockServiceCalls;
   }, []);
 
-  const leadsList = useMemo(() => leadService.getLeads(), []);
+  const leadsList = useMemo(() => leadService.getCachedLeads(), []);
 
   // Detailed Report Matrix Base Data
   const rawReportDetails = useMemo(() => {

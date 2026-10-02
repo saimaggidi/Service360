@@ -8,6 +8,8 @@ interface RequestOptions extends RequestInit {
 class ApiClient {
   private baseUrl: string;
 
+  private inFlightGetRequests = new Map<string, Promise<unknown>>();
+
   constructor(baseUrl: string = APP_CONFIG.apiBaseUrl) {
     this.baseUrl = baseUrl;
   }
@@ -93,22 +95,34 @@ class ApiClient {
     return url.toString();
   }
 
-  private extractErrorMessage(data: any, statusText: string): string {
+  private extractErrorMessage(data: unknown, statusText: string): string {
     if (!data) return statusText || "Request failed";
     if (typeof data === "string") return data;
-    if (data.errors?.message) return String(data.errors.message);
-    if (data.error?.message) return String(data.error.message);
-    if (data.message) return String(data.message);
-    if (typeof data.error === "string") return data.error;
-    if (Array.isArray(data.errors)) {
-      return data.errors.map((e: any) => e.message || String(e)).join(", ");
+    if (typeof data === "object" && data !== null) {
+      const obj = data as Record<string, unknown>;
+      if (typeof obj.message === "string") return obj.message;
+      if (typeof obj.error === "string") return obj.error;
+      const errors = obj.errors;
+      if (typeof errors === "object" && errors !== null && !Array.isArray(errors)) {
+        const errObj = errors as Record<string, unknown>;
+        if (typeof errObj.message === "string") return errObj.message;
+      }
+      if (Array.isArray(errors)) {
+        return errors
+          .map((e: unknown) =>
+            typeof e === "object" && e !== null && "message" in e
+              ? String((e as Record<string, unknown>).message)
+              : String(e)
+          )
+          .join(", ");
+      }
     }
     return statusText || "Request failed";
   }
 
-  public async request<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
+  public async request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
     const { params, headers, ...init } = options;
-    const url = this.buildUrl(path, params);
+    const url = this.buildUrl(path, params as Record<string, string | number | boolean | undefined>);
 
     try {
       const response = await fetch(url, {
@@ -116,7 +130,7 @@ class ApiClient {
         headers: this.getHeaders(headers),
       });
 
-      let data: any;
+      let data: unknown;
       const contentType = response.headers.get("content-type");
       if (contentType && contentType.includes("application/json")) {
         data = await response.json();
@@ -129,9 +143,16 @@ class ApiClient {
         }
       }
 
-      if (!response.ok || (data && data.success === false)) {
+      const resObj = (typeof data === "object" && data !== null ? data : null) as Record<string, unknown> | null;
+      if (!response.ok || (resObj && resObj.success === false)) {
         const errorMsg = this.extractErrorMessage(data, response.statusText);
-        const errorCode = data?.errors?.type || data?.error?.code || data?.code || `HTTP_${response.status}`;
+        const errDetails = resObj?.errors as Record<string, unknown> | undefined;
+        const errObj = resObj?.error as Record<string, unknown> | undefined;
+        const errorCode =
+          (typeof errDetails?.type === "string" ? errDetails.type : undefined) ||
+          (typeof errObj?.code === "string" ? errObj.code : undefined) ||
+          (typeof resObj?.code === "string" ? resObj.code : undefined) ||
+          `HTTP_${response.status}`;
 
         // Global 401 Unauthorized handling for protected API routes (excluding auth login/register)
         if (response.status === 401 && !path.includes("/auth/login") && !path.includes("/auth/register")) {
@@ -140,7 +161,7 @@ class ApiClient {
           }
         }
 
-        throw new ApiError(errorMsg, response.status, errorCode, data?.errors?.details || data?.error?.details);
+        throw new ApiError(errorMsg, response.status, errorCode, errDetails?.details || errObj?.details);
       }
 
       return data as T;
@@ -152,11 +173,26 @@ class ApiClient {
     }
   }
 
-  public get<T = any>(path: string, params?: Record<string, any>, options?: RequestOptions): Promise<T> {
-    return this.request<T>(path, { ...options, method: "GET", params });
+  public get<T = unknown>(path: string, params?: Record<string, unknown>, options?: RequestOptions): Promise<T> {
+    const url = this.buildUrl(path, params as Record<string, string | number | boolean | undefined>);
+    const existing = this.inFlightGetRequests.get(url);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+
+    const promise = (async () => {
+      try {
+        return await this.request<T>(path, { ...options, method: "GET", params: params as Record<string, string | number | boolean | undefined> });
+      } finally {
+        this.inFlightGetRequests.delete(url);
+      }
+    })();
+
+    this.inFlightGetRequests.set(url, promise as Promise<unknown>);
+    return promise;
   }
 
-  public post<T = any>(path: string, body?: any, options?: RequestOptions): Promise<T> {
+  public post<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "POST",
@@ -164,7 +200,7 @@ class ApiClient {
     });
   }
 
-  public put<T = any>(path: string, body?: any, options?: RequestOptions): Promise<T> {
+  public put<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "PUT",
@@ -172,7 +208,7 @@ class ApiClient {
     });
   }
 
-  public patch<T = any>(path: string, body?: any, options?: RequestOptions): Promise<T> {
+  public patch<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "PATCH",
@@ -180,7 +216,7 @@ class ApiClient {
     });
   }
 
-  public delete<T = any>(path: string, options?: RequestOptions): Promise<T> {
+  public delete<T = unknown>(path: string, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
 }

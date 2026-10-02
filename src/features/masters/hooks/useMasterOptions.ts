@@ -12,108 +12,23 @@ export interface MasterOptionItem {
   price?: number;
   cost?: number;
   isActive?: boolean;
-  meta?: Record<string, any>;
+  mainAreas?: string[];
+  meta?: Record<string, unknown>;
 }
 
 // 5 minutes TTL for dropdown options cache
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-// Robust Fallback Defaults
-export const DEFAULT_BRAND_OPTIONS: MasterOptionItem[] = [
-  { id: "brd-1", name: "Kent", code: "BRD001" },
-  { id: "brd-2", name: "Livpure", code: "BRD002" },
-  { id: "brd-3", name: "Aquaguard", code: "BRD003" },
-  { id: "brd-4", name: "Daikin", code: "BRD004" },
-  { id: "brd-5", name: "Hikvision", code: "BRD005" },
-  { id: "brd-6", name: "Luminous", code: "BRD006" },
-  { id: "brd-7", name: "Havells", code: "BRD007" },
-  { id: "brd-8", name: "Blue Star", code: "BRD008" },
-  { id: "brd-9", name: "Voltas", code: "BRD009" },
-  { id: "brd-10", name: "APC", code: "BRD010" },
-  { id: "brd-11", name: "OEM Medical", code: "BRD011" },
-];
 
-export const DEFAULT_COLOR_OPTIONS: MasterOptionItem[] = [
-  { id: "clr-1", name: "White", code: "CLR001", color: "#FFFFFF" },
-  { id: "clr-2", name: "Black", code: "CLR002", color: "#000000" },
-  { id: "clr-3", name: "Silver", code: "CLR003", color: "#C0C0C0" },
-  { id: "clr-4", name: "Blue", code: "CLR004", color: "#3B82F6" },
-  { id: "clr-5", name: "Red", code: "CLR005", color: "#EF4444" },
-  { id: "clr-6", name: "Grey", code: "CLR006", color: "#64748B" },
-  { id: "clr-7", name: "Gold", code: "CLR007", color: "#F59E0B" },
-  { id: "clr-8", name: "Green", code: "CLR008", color: "#10B981" },
-];
 
-export const DEFAULT_TAX_OPTIONS: MasterOptionItem[] = [
-  { id: "tax-1", name: "GST 0%", code: "TAX001", rate: 0 },
-  { id: "tax-2", name: "GST 5%", code: "TAX002", rate: 5 },
-  { id: "tax-3", name: "GST 12%", code: "TAX003", rate: 12 },
-  { id: "tax-4", name: "GST 18%", code: "TAX004", rate: 18 },
-  { id: "tax-5", name: "GST 28%", code: "TAX005", rate: 28 },
-];
-
-export const DEFAULT_UOM_OPTIONS: MasterOptionItem[] = [
-  { id: "uom-1", name: "PCS", code: "PCS" },
-  { id: "uom-2", name: "BOX", code: "BOX" },
-  { id: "uom-3", name: "KG", code: "KG" },
-  { id: "uom-4", name: "LTR", code: "LTR" },
-  { id: "uom-5", name: "SET", code: "SET" },
-  { id: "uom-6", name: "MTR", code: "MTR" },
-  { id: "uom-7", name: "NOS", code: "NOS" },
-  { id: "uom-8", name: "PKT", code: "PKT" },
-  { id: "uom-9", name: "PAIR", code: "PAIR" },
-  { id: "uom-10", name: "ROLL", code: "ROLL" },
-];
-
-export const DEFAULT_CATEGORY_OPTIONS: MasterOptionItem[] = [
-  { id: "cat-1", name: "Water Purifier", code: "PCT001" },
-  { id: "cat-2", name: "Solar", code: "PCT002" },
-  { id: "cat-3", name: "HVAC", code: "PCT003" },
-  { id: "cat-4", name: "CCTV", code: "PCT004" },
-  { id: "cat-5", name: "Medical", code: "PCT005" },
-  { id: "cat-6", name: "Electrical", code: "PCT006" },
-  { id: "cat-7", name: "Filters", code: "PCT007" },
-  { id: "cat-8", name: "Motors & Pumps", code: "PCT008" },
-  { id: "cat-9", name: "Membranes", code: "PCT009" },
-];
-
-export const DEFAULT_SPARE_OPTIONS: MasterOptionItem[] = [
-  { id: "sp-1", name: "RO Membrane 75GPD", sku: "SPR-ROM-75", price: 850, cost: 520 },
-  { id: "sp-2", name: "Sediment Filter", sku: "SPR-SED", price: 220, cost: 140 },
-  { id: "sp-3", name: "Carbon Block 10\"", sku: "SPR-CB-10", price: 340, cost: 210 },
-  { id: "sp-4", name: "Booster Pump 24V", sku: "SPR-PUMP-24", price: 1850, cost: 1200 },
-  { id: "sp-5", name: "Compressor 1.5T", sku: "SPR-COMP-1.5T", price: 8500, cost: 6200 },
-  { id: "sp-6", name: "Battery 12V 7Ah", sku: "SPR-BAT-7AH", price: 950, cost: 680 },
-];
-
-export const DEFAULT_PRODUCT_OPTIONS: MasterOptionItem[] = [
-  { id: "prd-1", name: "AquaPure RO Purifier X7", sku: "AP-X7-8L" },
-  { id: "prd-2", name: "SolarMax 5kW Panel Kit", sku: "SM-5K" },
-  { id: "prd-3", name: "GuardEye 4MP Dome Camera", sku: "SCD-4MP" },
-  { id: "prd-4", name: "CoolBreeze 2 Ton Split AC", sku: "CB-2T-SPLIT" },
-];
-
-export const DEFAULT_WARRANTY_OPTIONS: MasterOptionItem[] = [
-  { id: "wrt-1", name: "1 Year Standard", code: "WRT001", meta: { warrantyMonths: 12, duration: "1 year" } },
-  { id: "wrt-2", name: "2 Year Extended", code: "WRT002", meta: { warrantyMonths: 24, duration: "2 years" } },
-  { id: "wrt-3", name: "3 Year Comprehensive", code: "WRT003", meta: { warrantyMonths: 36, duration: "3 years" } },
-  { id: "wrt-4", name: "6 Months Basic", code: "WRT004", meta: { warrantyMonths: 6, duration: "6 months" } },
-  { id: "wrt-5", name: "5 Year Solar Coverage", code: "WRT005", meta: { warrantyMonths: 60, duration: "5 years" } },
-];
-
-export const DEFAULT_WARRANTY_TYPE_OPTIONS: MasterOptionItem[] = [
-  { id: "wty-1", name: "Manufacturer", code: "WTY001" },
-  { id: "wty-2", name: "Extended", code: "WTY002" },
-  { id: "wty-3", name: "Comprehensive", code: "WTY003" },
-  { id: "wty-4", name: "Labor Only", code: "WTY004" },
-  { id: "wty-5", name: "Parts Only", code: "WTY005" },
-];
-
-function extractRawList(res: any): MasterRecord[] {
-  if (Array.isArray(res)) return res;
-  if (res && Array.isArray(res.data)) return res.data;
-  if (res && Array.isArray(res.items)) return res.items;
-  if (res && Array.isArray(res.rows)) return res.rows;
+function extractRawList(res: unknown): MasterRecord[] {
+  if (Array.isArray(res)) return res as MasterRecord[];
+  if (res && typeof res === "object") {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as MasterRecord[];
+    if (Array.isArray(obj.items)) return obj.items as MasterRecord[];
+    if (Array.isArray(obj.rows)) return obj.rows as MasterRecord[];
+  }
   return [];
 }
 
@@ -129,6 +44,29 @@ function normalizeTaxName(name?: string, rate?: number): string {
   return clean;
 }
 
+function safeStr(val: unknown, fallback = ""): string {
+  if (val === undefined || val === null) return fallback;
+  if (typeof val === "string") return val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (typeof val === "object" && val !== null) {
+    const obj = val as Record<string, unknown>;
+    const candidate = obj.name ?? obj.label ?? obj.title ?? obj.code;
+    if (typeof candidate === "string") return candidate;
+  }
+  return fallback;
+}
+
+function extractColor(val: unknown): string | undefined {
+  if (!val) return undefined;
+  if (typeof val === "string") return val;
+  if (typeof val === "object" && val !== null) {
+    const obj = val as Record<string, unknown>;
+    if (typeof obj.hex === "string") return obj.hex;
+    if (typeof obj.color === "string") return obj.color;
+  }
+  return undefined;
+}
+
 export interface MasterStoreState {
   brands: MasterOptionItem[];
   colors: MasterOptionItem[];
@@ -139,46 +77,57 @@ export interface MasterStoreState {
   products: MasterOptionItem[];
   warranties: MasterOptionItem[];
   warrantyTypes: MasterOptionItem[];
+  customerTypes: MasterOptionItem[];
+  customerCategories: MasterOptionItem[];
+  customerTags: MasterOptionItem[];
+  leadSources: MasterOptionItem[];
+  locations: MasterOptionItem[];
   loading: boolean;
 }
 
 const RESOURCE_DEFAULTS: Record<string, MasterOptionItem[]> = {
-  brands: DEFAULT_BRAND_OPTIONS,
-  colors: DEFAULT_COLOR_OPTIONS,
-  taxes: DEFAULT_TAX_OPTIONS,
-  units: DEFAULT_UOM_OPTIONS,
-  "product-categories": DEFAULT_CATEGORY_OPTIONS,
-  "spare-parts": DEFAULT_SPARE_OPTIONS,
-  products: DEFAULT_PRODUCT_OPTIONS,
-  warranties: DEFAULT_WARRANTY_OPTIONS,
-  warranty: DEFAULT_WARRANTY_OPTIONS,
-  "warranty-types": DEFAULT_WARRANTY_TYPE_OPTIONS,
-  "warranty-type": DEFAULT_WARRANTY_TYPE_OPTIONS,
+  brands: [],
+  colors: [],
+  taxes: [],
+  units: [],
+  "product-categories": [],
+  "spare-parts": [],
+  products: [],
+  warranties: [],
+  warranty: [],
+  "warranty-types": [],
+  "warranty-type": [],
+  "customer-types": [],
+  "customer-type": [],
+  "cust-type": [],
+  "customer-categories": [],
+  "customer-category": [],
+  "cust-cat": [],
+  "customer-tags": [],
+  "customer-tag": [],
+  "cust-tag": [],
+  "lead-sources": [],
+  "lead-source": [],
+  "lead-src": [],
+  locations: [],
+  location: [],
+  zones: [],
+  zone: [],
 };
-
-function safeStr(val: any, fallback = ""): string {
-  if (val === undefined || val === null) return fallback;
-  if (typeof val === "string") return val;
-  if (typeof val === "number" || typeof val === "boolean") return String(val);
-  if (typeof val === "object") {
-    return val.name || val.label || val.title || val.code || fallback;
-  }
-  return fallback;
-}
 
 const RESOURCE_TRANSFORMERS: Record<string, (record: MasterRecord) => MasterOptionItem> = {
   brands: (r) => ({
     id: safeStr(r.brandId || r.id || r._id || r.code || r.name),
     name: safeStr(r.name || r.brandName),
     code: safeStr(r.code),
-    color: typeof r.color === "object" && r.color !== null ? ((r.color as any).hex || (r.color as any).color) : (r.color || undefined),
+    color: extractColor(r.color),
     meta: r,
   }),
   colors: (r) => ({
     id: safeStr(r.colorId || r.id || r._id || r.code || r.name),
     name: safeStr(r.name || r.colorName),
     code: safeStr(r.code),
-    color: (typeof r.color === "object" && r.color !== null ? ((r.color as any).hex || (r.color as any).color) : r.color) || r.hex || (r.meta && (r.meta as any).color) || "#3B82F6",
+    color: extractColor(r.color) || extractColor(r.meta) || "#3B82F6",
     meta: r,
   }),
   taxes: (r) => {
@@ -248,9 +197,59 @@ const RESOURCE_TRANSFORMERS: Record<string, (record: MasterRecord) => MasterOpti
     meta: r,
   }),
   "warranty-type": (r) => RESOURCE_TRANSFORMERS["warranty-types"](r),
+  "customer-types": (r) => ({
+    id: safeStr(r.customerTypeId || r.id || r._id || r.code || r.name),
+    name: safeStr(r.name || r.customerTypeName || r.title || r.label),
+    code: safeStr(r.code),
+    meta: r,
+  }),
+  "customer-type": (r) => RESOURCE_TRANSFORMERS["customer-types"](r),
+  "cust-type": (r) => RESOURCE_TRANSFORMERS["customer-types"](r),
+  "customer-categories": (r) => ({
+    id: safeStr(r.customerCategoryId || r.id || r._id || r.code || r.name),
+    name: safeStr(r.name || r.categoryName || r.customerCategoryName || r.title || r.label),
+    code: safeStr(r.code),
+    meta: r,
+  }),
+  "customer-category": (r) => RESOURCE_TRANSFORMERS["customer-categories"](r),
+  "cust-cat": (r) => RESOURCE_TRANSFORMERS["customer-categories"](r),
+  "customer-tags": (r) => ({
+    id: safeStr(r.customerTagId || r.id || r._id || r.code || r.name),
+    name: safeStr(r.name || r.tagName || r.customerTagName || r.title || r.label),
+    code: safeStr(r.code),
+    meta: r,
+  }),
+  "customer-tag": (r) => RESOURCE_TRANSFORMERS["customer-tags"](r),
+  "cust-tag": (r) => RESOURCE_TRANSFORMERS["customer-tags"](r),
+  "lead-sources": (r) => ({
+    id: safeStr(r.leadSourceId || r.id || r._id || r.code || r.name),
+    name: safeStr(r.name || r.sourceName || r.leadSourceName || r.title || r.label),
+    code: safeStr(r.code),
+    meta: r,
+  }),
+  "lead-source": (r) => RESOURCE_TRANSFORMERS["lead-sources"](r),
+  "lead-src": (r) => RESOURCE_TRANSFORMERS["lead-sources"](r),
+  locations: (r) => {
+    const rawAreas = r.mainAreas ?? (r.meta as Record<string, unknown> | undefined)?.mainAreas;
+    const mainAreas = Array.isArray(rawAreas)
+      ? rawAreas.map((item: unknown) => String(item).trim()).filter((item) => item.length > 0)
+      : [];
+    return {
+      id: safeStr(r.locationId || r.id || r._id || r.code || r.name),
+      name: safeStr(r.name || r.locationName),
+      code: safeStr(r.code),
+      mainAreas,
+      meta: r as Record<string, unknown>,
+    };
+  },
+  location: (r) => RESOURCE_TRANSFORMERS["locations"](r),
+  zones: (r) => RESOURCE_TRANSFORMERS["locations"](r),
+  zone: (r) => RESOURCE_TRANSFORMERS["locations"](r),
 };
 
-const STATE_KEY_MAP: Record<string, keyof MasterStoreState> = {
+export type MasterOptionListKey = Exclude<keyof MasterStoreState, "loading">;
+
+const STATE_KEY_MAP: Record<string, MasterOptionListKey> = {
   brands: "brands",
   colors: "colors",
   taxes: "taxes",
@@ -262,19 +261,40 @@ const STATE_KEY_MAP: Record<string, keyof MasterStoreState> = {
   warranty: "warranties",
   "warranty-types": "warrantyTypes",
   "warranty-type": "warrantyTypes",
+  "customer-types": "customerTypes",
+  "customer-type": "customerTypes",
+  "cust-type": "customerTypes",
+  "customer-categories": "customerCategories",
+  "customer-category": "customerCategories",
+  "cust-cat": "customerCategories",
+  "customer-tags": "customerTags",
+  "customer-tag": "customerTags",
+  "cust-tag": "customerTags",
+  "lead-sources": "leadSources",
+  "lead-source": "leadSources",
+  "lead-src": "leadSources",
+  locations: "locations",
+  location: "locations",
+  zones: "locations",
+  zone: "locations",
 };
 
 // Global Store State
 const storeState: MasterStoreState = {
-  brands: DEFAULT_BRAND_OPTIONS,
-  colors: DEFAULT_COLOR_OPTIONS,
-  taxes: DEFAULT_TAX_OPTIONS,
-  units: DEFAULT_UOM_OPTIONS,
-  categories: DEFAULT_CATEGORY_OPTIONS,
-  spareParts: DEFAULT_SPARE_OPTIONS,
-  products: DEFAULT_PRODUCT_OPTIONS,
-  warranties: DEFAULT_WARRANTY_OPTIONS,
-  warrantyTypes: DEFAULT_WARRANTY_TYPE_OPTIONS,
+  brands: [],
+  colors: [],
+  taxes: [],
+  units: [],
+  categories: [],
+  spareParts: [],
+  products: [],
+  warranties: [],
+  warrantyTypes: [],
+  customerTypes: [],
+  customerCategories: [],
+  customerTags: [],
+  leadSources: [],
+  locations: [],
   loading: false,
 };
 
@@ -324,8 +344,7 @@ export async function fetchMasterOptionResource(
     return inFlightPromises[resource]!;
   }
 
-  const defaultList = RESOURCE_DEFAULTS[resource] || [];
-  const transformer = RESOURCE_TRANSFORMERS[resource] || ((r: any) => ({ id: r.id || r.code, name: r.name }));
+  const transformer = RESOURCE_TRANSFORMERS[resource] || ((r: MasterRecord) => ({ id: safeStr(r.id || r.code), name: safeStr(r.name) }));
 
   const promise = (async () => {
     try {
@@ -357,7 +376,7 @@ export async function fetchMasterOptionResource(
           cacheTimestamps[resource] = Date.now();
           const stateKey = STATE_KEY_MAP[resource];
           if (stateKey) {
-            (storeState as any)[stateKey] = deduped;
+            storeState[stateKey] = deduped;
             emitChange();
           }
           return deduped;
@@ -368,7 +387,8 @@ export async function fetchMasterOptionResource(
     }
 
     cacheTimestamps[resource] = Date.now();
-    return defaultList;
+    const stateKey = STATE_KEY_MAP[resource];
+    return (stateKey && storeState[stateKey]) ? storeState[stateKey] : [];
   })().finally(() => {
     delete inFlightPromises[resource];
   });
@@ -387,6 +407,11 @@ const ALL_MASTER_RESOURCES: MasterResourceKey[] = [
   "products",
   "warranties",
   "warranty-types",
+  "customer-types",
+  "customer-categories",
+  "customer-tags",
+  "lead-sources",
+  "locations",
 ];
 
 /**
@@ -398,7 +423,7 @@ export async function loadMasterOptions(
 ) {
   const targetResources = (
     resources && resources.length > 0
-      ? resources.filter((r): r is MasterResourceKey => Boolean(RESOURCE_DEFAULTS[r]))
+      ? resources.filter((r): r is MasterResourceKey => Boolean(r in RESOURCE_DEFAULTS || r in STATE_KEY_MAP))
       : ALL_MASTER_RESOURCES
   );
 
@@ -428,7 +453,7 @@ export async function loadMasterOptions(
 export function invalidateMasterOptionCache(resource?: string) {
   if (resource) {
     const normalized = (mastersService.getResourceKey(resource) || resource) as MasterResourceKey;
-    if (RESOURCE_DEFAULTS[normalized]) {
+    if (normalized in RESOURCE_DEFAULTS) {
       delete cacheTimestamps[normalized];
     }
   } else {

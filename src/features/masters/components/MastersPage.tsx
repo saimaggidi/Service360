@@ -20,6 +20,7 @@ import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
 import { getActiveUser } from "@/lib/permissions";
 import { usersService } from "@/features/users/services/users.service";
+import { LeadFormMasterPanel } from "./LeadFormMasterPanel";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
@@ -185,6 +186,20 @@ const groups: MasterGroup[] = [
           ["No Budget", "Budget constraints"],
           ["No Need", "Requirement dropped"],
         ])
+      },
+      {
+        key: "lead-form",
+        name: "Lead Form Master",
+        description: "Configure whether all products or only selected products are displayed on the public quote request form",
+        icon: Sparkles,
+        kind: "generic",
+        rows: mk("LFM", [
+          ["Aqua Peral Copper RO+CAA", "Advanced active copper charger with alkaline pH balancing booster", "#3B82F6", true, { mrp: 18500, enabled: true, badge: "Best Seller" }],
+          ["Aqua Grand+ RO UV UF", "Double purification technology with active mineral retention control", "#10B981", true, { mrp: 16000, enabled: true, badge: "Popular" }],
+          ["Aqua Bliss RO+UV", "Compact wall-mount design optimal for low TDS input sources", "#F59E0B", true, { mrp: 14500, enabled: true, badge: "Eco-friendly" }],
+          ["Aqua Active Copper RO+UV", "Triple active copper charging nodes for enriched mineral health", "#8B5CF6", true, { mrp: 17500, enabled: true, badge: "New" }],
+          ["Aqua Fresh EP RO+UV", "High-capacity purification membrane for large family volumes", "#EC4899", true, { mrp: 15500, enabled: true, badge: "Heavy Duty" }],
+        ]),
       },
     ]
   },
@@ -709,12 +724,12 @@ export function MastersPage() {
             <RefreshCw className={cn("h-3.5 w-3.5", (loading || countsLoading) && "animate-spin")} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
-          {active.kind !== "tax" && (
+          {active.kind !== "tax" && activeKey !== "lead-form" && (
             <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)} className="h-8 gap-1.5">
               <History className="h-3.5 w-3.5" />Audit
             </Button>
           )}
-          {active.kind !== "tax" && active.kind !== "barcode" && (
+          {active.kind !== "tax" && active.kind !== "barcode" && activeKey !== "lead-form" && (
             <Button size="sm" onClick={() => setMode({ kind: "add" })} className="h-8 gap-1.5">
               <Plus className="h-3.5 w-3.5" />Add {shortName(active)}
             </Button>
@@ -808,68 +823,74 @@ export function MastersPage() {
         {/* RIGHT */}
         <div className="min-w-0 space-y-4">
           {/* Header card */}
-          <Card className="border-border/70 p-4 shadow-[var(--shadow-elegant)]">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="grid h-11 w-11 place-items-center rounded-lg bg-primary/10 text-primary">
-                  <active.icon className="h-5 w-5" />
+          {activeKey !== "lead-form" && (
+            <Card className="border-border/70 p-4 shadow-[var(--shadow-elegant)]">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-11 w-11 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <active.icon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-semibold tracking-tight">{active.name}</h2>
+                    <p className="text-sm text-muted-foreground">{active.description}</p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-lg font-semibold tracking-tight">{active.name}</h2>
-                  <p className="text-sm text-muted-foreground">{active.description}</p>
+                <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
+                  <Stat label="Total" value={totalCount} />
+                  <span className="text-border">|</span>
+                  <Stat label="Active" value={activeCount} tone="success" />
+                  <span className="text-border">|</span>
+                  <Stat label="Inactive" value={inactiveCount} tone="muted" />
+                  <span className="text-border">|</span>
+                  <Stat label="Default" value={defaultCount} tone="info" />
+                  {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary ml-1" />}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
-                <Stat label="Total" value={totalCount} />
-                <span className="text-border">|</span>
-                <Stat label="Active" value={activeCount} tone="success" />
-                <span className="text-border">|</span>
-                <Stat label="Inactive" value={inactiveCount} tone="muted" />
-                <span className="text-border">|</span>
-                <Stat label="Default" value={defaultCount} tone="info" />
-                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary ml-1" />}
-              </div>
-            </div>
-          </Card>
+            </Card>
+          )}
 
           {/* Toolbar */}
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-[var(--shadow-elegant)]">
-            <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder={`Search ${shortName(active).toLowerCase()}…`}
-                value={rowQuery}
-                onChange={(e) => setRowQuery(e.target.value)}
-                className="h-9 pl-8 bg-background border-transparent"
-              />
+          {activeKey !== "lead-form" && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-[var(--shadow-elegant)]">
+              <div className="relative min-w-[220px] flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder={`Search ${shortName(active).toLowerCase()}…`}
+                  value={rowQuery}
+                  onChange={(e) => setRowQuery(e.target.value)}
+                  className="h-9 pl-8 bg-background border-transparent"
+                />
+              </div>
+              <div className="flex items-center gap-1 rounded-md border p-0.5">
+                <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} className="h-7 px-2" onClick={() => setView("list")}>
+                  <List className="h-4 w-4" />
+                </Button>
+                <Button size="sm" variant={view === "grid" ? "secondary" : "ghost"} className="h-7 px-2" onClick={() => setView("grid")}>
+                  <LayoutGrid className="h-4 w-4" />
+                </Button>
+              </div>
+              {active.kind !== "barcode" && (
+                <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
+                  <Upload className="h-4 w-4" />Import
+                </Button>
+              )}
+              {active.kind === "barcode" ? (
+                <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
+                  <Download className="h-4 w-4" />Bulk Download
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
+                  <Download className="h-4 w-4" />Download Template
+                </Button>
+              )}
             </div>
-            <div className="flex items-center gap-1 rounded-md border p-0.5">
-              <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} className="h-7 px-2" onClick={() => setView("list")}>
-                <List className="h-4 w-4" />
-              </Button>
-              <Button size="sm" variant={view === "grid" ? "secondary" : "ghost"} className="h-7 px-2" onClick={() => setView("grid")}>
-                <LayoutGrid className="h-4 w-4" />
-              </Button>
-            </div>
-            {active.kind !== "barcode" && (
-              <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
-                <Upload className="h-4 w-4" />Import
-              </Button>
-            )}
-            {active.kind === "barcode" ? (
-              <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
-                <Download className="h-4 w-4" />Bulk Download
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
-                <Download className="h-4 w-4" />Download Template
-              </Button>
-            )}
-          </div>
+          )}
 
           {/* Body */}
           {activeKey === "inv-tpl" ? (
             <InvoiceTemplatesVisualPanel />
+          ) : activeKey === "lead-form" ? (
+            <LeadFormMasterPanel />
           ) : view === "list" ? (
             <MasterTable
               key={activeKey}
