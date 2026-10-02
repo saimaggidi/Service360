@@ -1,9 +1,9 @@
 export class ApiError extends Error {
   public status: number;
   public code: string;
-  public details?: Record<string, string[]>;
+  public details?: Record<string, unknown>;
 
-  constructor(message: string, status: number = 500, code: string = "INTERNAL_ERROR", details?: Record<string, string[]>) {
+  constructor(message: string, status: number = 500, code: string = "INTERNAL_ERROR", details?: Record<string, unknown>) {
     super(message);
     this.name = "ApiError";
     this.status = status;

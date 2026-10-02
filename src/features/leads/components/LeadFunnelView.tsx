@@ -229,7 +229,7 @@ export function LeadFunnelView({
     const defaultFirstStage = stages[0];
 
     leads.forEach((lead) => {
-      const leadStatusId = lead.status?.id || (lead as Record<string, unknown>).leadStatusId;
+      const leadStatusId = lead.status?.id || lead.leadStatusId;
       const leadStatusName = lead.status?.name?.toLowerCase().trim() || "";
 
       // 1. Strict match by ID
