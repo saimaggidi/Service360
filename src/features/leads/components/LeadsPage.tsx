@@ -295,10 +295,30 @@ export function LeadsPage() {
     refetch,
     createLead,
     updateLeadStatus,
-  } = useLeads();
+  } = useLeads({ limit: 50 });
 
   const [showFilters, setShowFilters] = useState(false);
-  const [viewMode, setViewMode] = useState<"table" | "grid" | "funnel">("table");
+  // Default to Pipeline Funnel View as requested
+  const [viewMode, setViewMode] = useState<"table" | "grid" | "funnel">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("service360_leads_view_mode");
+      if (saved === "table" || saved === "grid" || saved === "funnel") {
+        return saved;
+      }
+    }
+    return "funnel";
+  });
+
+  const handleViewModeChange = (mode: "table" | "grid" | "funnel") => {
+    setViewMode(mode);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("service360_leads_view_mode", mode);
+    }
+    if (mode === "funnel" && pageSize < 50) {
+      setPageSize(50);
+    }
+  };
+
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const [leadFormDialogOpen, setLeadFormDialogOpen] = useState(false);
   const [publicFormUrl, setPublicFormUrl] = useState("");
@@ -932,8 +952,11 @@ export function LeadsPage() {
               <Button
                 variant={viewMode === "table" ? "secondary" : "ghost"}
                 size="icon"
-                className="h-8 w-8 cursor-pointer p-0"
-                onClick={() => setViewMode("table")}
+                className={cn(
+                  "h-8 w-8 cursor-pointer p-0 transition-colors",
+                  viewMode === "table" && "text-primary font-bold shadow-xs bg-background"
+                )}
+                onClick={() => handleViewModeChange("table")}
                 title="Table View"
               >
                 <List className="h-4 w-4" />
@@ -941,8 +964,11 @@ export function LeadsPage() {
               <Button
                 variant={viewMode === "grid" ? "secondary" : "ghost"}
                 size="icon"
-                className="h-8 w-8 cursor-pointer p-0"
-                onClick={() => setViewMode("grid")}
+                className={cn(
+                  "h-8 w-8 cursor-pointer p-0 transition-colors",
+                  viewMode === "grid" && "text-primary font-bold shadow-xs bg-background"
+                )}
+                onClick={() => handleViewModeChange("grid")}
                 title="Grid / Card View"
               >
                 <LayoutGrid className="h-4 w-4" />
@@ -954,11 +980,7 @@ export function LeadsPage() {
                   "h-8 w-8 cursor-pointer p-0 transition-colors",
                   viewMode === "funnel" && "text-primary font-bold shadow-xs bg-background"
                 )}
-                onClick={() => {
-                  loadMasters();
-                  setViewMode("funnel");
-                  if (pageSize < 50) setPageSize(50);
-                }}
+                onClick={() => handleViewModeChange("funnel")}
                 title="Pipeline Funnel Board (Drag & Drop)"
               >
                 <Kanban className="h-4 w-4" />
