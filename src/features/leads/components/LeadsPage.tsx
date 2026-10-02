@@ -353,7 +353,7 @@ export function LeadsPage() {
   const [formStatusId, setFormStatusId] = useState<string>("");
   const [formProductIds, setFormProductIds] = useState<string[]>([]);
   const [formEstimatedValue, setFormEstimatedValue] = useState<string>("");
-  const [formFollowUp, setFormFollowUp] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [formFollowUp, setFormFollowUp] = useState<string>("");
   const [formNote, setFormNote] = useState("");
 
   // Active selected source & status: user selection or default from API masters
@@ -371,7 +371,7 @@ export function LeadsPage() {
     setFormStatusId("");
     setFormProductIds([]);
     setFormEstimatedValue("");
-    setFormFollowUp(new Date().toISOString().split("T")[0]);
+    setFormFollowUp("");
     setFormNote("");
   }, []);
 

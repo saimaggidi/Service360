@@ -52,7 +52,7 @@ const productDatabase: Record<string, { price: number; sku: string }> = {
 };
 
 export function AddCustomerProductPage() {
-  const loaderData = useLoaderData({ strict: false }) as any;
+  const loaderData = useLoaderData({ strict: false }) as { customer?: ExtendedCustomer } | undefined;
   const baseCustomer = loaderData?.customer;
   const customer = baseCustomer as ExtendedCustomer;
   const router = useRouter();
@@ -60,12 +60,12 @@ export function AddCustomerProductPage() {
   const [activeStep, setActiveStep] = useState(1);
 
   // Helper to load draft values
-  const getDraftValue = (key: string, defaultValue: any) => {
+  const getDraftValue = <T,>(key: string, defaultValue: T): T => {
     if (typeof window === "undefined") return defaultValue;
     try {
       const saved = localStorage.getItem(`draft_product_${customer.id}`);
       if (saved) {
-        const parsed = JSON.parse(saved);
+        const parsed = JSON.parse(saved) as Record<string, T>;
         if (parsed[key] !== undefined) return parsed[key];
       }
     } catch (e) {
@@ -128,12 +128,12 @@ export function AddCustomerProductPage() {
 
   // Multi-product array states
   const [registeredProducts, setRegisteredProducts] = useState<RegisteredProduct[]>(() => {
-    const saved = getDraftValue("registeredProducts", null);
+    const saved = getDraftValue<RegisteredProduct[] | null>("registeredProducts", null);
     if (saved && Array.isArray(saved) && saved.length > 0) {
       return saved;
     }
     // Backward compatibility for single product legacy draft fields:
-    const legacyProductName = getDraftValue("productName", null);
+    const legacyProductName = getDraftValue<string | null>("productName", null);
     if (legacyProductName) {
       return [{
         productName: legacyProductName,
@@ -152,7 +152,7 @@ export function AddCustomerProductPage() {
   });
 
   const [installationDetails, setInstallationDetails] = useState<InstallationDetail[]>(() => {
-    const saved = getDraftValue("installationDetails", null);
+    const saved = getDraftValue<InstallationDetail[] | null>("installationDetails", null);
     if (saved && Array.isArray(saved) && saved.length > 0) {
       return saved;
     }

@@ -177,9 +177,10 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
             ? result.totalElements
             : mappedRows.length
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         // Ignore aborted requests
-        if (err?.name === "AbortError" || signal?.aborted) {
+        const isAbort = (err instanceof Error && err.name === "AbortError") || signal?.aborted;
+        if (isAbort) {
           return;
         }
 
@@ -187,7 +188,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
           return;
         }
 
-        const message = err?.message || "Failed to load master records from API";
+        const message = err instanceof Error ? err.message : "Failed to load master records from API";
         setError(message);
         console.warn(`[MastersAPI] Resource ${currentResourceKey} fetch error, using isolated cache:`, err);
 
@@ -358,8 +359,8 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         invalidateMasterOptionCache(resourceKey);
         await loadData(1, searchQuery);
         return newRow;
-      } catch (err: any) {
-        const msg = err?.message || "Failed to create master record";
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Failed to create master record";
         toast.error(msg);
         throw err;
       } finally {
@@ -434,9 +435,10 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         } else {
           try {
             updatedRecord = await mastersService.update(resourceKey, id, payload);
-          } catch (updateErr: any) {
+          } catch (updateErr: unknown) {
             // If server returned 404, fallback to creating it
-            if (updateErr?.status === 404 || updateErr?.message?.includes("404")) {
+            const is404 = updateErr instanceof Error && (updateErr.message.includes("404") || (updateErr as { status?: number }).status === 404);
+            if (is404) {
               delete payload.code;
               updatedRecord = await mastersService.create(resourceKey, payload);
             } else {
@@ -452,10 +454,10 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         // Refresh data from server
         await loadData(page, searchQuery);
         return updatedRow;
-      } catch (err: any) {
+      } catch (err: unknown) {
         // If API call fails (e.g. table not yet migrated on backend), update local cache so user's work is not lost
         const fallbackRow = applyLocalUpdate();
-        const msg = err?.message || "Saved locally (server update pending)";
+        const msg = err instanceof Error ? err.message : "Saved locally (server update pending)";
         toast.info(msg);
         return fallbackRow;
       } finally {
@@ -506,9 +508,9 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         invalidateMasterOptionCache(resourceKey);
         await loadData(page, searchQuery);
         return true;
-      } catch (err: any) {
+      } catch (err: unknown) {
         applyLocalDelete();
-        const msg = err?.message || "Deleted locally";
+        const msg = err instanceof Error ? err.message : "Deleted locally";
         toast.info(msg);
         return true;
       } finally {
@@ -530,7 +532,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
       }
       try {
         return await mastersService.getAudit(resourceKey, id);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.warn(`[MastersAPI] Failed to fetch audit for ${resourceKey}/${id}:`, err);
         return [];
       }

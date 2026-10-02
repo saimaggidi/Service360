@@ -259,12 +259,14 @@ export function getMasterRecordId(record: MasterRecord, resourceOrKey?: string):
 
 
 
-export function extractStringValue(val: any): string | undefined {
+export function extractStringValue(val: unknown): string | undefined {
   if (val === undefined || val === null) return undefined;
   if (typeof val === "string") return val;
   if (typeof val === "number" || typeof val === "boolean") return String(val);
   if (typeof val === "object") {
-    return val.name || val.label || val.title || val.code || undefined;
+    const obj = val as Record<string, unknown>;
+    const resolved = obj.name || obj.label || obj.title || obj.code;
+    return typeof resolved === "string" ? resolved : undefined;
   }
   return undefined;
 }
@@ -386,12 +388,17 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   }
 
   if (Array.isArray(record.spares)) {
-    meta.spares = record.spares.map((sp: any) => {
+    meta.spares = record.spares.map((sp: unknown) => {
       if (Array.isArray(sp)) {
         return [extractStringValue(sp[0]) || "", Number(sp[1]) || 1, Number(sp[2]) || 12];
       }
       if (sp && typeof sp === "object") {
-        return [extractStringValue(sp.name || sp.sparePartName || sp.label || sp.code) || "", Number(sp.quantity || sp.qty || 1), Number(sp.warrantyMonths || sp.warranty || 12)];
+        const spObj = sp as Record<string, unknown>;
+        return [
+          extractStringValue(spObj.name || spObj.sparePartName || spObj.label || spObj.code) || "",
+          Number(spObj.quantity || spObj.qty || 1),
+          Number(spObj.warrantyMonths || spObj.warranty || 12),
+        ];
       }
       return [extractStringValue(sp) || "", 1, 12];
     });
@@ -441,7 +448,9 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   const order = rawOrder !== undefined && rawOrder !== null && !isNaN(Number(rawOrder)) ? Number(rawOrder) : 10;
 
   const rawColorVal = typeof record.color === "object" && record.color !== null
-    ? (record.color as any).hex || (record.color as any).color || (record.color as any).name
+    ? (record.color as Record<string, unknown>).hex ||
+      (record.color as Record<string, unknown>).color ||
+      (record.color as Record<string, unknown>).name
     : record.color;
 
   const rawName = extractStringValue(record.name) ||
@@ -504,7 +513,7 @@ export function masterRowToApiInput(
     isActive,
   };
 
-  let payload: Record<string, any>;
+  let payload: Record<string, unknown>;
 
   switch (resolvedResource) {
     case "locations": {
@@ -528,7 +537,7 @@ export function masterRowToApiInput(
     }
 
     case "product-categories": {
-      const hsn = meta.hsn || (row as any).hsn;
+      const hsn = meta.hsn || (row as { hsn?: string }).hsn;
       payload = {
         ...basePayload,
         ...(hsn ? { hsn: String(hsn).trim() } : {}),
@@ -700,7 +709,7 @@ export function masterRowToApiInput(
   }
 
   // Remove code property as backend auto-generates code on POST and forbids code on PUT
-  delete (payload as any).code;
+  delete (payload as Record<string, unknown>).code;
 
   return payload as CreateMasterInput;
 }
@@ -735,7 +744,7 @@ class MastersService {
     params?: MasterQueryParams,
     options?: { signal?: AbortSignal }
   ): Promise<MasterListResult> {
-    const queryParams: Record<string, any> = {};
+    const queryParams: Record<string, string | number | boolean | undefined> = {};
     if (params?.page !== undefined) queryParams.page = params.page;
     if (params?.limit !== undefined) queryParams.limit = params.limit;
     if (params?.search !== undefined && params.search.trim()) queryParams.search = params.search.trim();
@@ -776,7 +785,7 @@ class MastersService {
    * Creates a new master record
    */
   public async create(resource: MasterResourceKey, input: CreateMasterInput): Promise<MasterRecord> {
-    const { code, id, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as any;
+    const { code, id, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as Record<string, unknown>;
     return apiClient.post<MasterRecord>(`/api/masters/${resource}`, cleanInput);
   }
 
@@ -789,7 +798,7 @@ class MastersService {
     id: string,
     input: UpdateMasterInput
   ): Promise<MasterRecord> {
-    const { code, id: _rowId, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as any;
+    const { code, id: _rowId, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as Record<string, unknown>;
     return apiClient.put<MasterRecord>(`/api/masters/${resource}/${encodeURIComponent(id)}`, cleanInput);
   }
 
