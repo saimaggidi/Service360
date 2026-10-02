@@ -30,7 +30,7 @@ import {
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
-  Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown,
+  Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown, Sparkles,
   type LucideIcon,
 } from "lucide-react";
 

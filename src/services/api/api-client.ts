@@ -161,7 +161,12 @@ class ApiClient {
           }
         }
 
-        throw new ApiError(errorMsg, response.status, errorCode, errDetails?.details || errObj?.details);
+        throw new ApiError(
+          errorMsg,
+          response.status,
+          errorCode,
+          (errDetails?.details || errObj?.details) as Record<string, unknown> | undefined
+        );
       }
 
       return data as T;

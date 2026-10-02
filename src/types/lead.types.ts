@@ -52,6 +52,8 @@ export interface LeadApiItem {
   referrerPhone?: string;
   initialNote?: string;
   assignedTo?: string;
+  leadStatusId?: string;
+  leadSourceId?: string;
   products?: Array<{
     productId: string;
     productName?: string;

@@ -322,24 +322,26 @@ class CustomerService {
           };
         }
       } catch {
-        // Graceful fallback from repository
-        const all = this.repo.getAll();
-        const active = all.filter((c) => c.status === "Active").length;
-        const inactive = all.filter((c) => c.status === "Inactive").length;
-        return {
-          total: all.length,
-          byStatus: [
-            { status: "Active", count: active },
-            { status: "Inactive", count: inactive },
-          ],
-          byType: [],
-          totalSpent: all.reduce((sum, c) => sum + (c.totalSpent || 0), 0),
-          productsSold: all.reduce((sum, c) => sum + (c.productsCount || 0), 0),
-          newThisMonth: all.length,
-        };
+        // Fall through to repository fallback
       } finally {
         this.inFlightStatsPromise = null;
       }
+
+      // Graceful fallback from repository
+      const all = this.repo.getAll();
+      const active = all.filter((c) => c.status === "Active").length;
+      const inactive = all.filter((c) => c.status === "Inactive").length;
+      return {
+        total: all.length,
+        byStatus: [
+          { status: "Active", count: active },
+          { status: "Inactive", count: inactive },
+        ],
+        byType: [],
+        totalSpent: all.reduce((sum, c) => sum + (c.totalSpent || 0), 0),
+        productsSold: all.reduce((sum, c) => sum + (c.productsCount || 0), 0),
+        newThisMonth: all.length,
+      };
     })();
 
     return this.inFlightStatsPromise;

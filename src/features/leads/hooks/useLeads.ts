@@ -232,6 +232,11 @@ export function useLeads(initialParams?: LeadQueryParams) {
     return () => clearTimeout(timer);
   }, [fetchLeads]);
 
+  // Preload masters on hook initialization for filters, drawers, and funnel
+  useEffect(() => {
+    loadMasters();
+  }, [loadMasters]);
+
   // 3. Create Lead via POST /api/leads
   const handleCreateLead = async (input: CreateLeadInput): Promise<LeadApiItem> => {
     try {
@@ -260,8 +265,92 @@ export function useLeads(initialParams?: LeadQueryParams) {
     }
   };
 
+  // 5. Update Lead Status (optimistic for Drag & Drop Funnel and fast interactions)
+  const handleUpdateLeadStatus = async (
+    leadId: string,
+    newStatus: MasterLookupItem
+  ): Promise<boolean> => {
+    // 1. Optimistic state update
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === leadId
+          ? {
+              ...l,
+              leadStatusId: newStatus.id,
+              status: {
+                id: newStatus.id,
+                name: newStatus.name,
+                code: newStatus.code,
+                color: newStatus.color,
+              },
+            }
+          : l
+      )
+    );
+
+    // 2. Sync local caches without blocking
+    try {
+      const saved = localStorage.getItem("service360_cached_leads");
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const updated = parsed.map((item: unknown) => {
+            if (item && typeof item === "object" && "id" in item && (item as { id: string }).id === leadId) {
+              return {
+                ...(item as Record<string, unknown>),
+                leadStatusId: newStatus.id,
+                status: {
+                  id: newStatus.id,
+                  name: newStatus.name,
+                  code: newStatus.code,
+                  color: newStatus.color,
+                },
+              };
+            }
+            return item;
+          });
+          localStorage.setItem("service360_cached_leads", JSON.stringify(updated));
+        }
+      }
+
+      const leadsList = localStorage.getItem("leads_list");
+      if (leadsList) {
+        const parsed: unknown = JSON.parse(leadsList);
+        if (Array.isArray(parsed)) {
+          const updated = parsed.map((item: unknown) => {
+            if (item && typeof item === "object" && "id" in item && (item as { id: string }).id === leadId) {
+              return {
+                ...(item as Record<string, unknown>),
+                leadStatusId: newStatus.id,
+                status: newStatus.name,
+              };
+            }
+            return item;
+          });
+          localStorage.setItem("leads_list", JSON.stringify(updated));
+        }
+      }
+    } catch {
+      // ignore local cache error
+    }
+
+    // 3. Dispatch backend status change
+    try {
+      await leadService.changeStatus(leadId, newStatus.id);
+      return true;
+    } catch (err: unknown) {
+      console.warn("[useLeads] Backend status change sync notice:", err);
+      // Rollback to server state
+      fetchLeads(true);
+      const message = err instanceof Error ? err.message : "Failed to sync status change with server";
+      toast.error(message);
+      return false;
+    }
+  };
+
   return {
     leads,
+    setLeads,
     stats,
     loading,
     refreshing,
@@ -296,5 +385,6 @@ export function useLeads(initialParams?: LeadQueryParams) {
     refetch: () => fetchLeads(true),
     createLead: handleCreateLead,
     deleteLead: handleDeleteLead,
+    updateLeadStatus: handleUpdateLeadStatus,
   };
 }
