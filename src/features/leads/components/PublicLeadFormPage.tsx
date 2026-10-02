@@ -18,9 +18,7 @@ import {
   Sparkles,
   MapPin,
   User,
-  Tag,
   ArrowRight,
-  ShieldCheck,
   ShoppingBag,
   Clock,
   HelpCircle,
@@ -32,8 +30,17 @@ import {
   X,
   Eye,
   AlertCircle,
+  Mail,
+  Phone,
+  RotateCcw,
 } from "lucide-react";
 import { leadService } from "../services/lead.service";
+import {
+  loadLeadFormMasterConfig,
+  type LeadFormMasterConfig,
+  type LeadFormProductItem,
+  type LeadFormManualProduct,
+} from "@/types/lead.types";
 
 interface ProductSpec {
   label: string;
@@ -47,9 +54,10 @@ interface ProductItem {
   badge: string;
   images: string[];
   specs: ProductSpec[];
+  isManual?: boolean;
 }
 
-const productDatabase: ProductItem[] = [
+const fallbackProductDatabase: ProductItem[] = [
   {
     name: "Aqua Peral Copper RO+CAA",
     mrp: 18500,
@@ -58,8 +66,6 @@ const productDatabase: ProductItem[] = [
     images: [
       "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1523362628745-0c100150b504?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=80",
     ],
     specs: [
       { label: "Purification Tech", value: "RO + UV + UF + CAA" },
@@ -77,8 +83,6 @@ const productDatabase: ProductItem[] = [
     images: [
       "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1618575135303-a2d0046bbdcb?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1542013936693-8848e57423e3?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1576086213369-97a306d36557?w=800&auto=format&fit=crop&q=80",
     ],
     specs: [
       { label: "Purification Tech", value: "RO + UV + UF" },
@@ -95,15 +99,11 @@ const productDatabase: ProductItem[] = [
     badge: "Eco-friendly",
     images: [
       "https://images.unsplash.com/photo-1527018601619-a508a2be00cd?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1585518419759-7fe2e0f34e25?w=800&auto=format&fit=crop&q=80",
     ],
     specs: [
       { label: "Purification Tech", value: "RO + UV" },
       { label: "Storage Capacity", value: "7 Litres" },
       { label: "Body Material", value: "ABS Food-Grade Plastic" },
-      { label: "Filter Stages", value: "5 Stages of Purification" },
       { label: "Mount Type", value: "Wall Mount / Countertop" },
     ],
   },
@@ -114,16 +114,11 @@ const productDatabase: ProductItem[] = [
     badge: "New",
     images: [
       "https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1600585154363-67eb9e2e2099?w=800&auto=format&fit=crop&q=80",
     ],
     specs: [
       { label: "Purification Tech", value: "RO + UV + Active Copper" },
       { label: "Storage Capacity", value: "8 Litres" },
       { label: "Body Material", value: "ABS Food-Grade Plastic" },
-      { label: "Filter Stages", value: "6 Stages of Purification" },
-      { label: "Copper Charger", value: "Triple Active Copper Nodes" },
     ],
   },
   {
@@ -133,78 +128,63 @@ const productDatabase: ProductItem[] = [
     badge: "Heavy Duty",
     images: [
       "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1576086213369-97a306d36557?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1585518419759-7fe2e0f34e25?w=800&auto=format&fit=crop&q=80",
     ],
     specs: [
       { label: "Purification Tech", value: "Double RO + UV" },
       { label: "Storage Capacity", value: "10 Litres" },
       { label: "Body Material", value: "Heavy-Duty ABS Plastic" },
-      { label: "Filter Stages", value: "6 Stages of Purification" },
-      { label: "Flow Rate", value: "15 Litres / Hour" },
     ],
   },
 ];
 
-const promoCodes: Record<string, number> = {
-  SAVE10: 0.1,
-  WELCOME20: 0.2,
-  SUPER30: 0.3,
-};
+const getProductsFromConfig = (cfg: LeadFormMasterConfig): ProductItem[] => {
+  const result: ProductItem[] = [];
 
-const LEAD_FORM_STORAGE_KEY = "service360_lead_form_product_config";
+  // 1. Catalog Products (respect allProductsVisible toggle)
+  const catalogList = cfg.allProductsVisible
+    ? cfg.catalogProducts
+    : cfg.catalogProducts.filter((p: LeadFormProductItem) => p.enabled !== false);
 
-const getInitialLeadFormProducts = (): ProductItem[] => {
-  try {
-    const saved = localStorage.getItem(LEAD_FORM_STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && Array.isArray(parsed.products)) {
-        if (parsed.displayMode === "selected") {
-          return parsed.products
-            .filter((p: any) => p.enabled !== false)
-            .map((p: any) => {
-              const matchedFallback = productDatabase.find((x) => x.name === p.name);
-              return {
-                name: p.name,
-                mrp: Number(p.mrp) || 0,
-                description: p.description || matchedFallback?.description || "",
-                badge: p.badge || matchedFallback?.badge || "",
-                images:
-                  Array.isArray(p.images) && p.images.length > 0
-                    ? p.images
-                    : matchedFallback?.images || [
-                      "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80",
-                    ],
-                specs: p.specs && p.specs.length > 0 ? p.specs : matchedFallback?.specs || [],
-              };
-            });
-        } else {
-          // displayMode === "all"
-          return parsed.products.map((p: any) => {
-            const matchedFallback = productDatabase.find((x) => x.name === p.name);
-            return {
-              name: p.name,
-              mrp: Number(p.mrp) || 0,
-              description: p.description || matchedFallback?.description || "",
-              badge: p.badge || matchedFallback?.badge || "",
-              images:
-                Array.isArray(p.images) && p.images.length > 0
-                  ? p.images
-                  : matchedFallback?.images || [
-                    "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80",
-                  ],
-              specs: p.specs && p.specs.length > 0 ? p.specs : matchedFallback?.specs || [],
-            };
-          });
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("[PublicLeadForm] Error reading product configuration:", err);
+  catalogList.forEach((p: LeadFormProductItem) => {
+    result.push({
+      name: p.name,
+      mrp: Number(p.mrp) || 0,
+      description: p.description || "",
+      badge: p.badge || "",
+      images:
+        p.images && p.images.length > 0
+          ? p.images
+          : [
+              "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80",
+            ],
+      specs: p.specs || [],
+      isManual: false,
+    });
+  });
+
+  // 2. Custom Manual Products
+  if (Array.isArray(cfg.manualProducts) && cfg.manualProducts.length > 0) {
+    cfg.manualProducts
+      .filter((m: LeadFormManualProduct) => m.enabled !== false)
+      .forEach((m: LeadFormManualProduct) => {
+        result.push({
+          name: m.name,
+          mrp: Number(m.mrp) || 0,
+          description: m.description || "Custom specified purifier model.",
+          badge: m.badge || "Custom",
+          images: [
+            "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80",
+          ],
+          specs: [
+            { label: "Type", value: "Custom Model" },
+            { label: "Status", value: "Available on Request" },
+          ],
+          isManual: true,
+        });
+      });
   }
-  return productDatabase;
+
+  return result.length > 0 ? result : fallbackProductDatabase;
 };
 
 interface ProductRow {
@@ -216,16 +196,17 @@ interface ProductRow {
 }
 
 export function PublicLeadFormPage() {
+  const [config, setConfig] = useState<LeadFormMasterConfig>(loadLeadFormMasterConfig);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
-  const [availableProducts, setAvailableProducts] = useState<ProductItem[]>(getInitialLeadFormProducts);
+  const [availableProducts, setAvailableProducts] = useState<ProductItem[]>(() =>
+    getProductsFromConfig(loadLeadFormMasterConfig())
+  );
   const [productRows, setProductRows] = useState<ProductRow[]>([
     { id: "row-1", productName: "", mrp: 0, quantity: 1, offerPrice: "" },
   ]);
-  const [promoCode, setPromoCode] = useState("");
-  const [promoApplied, setPromoApplied] = useState(false);
-  const [discountPercent, setDiscountPercent] = useState(0);
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedLeadId, setSubmittedLeadId] = useState<string | null>(null);
@@ -233,7 +214,9 @@ export function PublicLeadFormPage() {
   // Sync with master management configuration across tabs and windows
   useEffect(() => {
     const handleStorageUpdate = () => {
-      setAvailableProducts(getInitialLeadFormProducts());
+      const updated = loadLeadFormMasterConfig();
+      setConfig(updated);
+      setAvailableProducts(getProductsFromConfig(updated));
     };
     window.addEventListener("storage", handleStorageUpdate);
     return () => window.removeEventListener("storage", handleStorageUpdate);
@@ -256,30 +239,17 @@ export function PublicLeadFormPage() {
   } | null>(null);
 
   // Totals calculations
-  const totalMrp = productRows.reduce((sum, r) => sum + r.mrp * r.quantity, 0);
-  const discountedPrice = totalMrp ? Math.round(totalMrp * (1 - discountPercent)) : 0;
+  const totalMrp = productRows.reduce((sum, r) => sum + r.mrp * (config.fields.showQuantity ? r.quantity : 1), 0);
 
   const totalOfferedPrice = productRows.reduce((sum, r) => {
-    const priceVal = r.offerPrice
-      ? Number(r.offerPrice)
-      : Math.round(r.mrp * r.quantity * (1 - discountPercent));
+    const qty = config.fields.showQuantity ? r.quantity : 1;
+    const priceVal = r.offerPrice ? Number(r.offerPrice) || 0 : r.mrp * qty;
     return sum + priceVal;
   }, 0);
 
-  // Calculate discount if promo code changes
-  useEffect(() => {
-    const code = promoCode.trim().toUpperCase();
-    if (promoCodes[code] !== undefined) {
-      setDiscountPercent(promoCodes[code]);
-      setPromoApplied(true);
-    } else {
-      setDiscountPercent(0);
-      setPromoApplied(false);
-    }
-  }, [promoCode]);
-
   // Product row manipulation
   const handleAddRow = () => {
+    if (!config.fields.showAddMoreProduct) return;
     setProductRows([
       ...productRows,
       { id: `row-${Date.now()}`, productName: "", mrp: 0, quantity: 1, offerPrice: "" },
@@ -295,7 +265,7 @@ export function PublicLeadFormPage() {
   const handleProductChange = (rowId: string, productName: string) => {
     const selectedProd =
       availableProducts.find((p) => p.name === productName) ||
-      productDatabase.find((p) => p.name === productName);
+      fallbackProductDatabase.find((p) => p.name === productName);
     const mrp = selectedProd ? selectedProd.mrp : 0;
     setProductRows(
       productRows.map((row) => (row.id === rowId ? { ...row, productName, mrp } : row))
@@ -317,6 +287,10 @@ export function PublicLeadFormPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (config.isPublicFormActive === false) {
+      toast.error("The public form is currently paused and cannot accept new requests.");
+      return;
+    }
     if (!name.trim()) {
       toast.error("Please enter your name");
       return;
@@ -325,8 +299,16 @@ export function PublicLeadFormPage() {
       toast.error("Please enter a valid 10-digit phone number");
       return;
     }
-    if (!address.trim()) {
+    if (config.fields.showEmail && config.fields.emailRequired && !email.trim()) {
+      toast.error("Please enter your email address");
+      return;
+    }
+    if (config.fields.showAddress && config.fields.addressRequired && !address.trim()) {
       toast.error("Please enter your installation address");
+      return;
+    }
+    if (config.fields.showNotes && config.fields.notesRequired && !notes.trim()) {
+      toast.error("Please enter your notes / requirements");
       return;
     }
 
@@ -341,27 +323,36 @@ export function PublicLeadFormPage() {
 
     const newId = `L${Date.now()}`;
     const productsString = productRows
-      .map((r) => (r.quantity > 1 ? `${r.productName} (x${r.quantity})` : r.productName))
+      .map((r) =>
+        config.fields.showQuantity && r.quantity > 1
+          ? `${r.productName} (x${r.quantity})`
+          : r.productName
+      )
       .join(", ");
 
-    const finalPrice = totalOfferedPrice || discountedPrice || totalMrp;
+    const finalPrice = totalOfferedPrice || totalMrp;
 
     const rowsDetailNotes = productRows
       .map(
         (r) =>
-          `- ${r.productName} (Qty: ${r.quantity}): Unit MRP: ₹${r.mrp}, Row Total MRP: ₹${r.mrp * r.quantity}, Budget: ₹${r.offerPrice || "Catalog Default"}`
+          `- ${r.productName}${config.fields.showQuantity ? ` (Qty: ${r.quantity})` : ""}${
+            config.fields.showMrp ? `: Unit MRP: ₹${r.mrp}, Row Total: ₹${r.mrp * (config.fields.showQuantity ? r.quantity : 1)}` : ""
+          }${config.fields.showOfferPrice && r.offerPrice ? `, Budget: ₹${r.offerPrice}` : ""}`
       )
       .join("\n");
 
-    const fullInitialNote = `Lead self-submitted via Public Web Form. Products selected:\n${rowsDetailNotes}\nTotal Catalog MRP: ₹${totalMrp}. Discount applied: ${promoApplied ? `${discountPercent * 100}% (Code: ${promoCode})` : "None"
-      }. Combined Value: ₹${finalPrice}.${notes.trim() ? `\n\nSpecial Requirements: ${notes.trim()}` : ""}`;
+    const fullInitialNote = `Lead self-submitted via Public Web Form. Products selected:\n${rowsDetailNotes}${
+      config.fields.showMrp ? `\nTotal Catalog MRP: ₹${totalMrp}.` : ""
+    } Combined Value: ₹${finalPrice}.${
+      config.fields.showEmail && email.trim() ? `\nEmail: ${email.trim()}` : ""
+    }${config.fields.showNotes && notes.trim() ? `\n\nSpecial Requirements: ${notes.trim()}` : ""}`;
 
     // 1. Post to leadService API
     try {
       await leadService.createLead({
         customerName: name.trim(),
         phone: phone.trim(),
-        address: address.trim(),
+        address: config.fields.showAddress ? address.trim() : "",
         initialNote: fullInitialNote,
         estimatedValue: finalPrice,
       });
@@ -371,7 +362,7 @@ export function PublicLeadFormPage() {
 
     // 2. Also persist locally for offline/demo reliability
     try {
-      let currentLeads = [];
+      let currentLeads: Record<string, unknown>[] = [];
       const saved = localStorage.getItem("leads_list");
       const parsed = saved ? JSON.parse(saved) : [];
       currentLeads = Array.isArray(parsed) ? parsed : [];
@@ -381,6 +372,7 @@ export function PublicLeadFormPage() {
         id: newId,
         customer: name.trim(),
         phone: phone.trim(),
+        email: email.trim(),
         address: address.trim(),
         product: productsString,
         followUp: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
@@ -392,6 +384,7 @@ export function PublicLeadFormPage() {
         id: newId,
         customer: name.trim(),
         phone: phone.trim(),
+        email: email.trim(),
         address: address.trim(),
         product: productsString,
         followUp: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
@@ -432,16 +425,66 @@ export function PublicLeadFormPage() {
   const handleReset = () => {
     setName("");
     setPhone("");
+    setEmail("");
     setAddress("");
     setProductRows([{ id: "row-1", productName: "", mrp: 0, quantity: 1, offerPrice: "" }]);
-    setPromoCode("");
     setNotes("");
     setSubmittedLeadId(null);
   };
 
+  if (config.isPublicFormActive === false) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans text-slate-800">
+        <Card className="w-full max-w-md border-slate-200 shadow-2xl bg-white text-center p-6 sm:p-8 space-y-5 animate-in zoom-in-95 duration-200">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 ring-8 ring-amber-500/5">
+            <AlertCircle className="h-8 w-8" />
+          </div>
+          <div className="space-y-2">
+            <span className="inline-block bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border border-amber-200">
+              Form Currently Offline
+            </span>
+            <CardTitle className="text-xl font-extrabold text-slate-900 tracking-tight">
+              Inquiries Temporarily Paused
+            </CardTitle>
+            <CardDescription className="text-slate-500 text-xs leading-relaxed max-w-xs mx-auto">
+              {config.inactiveMessage ||
+                "Our online self-service lead inquiry form is currently not accepting new submissions. Please contact our support desk directly or visit back later."}
+            </CardDescription>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-left space-y-2 text-xs">
+            <div className="text-[11px] font-bold text-slate-700">Need Immediate Assistance?</div>
+            <div className="text-slate-600 flex items-center gap-2">
+              <Phone className="h-3.5 w-3.5 text-primary" />
+              <span>Helpline: +91 98765 43210</span>
+            </div>
+            <div className="text-slate-600 flex items-center gap-2">
+              <Mail className="h-3.5 w-3.5 text-primary" />
+              <span>Email: support@service360.com</span>
+            </div>
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.location.reload()}
+            className="w-full text-xs font-semibold cursor-pointer h-9 gap-1.5"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Check Again / Refresh
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
   if (submittedLeadId) {
     const productsString = productRows
-      .map((r) => (r.quantity > 1 ? `${r.productName} (x${r.quantity})` : r.productName))
+      .map((r) =>
+        config.fields.showQuantity && r.quantity > 1
+          ? `${r.productName} (x${r.quantity})`
+          : r.productName
+      )
       .join(", ");
 
     return (
@@ -469,6 +512,16 @@ export function PublicLeadFormPage() {
                 <span className="font-semibold text-slate-800">{name}</span>
               </div>
               <div className="flex justify-between border-b border-slate-200 pb-2">
+                <span className="text-slate-500 font-medium">Contact</span>
+                <span className="font-semibold text-slate-800">{phone}</span>
+              </div>
+              {config.fields.showEmail && email && (
+                <div className="flex justify-between border-b border-slate-200 pb-2">
+                  <span className="text-slate-500 font-medium">Email</span>
+                  <span className="font-semibold text-slate-800">{email}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-b border-slate-200 pb-2">
                 <span className="text-slate-500 font-medium">Model(s) Selected</span>
                 <span
                   className="font-semibold text-slate-800 max-w-[240px] truncate text-right"
@@ -477,24 +530,23 @@ export function PublicLeadFormPage() {
                   {productsString}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">Estimated Budget</span>
-                <span className="font-bold text-emerald-600">
-                  ₹{(totalOfferedPrice || discountedPrice || totalMrp).toLocaleString("en-IN")}
-                </span>
-              </div>
+              {config.fields.showNetQuoteSummary && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500 font-medium">Estimated Budget</span>
+                  <span className="font-bold text-emerald-600">
+                    ₹{(totalOfferedPrice || totalMrp).toLocaleString("en-IN")}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-2.5">
               <Button
                 onClick={handleReset}
-                className="w-full bg-primary hover:bg-primary/95 text-white font-semibold shadow-md cursor-pointer"
+                className="w-full bg-primary hover:bg-primary/95 text-white font-bold h-11 rounded-lg cursor-pointer"
               >
                 Submit Another Request
               </Button>
-              <p className="text-center text-xs text-slate-400 font-medium">
-                Powered by Service360 Enterprise CRM Hub
-              </p>
             </div>
           </CardContent>
         </Card>
@@ -522,8 +574,7 @@ export function PublicLeadFormPage() {
             Request a Quote & Demo
           </CardTitle>
           <CardDescription className="text-slate-500 text-sm">
-            Fill in your preferences, select purifier models, specify quantities, and enter offered
-            budget details below.
+            Fill in your preferences, select purifier models, and enter required details below.
           </CardDescription>
         </CardHeader>
 
@@ -536,6 +587,7 @@ export function PublicLeadFormPage() {
                 Contact Information
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Full Name - Fixed & Required */}
                 <div className="space-y-1.5">
                   <Label htmlFor="cust-name" className="text-xs font-semibold text-slate-700">
                     Full Name <span className="text-rose-500">*</span>
@@ -550,6 +602,7 @@ export function PublicLeadFormPage() {
                   />
                 </div>
 
+                {/* Phone Number - Fixed & Required */}
                 <div className="space-y-1.5">
                   <Label htmlFor="cust-phone" className="text-xs font-semibold text-slate-700">
                     Phone Number <span className="text-rose-500">*</span>
@@ -564,32 +617,54 @@ export function PublicLeadFormPage() {
                     required
                   />
                 </div>
+
+                {/* Email - Toggleable & Optional/Required */}
+                {config.fields.showEmail && (
+                  <div className="space-y-1.5 md:col-span-2">
+                    <Label htmlFor="cust-email" className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                      <Mail className="h-3.5 w-3.5 text-primary" />
+                      Email Address {config.fields.emailRequired && <span className="text-rose-500">*</span>}
+                    </Label>
+                    <Input
+                      id="cust-email"
+                      type="email"
+                      placeholder="Enter your email address"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-primary/50"
+                      required={config.fields.emailRequired}
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="cust-address"
-                  className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
-                >
-                  <MapPin className="h-3.5 w-3.5 text-primary" />
-                  Installation Address <span className="text-rose-500">*</span>
-                </Label>
-                <Textarea
-                  id="cust-address"
-                  placeholder="Enter complete address details with pincode"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-primary/50 min-h-[60px] resize-none text-xs"
-                  required
-                />
-              </div>
+              {/* Address - Toggleable & Optional/Required */}
+              {config.fields.showAddress && (
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="cust-address"
+                    className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                  >
+                    <MapPin className="h-3.5 w-3.5 text-primary" />
+                    Installation Address {config.fields.addressRequired && <span className="text-rose-500">*</span>}
+                  </Label>
+                  <Textarea
+                    id="cust-address"
+                    placeholder="Enter complete address details with pincode"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-primary/50 min-h-[60px] resize-none text-xs"
+                    required={config.fields.addressRequired}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Dynamic Product Selection List */}
             <div className="space-y-4 border-b border-slate-100 pb-5">
-              <div className="text-sm font-bold text-slate-800 flex items-center gap-1">
+              <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
                 <ShoppingBag className="h-4 w-4 text-primary" />
-                Purifier Model Selection
+                <span>{config.productSectionTitle?.trim() || "Purifier Model Selection"}</span>
               </div>
 
               <div className="space-y-3">
@@ -602,10 +677,11 @@ export function PublicLeadFormPage() {
                   </div>
                 )}
                 {productRows.map((row, index) => {
-                  const rowSubtotal = row.mrp * row.quantity;
+                  const qty = config.fields.showQuantity ? row.quantity : 1;
+                  const rowSubtotal = row.mrp * qty;
                   const dbProd =
                     availableProducts.find((p) => p.name === row.productName) ||
-                    productDatabase.find((p) => p.name === row.productName);
+                    fallbackProductDatabase.find((p) => p.name === row.productName);
                   const firstImage = dbProd && dbProd.images ? dbProd.images[0] : null;
 
                   return (
@@ -615,42 +691,40 @@ export function PublicLeadFormPage() {
                     >
                       {/* Row 1: Dropdown + View Details Button */}
                       <div className="w-full space-y-1.5">
-                        <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                          Product Model {productRows.length > 1 ? `#${index + 1}` : ""}{" "}
-                          <span className="text-rose-500">*</span>
-                        </Label>
                         <div className="flex items-center gap-2.5 w-full">
-                          {/* Image preview box next to select trigger */}
-                          <div className="shrink-0">
-                            {firstImage ? (
-                              <div
-                                onClick={() => {
-                                  if (dbProd && dbProd.images) {
-                                    setActiveLightboxProduct({
-                                      name: dbProd.name,
-                                      images: dbProd.images,
-                                      activeIndex: 0,
-                                    });
-                                  }
-                                }}
-                                className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white cursor-pointer hover:border-primary/50 group transition-all"
-                                title="Click to view product image gallery"
-                              >
-                                <img
-                                  src={firstImage}
-                                  alt={row.productName}
-                                  className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                                />
-                                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                  <ZoomIn className="h-3 w-3 text-white" />
+                          {/* Image preview box next to select trigger - Toggleable */}
+                          {config.fields.showProductImages && (
+                            <div className="shrink-0">
+                              {firstImage ? (
+                                <div
+                                  onClick={() => {
+                                    if (dbProd && dbProd.images) {
+                                      setActiveLightboxProduct({
+                                        name: dbProd.name,
+                                        images: dbProd.images,
+                                        activeIndex: 0,
+                                      });
+                                    }
+                                  }}
+                                  className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white cursor-pointer hover:border-primary/50 group transition-all"
+                                  title="Click to view product image gallery"
+                                >
+                                  <img
+                                    src={firstImage}
+                                    alt={row.productName}
+                                    className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                                  />
+                                  <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                    <ZoomIn className="h-3 w-3 text-white" />
+                                  </div>
                                 </div>
-                              </div>
-                            ) : (
-                              <div className="w-10 h-10 rounded-lg border border-dashed border-slate-300 bg-slate-100/50 flex flex-col items-center justify-center text-[8px] text-slate-400 font-semibold select-none">
-                                <ShoppingBag className="h-4.5 w-4.5 mb-0.5 text-slate-400" />
-                              </div>
-                            )}
-                          </div>
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg border border-dashed border-slate-300 bg-slate-100/50 flex flex-col items-center justify-center text-[8px] text-slate-400 font-semibold select-none">
+                                  <ShoppingBag className="h-4.5 w-4.5 mb-0.5 text-slate-400" />
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                           <div className="flex-1">
                             <Select
@@ -658,17 +732,19 @@ export function PublicLeadFormPage() {
                               onValueChange={(val) => handleProductChange(row.id, val)}
                             >
                               <SelectTrigger className="bg-white border-slate-300 text-slate-900 h-9 w-full">
-                                <SelectValue placeholder="Select Product Model">
+                                <SelectValue placeholder="Select">
                                   {row.productName ? (
                                     <div className="flex items-center gap-2">
-                                      <img
-                                        src={
-                                          (availableProducts.find((p) => p.name === row.productName) ||
-                                            productDatabase.find((p) => p.name === row.productName))
-                                            ?.images[0]
-                                        }
-                                        className="w-5.5 h-5.5 rounded-md object-cover border border-slate-200"
-                                      />
+                                      {config.fields.showProductImages && (
+                                        <img
+                                          src={
+                                            (availableProducts.find((p) => p.name === row.productName) ||
+                                              fallbackProductDatabase.find((p) => p.name === row.productName))
+                                              ?.images[0]
+                                          }
+                                          className="w-5.5 h-5.5 rounded-md object-cover border border-slate-200"
+                                        />
+                                      )}
                                       <span className="truncate font-semibold text-xs text-slate-800">
                                         {row.productName}
                                       </span>
@@ -689,14 +765,23 @@ export function PublicLeadFormPage() {
                                       className="hover:bg-slate-50 cursor-pointer"
                                     >
                                       <div className="flex items-center gap-2.5 py-0.5">
-                                        <img
-                                          src={p.images[0]}
-                                          className="w-7 h-7 rounded-md object-cover border border-slate-200"
-                                          alt={p.name}
-                                        />
-                                        <span className="font-semibold text-xs text-slate-800">
-                                          {p.name}
-                                        </span>
+                                        {config.fields.showProductImages && (
+                                          <img
+                                            src={p.images[0]}
+                                            className="w-7 h-7 rounded-md object-cover border border-slate-200"
+                                            alt={p.name}
+                                          />
+                                        )}
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-semibold text-xs text-slate-800">
+                                            {p.name}
+                                          </span>
+                                          {p.badge && (
+                                            <span className="text-[9px] px-1.5 py-0.2 bg-primary/10 text-primary rounded font-bold">
+                                              {p.badge}
+                                            </span>
+                                          )}
+                                        </div>
                                       </div>
                                     </SelectItem>
                                   ))
@@ -705,7 +790,8 @@ export function PublicLeadFormPage() {
                             </Select>
                           </div>
 
-                          {row.productName && dbProd && (
+                          {/* View Info button - Toggleable */}
+                          {config.fields.showViewInfo && row.productName && dbProd && (
                             <Button
                               type="button"
                               variant="outline"
@@ -730,148 +816,126 @@ export function PublicLeadFormPage() {
                         </div>
                       </div>
 
-                      {/* Row 2: Quantity + Catalog MRP + Offered Price + Actions */}
-                      <div className="grid grid-cols-12 gap-3 items-end w-full pt-3 border-t border-slate-200/50">
-                        {/* Quantity input */}
-                        <div className="col-span-4 md:col-span-3 space-y-1.5">
-                          <Label className="text-xs font-semibold text-slate-700">Qty</Label>
-                          <Input
-                            type="number"
-                            min="1"
-                            value={row.quantity}
-                            onChange={(e) => handleQuantityChange(row.id, e.target.value)}
-                            className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
-                          />
-                        </div>
+                      {/* Row 2: Quantity + Catalog MRP + Offered Price + Actions (Toggleable) */}
+                      {(config.fields.showQuantity || config.fields.showMrp || config.fields.showOfferPrice) && (
+                        <div className="flex flex-wrap items-end gap-3 w-full pt-3 border-t border-slate-200/50">
+                          {/* Quantity input - Toggleable */}
+                          {config.fields.showQuantity && (
+                            <div className="flex-1 min-w-[100px] max-w-[140px] space-y-1.5">
+                              <Label className="text-xs font-semibold text-slate-700">Qty</Label>
+                              <Input
+                                type="number"
+                                min="1"
+                                value={row.quantity}
+                                onChange={(e) => handleQuantityChange(row.id, e.target.value)}
+                                className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
+                              />
+                            </div>
+                          )}
 
-                        {/* Readonly Subtotal MRP */}
-                        <div className="col-span-4 md:col-span-3 space-y-1.5">
-                          <Label className="text-xs font-semibold text-slate-700">Catalog MRP</Label>
-                          <div className="h-9 bg-slate-100 border border-slate-300 rounded-md px-3 flex items-center text-xs font-bold text-slate-600 select-none">
-                            {row.mrp ? `₹${rowSubtotal.toLocaleString("en-IN")}` : "Select model"}
-                          </div>
-                        </div>
+                          {/* Readonly Subtotal MRP - Toggleable */}
+                          {config.fields.showMrp && (
+                            <div className="flex-1 min-w-[130px] max-w-[180px] space-y-1.5">
+                              <Label className="text-xs font-semibold text-slate-700">Catalog MRP</Label>
+                              <div className="h-9 bg-slate-100 border border-slate-300 rounded-md px-3 flex items-center text-xs font-bold text-slate-600 select-none">
+                                {row.mrp ? `₹${rowSubtotal.toLocaleString("en-IN")}` : "Select model"}
+                              </div>
+                            </div>
+                          )}
 
-                        {/* Offered Price */}
-                        <div className="col-span-4 md:col-span-4 space-y-1.5">
-                          <Label className="text-xs font-semibold text-slate-700">
-                            Offered Price (₹)
-                          </Label>
-                          <Input
-                            type="number"
-                            placeholder={row.mrp ? `Suggested: ₹${rowSubtotal}` : "Offered budget"}
-                            value={row.offerPrice}
-                            onChange={(e) => handleOfferPriceChange(row.id, e.target.value)}
-                            className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
-                          />
-                        </div>
+                          {/* Offered Price - Toggleable */}
+                          {config.fields.showOfferPrice && (
+                            <div className="flex-1 min-w-[140px] space-y-1.5">
+                              <Label className="text-xs font-semibold text-slate-700">
+                                Offered Price (₹)
+                              </Label>
+                              <Input
+                                type="number"
+                                placeholder={row.mrp ? `Suggested: ₹${rowSubtotal}` : "Offered budget"}
+                                value={row.offerPrice}
+                                onChange={(e) => handleOfferPriceChange(row.id, e.target.value)}
+                                className="bg-white border-slate-300 text-slate-900 focus:border-primary/50 text-xs h-9"
+                              />
+                            </div>
+                          )}
 
-                        {/* Delete row action button */}
-                        {productRows.length > 1 && (
-                          <div className="col-span-12 md:col-span-2 flex justify-end">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleRemoveRow(row.id)}
-                              className="h-9 w-9 text-rose-500 hover:bg-rose-50 hover:text-rose-600 border border-transparent hover:border-rose-100 rounded-lg transition-all cursor-pointer"
-                              title="Delete row"
-                            >
-                              <Trash2 className="h-4.5 w-4.5" />
-                            </Button>
-                          </div>
-                        )}
-                      </div>
+                          {/* Delete row action button */}
+                          {productRows.length > 1 && config.fields.showAddMoreProduct && (
+                            <div className="ml-auto shrink-0 pb-0.5">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleRemoveRow(row.id)}
+                                className="h-9 w-9 text-rose-500 hover:bg-rose-50 hover:text-rose-600 border border-transparent hover:border-rose-100 rounded-lg transition-all cursor-pointer"
+                                title="Delete row"
+                              >
+                                <Trash2 className="h-4.5 w-4.5" />
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
 
-              {/* Add Product Button */}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleAddRow}
-                className="w-full border-dashed border-slate-300 text-primary hover:bg-slate-50 flex items-center justify-center gap-1.5 h-10 mt-1 font-semibold text-xs cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-                Add More Product
-              </Button>
-            </div>
-
-            {/* Promo Code & Offered totals */}
-            <div className="grid grid-cols-1 gap-4">
-              {/* Promo input - Temporarily hidden */}
-              {/*
-              <div className="space-y-1.5 hidden">
-                <Label
-                  htmlFor="cust-promo"
-                  className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+              {/* Add Product Button - Toggleable */}
+              {config.fields.showAddMoreProduct && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddRow}
+                  className="w-full border-dashed border-slate-300 text-primary hover:bg-slate-50 flex items-center justify-center gap-1.5 h-10 mt-1 font-semibold text-xs cursor-pointer"
                 >
-                  <Tag className="h-3.5 w-3.5 text-primary" />
-                  Promo Code (Try: WELCOME20)
-                </Label>
-                <Input
-                  id="cust-promo"
-                  placeholder="Enter coupon code"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
-                  className="bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-primary/50 uppercase"
-                />
-              </div>
-              */}
-
-              {/* Totals Summary widget */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 text-xs text-slate-600 flex flex-col justify-center">
-                <div className="flex justify-between font-semibold">
-                  <span>Total Catalog MRP:</span>
-                  <span>₹{totalMrp.toLocaleString("en-IN")}</span>
-                </div>
-                {promoApplied && (
-                  <div className="flex justify-between font-semibold text-emerald-600">
-                    <span>Coupon Save ({discountPercent * 100}%):</span>
-                    <span>-₹{(totalMrp * discountPercent).toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-                <div className="flex justify-between font-bold text-sm text-slate-900 pt-1 border-t border-slate-200">
-                  <span>Net Estimated Quote:</span>
-                  <span className="text-primary font-extrabold">
-                    ₹{(totalOfferedPrice || discountedPrice || totalMrp).toLocaleString("en-IN")}
-                  </span>
-                </div>
-              </div>
+                  <Plus className="h-4 w-4" />
+                  Add More
+                </Button>
+              )}
             </div>
 
-            {/* Promo Code Info message (Temporarily hidden) */}
-            {false && promoApplied && totalMrp > 0 && (
-              <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50/50 flex items-center justify-between text-xs text-emerald-800 animate-in slide-in-from-top-1 duration-200 font-medium">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                  <span>
-                    Promo <strong>{promoCode.trim().toUpperCase()}</strong> Applied successfully!
-                  </span>
+            {/* Net Quote Summary Card - Toggleable */}
+            {config.fields.showNetQuoteSummary && (
+              <div className="grid grid-cols-1 gap-4">
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 text-xs text-slate-600 flex flex-col justify-center">
+                  {config.fields.showMrp && (
+                    <div className="flex justify-between font-semibold">
+                      <span>Total Catalog MRP:</span>
+                      <span>₹{totalMrp.toLocaleString("en-IN")}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-sm text-slate-900 pt-1 border-t border-slate-200">
+                    <span>Net Estimated Quote:</span>
+                    <span className="text-primary font-extrabold">
+                      ₹{(totalOfferedPrice || totalMrp).toLocaleString("en-IN")}
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Special requirements / notes */}
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="cust-notes"
-                className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
-              >
-                <HelpCircle className="h-3.5 w-3.5 text-primary" />
-                Special Requirements or Service Time Prefs (Optional)
-              </Label>
-              <Textarea
-                id="cust-notes"
-                placeholder="Prefer call after 5 PM, request wall-mount installation, specific date preferences, etc."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-primary/50 min-h-[50px] resize-none text-xs"
-              />
-            </div>
+            {/* Special requirements / notes - Toggleable */}
+            {config.fields.showNotes && (
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="cust-notes"
+                  className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-primary" />
+                  Special Requirements or Notes {config.fields.notesRequired ? <span className="text-rose-500">*</span> : "(Optional)"}
+                </Label>
+                <Textarea
+                  id="cust-notes"
+                  placeholder="Prefer call after 5 PM, request wall-mount installation, specific date preferences, etc."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-primary/50 min-h-[50px] resize-none text-xs"
+                  required={config.fields.notesRequired}
+                />
+              </div>
+            )}
 
             {/* Submit Button */}
             <Button
@@ -898,7 +962,6 @@ export function PublicLeadFormPage() {
       {/* Lightbox Slider Modal */}
       {activeLightboxProduct && (
         <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex flex-col items-center justify-center p-4 md:p-6 animate-in fade-in duration-200">
-          {/* Modal Header */}
           <div className="w-full max-w-4xl flex items-center justify-between text-white pb-4 border-b border-white/10 mb-4 shrink-0">
             <div>
               <h3 className="text-lg font-bold tracking-tight">{activeLightboxProduct.name}</h3>
@@ -917,9 +980,7 @@ export function PublicLeadFormPage() {
             </Button>
           </div>
 
-          {/* Main Slider Display Area */}
           <div className="relative w-full max-w-4xl flex-1 flex items-center justify-center bg-black/40 rounded-2xl overflow-hidden border border-white/5">
-            {/* Left arrow */}
             <button
               type="button"
               onClick={() => {
@@ -935,14 +996,12 @@ export function PublicLeadFormPage() {
               <ChevronLeft className="h-6 w-6" />
             </button>
 
-            {/* Main Image */}
             <img
               src={activeLightboxProduct.images[activeLightboxProduct.activeIndex]}
               alt={`${activeLightboxProduct.name} - slide ${activeLightboxProduct.activeIndex + 1}`}
               className="max-h-[60vh] max-w-full object-contain rounded-xl shadow-2xl transition-all duration-300"
             />
 
-            {/* Right arrow */}
             <button
               type="button"
               onClick={() => {
@@ -958,9 +1017,7 @@ export function PublicLeadFormPage() {
             </button>
           </div>
 
-          {/* Bottom Thumbnails and Pagination */}
           <div className="w-full max-w-4xl py-4 shrink-0 flex flex-col items-center gap-3">
-            {/* Dot Pagination indicators */}
             <div className="flex gap-1.5">
               {activeLightboxProduct.images.map((_, i) => (
                 <button
@@ -979,7 +1036,6 @@ export function PublicLeadFormPage() {
               ))}
             </div>
 
-            {/* Mini thumbnails selector */}
             <div className="flex gap-2.5 pt-1 overflow-x-auto max-w-full pb-2">
               {activeLightboxProduct.images.map((img, i) => (
                 <div
@@ -1008,7 +1064,6 @@ export function PublicLeadFormPage() {
       {infoModalProduct && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 md:p-6 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
-            {/* Modal Header */}
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
@@ -1030,9 +1085,7 @@ export function PublicLeadFormPage() {
               </Button>
             </div>
 
-            {/* Scrollable Content */}
             <div className="flex-1 overflow-y-auto p-5 space-y-5">
-              {/* Top Banner Image Slider */}
               <div className="relative w-full h-56 bg-slate-100 rounded-xl overflow-hidden border border-slate-200/60 group">
                 <img
                   src={infoModalProduct.images[infoModalProduct.activeIndex]}
@@ -1040,7 +1093,6 @@ export function PublicLeadFormPage() {
                   className="w-full h-full object-cover"
                 />
 
-                {/* Arrow navigation */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1069,7 +1121,6 @@ export function PublicLeadFormPage() {
                   <ChevronRight className="h-4.5 w-4.5" />
                 </button>
 
-                {/* Dots indicator inside banner */}
                 <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex gap-1 bg-black/25 px-2 py-1 rounded-full backdrop-blur-sm">
                   {infoModalProduct.images.map((_, i) => (
                     <div
@@ -1083,7 +1134,6 @@ export function PublicLeadFormPage() {
                 </div>
               </div>
 
-              {/* Description */}
               <div className="space-y-1">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                   Description
@@ -1093,10 +1143,9 @@ export function PublicLeadFormPage() {
                 </p>
               </div>
 
-              {/* Dynamic Specifications */}
               <div className="space-y-2.5 border-t border-slate-100 pt-4">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Specifications (From Inventory)
+                  Specifications
                 </span>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {infoModalProduct.specs.map((s, idx) => (
@@ -1112,13 +1161,16 @@ export function PublicLeadFormPage() {
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex justify-between items-center shrink-0">
               <div className="text-xs">
-                <span className="text-slate-400 font-medium">Standard MRP:</span>{" "}
-                <span className="font-extrabold text-slate-900 text-sm">
-                  ₹{infoModalProduct.mrp.toLocaleString("en-IN")}
-                </span>
+                {infoModalProduct.mrp > 0 && (
+                  <>
+                    <span className="text-slate-400 font-medium">Standard MRP:</span>{" "}
+                    <span className="font-extrabold text-slate-900 text-sm">
+                      ₹{infoModalProduct.mrp.toLocaleString("en-IN")}
+                    </span>
+                  </>
+                )}
               </div>
               <Button
                 type="button"
