@@ -16,6 +16,7 @@ export interface MasterLookupItem {
   color?: string;
   price?: number;
   mrp?: number;
+  isDefault?: boolean;
 }
 
 export function useLeads(initialParams?: LeadQueryParams) {
@@ -77,9 +78,20 @@ export function useLeads(initialParams?: LeadQueryParams) {
         const raw = parseMasterRecords(sourcesRes.value);
         const mapped = raw.map((r) => ({
           id: String(r.leadSourceId || r.id || r._id || r.code || r.name || ""),
-          name: String(r.name || r.sourceName || r.code || ""),
+          name: String(r.name || r.sourceName || r.leadSourceName || r.code || ""),
           code: typeof r.code === "string" ? r.code : undefined,
           color: typeof r.color === "string" ? r.color : undefined,
+          isDefault: Boolean(
+            r.isDefault === true ||
+            r.isDefault === "true" ||
+            r.isDefault === 1 ||
+            r.is_default === true ||
+            r.is_default === "true" ||
+            r.is_default === 1 ||
+            r.default === true ||
+            r.default === "true" ||
+            r.default === 1
+          ),
         }));
         if (mapped.length > 0) setSources(mapped);
       }
@@ -88,7 +100,7 @@ export function useLeads(initialParams?: LeadQueryParams) {
         const raw = parseMasterRecords(statusesRes.value);
         const mapped = raw.map((r) => ({
           id: String(r.leadStatusId || r.id || r._id || r.code || r.name || ""),
-          name: String(r.name || r.statusName || r.code || ""),
+          name: String(r.name || r.statusName || r.leadStatusName || r.code || ""),
           code: typeof r.code === "string" ? r.code : undefined,
           color:
             typeof r.color === "string"
@@ -98,6 +110,17 @@ export function useLeads(initialParams?: LeadQueryParams) {
               : r.code === "LOST"
               ? "#EF4444"
               : "#3B82F6",
+          isDefault: Boolean(
+            r.isDefault === true ||
+            r.isDefault === "true" ||
+            r.isDefault === 1 ||
+            r.is_default === true ||
+            r.is_default === "true" ||
+            r.is_default === 1 ||
+            r.default === true ||
+            r.default === "true" ||
+            r.default === 1
+          ),
         }));
         if (mapped.length > 0) setStatuses(mapped);
       }
@@ -380,6 +403,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
     sources,
     statuses,
     products,
+    defaultSource: sources.find((s) => s.isDefault) || sources[0] || null,
+    defaultStatus: statuses.find((st) => st.isDefault) || statuses[0] || null,
     loadingMasters,
     loadMasters,
     refetch: () => fetchLeads(true),
