@@ -35,29 +35,9 @@ import {
   FilterField,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate as formatCustomerDate } from "@/lib/date-utils";
 
 type ViewMode = "table" | "grid" | "map";
-
-function formatCustomerDate(val?: number | string): string {
-  if (!val) return "—";
-  const num = Number(val);
-  if (!isNaN(num) && num > 0) {
-    const ms = num < 1e11 ? num * 1000 : num;
-    return new Date(ms).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  }
-  const parsed = new Date(val);
-  return isNaN(parsed.getTime())
-    ? "—"
-    : parsed.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-}
 
 export function CustomersPage() {
   const [view, setView] = useState<ViewMode>("table");

@@ -80,15 +80,11 @@ import type {
   LeadQuotationItem,
 } from "@/types/lead.types";
 
-const toDate = (v?: number | string | null) => {
-  if (!v) return null;
-  const n = Number(v);
-  const d = new Date(!isNaN(n) && n > 0 ? (n < 1e10 ? n * 1000 : n) : v);
-  return isNaN(d.getTime()) ? null : d;
-};
-const formatLeadDate = (v?: number | string | null) => toDate(v)?.toLocaleDateString("en-IN") || "—";
-const formatLeadDateTime = (v?: number | string | null) =>
-  toDate(v)?.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "—";
+import {
+  toSafeDate as toDate,
+  formatDisplayDate as formatLeadDate,
+  formatDisplayDateTime as formatLeadDateTime,
+} from "@/lib/date-utils";
 
 function getStatusTone(statusName?: string): StatusTone {
   if (!statusName) return "info";

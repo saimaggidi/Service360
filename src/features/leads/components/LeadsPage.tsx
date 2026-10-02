@@ -65,6 +65,7 @@ import { LeadFunnelView } from "./LeadFunnelView";
 import { useLeads } from "../hooks/useLeads";
 import { leadService } from "../services/lead.service";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate } from "@/lib/date-utils";
 import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
 
 function StatBlock({
@@ -75,7 +76,7 @@ function StatBlock({
 }: {
   label: string;
   value: string | number;
-  icon?: any;
+  icon?: React.ComponentType<{ className?: string }>;
   colorClass?: string;
 }) {
   return (
@@ -523,7 +524,7 @@ export function LeadsPage() {
       // Reset form to defaults
       resetAddLeadForm();
       setIsDrawerOpen(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("[LeadsPage] Create lead failed:", err);
     } finally {
       setIsSubmitting(false);
@@ -614,7 +615,7 @@ export function LeadsPage() {
         `"${(r.source?.name || "WhatsApp").replace(/"/g, '""')}"`,
         `"${(r.productsSummary || "").replace(/"/g, '""')}"`,
         `"${r.estimatedValue || 0}"`,
-        `"${r.nextFollowUpAt ? new Date(r.nextFollowUpAt).toLocaleDateString() : "—"}"`,
+        `"${formatDisplayDate(r.nextFollowUpAt)}"`,
         `"${r.status?.name || "Interested"}"`,
       ].join(",")),
     ];
@@ -1233,7 +1234,7 @@ export function LeadsPage() {
                     <td className="px-4 py-4 tabular-nums text-xs font-medium text-muted-foreground">
                       {r.nextFollowUpAt ? (
                         <span className={cn(r.nextFollowUpAt < todayMidnight ? "text-rose-600 dark:text-rose-400 font-bold" : "text-foreground")}>
-                          {new Date(r.nextFollowUpAt).toLocaleDateString()}
+                          {formatDisplayDate(r.nextFollowUpAt)}
                         </span>
                       ) : (
                         "—"
@@ -1303,7 +1304,7 @@ export function LeadsPage() {
                       <div>
                         <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Next Follow-up</span>
                         <span className="font-semibold text-primary">
-                          {r.nextFollowUpAt ? new Date(r.nextFollowUpAt).toLocaleDateString() : "—"}
+                          {formatDisplayDate(r.nextFollowUpAt)}
                         </span>
                       </div>
                     </div>

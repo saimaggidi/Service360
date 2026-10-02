@@ -38,6 +38,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate } from "@/lib/date-utils";
 import type { LeadApiItem } from "@/types/lead.types";
 import type { MasterLookupItem } from "../hooks/useLeads";
 
@@ -638,10 +639,10 @@ export function LeadFunnelView({
                                   ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
                                   : "text-muted-foreground"
                               )}
-                              title={`Next Follow-up: ${new Date(lead.nextFollowUpAt).toLocaleDateString()}`}
+                              title={`Next Follow-up: ${formatDisplayDate(lead.nextFollowUpAt)}`}
                             >
                               <Calendar className="h-3 w-3 shrink-0" />
-                              <span>{new Date(lead.nextFollowUpAt).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}</span>
+                              <span>{formatDisplayDate(lead.nextFollowUpAt, { month: "short", day: "numeric" })}</span>
                             </div>
                           )}
                         </div>

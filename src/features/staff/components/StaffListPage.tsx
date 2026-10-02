@@ -64,6 +64,7 @@ import {
   Award,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate as formatDate } from "@/lib/date-utils";
 
 
 
@@ -487,20 +488,7 @@ const getDesignationBadgeClass = (designation: StaffRow["designation"]) => {
   }
 };
 
-const formatDate = (dateStr: string) => {
-  if (!dateStr) return "-";
-  try {
-    const date = new Date(dateStr);
-    if (isNaN(date.getTime())) return dateStr;
-    return date.toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch (e) {
-    return dateStr;
-  }
-};
+
 
 export function StaffListPage() {
   const [view, setView] = useState<"table" | "grid">("table");
