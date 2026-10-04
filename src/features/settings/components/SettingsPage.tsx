@@ -21,10 +21,14 @@ import {
   Database,
   CloudLightning,
   UserCheck,
+  FileText,
+  ArrowRight,
+  Sparkles,
 } from "lucide-react";
 import { getActiveUser } from "@/lib/permissions";
 import { authService } from "@/features/auth/services/auth.service";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DocumentBrandingTab } from "./DocumentBrandingTab";
 
 
 
@@ -39,6 +43,7 @@ export function SettingsPage() {
   const [companyPhone, setCompanyPhone] = useState(() => currentUser.mobileNumber || "+91 80 4567 8901");
   const [invoicePrefix, setInvoicePrefix] = useState("INV-");
   const [gstRate, setGstRate] = useState("18");
+  const [activeTab, setActiveTab] = useState("general");
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -78,9 +83,10 @@ export function SettingsPage() {
       subtitle="Configure enterprise parameters, taxation, branch billing patterns, and session controls"
     >
       <div className="mt-4">
-        <Tabs defaultValue="general" className="w-full">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 p-1 border">
             <TabsTrigger value="general" className="gap-1.5 py-2 px-3 text-xs"><Building className="h-3.5 w-3.5" /> General Organization</TabsTrigger>
+            <TabsTrigger value="branding" className="gap-1.5 py-2 px-3 text-xs"><FileText className="h-3.5 w-3.5" /> Invoice & Branding</TabsTrigger>
             <TabsTrigger value="billing" className="gap-1.5 py-2 px-3 text-xs"><CreditCard className="h-3.5 w-3.5" /> Billing & GST</TabsTrigger>
             <TabsTrigger value="notifications" className="gap-1.5 py-2 px-3 text-xs"><BellRing className="h-3.5 w-3.5" /> SMS & Alert Triggers</TabsTrigger>
             <TabsTrigger value="security" className="gap-1.5 py-2 px-3 text-xs"><Lock className="h-3.5 w-3.5" /> Access & Security</TabsTrigger>
@@ -116,11 +122,45 @@ export function SettingsPage() {
                   </div>
                 </div>
 
+                {/* Direct quick-link to Document Branding */}
+                <div className="p-3.5 bg-primary/5 rounded-lg border border-primary/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mt-2">
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                      <Sparkles className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-foreground">Need to upload Company Logo or Authorized Signature?</p>
+                      <p className="text-[11px] text-muted-foreground">Configure your official seal stamp, high-resolution logo, and signatory credentials for invoices.</p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs font-semibold gap-1.5 shrink-0 bg-background hover:bg-primary hover:text-primary-foreground border-primary/30 transition-colors"
+                    onClick={() => setActiveTab("branding")}
+                  >
+                    Configure Branding <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+
                 <div className="pt-2">
                   <Button size="sm" onClick={handleSaveSettings}>Save General Config</Button>
                 </div>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          {/* TAB 2: Document & Invoice Branding */}
+          <TabsContent value="branding" className="mt-4">
+            <DocumentBrandingTab
+              companyName={companyName}
+              companyGst={companyGst}
+              companyEmail={companyEmail}
+              companyPhone={companyPhone}
+              invoicePrefix={invoicePrefix}
+              gstRate={gstRate}
+            />
           </TabsContent>
 
           {/* TAB 2: Billing & GST settings */}
