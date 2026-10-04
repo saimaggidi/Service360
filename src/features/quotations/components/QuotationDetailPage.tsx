@@ -26,8 +26,11 @@ import {
   X,
   User,
   ExternalLink,
+  CreditCard,
+  Smartphone,
 } from "lucide-react";
 import { quotations } from "@/lib/mock-data";
+import { useCompanyBranding, UpiPaymentQrBox } from "@/features/settings";
 
 // Helper function to return detailed items for mock quotes
 const getMockItems = (id: string, amount: number) => {
@@ -95,6 +98,7 @@ export function QuotationDetailPage() {
   const loaderData = useLoaderData({ strict: false }) as any;
   const quoteId = loaderData?.quoteId || "";
   const router = useRouter();
+  const { branding } = useCompanyBranding();
 
   const [quote, setQuote] = useState<any>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -581,20 +585,47 @@ export function QuotationDetailPage() {
             <div className="space-y-2">
               {/* Synergy Logo Text */}
               <div className="flex items-center gap-2">
-                <div className="h-9 w-9 bg-primary rounded-lg flex items-center justify-center text-primary-foreground font-black text-lg shadow-sm">
-                  S
-                </div>
-                <div className="leading-none">
-                  <span className="text-lg font-black tracking-tight text-slate-900 block">SYNERGY</span>
-                  <span className="text-[10px] font-bold text-muted-foreground tracking-widest block">SALES & SERVICE</span>
-                </div>
+                {branding.showLogoOnInvoice && branding.logoUrl ? (
+                  <img
+                    src={branding.logoUrl}
+                    alt="Company Logo"
+                    className="object-contain"
+                    style={{ height: `${branding.logoHeight || 44}px`, maxWidth: "220px" }}
+                  />
+                ) : (
+                  <>
+                    <div className="h-9 w-9 bg-primary rounded-lg flex items-center justify-center text-primary-foreground font-black text-lg shadow-sm">
+                      {branding.companyName ? branding.companyName.charAt(0) : "S"}
+                    </div>
+                    <div className="leading-none">
+                      <span className="text-lg font-black tracking-tight text-slate-900 block uppercase">
+                        {branding.companyName || "SYNERGY"}
+                      </span>
+                      <span className="text-[10px] font-bold text-muted-foreground tracking-widest block">
+                        {branding.companyTagline || "SALES & SERVICE"}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
               <div className="text-xs text-slate-500 space-y-0.5 pt-1">
-                <p className="flex items-center gap-1.5"><Building className="h-3 w-3" /> Plot #44, Hitec City Phase 2, Madhapur</p>
-                <p>Hyderabad, Telangana - 500081</p>
-                <p className="flex items-center gap-1.5"><Phone className="h-3 w-3" /> Phone: +91 90000 12345</p>
-                <p className="flex items-center gap-1.5"><Mail className="h-3 w-3" /> Email: billing@synergy.com</p>
-                <p className="font-semibold text-slate-700 mt-1">GSTIN: 36AAAAA1111A1Z1</p>
+                <p className="flex items-center gap-1.5">
+                  <Building className="h-3 w-3 text-slate-400" />
+                  <span>{branding.addressLine1 || "Plot #44, Hitec City Phase 2"}</span>
+                </p>
+                {branding.addressLine2 && <p className="pl-4">{branding.addressLine2}</p>}
+                <p className="flex items-center gap-1.5">
+                  <Phone className="h-3 w-3 text-slate-400" /> Phone: {branding.companyPhone || "+91 90000 12345"}
+                </p>
+                <p className="flex items-center gap-1.5">
+                  <Mail className="h-3 w-3 text-slate-400" /> Email: {branding.companyEmail || "billing@synergy.com"}
+                </p>
+                <p className="font-semibold text-slate-700 mt-1">
+                  GSTIN: {branding.gstin || "36AAAAA1111A1Z1"}
+                  {branding.panNumber && (
+                    <span className="ml-2 font-normal text-slate-500">| PAN: {branding.panNumber}</span>
+                  )}
+                </p>
               </div>
             </div>
 
@@ -746,17 +777,140 @@ export function QuotationDetailPage() {
              </div>
           </div>
 
+           {/* Bank Remittance & UPI QR Code Section */}
+           {branding.showBankDetailsOnInvoice && (
+             <div className="my-6">
+               {branding.paymentDisplayMode === "upi_qr_only" ? (
+                 // Mode 1: Only UPI QR Code with UPI ID (No bank account displayed)
+                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                   <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-3">
+                     <span className="font-bold text-slate-800 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
+                       <Smartphone className="h-4 w-4 text-primary" /> Instant Scan & Pay Proposal Advance
+                     </span>
+                     <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                       Instant Verification
+                     </span>
+                   </div>
+                   <UpiPaymentQrBox
+                     upiId={branding.upiId || "synergybilling@hdfcbank"}
+                     payeeName={branding.upiPayeeName || branding.companyName}
+                     customQrUrl={branding.customUpiQrUrl}
+                     sourceType={branding.upiQrSourceType}
+                     size={110}
+                     variant="standalone"
+                   />
+                 </div>
+               ) : branding.paymentDisplayMode === "both" ? (
+                 // Mode 2: Both Bank Details & UPI QR Code side-by-side
+                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-200 pb-2 mb-3 gap-2">
+                     <span className="font-bold text-slate-800 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
+                       <CreditCard className="h-4 w-4 text-primary" /> Advance Remittance: Bank Transfer & UPI Scan
+                     </span>
+                     {branding.upiId && (
+                       <span className="text-[11px] font-semibold text-slate-700 bg-white px-2.5 py-0.5 rounded border border-slate-300">
+                         UPI: <span className="font-mono text-primary font-bold">{branding.upiId}</span>
+                       </span>
+                     )}
+                   </div>
+                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                     <div className="lg:col-span-7 grid grid-cols-2 gap-3 text-[11px] text-slate-600">
+                       <div>
+                         <span className="text-[10px] text-slate-400 block uppercase font-medium">Bank Name</span>
+                         <span className="font-bold text-slate-800">{branding.bankName || "HDFC Bank Ltd."}</span>
+                       </div>
+                       <div>
+                         <span className="text-[10px] text-slate-400 block uppercase font-medium">Account Number</span>
+                         <span className="font-mono font-bold text-slate-800">{branding.accountNumber || "50200089123456"}</span>
+                       </div>
+                       <div>
+                         <span className="text-[10px] text-slate-400 block uppercase font-medium">IFSC Code</span>
+                         <span className="font-mono font-bold text-slate-800">{branding.ifscCode || "HDFC0000456"}</span>
+                       </div>
+                       <div>
+                         <span className="text-[10px] text-slate-400 block uppercase font-medium">Branch</span>
+                         <span className="font-medium text-slate-700 truncate block">{branding.branchName || "Main Branch"}</span>
+                       </div>
+                     </div>
+                     <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4 flex items-center justify-center">
+                       <UpiPaymentQrBox
+                         upiId={branding.upiId || "synergybilling@hdfcbank"}
+                         payeeName={branding.upiPayeeName || branding.companyName}
+                         customQrUrl={branding.customUpiQrUrl}
+                         sourceType={branding.upiQrSourceType}
+                         size={95}
+                         variant="inline"
+                       />
+                     </div>
+                   </div>
+                 </div>
+               ) : (
+                 // Mode 3: Bank Account Wire Details Only
+                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+                   <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-3">
+                     <span className="font-bold text-slate-800 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
+                       <CreditCard className="h-4 w-4 text-primary" /> Advance Remittance / Bank Transfer (RTGS / NEFT / IMPS)
+                     </span>
+                   </div>
+                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] text-slate-600">
+                     <div>
+                       <span className="text-[10px] text-slate-400 block uppercase font-medium">Bank Name</span>
+                       <span className="font-bold text-slate-800">{branding.bankName}</span>
+                     </div>
+                     <div>
+                       <span className="text-[10px] text-slate-400 block uppercase font-medium">Account Number</span>
+                       <span className="font-mono font-bold text-slate-800">{branding.accountNumber}</span>
+                     </div>
+                     <div>
+                       <span className="text-[10px] text-slate-400 block uppercase font-medium">IFSC Code</span>
+                       <span className="font-mono font-bold text-slate-800">{branding.ifscCode}</span>
+                     </div>
+                     <div>
+                       <span className="text-[10px] text-slate-400 block uppercase font-medium">Branch</span>
+                       <span className="font-medium text-slate-700 truncate block">{branding.branchName || "Main Branch"}</span>
+                     </div>
+                   </div>
+                 </div>
+               )}
+             </div>
+           )}
+
           {/* Signatures */}
           <div className="grid grid-cols-2 gap-12 pt-16 border-t mt-12 text-xs text-slate-500">
             <div>
-              <div className="h-10 border-b border-slate-300 w-44" />
+              <div className="h-14 border-b border-slate-300 w-48 flex items-end pb-1">
+                <span className="text-[11px] text-slate-400 italic">Client acceptance stamp</span>
+              </div>
               <p className="mt-2 font-bold text-slate-700">Customer Signature</p>
               <p className="text-[10px]">Acceptance of Proposal terms</p>
             </div>
             <div className="text-right flex flex-col items-end">
-              <div className="h-10 border-b border-slate-300 w-44" />
-              <p className="mt-2 font-bold text-slate-700">Synergy Sales Authority</p>
-              <p className="text-[10px]">Authorized signatory</p>
+              <div className="min-h-[56px] border-b border-slate-300 w-52 flex flex-col items-end justify-end pb-1 relative">
+                {branding.showSignatureOnInvoice && branding.signatureUrl ? (
+                  <div className="relative flex items-center justify-end">
+                    <img
+                      src={branding.signatureUrl}
+                      alt="Authorized Signature"
+                      className="h-12 max-w-[170px] object-contain"
+                    />
+                    {branding.showStampOnInvoice && branding.stampUrl && (
+                      <img
+                        src={branding.stampUrl}
+                        alt="Official Seal"
+                        className="absolute -top-3 -right-3 h-12 w-12 object-contain opacity-80 pointer-events-none transform -rotate-12"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className="h-8" />
+                )}
+              </div>
+              <p className="mt-2 font-bold text-slate-800">
+                {branding.signatoryName || "Synergy Sales Authority"}
+              </p>
+              <p className="text-[10px] text-slate-500">
+                {branding.signatoryDesignation || "Authorized signatory"}
+              </p>
             </div>
           </div>
 
