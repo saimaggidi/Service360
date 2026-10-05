@@ -15,6 +15,7 @@ import type {
   LeadLogsQueryParams,
   CreateValueAdjustmentInput,
 } from "@/types/lead.types";
+import type { MasterRecord, MasterListResult } from "@/types/masters.types";
 import { toast } from "sonner";
 
 export interface MasterLookupItem {
@@ -26,41 +27,25 @@ export interface MasterLookupItem {
   mrp?: number;
 }
 
-const DEFAULT_STATUSES: MasterLookupItem[] = [
-  { id: "st-1", name: "Interested", color: "#3B82F6" },
-  { id: "st-2", name: "Quotation Shared", color: "#F59E0B" },
-  { id: "st-3", name: "Follow-up", color: "#6366F1" },
-  { id: "st-4", name: "Converted", color: "#10B981" },
-  { id: "st-5", name: "Not Interested", color: "#EF4444" },
-];
+export interface RawLeadProductItem {
+  id?: string;
+  productId?: string;
+  productName?: string;
+  name?: string;
+  productCode?: string;
+  code?: string;
+  quantity?: number;
+  unitMrp?: number;
+  price?: number;
+  lineMrp?: number;
+}
 
-const DEFAULT_SOURCES: MasterLookupItem[] = [
-  { id: "src-1", name: "WhatsApp" },
-  { id: "src-2", name: "LinkedIn" },
-  { id: "src-3", name: "Instagram" },
-  { id: "src-4", name: "Meta Ads" },
-  { id: "src-5", name: "Reference Person" },
-  { id: "src-6", name: "Website Form" },
-  { id: "src-7", name: "Walk-in" },
-];
-
-const DEFAULT_PRODUCTS: MasterLookupItem[] = [
-  { id: "prd-1", name: "Aqua Peral Copper RO+CAA", mrp: 24000, price: 24000 },
-  { id: "prd-2", name: "Aqua Grand+ RO UV UF", mrp: 18500, price: 18500 },
-  { id: "prd-3", name: "Aqua Bliss RO+UV", mrp: 15000, price: 15000 },
-  { id: "prd-4", name: "Commercial RO Plant 250 LPH", mrp: 185000, price: 185000 },
-];
-
-const extractItems = (res: unknown): Array<Record<string, unknown>> => {
-  if (Array.isArray(res)) return res as Array<Record<string, unknown>>;
-  if (res && typeof res === "object") {
-    const obj = res as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as Array<Record<string, unknown>>;
-    if (Array.isArray(obj.items)) return obj.items as Array<Record<string, unknown>>;
-    if (Array.isArray(obj.rows)) return obj.rows as Array<Record<string, unknown>>;
-  }
+function extractItems(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.data)) return res.data;
   return [];
-};
+}
 
 function normalizeLead(
   raw: Partial<LeadDetailApiResponse> | null | undefined,
@@ -77,16 +62,20 @@ function normalizeLead(
       raw.leadStatusId ||
       (typeof raw.status === "string" ? raw.status : raw.status && typeof raw.status === "object" ? (raw.status as { id?: string }).id : undefined);
     const statusId = typeof rawStatusId === "string" ? rawStatusId : undefined;
-    const foundStatus =
-      allStatuses.find((s) => s.id === statusId || s.name === statusId) ||
-      DEFAULT_STATUSES.find((s) => s.id === statusId || s.name === statusId);
+    const foundStatus = allStatuses.find((s) => s.id === statusId || s.name === statusId);
     if (foundStatus) {
       statusObj = { id: foundStatus.id, name: foundStatus.name, color: foundStatus.color };
     } else if (raw.statusName && typeof raw.statusName === "string") {
       statusObj = {
-        id: statusId || "st-1",
+        id: statusId || "",
         name: raw.statusName,
         color: typeof raw.statusColor === "string" ? raw.statusColor : "#3B82F6",
+      };
+    } else if (statusId) {
+      statusObj = {
+        id: statusId,
+        name: "Current Status",
+        color: "#3B82F6",
       };
     }
   }
@@ -98,31 +87,29 @@ function normalizeLead(
       raw.leadSourceId ||
       (typeof raw.source === "string" ? raw.source : raw.source && typeof raw.source === "object" ? (raw.source as { id?: string }).id : undefined);
     const sourceId = typeof rawSourceId === "string" ? rawSourceId : undefined;
-    const foundSource =
-      allSources.find((s) => s.id === sourceId || s.name === sourceId) ||
-      DEFAULT_SOURCES.find((s) => s.id === sourceId || s.name === sourceId);
+    const foundSource = allSources.find((s) => s.id === sourceId || s.name === sourceId);
     if (foundSource) {
       sourceObj = { id: foundSource.id, name: foundSource.name };
     } else if (raw.sourceName && typeof raw.sourceName === "string") {
-      sourceObj = { id: sourceId || "src-1", name: raw.sourceName };
+      sourceObj = { id: sourceId || "", name: raw.sourceName };
+    } else if (sourceId) {
+      sourceObj = { id: sourceId, name: "Current Source" };
     }
   }
 
   // 3. Normalize products with name and MRP lookups
-  const rawProducts = Array.isArray(raw.products)
-    ? raw.products
+  const rawProducts: (RawLeadProductItem | string)[] = Array.isArray(raw.products)
+    ? (raw.products as RawLeadProductItem[])
     : Array.isArray(raw.productIds)
     ? (raw.productIds as string[]).map((pId: string) => ({ productId: pId, quantity: 1 }))
     : [];
 
-  const normalizedProducts: LeadProductDetail[] = rawProducts.map((item: unknown) => {
-    const p = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
-    const pId = String(p.productId || p.id || item || "");
-    const prodMaster =
-      allProducts.find((x) => x.id === pId || (x as { productId?: string }).productId === pId) ||
-      DEFAULT_PRODUCTS.find((x) => x.id === pId);
+  const normalizedProducts: LeadProductDetail[] = rawProducts.map((item: RawLeadProductItem | string) => {
+    const p: RawLeadProductItem = typeof item === "object" && item !== null ? item : { productId: String(item) };
+    const pId = String(p.productId || p.id || "");
+    const prodMaster = allProducts.find((x) => x.id === pId || (x as { productId?: string }).productId === pId);
     const qty = Number(p.quantity || 1);
-    const unitMrp = Number(p.unitMrp || p.price || prodMaster?.mrp || prodMaster?.price || 24000);
+    const unitMrp = Number(p.unitMrp || p.price || prodMaster?.mrp || prodMaster?.price || 0);
     const lineMrp = Number(p.lineMrp || unitMrp * qty);
 
     return {
@@ -368,9 +355,7 @@ export function useLeadDetail(leadId?: string) {
 
       if (updates.leadStatusId) {
         mergedRaw.leadStatusId = updates.leadStatusId;
-        const found =
-          statuses.find((s) => s.id === updates.leadStatusId) ||
-          DEFAULT_STATUSES.find((s) => s.id === updates.leadStatusId);
+        const found = statuses.find((s) => s.id === updates.leadStatusId);
         if (found) {
           mergedRaw.status = { id: found.id, name: found.name, color: found.color };
         }
@@ -378,9 +363,7 @@ export function useLeadDetail(leadId?: string) {
 
       if (updates.leadSourceId) {
         mergedRaw.leadSourceId = updates.leadSourceId;
-        const found =
-          sources.find((s) => s.id === updates.leadSourceId) ||
-          DEFAULT_SOURCES.find((s) => s.id === updates.leadSourceId);
+        const found = sources.find((s) => s.id === updates.leadSourceId);
         if (found) {
           mergedRaw.source = { id: found.id, name: found.name };
         }
@@ -460,9 +443,7 @@ export function useLeadDetail(leadId?: string) {
     if (!leadId) return;
 
     // 1. Optimistic status update
-    const found =
-      statusesRef.current.find((s) => s.id === newStatusId) ||
-      DEFAULT_STATUSES.find((s) => s.id === newStatusId);
+    const found = statusesRef.current.find((s) => s.id === newStatusId);
 
     setLead((prevLead) => {
       if (!prevLead) return prevLead;

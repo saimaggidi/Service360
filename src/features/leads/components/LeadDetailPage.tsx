@@ -26,6 +26,7 @@ import {
   PopoverTrigger,
   PopoverContent,
 } from "@/components/ui/popover";
+import { ProductSelectCombobox } from "@/components/shared/catalog";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { toast } from "sonner";
 import {
@@ -172,8 +173,6 @@ export function LeadDetailPage({ id }: { id?: string }) {
 
   // Product addition dropdown & count state
   const [selectedCatalogProductId, setSelectedCatalogProductId] = useState("");
-  const [productSearchQuery, setProductSearchQuery] = useState("");
-  const [isProductDropdownOpen, setIsProductDropdownOpen] = useState(false);
   const [productCount, setProductCount] = useState<number>(1);
   const [updatingLineId, setUpdatingLineId] = useState<string | null>(null);
   const [editingQtyMap, setEditingQtyMap] = useState<Record<string, number>>({});
@@ -187,31 +186,20 @@ export function LeadDetailPage({ id }: { id?: string }) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isProductsOpen, setIsProductsOpen] = useState(false);
 
-  // Fallback master lists if API has not returned them yet
+  // Live master lists directly from API
   const effectiveSources = useMemo(() => {
-    if (sources.length > 0) return sources;
-    return [
-      { id: "src-1", name: "WhatsApp" },
-      { id: "src-2", name: "LinkedIn" },
-      { id: "src-3", name: "Instagram" },
-      { id: "src-4", name: "Meta Ads" },
-      { id: "src-5", name: "Reference Person" },
-      { id: "src-6", name: "Website Form" },
-      { id: "src-7", name: "Walk-in" },
-    ];
-  }, [sources]);
+    const list = [...sources];
+    if (lead?.source?.id && !list.some((s) => s.id === lead.source?.id)) {
+      list.unshift({
+        id: lead.source.id,
+        name: lead.source.name || "Current Source",
+      });
+    }
+    return list;
+  }, [sources, lead?.source]);
 
   const effectiveStatuses = useMemo(() => {
-    const list =
-      statuses.length > 0
-        ? [...statuses]
-        : [
-            { id: "st-1", name: "Interested", color: "#3B82F6" },
-            { id: "st-2", name: "Quotation Shared", color: "#F59E0B" },
-            { id: "st-3", name: "Follow-up", color: "#6366F1" },
-            { id: "st-4", name: "Converted", color: "#10B981" },
-            { id: "st-5", name: "Not Interested", color: "#EF4444" },
-          ];
+    const list = [...statuses];
     if (lead?.status?.id && !list.some((s) => s.id === lead.status?.id)) {
       list.unshift({
         id: lead.status.id,
@@ -231,13 +219,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
   }, [effectiveStatuses, lead?.status]);
 
   const effectiveProducts = useMemo(() => {
-    if (products.length > 0) return products;
-    return [
-      { id: "prd-1", name: "Aqua Peral Copper RO+CAA", mrp: 24000, price: 24000 },
-      { id: "prd-2", name: "Aqua Grand+ RO UV UF", mrp: 18500, price: 18500 },
-      { id: "prd-3", name: "Aqua Bliss RO+UV", mrp: 15000, price: 15000 },
-      { id: "prd-4", name: "Commercial RO Plant 250 LPH", mrp: 185000, price: 185000 },
-    ];
+    return products;
   }, [products]);
 
   // Set of identifiers for products already attached to this lead
@@ -261,15 +243,6 @@ export function LeadDetailPage({ id }: { id?: string }) {
       return true;
     });
   }, [effectiveProducts, attachedProductIdentifiers]);
-
-  // Real-time search filter for products inside the dropdown
-  const filteredProducts = useMemo(() => {
-    if (!productSearchQuery.trim()) return availableCatalogProducts;
-    const query = productSearchQuery.toLowerCase().trim();
-    return availableCatalogProducts.filter((p) =>
-      p.name.toLowerCase().includes(query) || (p.code && p.code.toLowerCase().includes(query))
-    );
-  }, [availableCatalogProducts, productSearchQuery]);
 
   const selectedProduct = useMemo(() => {
     if (availableCatalogProducts.length === 0) return null;
@@ -1315,120 +1288,21 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   </div>
 
                   <div className="flex gap-2 items-center">
-                    <Popover
-                      open={isProductDropdownOpen}
-                      onOpenChange={(open) => {
-                        if (availableCatalogProducts.length > 0) {
-                          setIsProductDropdownOpen(open);
-                        } else {
-                          setIsProductDropdownOpen(false);
-                        }
+                    <ProductSelectCombobox
+                      value={selectedCatalogProductId}
+                      products={effectiveProducts}
+                      excludeIds={attachedProductIdentifiers}
+                      placeholder={
+                        availableCatalogProducts.length === 0
+                          ? "All catalog products added"
+                          : "Select a product..."
+                      }
+                      disabled={availableCatalogProducts.length === 0}
+                      onSelect={(prod) => {
+                        setSelectedCatalogProductId(prod.id);
                       }}
-                    >
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          disabled={availableCatalogProducts.length === 0}
-                          className="flex h-9 flex-1 items-center justify-between rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer min-w-0 text-left disabled:opacity-60 disabled:cursor-not-allowed"
-                        >
-                          <span className="truncate">
-                            {availableCatalogProducts.length === 0 ? (
-                              <span className="text-muted-foreground italic">All catalog products added</span>
-                            ) : selectedProduct ? (
-                              <>
-                                <span className="font-semibold text-foreground">
-                                  {selectedProduct.name}
-                                </span>
-                                {selectedProduct.mrp ? (
-                                  <span className="text-muted-foreground font-mono ml-1.5 font-normal">
-                                    (₹{Number(selectedProduct.mrp).toLocaleString("en-IN")})
-                                  </span>
-                                ) : null}
-                              </>
-                            ) : (
-                              <span className="text-muted-foreground">Select a product...</span>
-                            )}
-                          </span>
-                          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0 ml-1.5 opacity-60" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent
-                        className="w-[300px] sm:w-[360px] p-2 bg-popover text-popover-foreground border shadow-lg rounded-md z-50"
-                        align="start"
-                        sideOffset={4}
-                      >
-                        {/* Search input placed directly at the top of the dropdown list */}
-                        <div className="relative mb-2">
-                          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                          <Input
-                            autoFocus
-                            type="text"
-                            placeholder="Type to search products..."
-                            value={productSearchQuery}
-                            onChange={(e) => setProductSearchQuery(e.target.value)}
-                            className="pl-8 pr-7 h-8 text-xs bg-background"
-                          />
-                          {productSearchQuery && (
-                            <button
-                              type="button"
-                              onClick={() => setProductSearchQuery("")}
-                              className="absolute right-2 top-2 text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
-                              title="Clear search"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Dropdown Options List */}
-                        <div className="max-h-56 overflow-y-auto space-y-0.5 pr-0.5">
-                          {filteredProducts.length === 0 ? (
-                            <div className="py-4 text-center text-xs text-muted-foreground italic">
-                              {productSearchQuery.trim()
-                                ? `No products found matching "${productSearchQuery}"`
-                                : "All catalog products have already been added to this lead."}
-                            </div>
-                          ) : (
-                            filteredProducts.map((p) => {
-                              const isSelected = p.id === (selectedProduct?.id || selectedCatalogProductId);
-                              return (
-                                <div
-                                  key={p.id}
-                                  onClick={() => {
-                                    setSelectedCatalogProductId(p.id);
-                                    setIsProductDropdownOpen(false);
-                                    setProductSearchQuery("");
-                                  }}
-                                  className={cn(
-                                    "flex items-center justify-between px-2.5 py-2 rounded-md text-xs cursor-pointer transition-colors",
-                                    isSelected
-                                      ? "bg-primary/10 text-primary font-bold"
-                                      : "hover:bg-muted text-foreground"
-                                  )}
-                                >
-                                  <div className="min-w-0 pr-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="truncate">{p.name}</span>
-                                      {p.code && (
-                                        <span className="text-[9px] px-1 py-0.2 rounded bg-muted text-muted-foreground font-mono shrink-0">
-                                          {p.code}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="text-[11px] font-mono text-muted-foreground font-semibold">
-                                      ₹{(Number(p.mrp || p.price) || 0).toLocaleString("en-IN")}
-                                    </span>
-                                    {isSelected && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
-                                  </div>
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                      className="flex-1"
+                    />
 
                     <div className="flex items-center gap-1 shrink-0">
                       <Input

@@ -26,9 +26,9 @@ export function formatMoney(val: any): string {
 
 export function resolvePerformerName(log: MasterAuditRecord): string {
   if (log.performedByName) return log.performedByName;
-  if ((log as any).performed_by_name) return (log as any).performed_by_name;
-  if ((log as any).userName) return (log as any).userName;
-  if ((log as any).user_name) return (log as any).user_name;
+  if (log.performed_by_name) return log.performed_by_name;
+  if (log.userName) return log.userName;
+  if (log.user_name) return log.user_name;
 
   const rawBy = log.performedBy ? String(log.performedBy).trim() : "";
   if (!rawBy) return "Administrator";
@@ -40,7 +40,7 @@ export function resolvePerformerName(log: MasterAuditRecord): string {
     }
     const allUsers = usersService.getAll();
     const found = allUsers.find(
-      (u: any) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
+      (u: { id?: string; userId?: string; email?: string }) => u.id === rawBy || u.userId === rawBy || u.email === rawBy
     );
     if (found) {
       const uName =

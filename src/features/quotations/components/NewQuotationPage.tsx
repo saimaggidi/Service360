@@ -28,38 +28,43 @@ import {
   UserPlus,
   Phone,
   MapPin,
+  Loader2,
+  Search,
+  ChevronDown,
 } from "lucide-react";
 import { useCustomers } from "@/features/customers/hooks/useCustomers";
 import type { Customer } from "@/types/customer.types";
+import { mastersService } from "@/features/masters/services/masters.service";
+import type { MasterRecord, MasterListResult } from "@/types/masters.types";
+import { formatDateISO } from "@/lib/date-utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
-export interface CatalogItem {
+import {
+  ProductSelectCombobox,
+  type CatalogProductItem,
+  extractSafeProductString as extractSafeString,
+} from "@/components/shared/catalog";
+
+export interface QuotationLeadSource {
+  id: string;
   name: string;
-  mrp: number;
-  hsn: string;
-  category?: string;
+  code?: string;
+  isDefault?: boolean;
 }
 
-const DEFAULT_PRODUCT_CATALOG: CatalogItem[] = [
-  { name: "Aqua Peral Copper RO+CAA", mrp: 24000, hsn: "8421", category: "Water Purifier" },
-  { name: "Aqua Grand+ RO UV UF", mrp: 18500, hsn: "8421", category: "Water Purifier" },
-  { name: "Aqua Bliss RO+UV", mrp: 15000, hsn: "8421", category: "Water Purifier" },
-  { name: "Aqua Active Copper RO+UV", mrp: 16500, hsn: "8421", category: "Water Purifier" },
-  { name: "Aqua Fresh EP RO+UV", mrp: 12500, hsn: "8421", category: "Water Purifier" },
-  { name: "Commercial RO Plant 250 LPH", mrp: 185000, hsn: "8421", category: "Commercial" },
-  { name: "Commercial RO Plant 500 LPH", mrp: 275000, hsn: "8421", category: "Commercial" },
-  { name: "Industrial RO System 1000 LPH", mrp: 500000, hsn: "8421", category: "Industrial" },
-  { name: "Whole House Automatic Water Softener", mrp: 45000, hsn: "8421", category: "Softener" },
-  { name: "Solar Water Heating System 300L", mrp: 65000, hsn: "8419", category: "Solar" },
-  { name: "RO Membrane 75GPD Replacement", mrp: 850, hsn: "8421", category: "Spare Part" },
-  { name: "Sediment Filter Cartridge", mrp: 220, hsn: "8421", category: "Spare Part" },
-  { name: "Carbon Block Filter 10 inch", mrp: 340, hsn: "8421", category: "Spare Part" },
-  { name: "Booster Pump 24V Kit", mrp: 1850, hsn: "8413", category: "Spare Part" },
-  { name: "Annual Maintenance Contract (AMC)", mrp: 4500, hsn: "9987", category: "Service" },
-];
+export type QuotationProduct = CatalogProductItem;
 
-const CATALOG_MAP = new Map(DEFAULT_PRODUCT_CATALOG.map((item) => [item.name.toLowerCase(), item]));
+export type StringOrRecord =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Record<string, string | number | boolean | null | undefined>;
 
 export interface ItemRow {
+  productId?: string;
   product: string;
   hsn: string;
   quantity: number;
@@ -68,6 +73,31 @@ export interface ItemRow {
   discountValue: number;
   offerPrice: number;
   total: number;
+}
+
+export interface QuotationSearchParams {
+  customer?: string;
+  name?: string;
+  customerId?: string;
+  phone?: string;
+  address?: string;
+  product?: string;
+  source?: string;
+  referrerName?: string;
+  referrerPhone?: string;
+  leadId?: string;
+  mrp?: string;
+  rate?: string;
+  value?: string;
+  dealValue?: string;
+}
+
+/** Pure helper to extract MasterRecord array from API responses safely without any or unknown */
+function extractMasterRecords(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.data)) return res.data;
+  return [];
 }
 
 /** Pure helper to format customer address consistently */
@@ -87,37 +117,50 @@ function formatCustomerAddress(cust: Customer): string {
   return cust.city ? `${cust.city}, India` : "";
 }
 
-/** Recalculates single line item row pricing */
-function calculateRow(row: Partial<ItemRow>): ItemRow {
-  const product = row.product || DEFAULT_PRODUCT_CATALOG[0].name;
-  const catalogItem = CATALOG_MAP.get(product.toLowerCase()) || DEFAULT_PRODUCT_CATALOG[0];
-  const hsn = row.hsn || catalogItem.hsn || "8421";
-  const qty = Math.max(1, row.quantity ?? 1);
-  const mrp = Math.max(0, row.mrp ?? catalogItem.mrp);
-  const discountType = row.discountType ?? "percent";
-  let discountValue = Math.max(0, row.discountValue ?? 0);
-  let offerPrice = row.offerPrice ?? mrp;
+/** Populates and calculates a quotation item row directly from a catalog product */
+export function calculateRowFromProduct(
+  prod: {
+    id: string;
+    name: string;
+    mrp?: number;
+    price?: number;
+    hsn?: string;
+    category?: string;
+  },
+  quantity = 1,
+  currentHsn?: string
+): ItemRow {
+  const rawMrp = Number(prod.mrp ?? 0);
+  const rawPrice = Number(prod.price ?? 0);
 
-  if (row.discountType !== undefined || row.discountValue !== undefined) {
-    if (discountType === "percent") {
-      discountValue = Math.min(100, discountValue);
-      offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
-    } else {
-      discountValue = Math.min(mrp, discountValue);
-      offerPrice = Math.max(0, mrp - discountValue);
-    }
-  } else if (row.offerPrice !== undefined) {
-    offerPrice = Math.max(0, row.offerPrice);
-    discountValue =
-      mrp > 0 && offerPrice < mrp
-        ? discountType === "percent"
-          ? Math.round(((mrp - offerPrice) / mrp) * 100)
-          : mrp - offerPrice
-        : 0;
+  // MRP is primary; fallback to price if MRP is not set
+  let mrp = rawMrp > 0 ? rawMrp : rawPrice > 0 ? rawPrice : 0;
+  // Sale price (catalog price): if price is provided & positive, use it; otherwise fallback to MRP
+  const salePrice = rawPrice > 0 ? rawPrice : mrp;
+
+  // Safeguard: MRP should not be less than salePrice
+  if (salePrice > mrp) {
+    mrp = salePrice;
+  }
+
+  const hsn = currentHsn || prod.hsn || "8421";
+  const qty = Math.max(1, quantity);
+
+  let discountType: "percent" | "amount" = "percent";
+  let discountValue = 0;
+  let offerPrice = salePrice > 0 ? salePrice : mrp;
+
+  if (mrp > 0 && offerPrice < mrp) {
+    discountType = "percent";
+    discountValue = Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
+  } else {
+    discountValue = 0;
+    offerPrice = mrp;
   }
 
   return {
-    product,
+    productId: prod.id,
+    product: prod.name,
     hsn,
     quantity: qty,
     mrp,
@@ -128,38 +171,136 @@ function calculateRow(row: Partial<ItemRow>): ItemRow {
   };
 }
 
-const LEAD_SOURCES = [
-  "Existing Client",
-  "WhatsApp",
-  "LinkedIn",
-  "Instagram",
-  "Reference Person",
-  "Customer Referral",
-  "Website Form",
-  "Cold Call",
-  "Direct Walk-in",
-] as const;
+/** Recalculates single line item row pricing with precise bidirectional updates */
+export function calculateRowWithUpdates(
+  target: ItemRow,
+  updates: Partial<ItemRow>
+): ItemRow {
+  const product =
+    updates.product !== undefined
+      ? extractSafeString(updates.product as StringOrRecord, target.product)
+      : target.product;
+
+  const productId = updates.productId !== undefined ? updates.productId : target.productId;
+  const hsn =
+    updates.hsn !== undefined
+      ? extractSafeString(updates.hsn as StringOrRecord, target.hsn)
+      : target.hsn;
+
+  const quantity = Math.max(1, updates.quantity ?? target.quantity ?? 1);
+  let mrp = Math.max(0, updates.mrp ?? target.mrp ?? 0);
+  let discountType = updates.discountType ?? target.discountType ?? "percent";
+  let discountValue = target.discountValue ?? 0;
+  let offerPrice = target.offerPrice ?? mrp;
+
+  // Case 1: Toggling discount type (% <-> ₹) without a new value or offer price
+  if (
+    updates.discountType !== undefined &&
+    updates.discountValue === undefined &&
+    updates.offerPrice === undefined
+  ) {
+    discountType = updates.discountType;
+    if (discountType === "amount") {
+      discountValue = Math.max(0, mrp - offerPrice);
+    } else {
+      discountValue = mrp > 0 ? Number((((mrp - offerPrice) / mrp) * 100).toFixed(2)) : 0;
+    }
+  }
+  // Case 2: User explicitly updated offerPrice
+  else if (updates.offerPrice !== undefined) {
+    offerPrice = Math.max(0, updates.offerPrice);
+    if (offerPrice > mrp) {
+      mrp = offerPrice;
+      discountValue = 0;
+    } else if (mrp > 0 && offerPrice < mrp) {
+      if (discountType === "amount") {
+        discountValue = mrp - offerPrice;
+      } else {
+        discountValue = Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
+      }
+    } else {
+      discountValue = 0;
+    }
+  }
+  // Case 3: User explicitly updated discountValue (or both discountType & discountValue)
+  else if (updates.discountValue !== undefined) {
+    const rawVal = Math.max(0, updates.discountValue);
+    if (discountType === "percent") {
+      discountValue = Math.min(100, rawVal);
+      offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
+    } else {
+      discountValue = Math.min(mrp, rawVal);
+      offerPrice = Math.max(0, mrp - discountValue);
+    }
+  }
+  // Case 4: User explicitly updated MRP
+  else if (updates.mrp !== undefined) {
+    if (discountValue > 0) {
+      if (discountType === "percent") {
+        offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
+      } else {
+        discountValue = Math.min(mrp, discountValue);
+        offerPrice = Math.max(0, mrp - discountValue);
+      }
+    } else {
+      offerPrice = mrp;
+    }
+  }
+
+  return {
+    productId,
+    product,
+    hsn,
+    quantity,
+    mrp,
+    discountType,
+    discountValue,
+    offerPrice,
+    total: quantity * offerPrice,
+  };
+}
+
+/** Recalculates single line item row pricing (backward-compatible) */
+export function calculateRow(row: Partial<ItemRow>): ItemRow {
+  const dummyTarget: ItemRow = {
+    productId: row.productId,
+    product: extractSafeString(row.product as StringOrRecord, ""),
+    hsn: extractSafeString(row.hsn as StringOrRecord, "8421"),
+    quantity: Math.max(1, row.quantity ?? 1),
+    mrp: Math.max(0, row.mrp ?? 0),
+    discountType: row.discountType ?? "percent",
+    discountValue: 0,
+    offerPrice: Math.max(0, row.mrp ?? 0),
+    total: 0,
+  };
+  return calculateRowWithUpdates(dummyTarget, row);
+}
 
 export function NewQuotationPage() {
   const router = useRouter();
-  const search: any = useSearch({ strict: false }) || {};
+  const search = (useSearch({ strict: false }) || {}) as QuotationSearchParams;
   const { allCustomers } = useCustomers();
+
+  // Live Master Data from Backend APIs
+  const [leadSources, setLeadSources] = useState<QuotationLeadSource[]>([]);
+  const [products, setProducts] = useState<QuotationProduct[]>([]);
+  const [loadingMasters, setLoadingMasters] = useState(true);
 
   // Customer State
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
 
-  const [customerName, setCustomerName] = useState(search.name || "");
+  const [customerName, setCustomerName] = useState(search.name || search.customer || "");
   const [customerPhone, setCustomerPhone] = useState(search.phone || "");
-  const [leadSource, setLeadSource] = useState(() => {
+  const [leadSource, setLeadSource] = useState<string>(() => {
     if (search.source) {
       if (search.source.startsWith("Referral:")) return "Reference Person";
       return search.source;
     }
-    return "WhatsApp";
+    return "";
   });
-  const [referrerName, setReferrerName] = useState(() => {
+  const [referrerName, setReferrerName] = useState<string>(() => {
     if (search.referrerName) return search.referrerName;
     if (search.source && search.source.startsWith("Referral:")) {
       return search.source.replace("Referral:", "").trim();
@@ -168,11 +309,11 @@ export function NewQuotationPage() {
   });
   const [referrerPhone, setReferrerPhone] = useState(search.referrerPhone || "");
   const [address, setAddress] = useState(search.address || "");
-  const [quoteDate, setQuoteDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [quoteDate, setQuoteDate] = useState(() => formatDateISO(new Date()));
   const [validUntil, setValidUntil] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 30);
-    return d.toISOString().split("T")[0];
+    return formatDateISO(d);
   });
 
   // GST & Discounts
@@ -185,6 +326,186 @@ export function NewQuotationPage() {
     "1. Tax Invoice will be generated upon completion of services.\n2. Interest at 18% per annum will be charged on all delayed payments.\n3. Manufacturer warranties apply directly as per standard terms."
   );
 
+  // Initial Line Items - derived cleanly without hardcoded catalogs
+  const [items, setItems] = useState<ItemRow[]>(() => {
+    if (search.product) {
+      const raw = search.product
+        .split(",")
+        .map((p: string) => p.trim())
+        .filter(Boolean);
+      if (raw.length > 0) {
+        return raw.map((rawName: string) => {
+          let name = rawName;
+          let qty = 1;
+          const match = rawName.match(/^(.*?)\s*\(x(\d+)\)$/);
+          if (match) {
+            name = match[1].trim();
+            qty = parseInt(match[2], 10) || 1;
+          }
+          return calculateRow({
+            product: name,
+            hsn: "8421",
+            quantity: qty,
+            mrp: 0,
+            discountType: "percent",
+            discountValue: 0,
+          });
+        });
+      }
+    }
+    return [calculateRow({ product: "", discountType: "percent", discountValue: 0 })];
+  });
+
+  const searchProductParam = search.product;
+  const searchSourceParam = search.source;
+
+  // Load Lead Sources and Products from Live Backend APIs
+  useEffect(() => {
+    let isMounted = true;
+    async function loadMastersData() {
+      try {
+        setLoadingMasters(true);
+        const [sourcesRes, productsRes] = await Promise.allSettled([
+          mastersService.list("lead-sources", { limit: 100, isActive: true }),
+          mastersService.list("products", { limit: 100, isActive: true }),
+        ]);
+
+        if (!isMounted) return;
+
+        let mappedSources: QuotationLeadSource[] = [];
+        if (sourcesRes.status === "fulfilled") {
+          const rawRecords = extractMasterRecords(sourcesRes.value);
+          mappedSources = rawRecords
+            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+            .map((r) => ({
+              id: String(r.leadSourceId || r.id || r._id || r.code || r.name),
+              name: extractSafeString((r.name || r.code) as StringOrRecord, "Lead Source"),
+              code: extractSafeString(r.code as StringOrRecord, "") || undefined,
+              isDefault: Boolean(r.isDefault),
+            }));
+          setLeadSources(mappedSources);
+
+          // Resolve lead source default
+          setLeadSource((current) => {
+            if (current) return current;
+            if (searchSourceParam) {
+              if (searchSourceParam.startsWith("Referral:")) {
+                const ref = mappedSources.find((s) => s.name.toLowerCase().includes("reference"));
+                return ref ? ref.name : "Reference Person";
+              }
+              return searchSourceParam;
+            }
+            const defaultSrc =
+              mappedSources.find((s) => s.isDefault) ||
+              mappedSources.find((s) => s.name.toLowerCase().includes("whatsapp")) ||
+              mappedSources[0];
+            return defaultSrc ? defaultSrc.name : "";
+          });
+        }
+
+        let mappedProducts: QuotationProduct[] = [];
+        if (productsRes.status === "fulfilled") {
+          const rawRecords = extractMasterRecords(productsRes.value);
+          mappedProducts = rawRecords
+            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+            .map((r) => {
+              const mrpVal = Number(r.mrp ?? r.sellPrice ?? r.price ?? 0);
+              const priceVal = Number(r.sellPrice ?? r.price ?? r.mrp ?? 0);
+              const nameVal = extractSafeString((r.name || r.code) as StringOrRecord, "Product");
+              const codeVal = extractSafeString((r.code || r.sku) as StringOrRecord, "") || undefined;
+              const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
+              const categoryVal = extractSafeString((r.category || r.categoryId) as StringOrRecord, "") || undefined;
+
+              return {
+                id: String(r.productId || r.id || r._id || r.code || r.name),
+                name: nameVal,
+                code: codeVal,
+                mrp: mrpVal,
+                price: priceVal,
+                hsn: hsnVal,
+                category: categoryVal,
+              };
+            });
+          setProducts(mappedProducts);
+
+          if (mappedProducts.length > 0) {
+            setItems((currentItems) => {
+              // If query param product exists, map items from live products
+              if (searchProductParam) {
+                const searchParts = searchProductParam
+                  .split(",")
+                  .map((p: string) => p.trim())
+                  .filter(Boolean);
+                if (searchParts.length > 0) {
+                  return searchParts.map((rawName: string) => {
+                    let name = rawName;
+                    let qty = 1;
+                    const match = rawName.match(/^(.*?)\s*\(x(\d+)\)$/);
+                    if (match) {
+                      name = match[1].trim();
+                      qty = parseInt(match[2], 10) || 1;
+                    }
+                    const found = mappedProducts.find(
+                      (p) => p.name.toLowerCase() === name.toLowerCase()
+                    );
+                    if (found) {
+                      return calculateRowFromProduct(found, qty, found.hsn);
+                    }
+                    return calculateRow({
+                      product: name,
+                      hsn: "8421",
+                      quantity: qty,
+                      mrp: 0,
+                      discountType: "percent",
+                      discountValue: 0,
+                    });
+                  });
+                }
+              }
+
+              // If items has only 1 initial empty item, populate with first product
+              if (
+                currentItems.length === 1 &&
+                (!currentItems[0].product || !currentItems[0].productId)
+              ) {
+                const first = mappedProducts[0];
+                return [calculateRowFromProduct(first, 1, first.hsn)];
+              }
+
+              // Otherwise resolve product details for rows missing productId
+              return currentItems.map((row) => {
+                if (!row.productId && row.product) {
+                  const found = mappedProducts.find(
+                    (p) => p.name.toLowerCase() === row.product.toLowerCase()
+                  );
+                  if (found) {
+                    return calculateRowFromProduct(found, row.quantity, row.hsn || found.hsn);
+                  }
+                }
+                return row;
+              });
+            });
+          }
+        }
+      } catch (err) {
+        console.error("[NewQuotationPage] Failed to load masters:", err);
+      } finally {
+        if (isMounted) setLoadingMasters(false);
+      }
+    }
+
+    loadMastersData();
+    return () => {
+      isMounted = false;
+    };
+  }, [searchProductParam, searchSourceParam]);
+
+  // Check if current lead source indicates reference / referral
+  const isReferenceLeadSource = useMemo(() => {
+    const lower = leadSource.toLowerCase();
+    return lower.includes("reference") || lower.includes("referral");
+  }, [leadSource]);
+
   // Close dropdown on click outside
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -196,25 +517,45 @@ export function NewQuotationPage() {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  const applyCustomerSelection = useCallback((cust: Customer, notify = true) => {
-    setSelectedCustomer(cust);
-    setCustomerName(cust.name);
-    setCustomerPhone(cust.phone || cust.whatsapp || "");
-    setAddress(formatCustomerAddress(cust));
-    setLeadSource("Existing Client");
-    setCustomerDropdownOpen(false);
-    if (notify) {
-      toast.success(`Selected customer "${cust.name}". Details auto-filled.`);
-    }
-  }, []);
+  const applyCustomerSelection = useCallback(
+    (cust: Customer, notify = true) => {
+      setSelectedCustomer(cust);
+      setCustomerName(cust.name);
+      setCustomerPhone(cust.phone || cust.whatsapp || "");
+      setAddress(formatCustomerAddress(cust));
+      const existingSource = leadSources.find(
+        (s) => s.name.toLowerCase().includes("existing") || s.code === "EXIST"
+      );
+      if (existingSource) {
+        setLeadSource(existingSource.name);
+      } else if (leadSources.length > 0) {
+        setLeadSource(leadSources[0].name);
+      } else {
+        setLeadSource("Existing Client");
+      }
+      setCustomerDropdownOpen(false);
+      if (notify) {
+        toast.success(`Selected customer "${cust.name}". Details auto-filled.`);
+      }
+    },
+    [leadSources]
+  );
 
   const handleClearCustomer = useCallback(() => {
     setSelectedCustomer(null);
     setCustomerName("");
     setCustomerPhone("");
     setAddress("");
-    setLeadSource("WhatsApp");
-  }, []);
+    const defaultSource =
+      leadSources.find((s) => s.isDefault) ||
+      leadSources.find((s) => s.name.toLowerCase().includes("whatsapp")) ||
+      leadSources[0];
+    if (defaultSource) {
+      setLeadSource(defaultSource.name);
+    } else {
+      setLeadSource("");
+    }
+  }, [leadSources]);
 
   // Initial lookup by query params
   useEffect(() => {
@@ -223,10 +564,10 @@ export function NewQuotationPage() {
       const found = allCustomers.find((c) => c.id === search.customerId);
       if (found) applyCustomerSelection(found, false);
     } else if (search.name && !selectedCustomer) {
-      const found = allCustomers.find((c) => c.name.toLowerCase() === search.name.toLowerCase());
+      const found = allCustomers.find((c) => c.name.toLowerCase() === search.name!.toLowerCase());
       if (found) setSelectedCustomer(found);
     }
-  }, [allCustomers, search.customerId, search.name, applyCustomerSelection]);
+  }, [allCustomers, search.customerId, search.name, selectedCustomer, applyCustomerSelection]);
 
   // Filter existing customers
   const filteredCustomers = useMemo(() => {
@@ -243,58 +584,65 @@ export function NewQuotationPage() {
       .slice(0, 8);
   }, [allCustomers, customerName]);
 
-  // Initial Line Items
-  const [items, setItems] = useState<ItemRow[]>(() => {
-    if (search.product) {
-      const raw = search.product.split(",").map((p: any) => p.trim()).filter(Boolean);
-      if (raw.length > 0) {
-        return raw.map((rawName: string) => {
-          let name = rawName;
-          let qty = 1;
-          const match = rawName.match(/^(.*?)\s*\(x(\d+)\)$/);
-          if (match) {
-            name = match[1].trim();
-            qty = parseInt(match[2], 10) || 1;
-          }
-          const item = CATALOG_MAP.get(name.toLowerCase()) || { name, mrp: 20000, hsn: "8421" };
-          return calculateRow({
-            product: item.name,
-            hsn: item.hsn,
-            quantity: qty,
-            mrp: item.mrp,
-            discountType: "percent",
-            discountValue: 0,
-          });
-        });
-      }
-    }
-    return [calculateRow({ product: DEFAULT_PRODUCT_CATALOG[0].name, discountType: "percent", discountValue: 10 })];
-  });
-
   const handleAddItemRow = useCallback(() => {
-    const next = DEFAULT_PRODUCT_CATALOG[items.length % DEFAULT_PRODUCT_CATALOG.length];
-    setItems((prev) => [...prev, calculateRow({ product: next.name, hsn: next.hsn, mrp: next.mrp, discountValue: 0 })]);
-  }, [items.length]);
+    if (products.length === 0) {
+      setItems((prev) => [...prev, calculateRow({ product: "", discountValue: 0 })]);
+      return;
+    }
+    const next = products[items.length % products.length];
+    setItems((prev) => [
+      ...prev,
+      calculateRowFromProduct(next, 1, next.hsn),
+    ]);
+  }, [items.length, products]);
 
   const handleRemoveItemRow = useCallback((index: number) => {
-    setItems((prev) => (prev.length === 1 ? (toast.warning("At least one item is required."), prev) : prev.filter((_, i) => i !== index)));
+    setItems((prev) =>
+      prev.length === 1
+        ? (toast.warning("At least one item is required."), prev)
+        : prev.filter((_, i) => i !== index)
+    );
   }, []);
 
-  const handleUpdateItem = useCallback((index: number, updates: Partial<ItemRow>) => {
-    setItems((prev) => {
-      const copy = [...prev];
-      const target = copy[index];
-      if (updates.product && updates.product !== target.product) {
-        const item = CATALOG_MAP.get(updates.product.toLowerCase());
-        if (item) {
-          copy[index] = calculateRow({ ...target, product: item.name, hsn: item.hsn, mrp: item.mrp, ...updates });
-          return copy;
+  const handleUpdateItem = useCallback(
+    (index: number, updates: Partial<ItemRow>) => {
+      setItems((prev) => {
+        const copy = [...prev];
+        const target = copy[index];
+        if (!target) return prev;
+
+        if (updates.productId && updates.productId !== target.productId) {
+          const found = products.find((p) => p.id === updates.productId);
+          if (found) {
+            const calculated = calculateRowFromProduct(
+              found,
+              updates.quantity ?? target.quantity,
+              updates.hsn ?? found.hsn
+            );
+            copy[index] = { ...calculated, ...updates };
+            return copy;
+          }
+        } else if (updates.product && updates.product !== target.product && !updates.productId) {
+          const found = products.find(
+            (p) => p.name.toLowerCase() === updates.product?.toLowerCase()
+          );
+          if (found) {
+            const calculated = calculateRowFromProduct(
+              found,
+              updates.quantity ?? target.quantity,
+              updates.hsn ?? found.hsn
+            );
+            copy[index] = { ...calculated, ...updates };
+            return copy;
+          }
         }
-      }
-      copy[index] = calculateRow({ ...target, ...updates });
-      return copy;
-    });
-  }, []);
+
+        copy[index] = calculateRowWithUpdates(target, updates);
+        return copy;
+      });
+    },
+    [products]
+  );
 
   // Summary Calculations
   const calculations = useMemo(() => {
@@ -344,8 +692,8 @@ export function NewQuotationPage() {
       phone: customerPhone.trim(),
       source: leadSource,
       leadId: search.leadId || undefined,
-      referrerName: leadSource === "Reference Person" ? referrerName.trim() : undefined,
-      referrerPhone: leadSource === "Reference Person" ? referrerPhone.trim() : undefined,
+      referrerName: isReferenceLeadSource ? referrerName.trim() : undefined,
+      referrerPhone: isReferenceLeadSource ? referrerPhone.trim() : undefined,
       address: address.trim(),
       date: quoteDate,
       validUntil,
@@ -358,6 +706,7 @@ export function NewQuotationPage() {
       taxAmount: calculations.totalTax,
       terms,
       itemsList: items.map((item) => ({
+        productId: item.productId,
         name: item.product,
         hsn: item.hsn,
         qty: item.quantity,
@@ -365,7 +714,7 @@ export function NewQuotationPage() {
         discountType: item.discountType,
         discountValue: item.discountValue,
         discountAmount: Math.max(0, item.mrp - item.offerPrice),
-        discountPercent: item.mrp > 0 ? Math.round(((item.mrp - item.offerPrice) / item.mrp) * 100) : 0,
+        discountPercent: item.mrp > 0 ? Number((((item.mrp - item.offerPrice) / item.mrp) * 100).toFixed(2)) : 0,
         rate: item.offerPrice,
         total: item.total,
       })),
@@ -615,17 +964,25 @@ export function NewQuotationPage() {
                   <select
                     value={leadSource}
                     onChange={(e) => setLeadSource(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+                    disabled={loadingMasters && leadSources.length === 0}
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
                   >
-                    <option value="Existing Client">Existing Client</option>
-                    <option value="WhatsApp">WhatsApp</option>
-                    <option value="LinkedIn">LinkedIn</option>
-                    <option value="Instagram">Instagram</option>
-                    <option value="Reference Person">Reference Person</option>
-                    <option value="Customer Referral">Customer Referral</option>
-                    <option value="Website Form">Website Form</option>
-                    <option value="Cold Call">Cold Call</option>
-                    <option value="Direct Walk-in">Direct Walk-in</option>
+                    {loadingMasters && leadSources.length === 0 ? (
+                      <option value="">Loading lead sources...</option>
+                    ) : leadSources.length === 0 ? (
+                      <option value="">No lead sources available</option>
+                    ) : (
+                      <>
+                        {leadSource && !leadSources.some((s) => s.name === leadSource) && (
+                          <option value={leadSource}>{leadSource}</option>
+                        )}
+                        {leadSources.map((source) => (
+                          <option key={source.id} value={source.name}>
+                            {source.name}
+                          </option>
+                        ))}
+                      </>
+                    )}
                   </select>
                 </Field>
 
@@ -640,7 +997,7 @@ export function NewQuotationPage() {
               </div>
 
               {/* Conditional Referrer details */}
-              {leadSource === "Reference Person" && (
+              {isReferenceLeadSource && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border p-3 rounded-lg bg-muted/30 animate-in fade-in duration-200">
                   <Field label="Referrer Name" required>
                     <Input
@@ -718,19 +1075,22 @@ export function NewQuotationPage() {
                             {idx + 1}
                           </td>
 
-                          {/* Product Selection */}
+                          {/* Product Selection with Popover & In-Dropdown Search */}
                           <td className="p-3">
-                            <select
-                              value={row.product}
-                              onChange={(e) => handleUpdateItem(idx, { product: e.target.value })}
-                              className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-sm focus-visible:outline-none cursor-pointer font-medium"
-                            >
-                              {DEFAULT_PRODUCT_CATALOG.map((p) => (
-                                <option key={p.name} value={p.name}>
-                                  {p.name} {p.category ? `(${p.category})` : ""}
-                                </option>
-                              ))}
-                            </select>
+                            <ProductSelectCombobox
+                              value={row.productId}
+                              valueName={row.product}
+                              products={products}
+                              loading={loadingMasters}
+                              onSelect={(selectedProd) => {
+                                const newRow = calculateRowFromProduct(
+                                  selectedProd,
+                                  row.quantity,
+                                  selectedProd.hsn
+                                );
+                                handleUpdateItem(idx, newRow);
+                              }}
+                            />
                           </td>
 
                           {/* HSN / SAC Code Display & Edit */}
@@ -738,7 +1098,7 @@ export function NewQuotationPage() {
                             <Input
                               type="text"
                               placeholder="8421"
-                              value={row.hsn}
+                              value={extractSafeString(row.hsn as StringOrRecord, "8421")}
                               onChange={(e) => handleUpdateItem(idx, { hsn: e.target.value })}
                               className="h-9 font-mono text-center text-xs uppercase bg-background"
                             />

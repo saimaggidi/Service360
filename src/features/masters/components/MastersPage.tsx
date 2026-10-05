@@ -2295,6 +2295,20 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
     }
 
     const initialMeta: Record<string, any> = { ...(row?.meta || {}) };
+
+    const initialSellPrice =
+      initialMeta.sellPrice !== undefined && initialMeta.sellPrice !== null && initialMeta.sellPrice !== ""
+        ? initialMeta.sellPrice
+        : initialMeta.price !== undefined && initialMeta.price !== null && initialMeta.price !== ""
+        ? initialMeta.price
+        : initialMeta.sell;
+
+    if (initialSellPrice !== undefined && initialSellPrice !== null && initialSellPrice !== "") {
+      initialMeta.sellPrice = initialSellPrice;
+      initialMeta.price = initialSellPrice;
+      initialMeta.sell = initialSellPrice;
+    }
+
     if (initialMeta.brand && typeof initialMeta.brand === "object") {
       initialMeta.brandId = initialMeta.brandId || initialMeta.brand.id;
       initialMeta.brand = initialMeta.brand.name || initialMeta.brand.label || initialMeta.brand.code || "";
@@ -2363,10 +2377,18 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
   };
 
   const updateMeta = (key: string, value: any) => {
-    setFormData((prev) => ({
-      ...prev,
-      meta: { ...prev.meta, [key]: value },
-    }));
+    setFormData((prev) => {
+      const nextMeta = { ...prev.meta, [key]: value };
+      if (key === "sellPrice" || key === "price" || key === "sell") {
+        nextMeta.sellPrice = value;
+        nextMeta.price = value;
+        nextMeta.sell = value;
+      }
+      return {
+        ...prev,
+        meta: nextMeta,
+      };
+    });
   };
 
   const handleSave = async () => {
@@ -2397,6 +2419,13 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
         referencePhone: master.kind === "leadSource" ? formData.referencePhone : undefined,
         meta: {
           ...formData.meta,
+          ...(formData.meta?.sellPrice !== undefined || formData.meta?.price !== undefined || formData.meta?.sell !== undefined
+            ? {
+                sellPrice: formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell,
+                price: formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell,
+                sell: formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell,
+              }
+            : {}),
           ...(master.kind === "paymentMode" ? {
             paymentType: formData.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(finalName) ? finalName : "Cash"),
           } : {}),
@@ -3137,7 +3166,7 @@ function ProductPricingForm({
 }) {
   const { taxes, units, loading: loadingOptions } = useMasterOptions(["taxes", "units"]);
   const mrp = formData.meta?.mrp ?? "";
-  const sell = formData.meta?.sell ?? formData.meta?.price ?? "";
+  const sell = formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell ?? "";
   const cost = formData.meta?.cost ?? "";
 
   return (
@@ -3159,8 +3188,9 @@ function ProductPricingForm({
               value={sell}
               onChange={(e) => {
                 const v = e.target.value === "" ? "" : Number(e.target.value);
-                updateMeta("sell", v);
+                updateMeta("sellPrice", v);
                 updateMeta("price", v);
+                updateMeta("sell", v);
               }}
             />
           </Field>
@@ -3531,7 +3561,7 @@ function SparePricingForm({
 }) {
   const { taxes, units, loading: loadingOptions } = useMasterOptions(["taxes", "units"]);
   const mrp = formData.meta?.mrp ?? "";
-  const sell = formData.meta?.price ?? formData.meta?.sell ?? "";
+  const sell = formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell ?? "";
   const cost = formData.meta?.cost ?? "";
 
   return (
@@ -3553,6 +3583,7 @@ function SparePricingForm({
               value={sell}
               onChange={(e) => {
                 const v = e.target.value === "" ? "" : Number(e.target.value);
+                updateMeta("sellPrice", v);
                 updateMeta("price", v);
                 updateMeta("sell", v);
               }}
