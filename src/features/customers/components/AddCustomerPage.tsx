@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -152,6 +154,36 @@ function parseInitialAddress(rawAddress?: string) {
     city: city || "Nizamabad",
     pincode: pincode || "",
   };
+}
+
+/* ──────────────── Section Card component matching NewBillingPage ──────────────── */
+function SectionCard({
+  icon: Icon,
+  title,
+  accentClass,
+  rightAction,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  accentClass: string;
+  rightAction?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+      <CardContent className="p-0">
+        <div className={cn("flex items-center justify-between px-5 py-3.5 border-b border-border/60", accentClass)}>
+          <div className="flex items-center gap-2.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+          </div>
+          {rightAction}
+        </div>
+        <div className="p-5">{children}</div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNewSearchProps }) {
@@ -527,42 +559,27 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   };
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6 max-w-5xl mx-auto px-4 py-4">
-        {/* Top Header Card */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 rounded-full bg-background hover:bg-muted text-muted-foreground hover:text-foreground shadow-none"
-              onClick={() => router.navigate({ to: "/customers" })}
-              aria-label="Back to customer list"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
-                Create Customer Profile
-              </h1>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Register a new client account with full tax, contact, and address details.
-              </p>
-            </div>
-          </div>
+    <AppShell
+      title={
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+            onClick={() => router.navigate({ to: "/customers" })}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <span className="font-bold tracking-tight">Create Customer Profile</span>
         </div>
-
-        {/* Main Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
+      }
+      subtitle="Register a new client account with full tax, contact, and address details."
+    >
+      <div className="space-y-5 pb-28">
+        <form onSubmit={handleSubmit} className="space-y-5">
           {/* 1. Customer Profile Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <User className="h-4 w-4 text-primary" />
-              <span>Customer Profile</span>
-            </div>
-
-            <div className="space-y-4 pt-1">
+          <SectionCard icon={User} title="1. Customer Profile & Identity" accentClass="bg-primary/5 text-primary">
+            <div className="space-y-4">
               {/* Row 1: Customer / Company Name & Contact Person (2-column grid) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -834,16 +851,15 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 />
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 2. Operational Details Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <Settings className="h-4 w-4 text-primary" />
-              <span>Operational Details</span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+          <SectionCard
+            icon={Settings}
+            title="2. Operational & Territory Allocation"
+            accentClass="bg-purple-500/5 text-purple-700"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
                   Select Zone <span className="text-destructive font-bold">*</span>
@@ -942,16 +958,15 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </Select>
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 3. Address Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <MapPin className="h-4 w-4 text-primary" />
-              <span>Address</span>
-            </div>
-
-            <div className="space-y-4 pt-1">
+          <SectionCard
+            icon={MapPin}
+            title="3. Installation & Billing Address"
+            accentClass="bg-emerald-500/5 text-emerald-700"
+          >
+            <div className="space-y-4">
               {/* Room / Flat / House Number & Building / Apartment / Plot */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -1048,16 +1063,15 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 />
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 4. Optional Attachments & Photos Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <UploadCloud className="h-4 w-4 text-primary" />
-              <span>Optional Attachments & Photos</span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+          <SectionCard
+            icon={UploadCloud}
+            title="4. Optional Attachments & Documents"
+            accentClass="bg-amber-500/5 text-amber-700"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <Label className="text-xs font-semibold text-foreground mb-1.5 block">
                   Upload Customer Photo (JPEG, PNG)
@@ -1124,7 +1138,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 )}
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-2">
@@ -1132,7 +1146,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
               type="button"
               variant="outline"
               onClick={() => router.navigate({ to: "/customers" })}
-              className="h-10 px-5 text-xs font-semibold gap-1.5"
+              className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
             >
               <X className="h-4 w-4" />
               Cancel
@@ -1140,10 +1154,10 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="h-10 px-6 text-xs font-semibold gap-1.5 bg-[#1e293b] hover:bg-[#0f172a] text-white dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 shadow-sm"
+              className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
             >
               <Save className="h-4 w-4" />
-              {isSubmitting ? "Saving..." : "Save Customer"}
+              {isSubmitting ? "Saving..." : "Save Customer Profile"}
             </Button>
           </div>
         </form>

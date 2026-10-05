@@ -7,6 +7,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/data-primitives";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import {
   Plus,
@@ -30,6 +37,7 @@ import {
   Phone,
   MapPin,
   RefreshCw,
+  ClipboardList,
 } from "lucide-react";
 import { useCustomers } from "@/features/customers/hooks/useCustomers";
 import type { Customer } from "@/types/customer.types";
@@ -345,6 +353,36 @@ export function calculateRow(
     total: 0,
   };
   return calculateRowWithUpdates(dummyTarget, row, gstOption);
+}
+
+/* ──────────────── Section Card component matching NewBillingPage ──────────────── */
+function SectionCard({
+  icon: Icon,
+  title,
+  accentClass,
+  rightAction,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  accentClass: string;
+  rightAction?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+      <CardContent className="p-0">
+        <div className={cn("flex items-center justify-between px-5 py-3.5 border-b border-border/60", accentClass)}>
+          <div className="flex items-center gap-2.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+          </div>
+          {rightAction}
+        </div>
+        <div className="p-5">{children}</div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function NewQuotationPage() {
@@ -949,63 +987,49 @@ export function NewQuotationPage() {
   );
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6 w-full max-w-[1550px] mx-auto px-4 sm:px-6 py-4">
-        {/* Navigation & Header */}
-        <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/10 p-4 rounded-xl border">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/quotations"
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-sm bg-background"
-              aria-label="Back to quotations"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-black tracking-tight text-foreground">
-                  Create Quotation / Estimate
-                </h1>
-                <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[11px] font-bold">
-                  Itemized GST & Multi-Slab Enabled
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Generate formal sales estimates with product-level GST rates, itemized HSN codes, and automatic CGST/SGST/IGST breakdown.
-              </p>
-            </div>
-          </div>
+    <AppShell
+      title={
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+            onClick={() => router.navigate({ to: "/quotations" })}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <span className="font-bold tracking-tight">Create Quotation / Estimate</span>
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
+      }
+      subtitle="Issue a new itemized sales quotation — configure products, custom GST slabs, and calculate terms."
+    >
+      <div className="space-y-5 pb-28">
+        <form onSubmit={handleSubmit} className="space-y-5">
           {/* Section 1: Customer Profile Details */}
-          <Card className="border shadow-sm">
-            <CardHeader className="bg-muted/40 border-b py-3 px-4 flex flex-row items-center justify-between">
-              <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <User className="h-4 w-4 text-primary" />
-                <span>Customer Contact Details</span>
-              </CardTitle>
-              <div>
-                {selectedCustomer ? (
-                  <Badge
-                    variant="outline"
-                    className="bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 gap-1.5 text-xs font-semibold py-1 px-2.5 shadow-sm"
-                  >
-                    <UserCheck className="h-3.5 w-3.5" />
-                    <span>Existing Customer Linked</span>
-                  </Badge>
-                ) : (
-                  <Badge
-                    variant="outline"
-                    className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 gap-1.5 text-xs font-semibold py-1 px-2.5 shadow-sm"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    <span>New / Prospect Customer</span>
-                  </Badge>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 space-y-4">
+          <SectionCard
+            icon={Building2}
+            title="1. Customer & Lead Logistics"
+            accentClass="bg-primary/5 text-primary"
+            rightAction={
+              selectedCustomer ? (
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 gap-1.5 text-xs font-semibold py-1 px-2.5 shadow-2xs"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  <span>Existing Customer Linked</span>
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 gap-1.5 text-xs font-semibold py-1 px-2.5 shadow-2xs"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>New / Prospect Customer</span>
+                </Badge>
+              )
+            }
+          >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Customer / Company Name Combobox & Search */}
                 <div className="space-y-1.5 relative" ref={customerDropdownRef}>
@@ -1176,29 +1200,25 @@ export function NewQuotationPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Field label="Lead Source" required>
-                  <select
-                    value={leadSource}
-                    onChange={(e) => setLeadSource(e.target.value)}
+                  <Select
+                    value={leadSource || undefined}
+                    onValueChange={(val) => setLeadSource(val)}
                     disabled={loadingMasters && leadSources.length === 0}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
                   >
-                    {loadingMasters && leadSources.length === 0 ? (
-                      <option value="">Loading lead sources...</option>
-                    ) : leadSources.length === 0 ? (
-                      <option value="">No lead sources available</option>
-                    ) : (
-                      <>
-                        {leadSource && !leadSources.some((s) => s.name === leadSource) && (
-                          <option value={leadSource}>{leadSource}</option>
-                        )}
-                        {leadSources.map((source) => (
-                          <option key={source.id} value={source.name}>
-                            {source.name}
-                          </option>
-                        ))}
-                      </>
-                    )}
-                  </select>
+                    <SelectTrigger className="h-10 text-sm bg-background">
+                      <SelectValue placeholder={loadingMasters ? "Loading lead sources..." : "Select Lead Source"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {leadSources.map((source) => (
+                        <SelectItem key={source.id} value={source.name}>
+                          {source.name}
+                        </SelectItem>
+                      ))}
+                      {leadSource && !leadSources.some((s) => s.name === leadSource) && (
+                        <SelectItem value={leadSource}>{leadSource}</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
                 </Field>
 
                 <Field label="Quotation Date" required>
@@ -1251,18 +1271,19 @@ export function NewQuotationPage() {
                   />
                 </Field>
               </div>
-            </CardContent>
-          </Card>
+          </SectionCard>
 
           {/* Section 2: Items Table with Product-Level GST & Discount Support */}
-          <Card className="border shadow-sm">
-            <CardHeader className="bg-muted/40 border-b py-3 px-4 flex flex-row items-center justify-between">
-              <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <FileText className="h-4 w-4 text-primary" />
-                <span>Line Items & Pricing</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-4">
+          <SectionCard
+            icon={ClipboardList}
+            title="2. Product / Service Line Items & Pricing"
+            accentClass="bg-emerald-500/5 text-emerald-700"
+            rightAction={
+              <span className="text-[11px] font-semibold text-muted-foreground">
+                {items.length} {items.length === 1 ? "item" : "items"}
+              </span>
+            }
+          >
               {/* Modern 2-Tier Modular Line Item Cards */}
               <div className="space-y-3.5">
                 {items.map((row, idx) => {
@@ -1493,31 +1514,37 @@ export function NewQuotationPage() {
                               </span>
                             )}
                           </div>
-                          <select
+                          <Select
                             disabled={!hasProduct}
-                            value={hasProduct && row.gstRate !== undefined ? row.gstRate : ""}
-                            onChange={(e) =>
+                            value={hasProduct && row.gstRate !== undefined ? String(row.gstRate) : undefined}
+                            onValueChange={(val) =>
                               handleUpdateItem(idx, {
-                                gstRate: e.target.value === "" ? undefined : parseFloat(e.target.value) || 0,
+                                gstRate: val === "__none__" ? undefined : parseFloat(val) || 0,
                               })
                             }
-                            className={cn(
-                              "h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs font-bold shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40",
-                              (!hasProduct || row.gstRate === undefined) && "text-muted-foreground font-normal"
-                            )}
                           >
-                            <option value="">
-                              {loadingMasters ? "Loading GST Slabs..." : "Select GST Slab..."}
-                            </option>
-                            {taxOptions.map((opt) => (
-                              <option key={opt.id || opt.rate} value={opt.rate}>
-                                {opt.label}
-                              </option>
-                            ))}
-                            {row.gstRate !== undefined && !taxOptions.some((o) => o.rate === row.gstRate) && (
-                              <option value={row.gstRate}>{row.gstRate}% GST (Custom)</option>
-                            )}
-                          </select>
+                            <SelectTrigger
+                              className={cn(
+                                "h-9 w-full text-xs font-bold bg-background shadow-2xs",
+                                (!hasProduct || row.gstRate === undefined) && "text-muted-foreground font-normal"
+                              )}
+                            >
+                              <SelectValue placeholder={loadingMasters ? "Loading GST..." : "Select GST Slab..."} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">
+                                <span className="text-muted-foreground">Select GST Slab...</span>
+                              </SelectItem>
+                              {taxOptions.map((opt) => (
+                                <SelectItem key={opt.id || opt.rate} value={String(opt.rate)}>
+                                  {opt.label}
+                                </SelectItem>
+                              ))}
+                              {row.gstRate !== undefined && !taxOptions.some((o) => o.rate === row.gstRate) && (
+                                <SelectItem value={String(row.gstRate)}>{row.gstRate}% GST (Custom)</SelectItem>
+                              )}
+                            </SelectContent>
+                          </Select>
                         </div>
 
                         {/* 6. Line Total (lg: 2 cols) */}
@@ -1557,18 +1584,14 @@ export function NewQuotationPage() {
                   <span>{items.length} {items.length === 1 ? "item" : "items"} in quotation</span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+          </SectionCard>
 
           {/* Section 3: Discounts & Summary */}
-          <Card className="border shadow-sm">
-            <CardHeader className="bg-muted/40 border-b py-3 px-4 flex flex-row items-center justify-between">
-              <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <Percent className="h-4 w-4 text-primary" />
-                <span>Discounts & Summary Calculations</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-6">
+          <SectionCard
+            icon={Percent}
+            title="3. Discounts, Terms & Financial Summary"
+            accentClass="bg-amber-500/5 text-amber-700"
+          >
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Left (7 cols): Controls & Configuration */}
                 <div className="lg:col-span-7 space-y-5">
@@ -1769,23 +1792,22 @@ export function NewQuotationPage() {
                   )}
                 </div>
               </div>
-            </CardContent>
-          </Card>
+          </SectionCard>
 
           {/* Form Actions footer */}
           <div className="flex justify-end gap-3 pt-2">
             <Button
               type="button"
               variant="outline"
-              asChild
-              className="cursor-pointer font-bold"
+              onClick={() => router.navigate({ to: "/quotations" })}
+              className="cursor-pointer font-bold border-border/70 hover:bg-muted"
             >
-              <Link to="/quotations">Cancel</Link>
+              Cancel
             </Button>
 
             <Button
               type="submit"
-              className="font-bold gap-1.5 cursor-pointer px-6 bg-[#1e293b] hover:bg-[#0f172a] text-white dark:bg-primary dark:text-primary-foreground"
+              className="font-bold gap-1.5 cursor-pointer px-6 bg-primary hover:bg-primary/95 text-white shadow-md"
             >
               <Save className="h-4 w-4" />
               Save Quotation
