@@ -17,6 +17,7 @@ import {
 import {
   ArrowLeft,
   Plus,
+  Minus,
   Trash2,
   Save,
   FileText,
@@ -30,45 +31,266 @@ import {
   Phone,
   Image as ImageIcon,
   Upload,
+  Barcode,
+  ScanBarcode,
+  Search,
+  Sparkles,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { customers as defaultCustomers } from "@/lib/mock-data";
+import { formatDateISO } from "@/lib/date-utils";
+import {
+  ProductSelectCombobox,
+  type CatalogProductItem,
+  extractSafeProductString as extractSafeString,
+} from "@/components/shared/catalog";
+import { mastersService } from "@/features/masters/services/masters.service";
+import type { MasterRecord, MasterListResult } from "@/types/masters.types";
 
+export type StringOrRecord =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Record<string, string | number | boolean | null | undefined>;
 
+function extractMasterRecords(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.data)) return res.data;
+  return [];
+}
 
-/* ─────────────────────── Catalog Data ─────────────────────── */
-const catalogItems = [
-  { id: "ITM-001", name: "AquaPure RO Purifier X7", sku: "AP-X7", cost: 18500, tax: 18 },
-  { id: "ITM-002", name: "SolarMax 5kW Panel Kit", sku: "SM-5K", cost: 285000, tax: 12 },
-  { id: "ITM-003", name: "GuardEye 4MP Dome Camera", sku: "GE-4MD", cost: 4200, tax: 18 },
-  { id: "ITM-004", name: "CoolBreeze 2 Ton Split AC", sku: "CB-2T", cost: 42000, tax: 18 },
-  { id: "ITM-005", name: "MediScan Ultrasound Pro", sku: "MS-USP", cost: 1250000, tax: 18 },
-  { id: "ITM-006", name: "PowerSafe 5KVA UPS", sku: "PS-5K", cost: 68000, tax: 18 }
-];
+export interface QuotationTaxOption {
+  id: string;
+  name: string;
+  rate: number;
+  label: string;
+}
 
-const paymentMethods = ["Cash Payment", "UPI / QR", "Bank Transfer", "Cheque", "Corporate Card", "Credit (Net 30)"];
+export interface BillingCustomer {
+  id: string;
+  name: string;
+  phone?: string;
+}
 
-type LineItem = { name: string; sku: string; cost: number; qty: number; tax: number; subtotal: number };
-type AppliedPayment = { method: string; amount: number };
+export interface LineItem {
+  id: string;
+  productId?: string;
+  name: string;
+  sku: string;
+  hsn: string;
+  cost: number;        // Offer Price / Unit Price after item discount
+  mrp: number;         // Unit MRP
+  qty: number;
+  discountType: "percent" | "amount";
+  discountValue: number;
+  offerPrice: number;
+  tax?: number;        // GST Rate % (e.g. 18)
+  taxAmount: number;   // Calculated Tax for this line
+  subtotal: number;    // Taxable base (qty * offerPrice)
+  total: number;       // Line total with GST (taxable + taxAmount)
+}
+
+export type AppliedPayment = { method: string; amount: number };
+
+export interface BillingPaymentMode {
+  id: string;
+  name: string;
+  code?: string;
+  isDefault?: boolean;
+}
+
+export function createEmptyLineItem(): LineItem {
+  return {
+    id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    productId: "",
+    name: "",
+    sku: "",
+    hsn: "",
+    cost: 0,
+    mrp: 0,
+    qty: 1,
+    discountType: "percent",
+    discountValue: 0,
+    offerPrice: 0,
+    tax: undefined,
+    taxAmount: 0,
+    subtotal: 0,
+    total: 0,
+  };
+}
+
+export function calculateLineItem(target: LineItem, updates: Partial<LineItem>): LineItem {
+  const name = updates.name !== undefined ? updates.name : target.name;
+  const productId = updates.productId !== undefined ? updates.productId : target.productId;
+  const sku = updates.sku !== undefined ? updates.sku : target.sku;
+  const hsn = updates.hsn !== undefined ? updates.hsn : target.hsn;
+  const qty = Math.max(1, updates.qty ?? target.qty ?? 1);
+  let mrp = Math.max(0, updates.mrp ?? target.mrp ?? 0);
+  let discountType = updates.discountType ?? target.discountType ?? "percent";
+  let discountValue = target.discountValue ?? 0;
+  let offerPrice = target.offerPrice ?? target.cost ?? mrp;
+  const tax = updates.tax !== undefined ? updates.tax : target.tax;
+
+  // Case 1: Toggling discount type (% <-> ₹) without a new value or offer price
+  if (
+    updates.discountType !== undefined &&
+    updates.discountValue === undefined &&
+    updates.offerPrice === undefined
+  ) {
+    discountType = updates.discountType;
+    if (discountType === "amount") {
+      discountValue = Math.max(0, mrp - offerPrice);
+    } else {
+      discountValue = mrp > 0 ? Number((((mrp - offerPrice) / mrp) * 100).toFixed(2)) : 0;
+    }
+  }
+  // Case 2: Explicitly updated offerPrice / cost
+  else if (updates.offerPrice !== undefined || updates.cost !== undefined) {
+    const rawPrice = updates.offerPrice !== undefined ? updates.offerPrice : (updates.cost ?? 0);
+    offerPrice = Math.max(0, rawPrice);
+    if (offerPrice > mrp) {
+      mrp = offerPrice;
+      discountValue = 0;
+    } else if (mrp > 0 && offerPrice < mrp) {
+      discountValue =
+        discountType === "amount"
+          ? mrp - offerPrice
+          : Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
+    } else {
+      discountValue = 0;
+    }
+  }
+  // Case 3: Explicitly updated discountValue
+  else if (updates.discountValue !== undefined) {
+    const rawVal = Math.max(0, updates.discountValue);
+    if (discountType === "percent") {
+      discountValue = Math.min(100, rawVal);
+      offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
+    } else {
+      discountValue = Math.min(mrp, rawVal);
+      offerPrice = Math.max(0, mrp - discountValue);
+    }
+  }
+  // Case 4: Explicitly updated MRP
+  else if (updates.mrp !== undefined) {
+    if (discountValue > 0) {
+      if (discountType === "percent") {
+        offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
+      } else {
+        discountValue = Math.min(mrp, discountValue);
+        offerPrice = Math.max(0, mrp - discountValue);
+      }
+    } else {
+      offerPrice = mrp;
+    }
+  }
+
+  const taxableAmount = qty * offerPrice;
+  const effectiveGst = tax !== undefined ? Math.max(0, tax) : 0;
+  const taxAmount = tax !== undefined ? Math.round((taxableAmount * effectiveGst) / 100) : 0;
+  const total = taxableAmount + taxAmount;
+
+  return {
+    id: target.id,
+    productId,
+    name,
+    sku,
+    hsn,
+    cost: offerPrice,
+    mrp,
+    qty,
+    discountType,
+    discountValue,
+    offerPrice,
+    tax,
+    taxAmount,
+    subtotal: taxableAmount,
+    total,
+  };
+}
+
+export function populateItemFromCatalog(
+  item: LineItem,
+  prod: CatalogProductItem,
+  defaultGstRate?: number
+): LineItem {
+  const rawMrp = Number(prod.mrp ?? 0);
+  const rawPrice = Number(prod.price ?? 0);
+  let mrp = rawMrp > 0 ? rawMrp : rawPrice > 0 ? rawPrice : 0;
+  const salePrice = rawPrice > 0 ? rawPrice : mrp;
+  if (salePrice > mrp) {
+    mrp = salePrice;
+  }
+
+  let discountType: "percent" | "amount" = "percent";
+  let discountValue = 0;
+  let offerPrice = salePrice > 0 ? salePrice : mrp;
+
+  if (mrp > 0 && offerPrice < mrp) {
+    discountType = "percent";
+    discountValue = Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
+  } else {
+    discountValue = 0;
+    offerPrice = mrp;
+  }
+
+  const gstRate =
+    prod.gstRate !== undefined && !isNaN(Number(prod.gstRate))
+      ? Number(prod.gstRate)
+      : defaultGstRate;
+
+  const qty = Math.max(1, item.qty || 1);
+  const taxableAmount = qty * offerPrice;
+  const effectiveGst = gstRate !== undefined ? Math.max(0, gstRate) : 0;
+  const taxAmount = gstRate !== undefined ? Math.round((taxableAmount * effectiveGst) / 100) : 0;
+  const total = taxableAmount + taxAmount;
+
+  return {
+    id: item.id || `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    productId: prod.id,
+    name: prod.name,
+    sku: prod.code || "",
+    hsn: prod.hsn || "8421",
+    cost: offerPrice,
+    mrp,
+    qty,
+    discountType,
+    discountValue,
+    offerPrice,
+    tax: gstRate,
+    taxAmount,
+    subtotal: taxableAmount,
+    total,
+  };
+}
 
 /* ──────────────── Section Card component ──────────────── */
 function SectionCard({
   icon: Icon,
   title,
   accentClass,
+  rightAction,
   children,
 }: {
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   title: string;
   accentClass: string;
+  rightAction?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
       <CardContent className="p-0">
-        <div className={cn("flex items-center gap-2.5 px-5 py-3.5 border-b border-border/60", accentClass)}>
-          <Icon className="h-4 w-4 shrink-0" />
-          <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+        <div className={cn("flex items-center justify-between px-5 py-3.5 border-b border-border/60", accentClass)}>
+          <div className="flex items-center gap-2.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+          </div>
+          {rightAction}
         </div>
         <div className="p-5">{children}</div>
       </CardContent>
@@ -90,66 +312,343 @@ function FL({ label, required, children }: { label: string; required?: boolean; 
 
 export function NewBillingPage() {
   const router = useRouter();
-  const today = new Date().toISOString().split("T")[0];
+  const today = formatDateISO(new Date());
+
+  // Master Data: Taxes, Products & Payment Modes
+  const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
+  const [paymentModes, setPaymentModes] = useState<BillingPaymentMode[]>([]);
+  const [loadingMasters, setLoadingMasters] = useState(true);
 
   // Load customers list
-  const [customers, setCustomers] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<BillingCustomer[]>([]);
   useEffect(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("customers_list");
       if (saved) {
         setCustomers(JSON.parse(saved));
       } else {
-        const mapped = defaultCustomers.map(c => ({ id: c.id, name: c.name, phone: c.phone || "+91 90000 12345" }));
+        const mapped: BillingCustomer[] = defaultCustomers.map(c => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone || "+91 90000 12345"
+        }));
         setCustomers(mapped);
       }
     }
   }, []);
 
+  // Fetch Master Taxes, Products and Payment Modes
+  useEffect(() => {
+    let isMounted = true;
+    async function loadMasterData() {
+      try {
+        setLoadingMasters(true);
+        const [taxesRes, productsRes, paymentModesRes] = await Promise.allSettled([
+          mastersService.list("taxes", { limit: 100 }),
+          mastersService.list("products", { limit: 100 }),
+          mastersService.list("payment-modes", { limit: 100 }),
+        ]);
+
+        if (!isMounted) return;
+
+        const taxRateMap: Record<string, number> = {};
+
+        if (taxesRes.status === "fulfilled") {
+          const rawTaxes = extractMasterRecords(taxesRes.value);
+          rawTaxes.forEach((t) => {
+            const rateVal =
+              t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))
+                ? Number(t.rate)
+                : undefined;
+            if (rateVal !== undefined) {
+              if (t.id) taxRateMap[String(t.id)] = rateVal;
+              if (t.code) taxRateMap[String(t.code)] = rateVal;
+              if (t._id) taxRateMap[String(t._id)] = rateVal;
+              if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
+            }
+          });
+
+          const mappedTaxes: QuotationTaxOption[] = rawTaxes
+            .filter((t) => t.isActive !== false)
+            .map((t) => {
+              const rateVal =
+                t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))
+                  ? Number(t.rate)
+                  : 0;
+              const nameVal = extractSafeString((t.name || t.taxName) as StringOrRecord, `GST ${rateVal}%`);
+              const id = String(t.taxId || t.id || t._id || t.code || nameVal);
+              const label = nameVal.toLowerCase().includes("gst")
+                ? (nameVal.includes("%") ? nameVal : `${nameVal} (${rateVal}%)`)
+                : `${rateVal}% GST (${nameVal})`;
+
+              return {
+                id,
+                name: nameVal,
+                rate: rateVal,
+                label,
+              };
+            })
+            .sort((a, b) => b.rate - a.rate);
+
+          setTaxOptions(mappedTaxes);
+        }
+
+        if (productsRes.status === "fulfilled") {
+          const rawProds = extractMasterRecords(productsRes.value);
+          const mappedProducts: CatalogProductItem[] = rawProds
+            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+            .map((r) => {
+              const mrpVal = Number(r.mrp ?? r.sellPrice ?? r.price ?? 0);
+              const priceVal = Number(r.sellPrice ?? r.price ?? r.mrp ?? 0);
+              const nameVal = extractSafeString((r.name || r.code) as StringOrRecord, "Product");
+              const codeVal = extractSafeString((r.code || r.sku) as StringOrRecord, "") || undefined;
+              const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
+              const categoryVal = extractSafeString((r.category || r.categoryId) as StringOrRecord, "") || undefined;
+              let gstRateVal: number | undefined = undefined;
+              if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
+                gstRateVal = Number(r.rate);
+              } else if (r.gstRate !== undefined && r.gstRate !== null && !isNaN(Number(r.gstRate))) {
+                gstRateVal = Number(r.gstRate);
+              } else if (r.taxRate !== undefined && r.taxRate !== null && !isNaN(Number(r.taxRate))) {
+                gstRateVal = Number(r.taxRate);
+              } else if (typeof r.tax === "object" && r.tax !== null && "rate" in r.tax) {
+                gstRateVal = Number((r.tax as { rate?: number }).rate);
+              } else if (r.taxId && taxRateMap[r.taxId] !== undefined) {
+                gstRateVal = taxRateMap[r.taxId];
+              } else if (typeof r.tax === "string" && taxRateMap[r.tax.toLowerCase()] !== undefined) {
+                gstRateVal = taxRateMap[r.tax.toLowerCase()];
+              }
+
+              return {
+                id: String(r.productId || r.id || r._id || r.code || r.name),
+                name: nameVal,
+                code: codeVal,
+                mrp: mrpVal,
+                price: priceVal,
+                hsn: hsnVal,
+                category: categoryVal,
+                gstRate: gstRateVal,
+                taxId: r.taxId ? String(r.taxId) : undefined,
+              };
+            });
+
+          setCatalogProducts(mappedProducts);
+        }
+
+        if (paymentModesRes.status === "fulfilled") {
+          const rawModes = extractMasterRecords(paymentModesRes.value);
+          const mappedModes: BillingPaymentMode[] = rawModes
+            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+            .map((r) => ({
+              id: String(r.id || r._id || r.code || r.name),
+              name: extractSafeString((r.name || r.code) as StringOrRecord, "Payment Mode"),
+              code: extractSafeString(r.code as StringOrRecord, "") || undefined,
+              isDefault: Boolean(r.isDefault),
+            }));
+
+          setPaymentModes(mappedModes);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn("Failed to load masters for billing:", msg);
+      } finally {
+        if (isMounted) setLoadingMasters(false);
+      }
+    }
+
+    loadMasterData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   /* ── Section 1: Customer Details ── */
-  const [customerId, setCustomerId] = useState("");
-  const [guestName, setGuestName] = useState("");
-  const [guestPhone, setGuestPhone] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  // Distribution warehouse input is hidden in UI per user request, but retained in state
   const [warehouse, setWarehouse] = useState("Bengaluru Main Warehouse");
   const [orderDate, setOrderDate] = useState(today);
-  const isGuest = customerId === "__guest__";
+
+  // Auto-fill customer name when existing customer phone number is entered
+  const handlePhoneChange = (val: string) => {
+    setCustomerPhone(val);
+    const cleanPhone = val.replace(/\D/g, "");
+    if (cleanPhone.length >= 7) {
+      const matched = customers.find((c) => {
+        if (!c.phone) return false;
+        const cClean = c.phone.replace(/\D/g, "");
+        return cClean.endsWith(cleanPhone) || cleanPhone.endsWith(cClean) || cClean === cleanPhone;
+      });
+      if (matched && matched.name) {
+        setCustomerName(matched.name);
+        toast.info(`Found customer: "${matched.name}"`);
+      }
+    }
+  };
+
+  const handleNameChange = (val: string) => {
+    setCustomerName(val);
+    if (!customerPhone && val.trim().length >= 3) {
+      const matched = customers.find(
+        (c) => c.name.toLowerCase() === val.trim().toLowerCase()
+      );
+      if (matched && matched.phone) {
+        setCustomerPhone(matched.phone);
+      }
+    }
+  };
 
   /* ── Section 2: Line Items ── */
-  const [items, setItems] = useState<LineItem[]>([
-    { name: "", sku: "", cost: 0, qty: 1, tax: 18, subtotal: 0 },
-  ]);
+  const [items, setItems] = useState<LineItem[]>([createEmptyLineItem()]);
 
-  const updateItem = (idx: number, field: keyof LineItem, value: any) => {
-    const updated = items.map((item, i) => {
-      if (i !== idx) return item;
-      const next = { ...item, [field]: value };
-      next.subtotal = next.cost * next.qty;
-      return next;
-    });
-    setItems(updated);
+  // Barcode / Quick-Add Search State
+  const [barcodeQuery, setBarcodeQuery] = useState("");
+  const [isBarcodeSearchOpen, setIsBarcodeSearchOpen] = useState(false);
+  const barcodeInputRef = useRef<HTMLInputElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setIsBarcodeSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Filtered products for quick-add / barcode suggestions
+  const filteredQuickProducts = useMemo(() => {
+    const q = barcodeQuery.trim().toLowerCase();
+    if (!q) return [];
+    return catalogProducts
+      .filter((p) => {
+        const nameMatch = p.name.toLowerCase().includes(q);
+        const codeMatch = p.code && p.code.toLowerCase().includes(q);
+        const hsnMatch = p.hsn && p.hsn.toLowerCase().includes(q);
+        const catMatch = p.category && p.category.toLowerCase().includes(q);
+        return nameMatch || codeMatch || hsnMatch || catMatch;
+      })
+      .slice(0, 8);
+  }, [barcodeQuery, catalogProducts]);
+
+  const handleUpdateItem = (idx: number, updates: Partial<LineItem>) => {
+    setItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        return calculateLineItem(item, updates);
+      })
+    );
   };
 
-  const fillFromCatalog = (idx: number, catalogId: string) => {
-    const cat = catalogItems.find((c) => c.id === catalogId);
-    if (!cat) return;
-    const updated = items.map((item, i) => {
-      if (i !== idx) return item;
-      return { ...item, name: cat.name, sku: cat.sku, cost: cat.cost, tax: cat.tax, subtotal: cat.cost * item.qty };
-    });
-    setItems(updated);
+  const handleSelectProduct = (idx: number, prod: CatalogProductItem) => {
+    const currentItem = items[idx] || createEmptyLineItem();
+    const updated = populateItemFromCatalog(currentItem, prod);
+    setItems((prev) => prev.map((item, i) => (i === idx ? updated : item)));
   };
 
-  const addItem = () => setItems([...items, { name: "", sku: "", cost: 0, qty: 1, tax: 18, subtotal: 0 }]);
-  const removeItem = (idx: number) => {
-    if (items.length === 1) { toast.warning("At least one item is required."); return; }
-    setItems(items.filter((_, i) => i !== idx));
+  const handleClearItemProduct = (idx: number) => {
+    const cleared = createEmptyLineItem();
+    setItems((prev) => prev.map((item, i) => (i === idx ? cleared : item)));
   };
+
+  const handleAddItemRow = () => {
+    if (!canAddRow) {
+      toast.warning("Please select a product first before adding another row.");
+      return;
+    }
+    setItems((prev) => [...prev, createEmptyLineItem()]);
+  };
+
+  const handleRemoveItemRow = (idx: number) => {
+    if (items.length <= 1) {
+      setItems([createEmptyLineItem()]);
+      toast.info("Cleared row. At least one line item row is maintained.");
+      return;
+    }
+    setItems((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  // Quick add / Barcode Scanner add function
+  const handleQuickAddProduct = (prod: CatalogProductItem) => {
+    // Check if product already exists in line items
+    const existingIdx = items.findIndex(
+      (i) => (i.productId && i.productId === prod.id) || (i.name && i.name.toLowerCase() === prod.name.toLowerCase())
+    );
+
+    if (existingIdx !== -1) {
+      // Increment quantity
+      const existing = items[existingIdx];
+      const newQty = (existing.qty || 1) + 1;
+      const updatedRow = calculateLineItem(existing, { qty: newQty });
+      setItems((prev) => prev.map((item, idx) => (idx === existingIdx ? updatedRow : item)));
+      toast.success(`Incremented quantity: "${prod.name}" (Qty: ${newQty})`);
+    } else {
+      // If the last row is completely empty, populate it instead of appending
+      const lastRow = items[items.length - 1];
+      const isLastRowBlank = items.length === 1 && !lastRow.productId && !lastRow.name.trim();
+
+      const populated = populateItemFromCatalog(isLastRowBlank ? lastRow : createEmptyLineItem(), prod);
+
+      if (isLastRowBlank) {
+        setItems([populated]);
+      } else {
+        setItems((prev) => [...prev, populated]);
+      }
+      toast.success(`Added "${prod.name}" to line items`);
+    }
+
+    setBarcodeQuery("");
+    setIsBarcodeSearchOpen(false);
+    barcodeInputRef.current?.focus();
+  };
+
+  // Barcode / Keyboard Enter Handler
+  const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const query = barcodeQuery.trim().toLowerCase();
+      if (!query) return;
+
+      // 1. Try exact match on SKU/code
+      let matched = catalogProducts.find((p) => p.code && p.code.toLowerCase() === query);
+      // 2. Try exact match on name
+      if (!matched) {
+        matched = catalogProducts.find((p) => p.name.toLowerCase() === query);
+      }
+      // 3. Try exact match on ID
+      if (!matched) {
+        matched = catalogProducts.find((p) => p.id.toLowerCase() === query);
+      }
+      // 4. Fallback to first filtered suggestion
+      if (!matched && filteredQuickProducts.length > 0) {
+        matched = filteredQuickProducts[0];
+      }
+
+      if (matched) {
+        handleQuickAddProduct(matched);
+      } else {
+        toast.error(`No product found matching barcode/SKU: "${barcodeQuery}"`);
+      }
+    } else if (e.key === "Escape") {
+      setIsBarcodeSearchOpen(false);
+    }
+  };
+
+  const canAddRow = items.length > 0 && items.every((i) => Boolean(i.productId || i.name.trim()));
 
   /* ── Section 3: Remarks ── */
   const [notes, setNotes] = useState("");
 
   /* ── Section 4: Payment ── */
-  const [payMethod, setPayMethod] = useState("Cash Payment");
+  const [payMethod, setPayMethod] = useState("");
+  const activePayMethod =
+    payMethod ||
+    paymentModes.find((m) => m.isDefault)?.name ||
+    paymentModes[0]?.name ||
+    "";
   const [payAmount, setPayAmount] = useState<number | "">("");
   const [appliedPayments, setAppliedPayments] = useState<AppliedPayment[]>([]);
 
@@ -205,9 +704,10 @@ export function NewBillingPage() {
   const addPayment = () => {
     const amt = Number(payAmount);
     if (!amt || amt <= 0) { toast.error("Enter a valid amount."); return; }
-    setAppliedPayments([...appliedPayments, { method: payMethod, amount: amt }]);
+    const methodToApply = activePayMethod || "Cash Payment";
+    setAppliedPayments([...appliedPayments, { method: methodToApply, amount: amt }]);
     setPayAmount("");
-    toast.success(`₹${amt.toLocaleString("en-IN")} (${payMethod}) added.`);
+    toast.success(`₹${amt.toLocaleString("en-IN")} (${methodToApply}) added.`);
   };
 
   const removePayment = (idx: number) =>
@@ -217,14 +717,13 @@ export function NewBillingPage() {
   const [discountPct, setDiscountPct] = useState<number>(0);
   const [otherCharges, setOtherCharges] = useState<number | "">(0);
 
-  const mrp = useMemo(() => items.reduce((s, i) => s + i.subtotal, 0), [items]);
+  const mrp = useMemo(() => items.reduce((s, i) => s + (i.subtotal || 0), 0), [items]);
   const discountAmt = useMemo(() => Math.round(mrp * discountPct / 100), [mrp, discountPct]);
   const taxableAmt = mrp - discountAmt;
   
   const gstAmt = useMemo(() => {
     return items.reduce((sum, item) => {
-      const itemDiscount = item.subtotal * discountPct / 100;
-      const itemTaxable = item.subtotal - itemDiscount;
+      const itemTaxable = (item.subtotal || 0) * (1 - discountPct / 100);
       return sum + Math.round(itemTaxable * (item.tax || 0) / 100);
     }, 0);
   }, [items, discountPct]);
@@ -236,12 +735,10 @@ export function NewBillingPage() {
 
   /* ── Save Invoice Logic ── */
   const saveInvoice = (status: "Draft" | "Paid" | "Partial" | "Unpaid") => {
-    const customerObj = isGuest
-      ? { name: guestName || "Guest Customer", phone: guestPhone }
-      : (() => {
-          const found = customers.find(c => c.id === customerId);
-          return found ? { name: found.name, phone: found.phone } : { name: "Guest Customer", phone: "" };
-        })();
+    const customerObj = {
+      name: customerName.trim() || "Walk-in Customer",
+      phone: customerPhone.trim(),
+    };
 
     const invoiceId = `INV-${Math.floor(9000 + Math.random() * 1000)}`;
     
@@ -275,10 +772,7 @@ export function NewBillingPage() {
     };
 
     if (typeof window !== "undefined") {
-      // 1. Save individual invoice
       localStorage.setItem(`invoice_${invoiceId}`, JSON.stringify(newInvoice));
-
-      // 2. Add to invoices list
       const savedList = localStorage.getItem("invoices_list");
       const list = savedList ? JSON.parse(savedList) : [];
       list.unshift(newInvoice);
@@ -289,16 +783,25 @@ export function NewBillingPage() {
   };
 
   const handleSaveAsDraft = () => {
-    if (!customerId) { toast.error("Please select a customer or choose Guest."); return; }
+    if (!customerName.trim() && !customerPhone.trim()) {
+      toast.error("Please enter a customer name or phone number.");
+      return;
+    }
     const inv = saveInvoice("Draft");
     toast.success(`Draft Invoice ${inv.id} saved.`);
     router.navigate({ to: "/billing" });
   };
 
   const handleGenerateInvoice = () => {
-    if (!customerId) { toast.error("Please select a customer or choose Guest."); return; }
-    const hasItems = items.some((i) => i.name.trim());
-    if (!hasItems) { toast.error("Add at least one product line item."); return; }
+    if (!customerName.trim()) {
+      toast.error("Please enter customer name.");
+      return;
+    }
+    const hasItems = items.some((i) => Boolean(i.name.trim() || i.productId));
+    if (!hasItems) {
+      toast.error("Add at least one product line item.");
+      return;
+    }
     const inv = saveInvoice("Unpaid");
     toast.success(`Invoice ${inv.id} created successfully!`);
     router.navigate({ to: "/billing" });
@@ -323,218 +826,425 @@ export function NewBillingPage() {
     >
       <div className="space-y-5 pb-28">
 
-        {/* SECTION 1: Customer Details */}
-        <SectionCard icon={Building2} title="1. Customer & Warehouse Logistics" accentClass="bg-primary/5 text-primary">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {/* SECTION 1: Customer Details (Single row: Customer Name, Phone, Invoice Date) */}
+        <SectionCard icon={Building2} title="1. Customer & Invoice Logistics" accentClass="bg-primary/5 text-primary">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             
-            {/* Customer Select */}
-            <div className="sm:col-span-2 lg:col-span-1">
-              <FL label="Customer Account" required>
-                <Select value={customerId} onValueChange={setCustomerId}>
-                  <SelectTrigger><SelectValue placeholder="Select existing customer…" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__guest__">
-                      <span className="flex items-center gap-2 font-semibold text-primary">
-                        <User className="h-3.5 w-3.5" /> As a Guest (Walk-in)
-                      </span>
-                    </SelectItem>
-                    {customers.map((c: any) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} {c.phone ? `(${c.phone})` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FL>
-            </div>
-
-            {/* Guest Fields */}
-            {isGuest && (
-              <>
-                <FL label="Customer Name" required>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Enter customer name…"
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      className="pl-9"
-                    />
-                  </div>
-                </FL>
-                <FL label="Customer Phone Number" required>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Enter phone number…"
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      className="pl-9"
-                    />
-                  </div>
-                </FL>
-              </>
-            )}
-
-            {/* Warehouse */}
-            <FL label="Distribution Warehouse" required>
-              <Select value={warehouse} onValueChange={setWarehouse}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Bengaluru Main Warehouse">Bengaluru Main Warehouse</SelectItem>
-                  <SelectItem value="Hyderabad Regional Hub">Hyderabad Regional Hub</SelectItem>
-                  <SelectItem value="Chennai Regional Warehouse">Chennai Regional Warehouse</SelectItem>
-                  <SelectItem value="Pune Distribution Centre">Pune Distribution Centre</SelectItem>
-                  <SelectItem value="Delhi NCR Stockroom">Delhi NCR Stockroom</SelectItem>
-                </SelectContent>
-              </Select>
+            {/* 1. Customer Name */}
+            <FL label="Customer Name" required>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Enter customer name…"
+                  value={customerName}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  className="pl-9 h-10 text-xs font-medium"
+                />
+              </div>
             </FL>
 
-            {/* Order Date */}
+            {/* 2. Customer Phone Number */}
+            <FL label="Customer Phone Number" required>
+              <div className="relative">
+                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Enter phone number (auto-fills if existing)…"
+                  value={customerPhone}
+                  onChange={(e) => handlePhoneChange(e.target.value)}
+                  className="pl-9 h-10 text-xs font-medium"
+                />
+              </div>
+            </FL>
+
+            {/* 3. Invoice Date */}
             <FL label="Invoice Date" required>
-              <Input type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+              <Input
+                type="date"
+                value={orderDate}
+                onChange={(e) => setOrderDate(e.target.value)}
+                className="h-10 text-xs font-medium"
+              />
             </FL>
 
           </div>
         </SectionCard>
 
-        {/* SECTION 2: Product Requirement Line Items */}
-        <SectionCard icon={ClipboardList} title="2. Product / Service Line Items" accentClass="bg-emerald-500/5 text-emerald-700">
-          <div className="space-y-3">
-            {/* Headers */}
-            <div className="hidden md:grid md:grid-cols-12 gap-2 px-1">
-              <div className="col-span-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Product / Item Name</div>
-              <div className="col-span-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">SKU</div>
-              <div className="col-span-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Unit Cost (₹)</div>
-              <div className="col-span-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Qty</div>
-              <div className="col-span-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">GST (%)</div>
-              <div className="col-span-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground text-right">Subtotal</div>
-              <div className="col-span-1" />
+        {/* SECTION 2: Product Service Line Items */}
+        <SectionCard
+          icon={ClipboardList}
+          title="2. Product / Service Line Items"
+          accentClass="bg-emerald-500/5 text-emerald-700"
+          rightAction={
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-mono font-bold bg-muted px-2 py-0.5 rounded border border-border/70 text-muted-foreground">
+                {items.length} {items.length === 1 ? "Line Item" : "Line Items"}
+              </span>
             </div>
-
-            {/* Item Rows */}
-            {items.map((item, idx) => (
-              <div key={idx} className="rounded-xl border border-border/50 bg-muted/30 p-3 space-y-3">
-                {/* Catalog Fill Option */}
-                <div>
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
-                    Quick-fill from Catalog (optional)
-                  </span>
-                  <Select value="" onValueChange={(v) => fillFromCatalog(idx, v)}>
-                    <SelectTrigger className="h-8 text-xs text-muted-foreground">
-                      <SelectValue placeholder="Select catalog item to auto-fill fields…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {catalogItems.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name} — ₹{c.cost.toLocaleString("en-IN")}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Main Inputs Row */}
-                <div className="grid grid-cols-12 gap-2 items-end">
-                  
-                  {/* Product Name */}
-                  <div className="col-span-12 md:col-span-3">
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1 md:hidden">Product Name</span>
-                    <Input
-                      placeholder="Enter product / service name…"
-                      value={item.name}
-                      onChange={(e) => updateItem(idx, "name", e.target.value)}
-                      className="h-9 text-sm"
-                    />
+          }
+        >
+          <div className="space-y-4">
+            
+            {/* Quick Barcode / Global Search Bar */}
+            <div className="bg-gradient-to-r from-emerald-500/10 via-primary/5 to-transparent border border-emerald-500/30 rounded-xl p-3.5 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="h-7 w-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                    <ScanBarcode className="h-4 w-4" />
                   </div>
-
-                  {/* SKU */}
-                  <div className="col-span-6 md:col-span-2">
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1 md:hidden">SKU</span>
-                    <Input
-                      placeholder="SKU…"
-                      value={item.sku}
-                      onChange={(e) => updateItem(idx, "sku", e.target.value)}
-                      className="h-9 text-xs"
-                    />
-                  </div>
-
-                  {/* Cost */}
-                  <div className="col-span-6 md:col-span-2">
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1 md:hidden">Unit Price (₹)</span>
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">₹</span>
-                      <Input
-                        type="number"
-                        min={0}
-                        placeholder="0"
-                        value={item.cost === 0 ? "" : item.cost}
-                        onChange={(e) => updateItem(idx, "cost", Number(e.target.value) || 0)}
-                        className="h-9 text-xs pl-6"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Qty */}
-                  <div className="col-span-4 md:col-span-1">
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1 md:hidden">Qty</span>
-                    <Input
-                      type="number"
-                      min={1}
-                      value={item.qty}
-                      onChange={(e) => updateItem(idx, "qty", Math.max(1, Number(e.target.value)))}
-                      className="h-9 text-xs text-center"
-                    />
-                  </div>
-
-                  {/* GST */}
-                  <div className="col-span-4 md:col-span-2">
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1 md:hidden">GST (%)</span>
-                    <Select value={String(item.tax)} onValueChange={(v) => updateItem(idx, "tax", Number(v))}>
-                      <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="0">0%</SelectItem>
-                        <SelectItem value="5">5%</SelectItem>
-                        <SelectItem value="12">12%</SelectItem>
-                        <SelectItem value="18">18%</SelectItem>
-                        <SelectItem value="28">28%</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Subtotal */}
-                  <div className="col-span-4 md:col-span-1 flex items-center justify-end h-9">
-                    <span className="text-sm font-bold text-foreground">
-                      ₹{item.subtotal.toLocaleString("en-IN")}
+                  <div>
+                    <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      Barcode Scanner & Quick-Add Search
+                      <Badge variant="outline" className="text-[10px] font-mono font-medium px-1.5 py-0 bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300">
+                        Active POS Mode
+                      </Badge>
                     </span>
+                    <p className="text-[10px] text-muted-foreground">
+                      Point barcode scanner or type SKU / name & press <kbd className="font-mono bg-muted px-1 rounded text-[9px] border">Enter</kbd> to add directly to invoice
+                    </p>
                   </div>
-
-                  {/* Delete */}
-                  <div className="col-span-4 md:col-span-1 flex justify-end">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-9 w-9 text-destructive hover:bg-destructive/10 shrink-0"
-                      onClick={() => removeItem(idx)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-
                 </div>
               </div>
-            ))}
 
-            {/* Add Line Item */}
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full h-9 text-xs border-dashed gap-1.5 hover:bg-muted/50 cursor-pointer"
-              onClick={addItem}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Another Line Item
-            </Button>
+              <div className="relative" ref={searchContainerRef}>
+                <div className="relative">
+                  <Barcode className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-600" />
+                  <Input
+                    ref={barcodeInputRef}
+                    type="text"
+                    placeholder="Scan barcode or type SKU / product name (e.g. AP-X7, Purifier) & press Enter..."
+                    value={barcodeQuery}
+                    onChange={(e) => {
+                      setBarcodeQuery(e.target.value);
+                      setIsBarcodeSearchOpen(true);
+                    }}
+                    onFocus={() => setIsBarcodeSearchOpen(true)}
+                    onKeyDown={handleBarcodeKeyDown}
+                    className="pl-9 pr-28 h-10 text-xs font-medium bg-background shadow-xs border-emerald-500/40 focus-visible:ring-emerald-500"
+                  />
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                    {barcodeQuery && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-muted-foreground hover:text-foreground cursor-pointer"
+                        onClick={() => {
+                          setBarcodeQuery("");
+                          setIsBarcodeSearchOpen(false);
+                          barcodeInputRef.current?.focus();
+                        }}
+                      >
+                        <X className="h-3 w-3" />
+                      </Button>
+                    )}
+                    <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-muted text-muted-foreground border">
+                      ↵ Enter to Add
+                    </span>
+                  </div>
+                </div>
+
+                {/* Live Dropdown Suggestions */}
+                {isBarcodeSearchOpen && barcodeQuery.trim().length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-popover text-popover-foreground border border-border shadow-xl rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+                    {filteredQuickProducts.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-muted-foreground">
+                        No catalog item found matching "{barcodeQuery}". Press Enter to try exact search or pick from combobox below.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border/60">
+                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40 flex justify-between">
+                          <span>Matching Products ({filteredQuickProducts.length})</span>
+                          <span>Click or Press Enter to Add</span>
+                        </div>
+                        {filteredQuickProducts.map((p) => (
+                          <div
+                            key={p.id}
+                            onClick={() => handleQuickAddProduct(p)}
+                            className="px-3.5 py-2.5 hover:bg-muted/70 cursor-pointer flex items-center justify-between gap-3 text-xs transition-colors"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="font-semibold text-foreground truncate">{p.name}</div>
+                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5">
+                                {p.code && <span className="bg-muted px-1 rounded">SKU: {p.code}</span>}
+                                {p.hsn && <span>HSN: {p.hsn}</span>}
+                                {p.category && <span className="text-muted-foreground/80">• {p.category}</span>}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="font-black text-primary text-sm">
+                                ₹{(p.mrp || p.price || 0).toLocaleString("en-IN")}
+                              </div>
+                              {p.gstRate !== undefined && (
+                                <div className="text-[10px] text-muted-foreground font-bold">
+                                  {p.gstRate}% GST
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Line Items List */}
+            <div className="space-y-3">
+              {items.map((row, idx) => {
+                const hasProduct = Boolean(row.productId || row.name.trim());
+                const discountSaved = Math.max(0, (row.mrp - (row.offerPrice || row.cost || 0)) * (row.qty || 1));
+
+                return (
+                  <div
+                    key={row.id || idx}
+                    className="rounded-xl border border-border/70 bg-card p-3.5 space-y-3 shadow-xs hover:border-primary/30 transition-colors"
+                  >
+                    {/* Top Tier: Product Picker Combobox (100% width) + Delete Button */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-black text-muted-foreground/80 shrink-0 w-6 text-center font-mono">
+                        #{idx + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <ProductSelectCombobox
+                          value={row.productId}
+                          valueName={row.name}
+                          products={catalogProducts}
+                          loading={loadingMasters}
+                          placeholder="Search or pick product / spare part from master catalog..."
+                          allowClear={true}
+                          showPrice={true}
+                          showCode={true}
+                          showCategory={true}
+                          className="w-full text-xs font-semibold bg-background shadow-2xs"
+                          onClear={() => handleClearItemProduct(idx)}
+                          onSelect={(selectedProd) => handleSelectProduct(idx, selectedProd)}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleRemoveItemRow(idx)}
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0 cursor-pointer transition-colors"
+                        title="Remove line item"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+
+                    {/* Bottom Tier: All Pricing, Quantity, Discount & Tax Fields */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 lg:grid-cols-12 gap-3 pt-2.5 border-t border-border/60 items-end">
+                      {/* 1. HSN / SAC Code (lg: 1 col) */}
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-1 space-y-1">
+                        <label className="text-[11px] font-bold text-muted-foreground block">
+                          HSN/SAC
+                        </label>
+                        <Input
+                          type="text"
+                          placeholder="8421"
+                          disabled={!hasProduct}
+                          value={row.hsn}
+                          onChange={(e) => handleUpdateItem(idx, { hsn: e.target.value })}
+                          className="h-9 font-mono text-center text-xs uppercase bg-background shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                        />
+                      </div>
+
+                      {/* 2. Quantity with Stepper (- 4 +) (lg: 2 cols) */}
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
+                        <label className="text-[11px] font-bold text-muted-foreground block text-center">
+                          Qty
+                        </label>
+                        <div
+                          className={cn(
+                            "h-9 w-full rounded-md border border-input bg-background flex items-center shadow-2xs overflow-hidden focus-within:ring-1 focus-within:ring-ring transition-opacity",
+                            !hasProduct && "opacity-50 pointer-events-none bg-muted/40 cursor-not-allowed"
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateItem(idx, {
+                                qty: Math.max(1, (row.qty || 1) - 1),
+                              })
+                            }
+                            disabled={!hasProduct || row.qty <= 1}
+                            className="h-full w-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted active:bg-muted/80 disabled:opacity-30 disabled:pointer-events-none transition-colors border-r cursor-pointer shrink-0"
+                            title="Decrease quantity"
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <input
+                            type="number"
+                            min="1"
+                            disabled={!hasProduct}
+                            value={row.qty}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, {
+                                qty: Math.max(1, parseInt(e.target.value, 10) || 1),
+                              })
+                            }
+                            className="h-full w-full min-w-0 text-center text-xs font-black bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none px-1 disabled:cursor-not-allowed"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateItem(idx, {
+                                qty: (row.qty || 1) + 1,
+                              })
+                            }
+                            disabled={!hasProduct}
+                            className="h-full w-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted active:bg-muted/80 disabled:opacity-30 disabled:pointer-events-none transition-colors border-l cursor-pointer shrink-0"
+                            title="Increase quantity"
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 3. Unit MRP (lg: 3 cols) */}
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
+                        <label className="text-[11px] font-bold text-muted-foreground block text-right">
+                          Unit MRP (₹)
+                        </label>
+                        <Input
+                          type="number"
+                          min="0"
+                          disabled={!hasProduct}
+                          placeholder="0"
+                          value={hasProduct ? (row.mrp || 0) : ""}
+                          onChange={(e) =>
+                            handleUpdateItem(idx, {
+                              mrp: Math.max(0, parseFloat(e.target.value) || 0),
+                            })
+                          }
+                          className="h-9 text-right text-xs bg-background shadow-2xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                        />
+                      </div>
+
+                      {/* 4. Discount (lg: 2 cols) */}
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-muted-foreground">Discount</span>
+                          {hasProduct && discountSaved > 0 && (
+                            <span className="text-emerald-600 font-bold text-[10px]">
+                              -₹{discountSaved.toLocaleString("en-IN")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            max={row.discountType === "percent" ? 100 : row.mrp}
+                            disabled={!hasProduct}
+                            placeholder="0"
+                            value={hasProduct ? (row.discountValue || "") : ""}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, {
+                                discountValue: Math.max(0, parseFloat(e.target.value) || 0),
+                              })
+                            }
+                            className="h-9 text-right text-xs font-semibold flex-1 bg-background shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                          />
+                          <button
+                            type="button"
+                            disabled={!hasProduct}
+                            onClick={() =>
+                              handleUpdateItem(idx, {
+                                discountType: row.discountType === "percent" ? "amount" : "percent",
+                              })
+                            }
+                            className="h-9 px-2 rounded-md border bg-muted text-xs font-bold text-foreground hover:bg-muted/80 transition-colors cursor-pointer shrink-0 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                            title="Toggle Percentage (%) or Flat Rupee (₹)"
+                          >
+                            {row.discountType === "percent" ? "%" : "₹"}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 5. GST Slab & Live Tax (lg: 2 cols) */}
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-muted-foreground">GST Slab</span>
+                          {hasProduct && row.taxAmount > 0 && (
+                            <span className="text-primary font-bold text-[10px]">
+                              +₹{row.taxAmount.toLocaleString("en-IN")} tax
+                            </span>
+                          )}
+                        </div>
+                        <Select
+                          disabled={!hasProduct}
+                          value={hasProduct && row.tax !== undefined ? String(row.tax) : undefined}
+                          onValueChange={(val) =>
+                            handleUpdateItem(idx, {
+                              tax: val === "__none__" ? undefined : parseFloat(val) || 0,
+                            })
+                          }
+                        >
+                          <SelectTrigger
+                            className={cn(
+                              "h-9 w-full text-xs font-bold bg-background shadow-2xs",
+                              (!hasProduct || row.tax === undefined) && "text-muted-foreground font-normal"
+                            )}
+                          >
+                            <SelectValue placeholder={loadingMasters ? "Loading GST..." : "Select GST Slab..."} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none__">
+                              <span className="text-muted-foreground">Select GST Slab...</span>
+                            </SelectItem>
+                            {taxOptions.map((opt) => (
+                              <SelectItem key={opt.id || opt.rate} value={String(opt.rate)}>
+                                {opt.label}
+                              </SelectItem>
+                            ))}
+                            {row.tax !== undefined && !taxOptions.some((o) => o.rate === row.tax) && (
+                              <SelectItem value={String(row.tax)}>{row.tax}% GST (Custom)</SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* 6. Line Total (lg: 2 cols) */}
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 flex flex-col justify-end text-right pb-1">
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                          Line Total
+                        </span>
+                        <span className="text-base font-black text-primary tracking-tight block">
+                          ₹ {row.total.toLocaleString("en-IN")}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-mono block">
+                          Base: ₹{Math.round(row.subtotal).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Add Row Button & Summary */}
+            <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canAddRow}
+                onClick={handleAddItemRow}
+                className="gap-1.5 font-bold text-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                title={!canAddRow ? "Please select a product first before adding another row" : "Add Product / Spare Row"}
+              >
+                <Plus className="h-4 w-4" />
+                Add Product / Spare Row
+              </Button>
+
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span>{items.length} {items.length === 1 ? "item" : "items"} in invoice</span>
+              </div>
+            </div>
 
           </div>
         </SectionCard>
@@ -559,12 +1269,19 @@ export function NewBillingPage() {
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <FL label="Select Method">
-                    <Select value={payMethod} onValueChange={setPayMethod}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                    <Select value={activePayMethod} onValueChange={setPayMethod}>
+                      <SelectTrigger className="h-10 text-xs font-medium">
+                        <SelectValue placeholder={loadingMasters ? "Loading payment modes..." : "Select payment mode..."} />
+                      </SelectTrigger>
                       <SelectContent>
-                        {paymentMethods.map((m) => (
-                          <SelectItem key={m} value={m}>{m}</SelectItem>
+                        {paymentModes.map((m) => (
+                          <SelectItem key={m.id} value={m.name}>
+                            {m.name}
+                          </SelectItem>
                         ))}
+                        {activePayMethod && !paymentModes.some((m) => m.name === activePayMethod) && (
+                          <SelectItem value={activePayMethod}>{activePayMethod}</SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   </FL>

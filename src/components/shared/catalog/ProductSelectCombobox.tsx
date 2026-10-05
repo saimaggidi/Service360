@@ -1,0 +1,557 @@
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { Search, ChevronDown, Check, X, Loader2 } from "lucide-react";
+import { mastersService } from "@/features/masters/services/masters.service";
+import type { MasterRecord, MasterListResult } from "@/types/masters.types";
+
+export type SafePrimitiveOrRecord =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Record<string, string | number | boolean | null | undefined>;
+
+/** Pure helper to safely extract a primitive string from strings, numbers, or populated backend objects */
+export function extractSafeProductString(val: SafePrimitiveOrRecord, fallback = ""): string {
+  if (val === undefined || val === null) return fallback;
+  if (typeof val === "string") return val.trim();
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (typeof val === "object") {
+    const candidate = val.name ?? val.label ?? val.title ?? val.code ?? val.hsn;
+    if (typeof candidate === "string") return candidate.trim();
+    if (typeof candidate === "number" || typeof candidate === "boolean") return String(candidate);
+  }
+  return fallback;
+}
+
+export interface CatalogProductItem {
+  id: string;
+  name: string;
+  code?: string;
+  mrp?: number;
+  price?: number;
+  category?: string;
+  hsn?: string;
+  description?: string;
+  isActive?: boolean;
+  gstRate?: number;
+  taxId?: string;
+}
+
+export interface ProductSelectComboboxProps {
+  /** Single selection mode: currently selected product ID */
+  value?: string;
+  /** Multi-selection mode: array of selected product IDs */
+  values?: string[];
+  /** Whether multi-selection is enabled */
+  multiple?: boolean;
+  /** Fallback display name if product ID isn't found in list (single select) */
+  valueName?: string;
+  /** Callback fired when a product is selected in single-select mode */
+  onSelect?: (product: CatalogProductItem) => void;
+  /** Callback fired when selection changes in multi-select mode */
+  onChangeMultiple?: (selectedIds: string[], selectedProducts: CatalogProductItem[]) => void;
+  /** Optional callback when selection is cleared */
+  onClear?: () => void;
+  /** Pre-fetched list of products. If omitted, fetches autonomously via mastersService */
+  products?: CatalogProductItem[];
+  /** Controlled loading state (when products are managed by parent) */
+  loading?: boolean;
+  /** Product IDs or names to exclude from selection (e.g. products already attached) */
+  excludeIds?: string[] | Set<string>;
+  /** Trigger button placeholder */
+  placeholder?: string;
+  /** Search input placeholder */
+  searchPlaceholder?: string;
+  /** Text shown when no items match search or list is empty */
+  emptyText?: string;
+  /** Disables the combobox */
+  disabled?: boolean;
+  /** Allows clearing selection with an (X) button */
+  allowClear?: boolean;
+  /** Custom className applied to trigger button */
+  className?: string;
+  /** Custom className applied to popover content container */
+  contentClassName?: string;
+  /** Popover alignment relative to trigger */
+  align?: "start" | "center" | "end";
+  /** Whether to show price / MRP */
+  showPrice?: boolean;
+  /** Whether to show product category tag */
+  showCategory?: boolean;
+  /** Whether to show product code / SKU tag */
+  showCode?: boolean;
+}
+
+function parseMasterProductRecords(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.data)) return res.data;
+  return [];
+}
+
+/**
+ * Reusable Product Selection Combobox with In-Dropdown Search.
+ * - Supports both Single-Select and Multi-Select (`multiple={true}`) modes.
+ * - Supports controlled list (parent passes `products`) or autonomous fetching via API.
+ * - Safely handles nested backend populated objects ({ id, code, name, hsn }).
+ * - Zero `any` and zero `unknown` in types.
+ */
+export function ProductSelectCombobox({
+  value,
+  values,
+  multiple = false,
+  valueName,
+  onSelect,
+  onChangeMultiple,
+  onClear,
+  products: parentProducts,
+  loading: parentLoading,
+  excludeIds,
+  placeholder = multiple ? "Select products..." : "Select a product...",
+  searchPlaceholder = "Type to search products...",
+  emptyText,
+  disabled = false,
+  allowClear = false,
+  className,
+  contentClassName,
+  align = "start",
+  showPrice = true,
+  showCategory = true,
+  showCode = true,
+}: ProductSelectComboboxProps) {
+  const [open, setOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [internalProducts, setInternalProducts] = useState<CatalogProductItem[]>([]);
+  const [internalLoading, setInternalLoading] = useState(false);
+
+  // Fetch autonomously if parent didn't provide products
+  const isAutonomous = parentProducts === undefined;
+  useEffect(() => {
+    if (!isAutonomous) return;
+
+    let isMounted = true;
+    async function fetchProducts() {
+      try {
+        setInternalLoading(true);
+        const [prodRes, taxRes] = await Promise.allSettled([
+          mastersService.list("products", { limit: 100, isActive: true }),
+          mastersService.list("taxes", { limit: 100, isActive: true }),
+        ]);
+        if (!isMounted) return;
+
+        const taxRateMap: Record<string, number> = {};
+        if (taxRes.status === "fulfilled") {
+          const rawTaxes = parseMasterProductRecords(taxRes.value);
+          rawTaxes.forEach((t) => {
+            const rateVal = t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate)) ? Number(t.rate) : undefined;
+            if (rateVal !== undefined) {
+              if (t.taxId) taxRateMap[t.taxId] = rateVal;
+              if (t.id) taxRateMap[t.id] = rateVal;
+              if (t._id) taxRateMap[String(t._id)] = rateVal;
+              if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
+            }
+          });
+        }
+
+        const records = prodRes.status === "fulfilled" ? parseMasterProductRecords(prodRes.value) : [];
+        const mapped: CatalogProductItem[] = records
+          .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+          .map((r) => {
+            const mrpVal = Number(r.mrp ?? r.sellPrice ?? r.price ?? 0);
+            const priceVal = Number(r.sellPrice ?? r.price ?? r.mrp ?? 0);
+
+            let resolvedGst: number | undefined = undefined;
+            if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
+              resolvedGst = Number(r.rate);
+            } else if (r.gstRate !== undefined && r.gstRate !== null && !isNaN(Number(r.gstRate))) {
+              resolvedGst = Number(r.gstRate);
+            } else if (r.taxRate !== undefined && r.taxRate !== null && !isNaN(Number(r.taxRate))) {
+              resolvedGst = Number(r.taxRate);
+            } else if (typeof r.tax === "object" && r.tax !== null && "rate" in r.tax) {
+              resolvedGst = Number((r.tax as { rate?: number }).rate);
+            } else if (r.taxId && taxRateMap[r.taxId] !== undefined) {
+              resolvedGst = taxRateMap[r.taxId];
+            } else if (typeof r.tax === "string" && taxRateMap[r.tax.toLowerCase()] !== undefined) {
+              resolvedGst = taxRateMap[r.tax.toLowerCase()];
+            }
+
+            return {
+              id: String(r.productId || r.id || r._id || r.code || r.name),
+              name: extractSafeProductString((r.name || r.code) as SafePrimitiveOrRecord, "Product"),
+              code: extractSafeProductString((r.code || r.sku) as SafePrimitiveOrRecord, "") || undefined,
+              mrp: mrpVal,
+              price: priceVal,
+              hsn: extractSafeProductString(r.hsn as SafePrimitiveOrRecord, "8421") || "8421",
+              category: extractSafeProductString((r.category || r.categoryId) as SafePrimitiveOrRecord, "") || undefined,
+              description: extractSafeProductString(r.description as SafePrimitiveOrRecord, "") || undefined,
+              isActive: r.isActive !== false,
+              gstRate: resolvedGst,
+              taxId: r.taxId ? String(r.taxId) : undefined,
+            };
+          });
+        setInternalProducts(mapped);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error("[ProductSelectCombobox] Failed to fetch products:", message);
+      } finally {
+        if (isMounted) setInternalLoading(false);
+      }
+    }
+
+    void fetchProducts();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isAutonomous]);
+
+  const allProducts = parentProducts ?? internalProducts;
+  const isLoading = parentLoading ?? internalLoading;
+
+  // Normalized exclusion set
+  const excludeSet = useMemo(() => {
+    if (!excludeIds) return null;
+    const s = new Set<string>();
+    if (excludeIds instanceof Set) {
+      excludeIds.forEach((id) => s.add(String(id).trim().toLowerCase()));
+    } else if (Array.isArray(excludeIds)) {
+      excludeIds.forEach((id) => s.add(String(id).trim().toLowerCase()));
+    }
+    return s;
+  }, [excludeIds]);
+
+  // Filter available products by exclusions
+  const availableProducts = useMemo(() => {
+    if (!excludeSet || excludeSet.size === 0) return allProducts;
+    return allProducts.filter((p) => {
+      const pId = p.id ? String(p.id).trim().toLowerCase() : "";
+      const pCode = p.code ? String(p.code).trim().toLowerCase() : "";
+      const pName = p.name ? String(p.name).trim().toLowerCase() : "";
+      return !excludeSet.has(pId) && (!pCode || !excludeSet.has(pCode)) && (!pName || !excludeSet.has(pName));
+    });
+  }, [allProducts, excludeSet]);
+
+  // Multi-selection products lookup
+  const selectedProductsMulti = useMemo(() => {
+    if (!multiple || !values || values.length === 0) return [];
+    return allProducts.filter((p) => values.includes(p.id));
+  }, [allProducts, multiple, values]);
+
+  // Single-selection product lookup
+  const selectedProduct = useMemo(() => {
+    if (multiple) return null;
+    if (!value && !valueName) return null;
+    return (
+      allProducts.find(
+        (p) =>
+          (value && p.id === value) ||
+          (valueName && p.name.toLowerCase() === valueName.toLowerCase())
+      ) ?? null
+    );
+  }, [allProducts, multiple, value, valueName]);
+
+  // Filter available products by search query
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return availableProducts;
+    return availableProducts.filter((p) => {
+      const name = extractSafeProductString(p.name as SafePrimitiveOrRecord);
+      const code = extractSafeProductString(p.code as SafePrimitiveOrRecord);
+      const cat = extractSafeProductString(p.category as SafePrimitiveOrRecord);
+      return (
+        name.toLowerCase().includes(q) ||
+        (code && code.toLowerCase().includes(q)) ||
+        (cat && cat.toLowerCase().includes(q))
+      );
+    });
+  }, [availableProducts, searchQuery]);
+
+  const handleItemClick = useCallback(
+    (product: CatalogProductItem) => {
+      if (multiple) {
+        const currentIds = values || [];
+        const nextIds = currentIds.includes(product.id)
+          ? currentIds.filter((id) => id !== product.id)
+          : [...currentIds, product.id];
+        const nextProducts = allProducts.filter((p) => nextIds.includes(p.id));
+        if (onChangeMultiple) {
+          onChangeMultiple(nextIds, nextProducts);
+        }
+      } else {
+        if (onSelect) {
+          onSelect(product);
+        }
+        setOpen(false);
+        setSearchQuery("");
+      }
+    },
+    [allProducts, multiple, onChangeMultiple, onSelect, values]
+  );
+
+  const handleClear = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (multiple) {
+        if (onChangeMultiple) onChangeMultiple([], []);
+      }
+      if (onClear) {
+        onClear();
+      }
+    },
+    [multiple, onChangeMultiple, onClear]
+  );
+
+  const isTriggerDisabled = disabled || (isLoading && allProducts.length === 0);
+
+  // Derive trigger content
+  const renderTriggerContent = () => {
+    if (isLoading && allProducts.length === 0) {
+      return (
+        <span className="text-muted-foreground italic flex items-center gap-1.5">
+          <Loader2 className="h-3 w-3 animate-spin" /> Loading products...
+        </span>
+      );
+    }
+
+    if (multiple) {
+      if (selectedProductsMulti.length === 0) {
+        return <span className="text-muted-foreground">{placeholder}</span>;
+      }
+      if (selectedProductsMulti.length <= 2) {
+        return (
+          <span className="font-semibold text-foreground">
+            {selectedProductsMulti
+              .map((p) => extractSafeProductString(p.name as SafePrimitiveOrRecord))
+              .join(", ")}
+          </span>
+        );
+      }
+      return (
+        <span className="font-semibold text-foreground">
+          {selectedProductsMulti.length} Products Selected
+        </span>
+      );
+    }
+
+    if (selectedProduct) {
+      return (
+        <>
+          <span className="font-semibold text-foreground">
+            {extractSafeProductString(selectedProduct.name as SafePrimitiveOrRecord)}
+          </span>
+          {showPrice && selectedProduct.mrp ? (
+            <span className="text-muted-foreground font-mono ml-1.5 font-normal">
+              (₹{Number(selectedProduct.mrp).toLocaleString("en-IN")})
+            </span>
+          ) : null}
+        </>
+      );
+    }
+
+    if (valueName) {
+      return (
+        <span className="font-semibold text-foreground truncate">
+          {extractSafeProductString(valueName as SafePrimitiveOrRecord)}
+        </span>
+      );
+    }
+
+    return <span className="text-muted-foreground">{placeholder}</span>;
+  };
+
+  const hasSelection = multiple
+    ? (values && values.length > 0)
+    : Boolean(selectedProduct || valueName);
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (isTriggerDisabled) return;
+        setOpen(nextOpen);
+        if (!nextOpen) {
+          setSearchQuery("");
+        }
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={isTriggerDisabled}
+          className={cn(
+            "flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer min-w-0 text-left disabled:opacity-60 disabled:cursor-not-allowed",
+            className
+          )}
+        >
+          <span className="truncate flex-1 min-w-0 mr-1.5">
+            {renderTriggerContent()}
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            {allowClear && hasSelection && (
+              <span
+                role="button"
+                tabIndex={0}
+                className="hover:text-foreground text-muted-foreground p-0.5 cursor-pointer rounded-xs"
+                onClick={handleClear}
+                title="Clear selection"
+              >
+                <X className="h-3 w-3" />
+              </span>
+            )}
+            <ChevronDown
+              className={cn(
+                "h-3.5 w-3.5 text-muted-foreground opacity-60 transition-transform duration-200",
+                open && "rotate-180"
+              )}
+            />
+          </div>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className={cn(
+          "w-[320px] sm:w-[380px] p-2 bg-popover text-popover-foreground border shadow-lg rounded-md z-50",
+          contentClassName
+        )}
+        align={align}
+        sideOffset={4}
+      >
+        {/* Search input placed directly at the top of the dropdown */}
+        <div className="relative mb-2">
+          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <Input
+            autoFocus
+            type="text"
+            placeholder={searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-8 pr-7 h-8 text-xs bg-background"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2 top-2 text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
+              title="Clear search"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        {/* Multi-select Header summary bar */}
+        {multiple && values && values.length > 0 && (
+          <div className="flex items-center justify-between px-2 py-1 text-[11px] bg-muted/60 rounded-xs border mb-1.5 text-muted-foreground shrink-0">
+            <span className="font-semibold text-foreground">{values.length} selected</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onChangeMultiple) onChangeMultiple([], []);
+              }}
+              className="text-primary hover:underline font-semibold cursor-pointer text-[11px]"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
+
+        {/* Dropdown Options List */}
+        <div className="max-h-56 overflow-y-auto space-y-0.5 pr-0.5">
+          {isLoading && allProducts.length === 0 ? (
+            <div className="flex items-center justify-center p-4 text-muted-foreground gap-2 text-xs">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              <span>Loading products...</span>
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="py-4 text-center text-xs text-muted-foreground italic">
+              {searchQuery.trim()
+                ? `No products found matching "${searchQuery}"`
+                : emptyText || (excludeSet && excludeSet.size > 0 ? "All available products have already been added." : "No products available")}
+            </div>
+          ) : (
+            filteredProducts.map((p) => {
+              const isSelected = Boolean(
+                multiple
+                  ? values?.includes(p.id)
+                  : (selectedProduct && p.id === selectedProduct.id) ||
+                    (value && p.id === value) ||
+                    (valueName && p.name.toLowerCase() === valueName.toLowerCase())
+              );
+
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => handleItemClick(p)}
+                  className={cn(
+                    "flex items-center justify-between px-2.5 py-2 rounded-md text-xs cursor-pointer transition-colors",
+                    isSelected
+                      ? "bg-primary/10 text-primary font-bold"
+                      : "hover:bg-muted text-foreground"
+                  )}
+                >
+                  <div className="flex items-center gap-2 min-w-0 pr-2 flex-1">
+                    {multiple && (
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        readOnly
+                        className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer pointer-events-none shrink-0"
+                      />
+                    )}
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <span className="truncate">{extractSafeProductString(p.name as SafePrimitiveOrRecord)}</span>
+                      {showCode && p.code && (
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-muted text-muted-foreground font-mono shrink-0">
+                          {extractSafeProductString(p.code as SafePrimitiveOrRecord)}
+                        </span>
+                      )}
+                      {showCategory && p.category && (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted/70 text-muted-foreground shrink-0">
+                          {extractSafeProductString(p.category as SafePrimitiveOrRecord)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                    {showPrice && (
+                      <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                        {p.mrp && p.price && p.mrp > p.price ? (
+                          <>
+                            <span className="line-through text-muted-foreground/60 text-[10px]">
+                              ₹{Number(p.mrp).toLocaleString("en-IN")}
+                            </span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                              ₹{Number(p.price).toLocaleString("en-IN")}
+                            </span>
+                            <span className="text-[9px] font-sans font-bold px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                              -{Math.round(((p.mrp - p.price) / p.mrp) * 100)}%
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground font-semibold">
+                            ₹{(Number(p.price || p.mrp) || 0).toLocaleString("en-IN")}
+                          </span>
+                        )}
+                        {p.gstRate !== undefined && (
+                          <span className="text-[9px] font-sans font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800">
+                            {p.gstRate}% GST
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {!multiple && isSelected && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

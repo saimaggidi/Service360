@@ -569,6 +569,23 @@ export function masterRowToApiInput(
     case "products": {
       const sku = meta.sku ? String(meta.sku).trim() : (row.code || "");
       const unitId = meta.unitId || "default-unit";
+
+      // Resolve updated selling price from meta: prioritize price/sell if changed, otherwise sellPrice
+      const rawSellingPrice =
+        meta.price !== undefined && meta.price !== null && meta.price !== "" && meta.price !== meta.sellPrice
+          ? meta.price
+          : meta.sell !== undefined && meta.sell !== null && meta.sell !== "" && meta.sell !== meta.sellPrice
+          ? meta.sell
+          : meta.sellPrice !== undefined && meta.sellPrice !== null && meta.sellPrice !== ""
+          ? meta.sellPrice
+          : meta.price !== undefined && meta.price !== null && meta.price !== ""
+          ? meta.price
+          : meta.sell;
+      const numSellingPrice =
+        rawSellingPrice !== undefined && rawSellingPrice !== null && rawSellingPrice !== ""
+          ? Number(rawSellingPrice)
+          : undefined;
+
       payload = {
         name,
         ...(description !== undefined ? { description } : {}),
@@ -579,10 +596,8 @@ export function masterRowToApiInput(
         ...(meta.categoryId ? { categoryId: meta.categoryId } : {}),
         ...(meta.colorId ? { colorId: meta.colorId } : {}),
         ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
-        ...(meta.sellPrice !== undefined && meta.sellPrice !== null
-          ? { sellPrice: Number(meta.sellPrice) }
-          : meta.price !== undefined && meta.price !== null
-          ? { sellPrice: Number(meta.price) }
+        ...(numSellingPrice !== undefined
+          ? { sellPrice: numSellingPrice, price: numSellingPrice }
           : {}),
         ...(meta.cost !== undefined && meta.cost !== null ? { cost: Number(meta.cost) } : {}),
         ...(meta.taxId ? { taxId: meta.taxId } : {}),
@@ -610,6 +625,23 @@ export function masterRowToApiInput(
     case "spare-parts": {
       const sku = meta.sku ? String(meta.sku).trim() : (row.code || "");
       const unitId = meta.unitId || "default-unit";
+
+      // Resolve updated selling price from meta: prioritize price/sell if changed, otherwise sellPrice
+      const rawSellingPrice =
+        meta.price !== undefined && meta.price !== null && meta.price !== "" && meta.price !== meta.sellPrice
+          ? meta.price
+          : meta.sell !== undefined && meta.sell !== null && meta.sell !== "" && meta.sell !== meta.sellPrice
+          ? meta.sell
+          : meta.sellPrice !== undefined && meta.sellPrice !== null && meta.sellPrice !== ""
+          ? meta.sellPrice
+          : meta.price !== undefined && meta.price !== null && meta.price !== ""
+          ? meta.price
+          : meta.sell;
+      const numSellingPrice =
+        rawSellingPrice !== undefined && rawSellingPrice !== null && rawSellingPrice !== ""
+          ? Number(rawSellingPrice)
+          : undefined;
+
       payload = {
         name,
         ...(description !== undefined ? { description } : {}),
@@ -619,10 +651,8 @@ export function masterRowToApiInput(
         ...(meta.brandId ? { brandId: meta.brandId } : {}),
         ...(meta.colorId ? { colorId: meta.colorId } : {}),
         ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
-        ...(meta.sellPrice !== undefined && meta.sellPrice !== null
-          ? { sellPrice: Number(meta.sellPrice) }
-          : meta.price !== undefined && meta.price !== null
-          ? { sellPrice: Number(meta.price) }
+        ...(numSellingPrice !== undefined
+          ? { sellPrice: numSellingPrice, price: numSellingPrice }
           : {}),
         ...(meta.cost !== undefined && meta.cost !== null ? { cost: Number(meta.cost) } : {}),
         ...(meta.stock !== undefined && meta.stock !== null ? { stock: Number(meta.stock) } : {}),

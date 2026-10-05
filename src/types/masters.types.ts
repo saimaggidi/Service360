@@ -31,13 +31,67 @@ export type MasterResourceKey =
   | "sales-statuses"
   | "expense-categories";
 
+export type MasterPrimitive = string | number | boolean | null | undefined;
+
+export type MasterSpecTuple = [string, string];
+
+export interface MasterSpecItem {
+  label?: string;
+  key?: string;
+  name?: string;
+  value?: string | number | boolean;
+  val?: string | number | boolean;
+}
+
+export type MasterSpecs =
+  | MasterSpecTuple[]
+  | MasterSpecItem[]
+  | Record<string, MasterPrimitive>;
+
+export type MasterSpareTuple = [string, number, number];
+
+export interface MasterSpareItem {
+  id?: string;
+  name?: string;
+  sparePartName?: string;
+  label?: string;
+  code?: string;
+  quantity?: number;
+  qty?: number;
+  warrantyMonths?: number;
+  warranty?: number;
+}
+
+export type MasterSpares = MasterSpareTuple[] | MasterSpareItem[] | string[];
+
+export interface MasterObjectRef {
+  id?: string;
+  name?: string;
+  code?: string;
+  title?: string;
+  rate?: number;
+  hex?: string;
+  color?: string;
+  [key: string]: MasterPrimitive;
+}
+
+export type MasterFieldValue =
+  | MasterPrimitive
+  | MasterPrimitive[]
+  | MasterSpecTuple[]
+  | MasterSpecItem[]
+  | MasterSpareTuple[]
+  | MasterSpareItem[]
+  | MasterObjectRef
+  | Record<string, MasterPrimitive>;
+
 export interface MasterRecord {
   organizationId: string;
   code: string;
   name: string;
   description?: string | null;
   displayOrder: number;
-  color?: string | null;
+  color?: string | MasterObjectRef | null;
   icon?: string | null;
   isDefault: boolean;
   isActive: boolean;
@@ -93,18 +147,38 @@ export interface MasterRecord {
   cgst?: number | null;
   sgst?: number | null;
   igst?: number | null;
+  tax?: string | MasterObjectRef | null;
+  taxName?: string | null;
 
   // Products & Spare Parts
   sku?: string | null;
+  brand?: string | MasterObjectRef | null;
+  brandName?: string | null;
   categoryId?: string | null;
+  category?: string | MasterObjectRef | null;
+  categoryName?: string | null;
+  productCategory?: string | null;
+  colorName?: string | null;
+  parentProduct?: string | MasterObjectRef | null;
+  productName?: string | null;
+  product?: string | MasterObjectRef | null;
+  compatibleProduct?: string | null;
   mrp?: number | null;
   sellPrice?: number | null;
   cost?: number | null;
+  unit?: string | MasterObjectRef | null;
+  unitName?: string | null;
+  uom?: string | MasterObjectRef | null;
   stock?: number | null;
   reorderLevel?: number | null;
   negativeStockAllowed?: boolean | null;
-  specs?: any;
+  specs?: MasterSpecs | null;
+  spares?: MasterSpares | null;
   warrantyMonths?: number | null;
+  warranty?: string | MasterObjectRef | null;
+  warrantyName?: string | null;
+  warrantyType?: string | MasterObjectRef | null;
+  warrantyTypeName?: string | null;
   barcodeOption?: "auto" | "manual" | string | null;
   barcode?: string | null;
   referralRewardType?: "Fixed Amount" | "Percentage" | string | null;
@@ -139,8 +213,14 @@ export interface MasterRecord {
   ledgerAccount?: string | null;
   instantSettlement?: boolean | null;
 
+  // Alternate backend aliases
+  display_order?: number | null;
+  order?: number | null;
+  title?: string | null;
+  sparePartName?: string | null;
+
   // Extensible for future/custom metadata
-  [key: string]: any;
+  [key: string]: MasterFieldValue;
 }
 
 export interface MasterCounts {
@@ -197,7 +277,8 @@ export interface CreateMasterInput {
   stock?: number | null;
   reorderLevel?: number | null;
   negativeStockAllowed?: boolean | null;
-  specs?: any;
+  specs?: MasterSpecs | null;
+  spares?: MasterSpares | null;
   warrantyMonths?: number | null;
   warrantyTypeId?: string | null;
   barcodeOption?: "auto" | "manual" | string | null;
@@ -231,7 +312,7 @@ export interface CreateMasterInput {
   ledgerAccount?: string | null;
   instantSettlement?: boolean | null;
 
-  [key: string]: any;
+  [key: string]: MasterFieldValue;
 }
 
 export interface UpdateMasterInput {
@@ -267,7 +348,8 @@ export interface UpdateMasterInput {
   stock?: number | null;
   reorderLevel?: number | null;
   negativeStockAllowed?: boolean | null;
-  specs?: any;
+  specs?: MasterSpecs | null;
+  spares?: MasterSpares | null;
   warrantyMonths?: number | null;
   warrantyTypeId?: string | null;
   barcodeOption?: "auto" | "manual" | string | null;
@@ -301,7 +383,21 @@ export interface UpdateMasterInput {
   ledgerAccount?: string | null;
   instantSettlement?: boolean | null;
 
-  [key: string]: any;
+  [key: string]: MasterFieldValue;
+}
+
+export type MasterAuditDiffValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | string[]
+  | number[];
+
+export interface MasterFieldDiff {
+  new?: MasterAuditDiffValue;
+  old?: MasterAuditDiffValue;
 }
 
 export interface MasterAuditRecord {
@@ -310,11 +406,18 @@ export interface MasterAuditRecord {
   masterTable: string;
   recordId: string;
   action: "INSERT" | "UPDATE" | "DELETE";
-  fieldChanges: Record<string, { new?: any; old?: any }> | null;
+  fieldChanges: Record<string, MasterFieldDiff> | null;
   performedBy?: string | null;
   performedByName?: string | null;
   performedDate: number;
-  [key: string]: any;
+  performed_by_name?: string | null;
+  userName?: string | null;
+  user_name?: string | null;
+  [key: string]:
+    | MasterAuditDiffValue
+    | Record<string, MasterFieldDiff>
+    | null
+    | undefined;
 }
 
 export interface MasterQueryParams {

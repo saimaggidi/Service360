@@ -94,13 +94,68 @@ const statusToneMap: Record<string, StatusTone> = {
   "Converted to Sale": "success",
 };
 
+export interface QuotationDetailItem {
+  id?: string;
+  name: string;
+  qty: number;
+  rate: number;
+  total: number;
+  mrp?: number;
+  hsn?: string;
+  discount?: string | number;
+  discountAmount?: number;
+  discountPercent?: number;
+  discountType?: "percent" | "amount";
+  discountValue?: number;
+  gstRate?: number;
+  taxableAmount?: number;
+  taxAmount?: number;
+}
+
+export interface QuotationDetailData {
+  id: string;
+  quoteId?: string;
+  quotationNumber?: string;
+  title?: string;
+  customer: string;
+  customerPhone?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  date: string;
+  validUntil: string;
+  validity?: string;
+  status: string;
+  leadId?: string;
+  leadSource?: string;
+  amount?: number;
+  subtotal?: number;
+  netTaxableAmount?: number;
+  taxAmount?: number;
+  totalAmount?: number;
+  grossAmount?: number;
+  discountAmount?: number;
+  discountPercent?: number;
+  roundOff?: number;
+  gstOption?: "Included" | "Excluded" | string;
+  supplyType?: "intra" | "inter" | string;
+  gstPercent?: number | string;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  terms?: string;
+  notes?: string;
+  itemsList?: QuotationDetailItem[];
+  items?: number | QuotationDetailItem[];
+}
+
 export function QuotationDetailPage() {
-  const loaderData = useLoaderData({ strict: false }) as any;
+  const loaderData = useLoaderData({ strict: false }) as { quoteId?: string } | undefined;
   const quoteId = loaderData?.quoteId || "";
   const router = useRouter();
   const { branding } = useCompanyBranding();
 
-  const [quote, setQuote] = useState<any>(null);
+  const [quote, setQuote] = useState<QuotationDetailData | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
 
   useEffect(() => {
@@ -209,7 +264,7 @@ export function QuotationDetailPage() {
         if (key && key.startsWith("lead_")) {
           try {
             const leadData = JSON.parse(localStorage.getItem(key) || "");
-            const hasQuote = leadData.quotations?.some((q: any) => q.id === quoteId) || leadData.customer === quote.customer;
+            const hasQuote = leadData.quotations?.some((q: { id?: string }) => q.id === quoteId) || leadData.customer === quote.customer;
             if (hasQuote) {
               resolvedLeadId = leadData.id;
               break;
@@ -316,15 +371,25 @@ export function QuotationDetailPage() {
     );
   }
 
-  // Calculate taxes and summaries
-  const subtotal = quote.itemsList ? quote.itemsList.reduce((acc: number, item: any) => acc + item.total, 0) : 0;
-  const isGstExcluded = quote.gstOption === "Excluded";
-  const gstRatePercent = isGstExcluded ? (Number(quote.gstPercent) || 18) : 0;
-  
-  const totalGst = Math.floor((subtotal * gstRatePercent) / 100);
-  const cgstAmount = Math.floor(totalGst / 2);
-  const sgstAmount = totalGst - cgstAmount;
-  const grandTotal = subtotal + totalGst;
+  // Calculate taxes and summaries with multi-slab & intra/inter-state support
+  const isGstExcluded = quote.gstOption !== "Included";
+  const subtotal = quote.netTaxableAmount !== undefined
+    ? Number(quote.netTaxableAmount)
+    : quote.itemsList
+    ? quote.itemsList.reduce((acc: number, item: QuotationDetailItem) => acc + (item.taxableAmount ?? item.total), 0)
+    : 0;
+
+  const totalGst = quote.taxAmount !== undefined
+    ? Number(quote.taxAmount)
+    : quote.itemsList
+    ? quote.itemsList.reduce((acc: number, item: QuotationDetailItem) => acc + (item.taxAmount || 0), 0)
+    : Math.floor((subtotal * (Number(quote.gstPercent) || 18)) / 100);
+
+  const isInterState = quote.supplyType === "inter";
+  const cgstAmount = quote.cgstAmount !== undefined ? Number(quote.cgstAmount) : isInterState ? 0 : Math.floor(totalGst / 2);
+  const sgstAmount = quote.sgstAmount !== undefined ? Number(quote.sgstAmount) : isInterState ? 0 : totalGst - cgstAmount;
+  const igstAmount = quote.igstAmount !== undefined ? Number(quote.igstAmount) : isInterState ? totalGst : 0;
+  const grandTotal = quote.amount !== undefined ? Number(quote.amount) : subtotal + totalGst;
 
 
 
@@ -342,7 +407,7 @@ export function QuotationDetailPage() {
 
   const handleCopyText = () => {
     const itemsText = quote.itemsList
-      ? quote.itemsList.map((x: any) => `- ${x.name} (Qty: ${x.qty}) @ ₹${x.rate.toLocaleString("en-IN")}`).join("\n")
+      ? quote.itemsList.map((x: QuotationDetailItem) => `- ${x.name} (Qty: ${x.qty}) @ ₹${x.rate.toLocaleString("en-IN")}`).join("\n")
       : "";
     const text = `*QUOTATION ESTIMATE: ${quote.id}*\n\n*Prepared For:* ${quote.customer}\n*Date:* ${quote.date}\n*Validity:* ${quote.validUntil}\n\n*Items List:*\n${itemsText}\n\n*Subtotal:* ₹ ${subtotal.toLocaleString("en-IN")}\n*GST:* ${isGstExcluded ? `${quote.gstPercent || 18}%` : "Included"}\n*Grand Total:* ₹ ${grandTotal.toLocaleString("en-IN")}\n\nThank you for choosing Synergy Sales & Service!`;
     
@@ -352,7 +417,7 @@ export function QuotationDetailPage() {
 
   const handleWhatsAppShare = () => {
     const itemsText = quote.itemsList
-      ? quote.itemsList.map((x: any) => `- ${x.name} (Qty: ${x.qty}) @ ₹${x.rate.toLocaleString("en-IN")}`).join("\n")
+      ? quote.itemsList.map((x: QuotationDetailItem) => `- ${x.name} (Qty: ${x.qty}) @ ₹${x.rate.toLocaleString("en-IN")}`).join("\n")
       : "";
     const text = `*QUOTATION ESTIMATE: ${quote.id}*\n\n*Prepared For:* ${quote.customer}\n*Date:* ${quote.date}\n*Validity:* ${quote.validUntil}\n\n*Items List:*\n${itemsText}\n\n*Subtotal:* ₹ ${subtotal.toLocaleString("en-IN")}\n*GST:* ${isGstExcluded ? `${quote.gstPercent || 18}%` : "Included"}\n*Grand Total:* ₹ ${grandTotal.toLocaleString("en-IN")}\n\nThank you for choosing Synergy Sales & Service!`;
 
@@ -680,11 +745,12 @@ export function QuotationDetailPage() {
                     <th className="p-3 w-24 text-right">MRP (₹)</th>
                     <th className="p-3 w-24 text-right">Discount</th>
                     <th className="p-3 w-28 text-right">Net Rate (₹)</th>
+                    <th className="p-3 w-16 text-center">GST</th>
                     <th className="p-3 w-28 text-right">Total (₹)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(quote.itemsList || []).map((item: any, idx: number) => {
+                  {(quote.itemsList || []).map((item: QuotationDetailItem, idx: number) => {
                     const itemMrp = item.mrp || item.rate || 0;
                     const itemRate = item.rate || 0;
                     const discountAmt = item.discountAmount || (itemMrp > itemRate ? itemMrp - itemRate : 0);
@@ -707,6 +773,9 @@ export function QuotationDetailPage() {
                           )}
                         </td>
                         <td className="p-3 text-right font-medium">₹ {itemRate.toLocaleString("en-IN")}</td>
+                        <td className="p-3 text-center text-slate-600 font-medium">
+                          {item.gstRate !== undefined ? `${item.gstRate}%` : "18%"}
+                        </td>
                         <td className="p-3 text-right font-bold text-slate-900">₹ {(item.total || item.qty * itemRate).toLocaleString("en-IN")}</td>
                       </tr>
                     );
@@ -754,21 +823,36 @@ export function QuotationDetailPage() {
                  <span>Subtotal (Net Amount)</span>
                  <span className="font-semibold">₹ {subtotal.toLocaleString("en-IN")}</span>
                </div>
-               {gstRatePercent > 0 && (
-                 <>
+               {totalGst > 0 && (
+                 isInterState ? (
                    <div className="flex justify-between items-center text-xs text-slate-500">
-                     <span>CGST @ {(gstRatePercent / 2)}%</span>
-                     <span>₹ {cgstAmount.toLocaleString("en-IN")}</span>
+                     <span>Integrated GST (IGST)</span>
+                     <span>₹ {igstAmount.toLocaleString("en-IN")}</span>
                    </div>
-                   <div className="flex justify-between items-center text-xs text-slate-500">
-                     <span>SGST @ {(gstRatePercent / 2)}%</span>
-                     <span>₹ {sgstAmount.toLocaleString("en-IN")}</span>
-                   </div>
-                 </>
+                 ) : (
+                   <>
+                     <div className="flex justify-between items-center text-xs text-slate-500">
+                       <span>Central GST (CGST)</span>
+                       <span>₹ {cgstAmount.toLocaleString("en-IN")}</span>
+                     </div>
+                     <div className="flex justify-between items-center text-xs text-slate-500">
+                       <span>State GST (SGST)</span>
+                       <span>₹ {sgstAmount.toLocaleString("en-IN")}</span>
+                     </div>
+                   </>
+                 )
+               )}
+               {quote.roundOff !== undefined && quote.roundOff !== 0 && (
+                 <div className="flex justify-between items-center text-xs text-slate-500">
+                   <span>Round-off</span>
+                   <span>{quote.roundOff > 0 ? `+ ₹${quote.roundOff}` : `- ₹${Math.abs(quote.roundOff)}`}</span>
+                 </div>
                )}
                <div className="flex justify-between items-center text-xs text-slate-500 border-b pb-2">
-                 <span>GST Tax Option</span>
-                 <span className="font-medium text-slate-600">{quote.gstOption || "Excluded"}</span>
+                 <span>GST Mode & Supply</span>
+                 <span className="font-medium text-slate-600">
+                   {quote.gstOption || "Excluded"} • {isInterState ? "Inter-State (IGST)" : "Intra-State (CGST+SGST)"}
+                 </span>
                </div>
                <div className="flex justify-between items-center text-base font-extrabold text-slate-900 pt-1">
                  <span>Grand Total</span>
