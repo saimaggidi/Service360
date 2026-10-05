@@ -37,6 +37,8 @@ export interface CatalogProductItem {
   hsn?: string;
   description?: string;
   isActive?: boolean;
+  gstRate?: number;
+  taxId?: string;
 }
 
 export interface ProductSelectComboboxProps {
@@ -135,15 +137,48 @@ export function ProductSelectCombobox({
     async function fetchProducts() {
       try {
         setInternalLoading(true);
-        const res = await mastersService.list("products", { limit: 100, isActive: true });
+        const [prodRes, taxRes] = await Promise.allSettled([
+          mastersService.list("products", { limit: 100, isActive: true }),
+          mastersService.list("taxes", { limit: 100, isActive: true }),
+        ]);
         if (!isMounted) return;
 
-        const records = parseMasterProductRecords(res);
+        const taxRateMap: Record<string, number> = {};
+        if (taxRes.status === "fulfilled") {
+          const rawTaxes = parseMasterProductRecords(taxRes.value);
+          rawTaxes.forEach((t) => {
+            const rateVal = t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate)) ? Number(t.rate) : undefined;
+            if (rateVal !== undefined) {
+              if (t.taxId) taxRateMap[t.taxId] = rateVal;
+              if (t.id) taxRateMap[t.id] = rateVal;
+              if (t._id) taxRateMap[String(t._id)] = rateVal;
+              if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
+            }
+          });
+        }
+
+        const records = prodRes.status === "fulfilled" ? parseMasterProductRecords(prodRes.value) : [];
         const mapped: CatalogProductItem[] = records
           .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
           .map((r) => {
             const mrpVal = Number(r.mrp ?? r.sellPrice ?? r.price ?? 0);
             const priceVal = Number(r.sellPrice ?? r.price ?? r.mrp ?? 0);
+
+            let resolvedGst: number | undefined = undefined;
+            if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
+              resolvedGst = Number(r.rate);
+            } else if (r.gstRate !== undefined && r.gstRate !== null && !isNaN(Number(r.gstRate))) {
+              resolvedGst = Number(r.gstRate);
+            } else if (r.taxRate !== undefined && r.taxRate !== null && !isNaN(Number(r.taxRate))) {
+              resolvedGst = Number(r.taxRate);
+            } else if (typeof r.tax === "object" && r.tax !== null && "rate" in r.tax) {
+              resolvedGst = Number((r.tax as { rate?: number }).rate);
+            } else if (r.taxId && taxRateMap[r.taxId] !== undefined) {
+              resolvedGst = taxRateMap[r.taxId];
+            } else if (typeof r.tax === "string" && taxRateMap[r.tax.toLowerCase()] !== undefined) {
+              resolvedGst = taxRateMap[r.tax.toLowerCase()];
+            }
+
             return {
               id: String(r.productId || r.id || r._id || r.code || r.name),
               name: extractSafeProductString((r.name || r.code) as SafePrimitiveOrRecord, "Product"),
@@ -154,6 +189,8 @@ export function ProductSelectCombobox({
               category: extractSafeProductString((r.category || r.categoryId) as SafePrimitiveOrRecord, "") || undefined,
               description: extractSafeProductString(r.description as SafePrimitiveOrRecord, "") || undefined,
               isActive: r.isActive !== false,
+              gstRate: resolvedGst,
+              taxId: r.taxId ? String(r.taxId) : undefined,
             };
           });
         setInternalProducts(mapped);
@@ -498,6 +535,11 @@ export function ProductSelectCombobox({
                         ) : (
                           <span className="text-muted-foreground font-semibold">
                             ₹{(Number(p.price || p.mrp) || 0).toLocaleString("en-IN")}
+                          </span>
+                        )}
+                        {p.gstRate !== undefined && (
+                          <span className="text-[9px] font-sans font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800">
+                            {p.gstRate}% GST
                           </span>
                         )}
                       </div>

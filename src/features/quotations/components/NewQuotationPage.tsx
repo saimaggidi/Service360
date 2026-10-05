@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Plus,
+  Minus,
   Trash2,
   Save,
   User,
@@ -28,16 +29,13 @@ import {
   UserPlus,
   Phone,
   MapPin,
-  Loader2,
-  Search,
-  ChevronDown,
+  RefreshCw,
 } from "lucide-react";
 import { useCustomers } from "@/features/customers/hooks/useCustomers";
 import type { Customer } from "@/types/customer.types";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { MasterRecord, MasterListResult } from "@/types/masters.types";
 import { formatDateISO } from "@/lib/date-utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 import {
@@ -72,7 +70,26 @@ export interface ItemRow {
   discountType: "percent" | "amount";
   discountValue: number;
   offerPrice: number;
-  total: number;
+  gstRate?: number;       // e.g. undefined (unselected), 0, 5, 12, 18, 28
+  taxableAmount: number; // Base taxable subtotal for line item
+  taxAmount: number;     // Calculated GST for line item
+  total: number;         // Line total (taxable + tax in Excluded mode; inclusive in Included mode)
+}
+
+export interface TaxSlabSummary {
+  rate: number;
+  taxableValue: number;
+  taxAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+}
+
+export interface QuotationTaxOption {
+  id: string;
+  name: string;
+  rate: number;
+  label: string;
 }
 
 export interface QuotationSearchParams {
@@ -117,7 +134,7 @@ function formatCustomerAddress(cust: Customer): string {
   return cust.city ? `${cust.city}, India` : "";
 }
 
-/** Populates and calculates a quotation item row directly from a catalog product */
+/** Populates and calculates a quotation item row directly from a catalog product with item-level GST */
 export function calculateRowFromProduct(
   prod: {
     id: string;
@@ -126,9 +143,12 @@ export function calculateRowFromProduct(
     price?: number;
     hsn?: string;
     category?: string;
+    gstRate?: number;
   },
   quantity = 1,
-  currentHsn?: string
+  currentHsn?: string,
+  gstOption: "Included" | "Excluded" = "Excluded",
+  defaultGst?: number
 ): ItemRow {
   const rawMrp = Number(prod.mrp ?? 0);
   const rawPrice = Number(prod.price ?? 0);
@@ -145,6 +165,10 @@ export function calculateRowFromProduct(
 
   const hsn = currentHsn || prod.hsn || "8421";
   const qty = Math.max(1, quantity);
+  const gstRate =
+    prod.gstRate !== undefined && !isNaN(Number(prod.gstRate))
+      ? Number(prod.gstRate)
+      : defaultGst;
 
   let discountType: "percent" | "amount" = "percent";
   let discountValue = 0;
@@ -158,6 +182,23 @@ export function calculateRowFromProduct(
     offerPrice = mrp;
   }
 
+  let taxableAmount = 0;
+  let taxAmount = 0;
+  let total = 0;
+  const rawLineAmount = qty * offerPrice;
+  const effectiveGst = gstRate !== undefined ? Math.max(0, gstRate) : 0;
+
+  if (gstOption === "Excluded") {
+    taxableAmount = rawLineAmount;
+    taxAmount = gstRate !== undefined ? Math.round((taxableAmount * effectiveGst) / 100) : 0;
+    total = taxableAmount + taxAmount;
+  } else {
+    // Included: offerPrice already includes GST embedded
+    total = rawLineAmount;
+    taxableAmount = gstRate !== undefined ? Math.round((total / (1 + effectiveGst / 100)) * 100) / 100 : total;
+    taxAmount = Math.round((total - taxableAmount) * 100) / 100;
+  }
+
   return {
     productId: prod.id,
     product: prod.name,
@@ -167,14 +208,18 @@ export function calculateRowFromProduct(
     discountType,
     discountValue,
     offerPrice,
-    total: qty * offerPrice,
+    gstRate,
+    taxableAmount,
+    taxAmount,
+    total,
   };
 }
 
-/** Recalculates single line item row pricing with precise bidirectional updates */
+/** Recalculates single line item row pricing with precise bidirectional updates & item-level GST */
 export function calculateRowWithUpdates(
   target: ItemRow,
-  updates: Partial<ItemRow>
+  updates: Partial<ItemRow>,
+  gstOption: "Included" | "Excluded" = "Excluded"
 ): ItemRow {
   const product =
     updates.product !== undefined
@@ -192,6 +237,7 @@ export function calculateRowWithUpdates(
   let discountType = updates.discountType ?? target.discountType ?? "percent";
   let discountValue = target.discountValue ?? 0;
   let offerPrice = target.offerPrice ?? mrp;
+  const gstRate = updates.gstRate !== undefined ? updates.gstRate : target.gstRate;
 
   // Case 1: Toggling discount type (% <-> ₹) without a new value or offer price
   if (
@@ -247,6 +293,22 @@ export function calculateRowWithUpdates(
     }
   }
 
+  let taxableAmount = 0;
+  let taxAmount = 0;
+  let total = 0;
+  const rawLineAmount = quantity * offerPrice;
+  const effectiveGst = gstRate !== undefined ? Math.max(0, gstRate) : 0;
+
+  if (gstOption === "Excluded") {
+    taxableAmount = rawLineAmount;
+    taxAmount = gstRate !== undefined ? Math.round((taxableAmount * effectiveGst) / 100) : 0;
+    total = taxableAmount + taxAmount;
+  } else {
+    total = rawLineAmount;
+    taxableAmount = gstRate !== undefined ? Math.round((total / (1 + effectiveGst / 100)) * 100) / 100 : total;
+    taxAmount = Math.round((total - taxableAmount) * 100) / 100;
+  }
+
   return {
     productId,
     product,
@@ -256,24 +318,33 @@ export function calculateRowWithUpdates(
     discountType,
     discountValue,
     offerPrice,
-    total: quantity * offerPrice,
+    gstRate,
+    taxableAmount,
+    taxAmount,
+    total,
   };
 }
 
 /** Recalculates single line item row pricing (backward-compatible) */
-export function calculateRow(row: Partial<ItemRow>): ItemRow {
+export function calculateRow(
+  row: Partial<ItemRow>,
+  gstOption: "Included" | "Excluded" = "Excluded"
+): ItemRow {
   const dummyTarget: ItemRow = {
     productId: row.productId,
     product: extractSafeString(row.product as StringOrRecord, ""),
-    hsn: extractSafeString(row.hsn as StringOrRecord, "8421"),
+    hsn: extractSafeString(row.hsn as StringOrRecord, ""),
     quantity: Math.max(1, row.quantity ?? 1),
     mrp: Math.max(0, row.mrp ?? 0),
     discountType: row.discountType ?? "percent",
     discountValue: 0,
     offerPrice: Math.max(0, row.mrp ?? 0),
+    gstRate: row.gstRate,
+    taxableAmount: 0,
+    taxAmount: 0,
     total: 0,
   };
-  return calculateRowWithUpdates(dummyTarget, row);
+  return calculateRowWithUpdates(dummyTarget, row, gstOption);
 }
 
 export function NewQuotationPage() {
@@ -284,7 +355,9 @@ export function NewQuotationPage() {
   // Live Master Data from Backend APIs
   const [leadSources, setLeadSources] = useState<QuotationLeadSource[]>([]);
   const [products, setProducts] = useState<QuotationProduct[]>([]);
+  const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(true);
+  const taxRateMapRef = useRef<Record<string, number>>({});
 
   // Customer State
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -316,14 +389,14 @@ export function NewQuotationPage() {
     return formatDateISO(d);
   });
 
-  // GST & Discounts
+  // GST & Tax Configuration State
   const [gstOption, setGstOption] = useState<"Included" | "Excluded">("Excluded");
-  const [gstPercent, setGstPercent] = useState("18");
+  const [supplyType, setSupplyType] = useState<"intra" | "inter">("intra");
   const [extraDiscountType, setExtraDiscountType] = useState<"amount" | "percent">("amount");
   const [extraDiscountValue, setExtraDiscountValue] = useState<number>(0);
 
   const [terms, setTerms] = useState(
-    "1. Tax Invoice will be generated upon completion of services.\n2. Interest at 18% per annum will be charged on all delayed payments.\n3. Manufacturer warranties apply directly as per standard terms."
+    "1. Tax Invoice will be generated upon delivery/completion of services.\n2. Interest at 18% per annum will be charged on delayed payments.\n3. Manufacturer warranties apply directly as per standard terms."
   );
 
   // Initial Line Items - derived cleanly without hardcoded catalogs
@@ -342,35 +415,80 @@ export function NewQuotationPage() {
             name = match[1].trim();
             qty = parseInt(match[2], 10) || 1;
           }
-          return calculateRow({
-            product: name,
-            hsn: "8421",
-            quantity: qty,
-            mrp: 0,
-            discountType: "percent",
-            discountValue: 0,
-          });
+          return calculateRow(
+            {
+              product: name,
+              hsn: "8421",
+              quantity: qty,
+              mrp: 0,
+              discountType: "percent",
+              discountValue: 0,
+              gstRate: 18,
+            },
+            "Excluded"
+          );
         });
       }
     }
-    return [calculateRow({ product: "", discountType: "percent", discountValue: 0 })];
+    return [calculateRow({ product: "", hsn: "", discountType: "percent", discountValue: 0 }, "Excluded")];
   });
 
   const searchProductParam = search.product;
   const searchSourceParam = search.source;
 
-  // Load Lead Sources and Products from Live Backend APIs
+  // Load Lead Sources, Products & Tax Master from Live Backend APIs
   useEffect(() => {
     let isMounted = true;
     async function loadMastersData() {
       try {
         setLoadingMasters(true);
-        const [sourcesRes, productsRes] = await Promise.allSettled([
+        const [sourcesRes, productsRes, taxesRes] = await Promise.allSettled([
           mastersService.list("lead-sources", { limit: 100, isActive: true }),
           mastersService.list("products", { limit: 100, isActive: true }),
+          mastersService.list("taxes", { page: 1, limit: 10 }),
         ]);
 
         if (!isMounted) return;
+
+        // Build Tax Rate lookup map & dynamic tax options from taxes master API
+        const taxRateMap: Record<string, number> = {};
+        if (taxesRes.status === "fulfilled") {
+          const rawTaxes = extractMasterRecords(taxesRes.value);
+          rawTaxes.forEach((t) => {
+            const rateVal = t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate)) ? Number(t.rate) : undefined;
+            if (rateVal !== undefined) {
+              if (t.taxId) taxRateMap[t.taxId] = rateVal;
+              if (t.id) taxRateMap[t.id] = rateVal;
+              if (t._id) taxRateMap[String(t._id)] = rateVal;
+              if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
+            }
+          });
+
+          const mappedTaxes: QuotationTaxOption[] = rawTaxes
+            .filter((t) => t.isActive !== false)
+            .map((t) => {
+              const rateVal =
+                t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))
+                  ? Number(t.rate)
+                  : 0;
+              const nameVal = extractSafeString((t.name || t.taxName) as StringOrRecord, `GST ${rateVal}%`);
+              const id = String(t.taxId || t.id || t._id || t.code || nameVal);
+              const label = nameVal.toLowerCase().includes("gst")
+                ? (nameVal.includes("%") ? nameVal : `${nameVal} (${rateVal}%)`)
+                : `${rateVal}% GST (${nameVal})`;
+
+              return {
+                id,
+                name: nameVal,
+                rate: rateVal,
+                label,
+              };
+            })
+            .sort((a, b) => b.rate - a.rate);
+
+          setTaxOptions(mappedTaxes);
+        }
+        taxRateMapRef.current = taxRateMap;
 
         let mappedSources: QuotationLeadSource[] = [];
         if (sourcesRes.status === "fulfilled") {
@@ -415,6 +533,20 @@ export function NewQuotationPage() {
               const codeVal = extractSafeString((r.code || r.sku) as StringOrRecord, "") || undefined;
               const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
               const categoryVal = extractSafeString((r.category || r.categoryId) as StringOrRecord, "") || undefined;
+              let gstRateVal = 18;
+              if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
+                gstRateVal = Number(r.rate);
+              } else if (r.gstRate !== undefined && r.gstRate !== null && !isNaN(Number(r.gstRate))) {
+                gstRateVal = Number(r.gstRate);
+              } else if (r.taxRate !== undefined && r.taxRate !== null && !isNaN(Number(r.taxRate))) {
+                gstRateVal = Number(r.taxRate);
+              } else if (typeof r.tax === "object" && r.tax !== null && "rate" in r.tax) {
+                gstRateVal = Number((r.tax as { rate?: number }).rate);
+              } else if (r.taxId && taxRateMap[r.taxId] !== undefined) {
+                gstRateVal = taxRateMap[r.taxId];
+              } else if (typeof r.tax === "string" && taxRateMap[r.tax.toLowerCase()] !== undefined) {
+                gstRateVal = taxRateMap[r.tax.toLowerCase()];
+              }
 
               return {
                 id: String(r.productId || r.id || r._id || r.code || r.name),
@@ -424,6 +556,8 @@ export function NewQuotationPage() {
                 price: priceVal,
                 hsn: hsnVal,
                 category: categoryVal,
+                gstRate: gstRateVal,
+                taxId: r.taxId ? String(r.taxId) : undefined,
               };
             });
           setProducts(mappedProducts);
@@ -449,7 +583,7 @@ export function NewQuotationPage() {
                       (p) => p.name.toLowerCase() === name.toLowerCase()
                     );
                     if (found) {
-                      return calculateRowFromProduct(found, qty, found.hsn);
+                      return calculateRowFromProduct(found, qty, found.hsn, "Excluded", found.gstRate ?? 18);
                     }
                     return calculateRow({
                       product: name,
@@ -458,18 +592,10 @@ export function NewQuotationPage() {
                       mrp: 0,
                       discountType: "percent",
                       discountValue: 0,
-                    });
+                      gstRate: 18,
+                    }, "Excluded");
                   });
                 }
-              }
-
-              // If items has only 1 initial empty item, populate with first product
-              if (
-                currentItems.length === 1 &&
-                (!currentItems[0].product || !currentItems[0].productId)
-              ) {
-                const first = mappedProducts[0];
-                return [calculateRowFromProduct(first, 1, first.hsn)];
               }
 
               // Otherwise resolve product details for rows missing productId
@@ -479,7 +605,7 @@ export function NewQuotationPage() {
                     (p) => p.name.toLowerCase() === row.product.toLowerCase()
                   );
                   if (found) {
-                    return calculateRowFromProduct(found, row.quantity, row.hsn || found.hsn);
+                    return calculateRowFromProduct(found, row.quantity, row.hsn || found.hsn, "Excluded", found.gstRate ?? 18);
                   }
                 }
                 return row;
@@ -584,17 +710,28 @@ export function NewQuotationPage() {
       .slice(0, 8);
   }, [allCustomers, customerName]);
 
+  // Recalculates all items when switching tax mode (Included vs Excluded)
+  const handleGstOptionChange = (newOption: "Included" | "Excluded") => {
+    setGstOption(newOption);
+    setItems((prev) =>
+      prev.map((row) => calculateRowWithUpdates(row, {}, newOption))
+    );
+  };
+
+  // Quick Action: Bulk apply standard GST rate to all line items
+  const handleApplyGstToAll = (rate: number) => {
+    setItems((prev) =>
+      prev.map((row) => calculateRowWithUpdates(row, { gstRate: rate }, gstOption))
+    );
+    toast.success(`Applied ${rate}% GST to all items`);
+  };
+
   const handleAddItemRow = useCallback(() => {
-    if (products.length === 0) {
-      setItems((prev) => [...prev, calculateRow({ product: "", discountValue: 0 })]);
-      return;
-    }
-    const next = products[items.length % products.length];
     setItems((prev) => [
       ...prev,
-      calculateRowFromProduct(next, 1, next.hsn),
+      calculateRow({ product: "", hsn: "", discountType: "percent", discountValue: 0 }, gstOption),
     ]);
-  }, [items.length, products]);
+  }, [gstOption]);
 
   const handleRemoveItemRow = useCallback((index: number) => {
     setItems((prev) =>
@@ -617,7 +754,9 @@ export function NewQuotationPage() {
             const calculated = calculateRowFromProduct(
               found,
               updates.quantity ?? target.quantity,
-              updates.hsn ?? found.hsn
+              updates.hsn ?? found.hsn,
+              gstOption,
+              found.gstRate
             );
             copy[index] = { ...calculated, ...updates };
             return copy;
@@ -630,40 +769,96 @@ export function NewQuotationPage() {
             const calculated = calculateRowFromProduct(
               found,
               updates.quantity ?? target.quantity,
-              updates.hsn ?? found.hsn
+              updates.hsn ?? found.hsn,
+              gstOption,
+              found.gstRate
             );
             copy[index] = { ...calculated, ...updates };
             return copy;
           }
         }
 
-        copy[index] = calculateRowWithUpdates(target, updates);
+        copy[index] = calculateRowWithUpdates(target, updates, gstOption);
         return copy;
       });
     },
-    [products]
+    [products, gstOption]
   );
 
-  // Summary Calculations
+  // Summary Calculations with Multi-Tax Slabs & Intra/Inter-state support
   const calculations = useMemo(() => {
     const totalGrossMrp = items.reduce((sum, item) => sum + item.quantity * item.mrp, 0);
-    const totalItemsOfferSubtotal = items.reduce((sum, item) => sum + item.total, 0);
-    const totalItemDiscounts = items.reduce((sum, item) => sum + item.quantity * Math.max(0, item.mrp - item.offerPrice), 0);
+    const totalItemsOfferSubtotal = items.reduce((sum, item) => sum + item.quantity * item.offerPrice, 0);
+    const totalItemDiscounts = items.reduce(
+      (sum, item) => sum + item.quantity * Math.max(0, item.mrp - item.offerPrice),
+      0
+    );
 
+    // Sum of base taxable values across all items before quotation-level extra discount
+    const rawTotalTaxable = items.reduce((sum, item) => sum + item.taxableAmount, 0);
+
+    // Calculate quotation-level additional discount
     let extraDiscountAmount = 0;
     if (extraDiscountValue > 0) {
       extraDiscountAmount =
         extraDiscountType === "percent"
-          ? Math.round((totalItemsOfferSubtotal * Math.min(100, extraDiscountValue)) / 100)
-          : Math.min(totalItemsOfferSubtotal, extraDiscountValue);
+          ? Math.round((rawTotalTaxable * Math.min(100, extraDiscountValue)) / 100)
+          : Math.min(rawTotalTaxable, extraDiscountValue);
     }
 
-    const netTaxableSubtotal = Math.max(0, totalItemsOfferSubtotal - extraDiscountAmount);
-    const gstRateNum = gstOption === "Excluded" ? Number(gstPercent) || 18 : 0;
-    const totalTax = Math.floor((netTaxableSubtotal * gstRateNum) / 100);
-    const grandTotal = netTaxableSubtotal + totalTax;
-    const totalOverallSavings = totalGrossMrp > grandTotal ? totalGrossMrp - grandTotal : totalItemDiscounts + extraDiscountAmount;
-    const savingsPercent = totalGrossMrp > 0 ? Math.round((totalOverallSavings / totalGrossMrp) * 100) : 0;
+    // Ratio to proportionately discount taxable base and tax per slab
+    const discountRatio =
+      rawTotalTaxable > 0 ? Math.max(0, rawTotalTaxable - extraDiscountAmount) / rawTotalTaxable : 1;
+
+    // Group by GST rate to generate clean multi-slab breakdown
+    const slabMap: Record<number, { taxableValue: number; taxAmount: number }> = {};
+    items.forEach((item) => {
+      const rate = item.gstRate !== undefined ? item.gstRate : 0;
+      if (!slabMap[rate]) {
+        slabMap[rate] = { taxableValue: 0, taxAmount: 0 };
+      }
+      slabMap[rate].taxableValue += item.taxableAmount;
+    });
+
+    const isIntraState = supplyType === "intra";
+    const slabBreakdown: TaxSlabSummary[] = Object.keys(slabMap)
+      .map(Number)
+      .sort((a, b) => b - a) // 28%, 18%, 12%, 5%, 0%
+      .map((rate) => {
+        const rawBase = slabMap[rate].taxableValue;
+        const adjustedBase = Math.round(rawBase * discountRatio);
+        const slabTax = Math.round((adjustedBase * rate) / 100);
+        const cgst = isIntraState ? Math.floor(slabTax / 2) : 0;
+        const sgst = isIntraState ? slabTax - cgst : 0;
+        const igst = isIntraState ? 0 : slabTax;
+
+        return {
+          rate,
+          taxableValue: adjustedBase,
+          taxAmount: slabTax,
+          cgst,
+          sgst,
+          igst,
+        };
+      });
+
+    const netTaxableSubtotal = slabBreakdown.reduce((sum, s) => sum + s.taxableValue, 0);
+    const totalTax = slabBreakdown.reduce((sum, s) => sum + s.taxAmount, 0);
+    const totalCgst = slabBreakdown.reduce((sum, s) => sum + s.cgst, 0);
+    const totalSgst = slabBreakdown.reduce((sum, s) => sum + s.sgst, 0);
+    const totalIgst = slabBreakdown.reduce((sum, s) => sum + s.igst, 0);
+
+    const rawGrandTotal = netTaxableSubtotal + totalTax;
+    const finalRoundedGrandTotal = Math.round(rawGrandTotal);
+    const roundOff = Math.round((finalRoundedGrandTotal - rawGrandTotal) * 100) / 100;
+
+    const totalOverallSavings = Math.max(0, totalGrossMrp - finalRoundedGrandTotal);
+    const savingsPercent =
+      totalGrossMrp > 0 ? Math.round((totalOverallSavings / totalGrossMrp) * 100) : 0;
+
+    // Check if multiple distinct active tax rates exist
+    const distinctActiveRates = slabBreakdown.filter((s) => s.taxableValue > 0).map((s) => s.rate);
+    const isMultiRate = distinctActiveRates.length > 1;
 
     return {
       totalGrossMrp,
@@ -671,13 +866,19 @@ export function NewQuotationPage() {
       totalItemDiscounts,
       extraDiscountAmount,
       netTaxableSubtotal,
-      gstRateNum,
       totalTax,
-      grandTotal,
+      totalCgst,
+      totalSgst,
+      totalIgst,
+      slabBreakdown,
+      isMultiRate,
+      rawGrandTotal,
+      roundOff,
+      grandTotal: finalRoundedGrandTotal,
       totalOverallSavings,
       savingsPercent,
     };
-  }, [items, extraDiscountType, extraDiscountValue, gstOption, gstPercent]);
+  }, [items, extraDiscountType, extraDiscountValue, supplyType]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -702,8 +903,14 @@ export function NewQuotationPage() {
       discountAmount: calculations.totalItemDiscounts + calculations.extraDiscountAmount,
       status: "Sent",
       gstOption,
-      gstPercent,
+      supplyType,
+      netTaxableAmount: calculations.netTaxableSubtotal,
       taxAmount: calculations.totalTax,
+      cgstAmount: calculations.totalCgst,
+      sgstAmount: calculations.totalSgst,
+      igstAmount: calculations.totalIgst,
+      taxBreakdown: calculations.slabBreakdown,
+      roundOff: calculations.roundOff,
       terms,
       itemsList: items.map((item) => ({
         productId: item.productId,
@@ -716,6 +923,9 @@ export function NewQuotationPage() {
         discountAmount: Math.max(0, item.mrp - item.offerPrice),
         discountPercent: item.mrp > 0 ? Number((((item.mrp - item.offerPrice) / item.mrp) * 100).toFixed(2)) : 0,
         rate: item.offerPrice,
+        gstRate: item.gstRate ?? 0,
+        taxableAmount: item.taxableAmount,
+        taxAmount: item.taxAmount,
         total: item.total,
       })),
     };
@@ -732,6 +942,11 @@ export function NewQuotationPage() {
     toast.success(`Quotation ${newQuoteId} created successfully!`);
     router.navigate({ to: "/quotations/$id", params: { id: newQuoteId } });
   };
+
+  const canAddRow = useMemo(
+    () => items.length === 0 || items.every((i) => Boolean(i.productId || (i.product && i.product.trim() !== ""))),
+    [items]
+  );
 
   return (
     <AppShell>
@@ -752,11 +967,11 @@ export function NewQuotationPage() {
                   Create Quotation / Estimate
                 </h1>
                 <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[11px] font-bold">
-                  GST & Discount Enabled
+                  Itemized GST & Multi-Slab Enabled
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Generate formal sales estimates with itemized HSN codes, discounts, and tax computation.
+                Generate formal sales estimates with product-level GST rates, itemized HSN codes, and automatic CGST/SGST/IGST breakdown.
               </p>
             </div>
           </div>
@@ -1039,358 +1254,406 @@ export function NewQuotationPage() {
             </CardContent>
           </Card>
 
-          {/* Section 2: Items Table with HSN & Discount Support */}
+          {/* Section 2: Items Table with Product-Level GST & Discount Support */}
           <Card className="border shadow-sm">
-            <CardHeader className="bg-muted/40 border-b py-3 px-4">
+            <CardHeader className="bg-muted/40 border-b py-3 px-4 flex flex-row items-center justify-between">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <FileText className="h-4 w-4 text-primary" />
                 <span>Line Items & Pricing</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-4 space-y-4">
-              <div className="overflow-x-auto border rounded-lg shadow-sm">
-                <table className="w-full text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-muted/60 border-b text-left font-bold text-muted-foreground">
-                      <th className="p-3 w-12 text-center">#</th>
-                      <th className="p-3 min-w-[240px]">Product / Service Name</th>
-                      <th className="p-3 w-28 text-center">HSN / SAC</th>
-                      <th className="p-3 w-24 text-center">Qty</th>
-                      <th className="p-3 w-32 text-right">Unit MRP (₹)</th>
-                      <th className="p-3 w-44 text-center">Discount</th>
-                      <th className="p-3 w-32 text-right">Offer Price (₹)</th>
-                      <th className="p-3 w-36 text-right">Total (₹)</th>
-                      <th className="p-3 w-12 text-center"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {items.map((row, idx) => {
-                      const discountSaved = Math.max(0, row.mrp - row.offerPrice);
-                      const discountPct =
-                        row.mrp > 0 ? Math.round((discountSaved / row.mrp) * 100) : 0;
+              {/* Modern 2-Tier Modular Line Item Cards */}
+              <div className="space-y-3.5">
+                {items.map((row, idx) => {
+                  const discountSaved = Math.max(0, row.mrp - row.offerPrice);
+                  const hasProduct = Boolean(row.productId || (row.product && row.product.trim() !== ""));
 
-                      return (
-                        <tr key={idx} className="hover:bg-muted/20 transition-colors">
-                          <td className="p-3 text-center text-muted-foreground font-semibold">
-                            {idx + 1}
-                          </td>
+                  return (
+                    <div
+                      key={idx}
+                      className="p-3.5 sm:p-4 rounded-xl border bg-card/60 hover:bg-card hover:border-primary/40 hover:shadow-sm transition-all space-y-3 group"
+                    >
+                      {/* Top Tier: Product / Service Name (FULL WIDTH) + # Index + Remove Button */}
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex items-center justify-center h-8 w-8 rounded-lg bg-muted text-muted-foreground font-mono text-xs font-bold shrink-0 border shadow-2xs">
+                          #{idx + 1}
+                        </span>
 
-                          {/* Product Selection with Popover & In-Dropdown Search */}
-                          <td className="p-3">
-                            <ProductSelectCombobox
-                              value={row.productId}
-                              valueName={row.product}
-                              products={products}
-                              loading={loadingMasters}
-                              onSelect={(selectedProd) => {
-                                const newRow = calculateRowFromProduct(
-                                  selectedProd,
-                                  row.quantity,
-                                  selectedProd.hsn
-                                );
-                                handleUpdateItem(idx, newRow);
-                              }}
-                            />
-                          </td>
+                        <div className="flex-1 min-w-0">
+                          <ProductSelectCombobox
+                            value={row.productId}
+                            valueName={row.product}
+                            products={products}
+                            loading={loadingMasters}
+                            placeholder="Select or search product / service from catalog (Full Width)..."
+                            className="w-full text-xs font-semibold bg-background shadow-2xs"
+                            onSelect={async (selectedProd) => {
+                              const initialGst = selectedProd.gstRate;
+                              const newRow = calculateRowFromProduct(
+                                selectedProd,
+                                row.quantity,
+                                selectedProd.hsn,
+                                gstOption,
+                                initialGst
+                              );
+                              handleUpdateItem(idx, newRow);
 
-                          {/* HSN / SAC Code Display & Edit */}
-                          <td className="p-3">
-                            <Input
-                              type="text"
-                              placeholder="8421"
-                              value={extractSafeString(row.hsn as StringOrRecord, "8421")}
-                              onChange={(e) => handleUpdateItem(idx, { hsn: e.target.value })}
-                              className="h-9 font-mono text-center text-xs uppercase bg-background"
-                            />
-                          </td>
+                              // Query backend API to ensure the latest live GST slab is retrieved for this product
+                              if (selectedProd.id) {
+                                try {
+                                  const liveProd = await mastersService.getById("products", selectedProd.id);
+                                  if (liveProd) {
+                                    let apiGst: number | undefined = undefined;
+                                    if (liveProd.rate !== undefined && liveProd.rate !== null && !isNaN(Number(liveProd.rate))) {
+                                      apiGst = Number(liveProd.rate);
+                                    } else if (liveProd.gstRate !== undefined && liveProd.gstRate !== null && !isNaN(Number(liveProd.gstRate))) {
+                                      apiGst = Number(liveProd.gstRate);
+                                    } else if (liveProd.taxRate !== undefined && liveProd.taxRate !== null && !isNaN(Number(liveProd.taxRate))) {
+                                      apiGst = Number(liveProd.taxRate);
+                                    } else if (typeof liveProd.tax === "object" && liveProd.tax !== null && "rate" in liveProd.tax) {
+                                      apiGst = Number((liveProd.tax as { rate?: number }).rate);
+                                    } else if (liveProd.taxId && taxRateMapRef.current[liveProd.taxId] !== undefined) {
+                                      apiGst = taxRateMapRef.current[liveProd.taxId];
+                                    } else if (liveProd.taxId) {
+                                      try {
+                                        const liveTax = await mastersService.getById("taxes", liveProd.taxId);
+                                        if (liveTax && liveTax.rate !== undefined && !isNaN(Number(liveTax.rate))) {
+                                          apiGst = Number(liveTax.rate);
+                                          taxRateMapRef.current[liveProd.taxId] = apiGst;
+                                        }
+                                      } catch {
+                                        // fallback
+                                      }
+                                    }
 
-                          {/* Quantity */}
-                          <td className="p-3">
-                            <Input
+                                    if (apiGst !== undefined && apiGst !== initialGst) {
+                                      handleUpdateItem(idx, { gstRate: apiGst });
+                                    }
+                                  }
+                                } catch {
+                                  // Silently continue if network fails
+                                }
+                              }
+                            }}
+                          />
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoveItemRow(idx)}
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0 cursor-pointer transition-colors"
+                          title="Remove line item"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      {/* Bottom Tier: All Remaining Pricing, Quantity, Discount & Tax Fields */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 lg:grid-cols-12 gap-3 pt-2.5 border-t border-border/60 items-end">
+                        {/* 1. HSN / SAC Code (lg: 1 col) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-1 space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground block">
+                            HSN/SAC
+                          </label>
+                          <Input
+                            type="text"
+                            placeholder="8421"
+                            disabled={!hasProduct}
+                            value={extractSafeString(row.hsn as StringOrRecord, "")}
+                            onChange={(e) => handleUpdateItem(idx, { hsn: e.target.value })}
+                            className="h-9 font-mono text-center text-xs uppercase bg-background shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                          />
+                        </div>
+
+                        {/* 2. Quantity with Stepper (- 4 +) (lg: 2 cols) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground block text-center">
+                            Qty
+                          </label>
+                          <div
+                            className={cn(
+                              "h-9 w-full rounded-md border border-input bg-background flex items-center shadow-2xs overflow-hidden focus-within:ring-1 focus-within:ring-ring transition-opacity",
+                              !hasProduct && "opacity-50 pointer-events-none bg-muted/40 cursor-not-allowed"
+                            )}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateItem(idx, {
+                                  quantity: Math.max(1, (row.quantity || 1) - 1),
+                                })
+                              }
+                              disabled={!hasProduct || row.quantity <= 1}
+                              className="h-full w-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted active:bg-muted/80 disabled:opacity-30 disabled:pointer-events-none transition-colors border-r cursor-pointer shrink-0"
+                              title="Decrease quantity"
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <input
                               type="number"
                               min="1"
+                              disabled={!hasProduct}
                               value={row.quantity}
                               onChange={(e) =>
                                 handleUpdateItem(idx, {
                                   quantity: Math.max(1, parseInt(e.target.value, 10) || 1),
                                 })
                               }
-                              className="h-9 w-full text-center text-xs font-bold bg-background px-2"
+                              className="h-full w-full min-w-0 text-center text-xs font-black bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none px-1 disabled:cursor-not-allowed"
                             />
-                          </td>
-
-                          {/* Unit MRP / Standard Rate */}
-                          <td className="p-3">
-                            <Input
-                              type="number"
-                              min="0"
-                              value={row.mrp}
-                              onChange={(e) =>
-                                handleUpdateItem(idx, {
-                                  mrp: Math.max(0, parseFloat(e.target.value) || 0),
-                                })
-                              }
-                              className="h-9 text-right text-xs"
-                            />
-                          </td>
-
-                          {/* Discount Input & Controls */}
-                          <td className="p-3">
-                            <div className="space-y-1.5 min-w-[150px]">
-                              <div className="flex items-center gap-1.5">
-                                <Input
-                                  type="number"
-                                  min="0"
-                                  max={row.discountType === "percent" ? 100 : row.mrp}
-                                  value={row.discountValue || ""}
-                                  onChange={(e) =>
-                                    handleUpdateItem(idx, {
-                                      discountValue: Math.max(0, parseFloat(e.target.value) || 0),
-                                    })
-                                  }
-                                  className="h-9 text-right text-xs font-semibold flex-1"
-                                  placeholder="0"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateItem(idx, {
-                                      discountType: row.discountType === "percent" ? "amount" : "percent",
-                                    })
-                                  }
-                                  className="h-9 px-2.5 rounded-md border bg-muted text-xs font-bold text-foreground hover:bg-muted/80 transition-colors cursor-pointer shrink-0 shadow-sm"
-                                  title="Toggle Percentage (%) or Flat Rupee (₹)"
-                                >
-                                  {row.discountType === "percent" ? "%" : "₹"}
-                                </button>
-                              </div>
-
-                              {/* Discount Preset Badges & Live Savings Indicator */}
-                              <div className="flex items-center justify-between text-[10px] text-muted-foreground px-0.5">
-                                <div className="flex items-center gap-1">
-                                  {[5, 10, 15, 20].map((pct) => (
-                                    <button
-                                      key={pct}
-                                      type="button"
-                                      onClick={() => handleUpdateItem(idx, { discountType: "percent", discountValue: pct })}
-                                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                                        row.discountType === "percent" && row.discountValue === pct
-                                          ? "bg-primary text-primary-foreground font-bold"
-                                          : "bg-muted/70 hover:bg-primary/20 hover:text-primary"
-                                      }`}
-                                    >
-                                      {pct}%
-                                    </button>
-                                  ))}
-                                </div>
-                                {discountSaved > 0 && (
-                                  <span className="text-emerald-600 font-bold ml-1 whitespace-nowrap">
-                                    -₹{discountSaved.toLocaleString("en-IN")}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* Offer / Net Price */}
-                          <td className="p-3">
-                            <Input
-                              type="number"
-                              min="0"
-                              value={row.offerPrice}
-                              onChange={(e) =>
-                                handleUpdateItem(idx, {
-                                  offerPrice: Math.max(0, parseFloat(e.target.value) || 0),
-                                })
-                              }
-                              className="h-9 text-right text-xs font-bold text-foreground bg-background"
-                            />
-                          </td>
-
-                          {/* Line Total */}
-                          <td className="p-3 text-right font-black text-slate-900 dark:text-slate-100">
-                            ₹ {row.total.toLocaleString("en-IN")}
-                          </td>
-
-                          {/* Delete Item */}
-                          <td className="p-3 text-center">
-                            <Button
+                            <button
                               type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleRemoveItemRow(idx)}
-                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                              aria-label="Remove item"
+                              onClick={() =>
+                                handleUpdateItem(idx, {
+                                  quantity: (row.quantity || 1) + 1,
+                                })
+                              }
+                              disabled={!hasProduct}
+                              className="h-full w-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted active:bg-muted/80 disabled:opacity-30 disabled:pointer-events-none transition-colors border-l cursor-pointer shrink-0"
+                              title="Increase quantity"
+                              aria-label="Increase quantity"
                             >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 3. Unit MRP (lg: 3 cols) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground block text-right">
+                            Unit MRP (₹)
+                          </label>
+                          <Input
+                            type="number"
+                            min="0"
+                            disabled={!hasProduct}
+                            placeholder="0"
+                            value={hasProduct ? (row.mrp || 0) : ""}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, {
+                                mrp: Math.max(0, parseFloat(e.target.value) || 0),
+                              })
+                            }
+                            className="h-9 text-right text-xs bg-background shadow-2xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                          />
+                        </div>
+
+                        {/* 4. Discount (lg: 2 cols) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-muted-foreground">Discount</span>
+                            {hasProduct && discountSaved > 0 && (
+                              <span className="text-emerald-600 font-bold text-[10px]">
+                                -₹{discountSaved.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Input
+                              type="number"
+                              min="0"
+                              max={row.discountType === "percent" ? 100 : row.mrp}
+                              disabled={!hasProduct}
+                              placeholder="0"
+                              value={hasProduct ? (row.discountValue || "") : ""}
+                              onChange={(e) =>
+                                handleUpdateItem(idx, {
+                                  discountValue: Math.max(0, parseFloat(e.target.value) || 0),
+                                })
+                              }
+                              className="h-9 text-right text-xs font-semibold flex-1 bg-background shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                            />
+                            <button
+                              type="button"
+                              disabled={!hasProduct}
+                              onClick={() =>
+                                handleUpdateItem(idx, {
+                                  discountType: row.discountType === "percent" ? "amount" : "percent",
+                                })
+                              }
+                              className="h-9 px-2 rounded-md border bg-muted text-xs font-bold text-foreground hover:bg-muted/80 transition-colors cursor-pointer shrink-0 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                              title="Toggle Percentage (%) or Flat Rupee (₹)"
+                            >
+                              {row.discountType === "percent" ? "%" : "₹"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 5. GST Slab & Live Tax (lg: 2 cols) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-muted-foreground">GST Slab</span>
+                            {hasProduct && row.taxAmount > 0 && (
+                              <span className="text-primary font-bold text-[10px]">
+                                +₹{row.taxAmount.toLocaleString("en-IN")} tax
+                              </span>
+                            )}
+                          </div>
+                          <select
+                            disabled={!hasProduct}
+                            value={hasProduct && row.gstRate !== undefined ? row.gstRate : ""}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, {
+                                gstRate: e.target.value === "" ? undefined : parseFloat(e.target.value) || 0,
+                              })
+                            }
+                            className={cn(
+                              "h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs font-bold shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40",
+                              (!hasProduct || row.gstRate === undefined) && "text-muted-foreground font-normal"
+                            )}
+                          >
+                            <option value="">
+                              {loadingMasters ? "Loading GST Slabs..." : "Select GST Slab..."}
+                            </option>
+                            {taxOptions.map((opt) => (
+                              <option key={opt.id || opt.rate} value={opt.rate}>
+                                {opt.label}
+                              </option>
+                            ))}
+                            {row.gstRate !== undefined && !taxOptions.some((o) => o.rate === row.gstRate) && (
+                              <option value={row.gstRate}>{row.gstRate}% GST (Custom)</option>
+                            )}
+                          </select>
+                        </div>
+
+                        {/* 6. Line Total (lg: 2 cols) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 flex flex-col justify-end text-right pb-1">
+                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                            Line Total
+                          </span>
+                          <span className="text-base font-black text-primary tracking-tight block">
+                            ₹ {row.total.toLocaleString("en-IN")}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground font-mono block">
+                            Base: ₹{Math.round(row.taxableAmount).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* Add Row Button */}
-              <div className="flex items-center justify-between pt-1">
+              {/* Add Row Button & Quick Slabs Bar */}
+              <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={!canAddRow}
                   onClick={handleAddItemRow}
-                  className="gap-1.5 font-bold text-xs"
+                  className="gap-1.5 font-bold text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  title={!canAddRow ? "Please select a product first before adding another row" : "Add Product / Spare Row"}
                 >
                   <Plus className="h-4 w-4" />
                   Add Product / Spare Row
                 </Button>
 
-                <div className="text-xs text-muted-foreground">
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span>{items.length} {items.length === 1 ? "item" : "items"} in quotation</span>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          {/* Section 3: Tax Options, Discounts & Summary */}
+          {/* Section 3: Discounts & Summary */}
           <Card className="border shadow-sm">
-            <CardHeader className="bg-muted/40 border-b py-3 px-4">
+            <CardHeader className="bg-muted/40 border-b py-3 px-4 flex flex-row items-center justify-between">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <Percent className="h-4 w-4 text-primary" />
-                <span>Tax Options & Summary Calculations</span>
+                <span>Discounts & Summary Calculations</span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-4 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                {/* Left: GST select & inputs */}
-                <div className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-foreground block">
-                      GST Tax Configuration
-                    </label>
-                    <div className="flex rounded-md border p-0.5 bg-muted/40 text-xs w-52">
-                      <button
-                        type="button"
-                        onClick={() => setGstOption("Included")}
-                        className={`flex-1 py-1.5 rounded-sm cursor-pointer transition-all text-center font-bold ${
-                          gstOption === "Included"
-                            ? "bg-white dark:bg-card text-foreground shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Included GST
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGstOption("Excluded")}
-                        className={`flex-1 py-1.5 rounded-sm cursor-pointer transition-all text-center font-bold ${
-                          gstOption === "Excluded"
-                            ? "bg-white dark:bg-card text-foreground shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Excluded GST
-                      </button>
-                    </div>
-                  </div>
-
-                  {gstOption === "Excluded" && (
-                    <Field label="GST Rate Percentage (%)">
-                      <div className="flex items-center gap-2">
-                        <Input
-                          type="number"
-                          placeholder="18"
-                          value={gstPercent}
-                          onChange={(e) => setGstPercent(e.target.value)}
-                          className="w-24 text-xs h-9"
-                        />
-                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                          {["5", "12", "18", "28"].map((rate) => (
-                            <button
-                              key={rate}
-                              type="button"
-                              onClick={() => setGstPercent(rate)}
-                              className={`px-2 py-1 rounded border text-xs font-semibold ${
-                                gstPercent === rate ? "bg-primary text-primary-foreground" : "bg-background hover:bg-muted"
-                              }`}
-                            >
-                              {rate}%
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </Field>
-                  )}
-
+            <CardContent className="p-4 space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left (7 cols): Controls & Configuration */}
+                <div className="lg:col-span-7 space-y-5">
                   {/* Additional Quote-Level Discount */}
-                  <div className="p-3.5 rounded-lg border bg-muted/20 space-y-2">
+                  <div className="p-4 rounded-xl border bg-muted/20 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                         <BadgePercent className="h-4 w-4 text-emerald-600" />
-                        <span>Additional Quotation Discount (Optional)</span>
+                        <span>Additional Overall Quotation Discount (Optional)</span>
                       </label>
-                      <div className="flex items-center rounded border bg-background text-[11px]">
+                      <div className="flex items-center rounded-md border bg-background p-0.5 text-[11px] shadow-2xs">
                         <button
                           type="button"
                           onClick={() => setExtraDiscountType("amount")}
-                          className={`px-2 py-0.5 font-bold ${
-                            extraDiscountType === "amount" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-                          }`}
+                          className={cn(
+                            "px-2.5 py-0.5 rounded font-bold transition-colors cursor-pointer",
+                            extraDiscountType === "amount"
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
                         >
-                          ₹ Flat
+                          ₹ Flat Amount
                         </button>
                         <button
                           type="button"
                           onClick={() => setExtraDiscountType("percent")}
-                          className={`px-2 py-0.5 font-bold ${
-                            extraDiscountType === "percent" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-                          }`}
+                          className={cn(
+                            "px-2.5 py-0.5 rounded font-bold transition-colors cursor-pointer",
+                            extraDiscountType === "percent"
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
                         >
-                          % Pct
+                          % Percentage
                         </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+
+                    <div className="flex items-center gap-3">
                       <Input
                         type="number"
                         min="0"
                         placeholder="0"
                         value={extraDiscountValue || ""}
-                        onChange={(e) => setExtraDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))}
-                        className="h-9 text-xs"
+                        onChange={(e) =>
+                          setExtraDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))
+                        }
+                        className="h-9 text-xs font-semibold bg-background"
                       />
                       {calculations.extraDiscountAmount > 0 && (
-                        <span className="text-xs text-emerald-600 font-bold shrink-0">
-                          - ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")}
-                        </span>
+                        <div className="text-xs text-emerald-600 font-bold shrink-0 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-md border border-emerald-200">
+                          - ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")} discount
+                        </div>
                       )}
                     </div>
+                    <p className="text-[10px] text-muted-foreground">
+                      Quotation discount is distributed proportionally across item taxable bases before GST calculation.
+                    </p>
                   </div>
 
+                  {/* Notes / Terms */}
                   <Field label="Quotation Notes / Terms & Conditions">
                     <Textarea
                       placeholder="Terms of payment, dispatch, warranty rules..."
                       value={terms}
                       onChange={(e) => setTerms(e.target.value)}
                       rows={3}
-                      className="text-xs leading-relaxed"
+                      className="text-xs leading-relaxed font-sans bg-background"
                     />
                   </Field>
                 </div>
 
-                {/* Right: Calculations Summary Box */}
-                <div className="border rounded-xl p-5 bg-card space-y-3.5 shadow-sm">
-                  <div className="flex items-center justify-between border-b pb-2">
+                {/* Right (5 cols): Modern High-Contrast Financial Summary Box */}
+                <div className="lg:col-span-5 border rounded-2xl p-5 bg-card space-y-4 shadow-md sticky top-4">
+                  <div className="flex items-center justify-between border-b pb-3">
                     <span className="text-xs uppercase font-extrabold text-foreground tracking-wider flex items-center gap-1.5">
                       <Calculator className="h-4 w-4 text-primary" />
-                      Summary Details
+                      Financial Summary
                     </span>
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {gstOption === "Included" ? "Tax Included" : `GST ${gstPercent}%`}
+                    <Badge variant="outline" className="font-mono text-[10px] bg-primary/10 text-primary border-primary/20">
+                      GST Breakdown
                     </Badge>
                   </div>
 
-                  {/* List Price (Gross Total) */}
+                  {/* Gross MRP */}
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-muted-foreground">List Price / Gross Total</span>
                     <span className="font-medium text-foreground">
@@ -1398,61 +1661,108 @@ export function NewQuotationPage() {
                     </span>
                   </div>
 
-                  {/* Line Item Discounts */}
+                  {/* Item Discounts */}
                   {calculations.totalItemDiscounts > 0 && (
-                    <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2 border-l-2 border-emerald-500">
-                      <span>Total Item Discounts</span>
+                    <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2.5 border-l-2 border-emerald-500">
+                      <span>Item-Level Discounts</span>
                       <span>- ₹ {calculations.totalItemDiscounts.toLocaleString("en-IN")}</span>
                     </div>
                   )}
 
                   {/* Extra Quote Discount */}
                   {calculations.extraDiscountAmount > 0 && (
-                    <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2 border-l-2 border-emerald-500">
-                      <span>Additional Quote Discount</span>
+                    <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2.5 border-l-2 border-emerald-500">
+                      <span>Quotation Discount</span>
                       <span>- ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")}</span>
                     </div>
                   )}
 
                   {/* Net Taxable Subtotal */}
-                  <div className="flex justify-between items-center text-xs pt-1 border-t">
+                  <div className="flex justify-between items-center text-xs pt-2 border-t">
                     <span className="text-muted-foreground font-semibold">Net Taxable Subtotal</span>
                     <span className="font-bold text-foreground">
                       ₹ {calculations.netTaxableSubtotal.toLocaleString("en-IN")}
                     </span>
                   </div>
 
-                  {/* GST Taxes */}
-                  {gstOption === "Excluded" && (
-                    <>
-                      <div className="flex justify-between items-center text-xs text-muted-foreground pl-2">
-                        <span>CGST @ {(Number(gstPercent) || 18) / 2}%</span>
-                        <span>₹ {Math.floor(calculations.totalTax / 2).toLocaleString("en-IN")}</span>
-                      </div>
-                      <div className="flex justify-between items-center text-xs text-muted-foreground pl-2">
-                        <span>SGST @ {(Number(gstPercent) || 18) / 2}%</span>
-                        <span>
-                          ₹ {(calculations.totalTax - Math.floor(calculations.totalTax / 2)).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                    </>
+                  {/* GST Tax Slabs Breakdown Box */}
+                  <div className="rounded-xl border bg-muted/30 p-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between font-bold text-[11px] text-muted-foreground uppercase tracking-wider">
+                      <span>GST Tax Breakdown</span>
+                      <span className="font-mono">
+                        {supplyType === "intra" ? "CGST + SGST" : "IGST"}
+                      </span>
+                    </div>
+
+                    {calculations.slabBreakdown.map((slab) => {
+                      if (slab.taxableValue <= 0) return null;
+                      return (
+                        <div
+                          key={slab.rate}
+                          className="flex justify-between items-center text-[11px] py-1 border-b border-border/40 last:border-0"
+                        >
+                          <div className="space-y-0.5">
+                            <span className="font-bold text-foreground">
+                              GST @ {slab.rate}%
+                            </span>
+                            <span className="text-[10px] text-muted-foreground block font-mono">
+                              on ₹{slab.taxableValue.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+
+                          <div className="text-right">
+                            <span className="font-bold text-foreground">
+                              ₹ {slab.taxAmount.toLocaleString("en-IN")}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground block font-mono">
+                              {supplyType === "intra"
+                                ? `₹${slab.cgst} + ₹${slab.sgst}`
+                                : `₹${slab.igst} IGST`}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    <div className="pt-1.5 border-t border-border flex justify-between items-center font-bold text-xs">
+                      <span className="text-foreground">Total Taxes</span>
+                      <span className="text-primary font-black">
+                        ₹ {calculations.totalTax.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Round Off if applicable */}
+                  {calculations.roundOff !== 0 && (
+                    <div className="flex justify-between items-center text-[11px] text-muted-foreground">
+                      <span>Round Off</span>
+                      <span className="font-mono">
+                        {calculations.roundOff > 0 ? `+₹${calculations.roundOff}` : `-₹${Math.abs(calculations.roundOff)}`}
+                      </span>
+                    </div>
                   )}
 
                   {/* Grand Total */}
-                  <div className="flex justify-between items-center text-sm pt-2.5 border-t-2 font-black text-foreground">
-                    <span>Grand Total</span>
-                    <span className="text-primary text-lg">
+                  <div className="flex justify-between items-center pt-2 border-t-2 font-black text-foreground">
+                    <div className="space-y-0.5">
+                      <span className="text-sm block">Grand Total</span>
+                      <span className="text-[10px] font-normal text-muted-foreground">
+                        (Net + GST Included)
+                      </span>
+                    </div>
+                    <span className="text-2xl font-black text-primary tracking-tight">
                       ₹ {calculations.grandTotal.toLocaleString("en-IN")}
                     </span>
                   </div>
 
                   {/* Total Savings Banner */}
                   {calculations.totalOverallSavings > 0 && (
-                    <div className="mt-2 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex items-center justify-between">
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex items-center justify-between shadow-2xs">
                       <span className="flex items-center gap-1.5 font-bold">
-                        <Sparkles className="h-3.5 w-3.5" /> Client Savings
+                        <Sparkles className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <span>Total Client Savings</span>
                       </span>
-                      <span className="font-black">
+                      <span className="font-black text-sm">
                         ₹ {calculations.totalOverallSavings.toLocaleString("en-IN")} ({calculations.savingsPercent}%)
                       </span>
                     </div>
