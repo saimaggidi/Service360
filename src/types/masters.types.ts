@@ -426,3 +426,20 @@ export interface MasterQueryParams {
   search?: string;
   isActive?: boolean;
 }
+
+export interface MasterOptionItem {
+  id?: string;
+  _id?: string;
+  leadStatusId?: string;
+  leadSourceId?: string;
+  productCategoryId?: string;
+  productId?: string;
+  code?: string;
+  name?: string;
+  label?: string;
+  value?: string;
+  color?: string | null;
+  isDefault?: boolean | null;
+  isActive?: boolean | null;
+  [key: string]: MasterFieldValue;
+}

@@ -1,0 +1,543 @@
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Field } from "@/components/data-primitives";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ProductSelectCombobox } from "@/components/shared/catalog";
+import { leadService } from "../services/lead.service";
+import { mastersService } from "@/features/masters/services/masters.service";
+import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
+import type { MasterLookupItem } from "../hooks/useLeads";
+import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
+import { toSafeDate } from "@/lib/date-utils";
+import { toast } from "sonner";
+import { Check, Loader2, UserPlus } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export interface LeadFormDrawerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSuccess?: (createdLead?: LeadApiItem) => void;
+  onSave?: (input: CreateLeadInput) => Promise<LeadApiItem | void> | void;
+  sources?: MasterLookupItem[];
+  statuses?: MasterLookupItem[];
+  products?: MasterLookupItem[];
+  defaultSource?: MasterLookupItem | null;
+  defaultStatus?: MasterLookupItem | null;
+}
+
+export function LeadFormDrawer({
+  open,
+  onOpenChange,
+  onSuccess,
+  onSave,
+  sources: sourcesProp,
+  statuses: statusesProp,
+  products: productsProp,
+  defaultSource: defaultSourceProp,
+  defaultStatus: defaultStatusProp,
+}: LeadFormDrawerProps) {
+  // Form fields
+  const [formName, setFormName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formAddress, setFormAddress] = useState("");
+  const [formSourceId, setFormSourceId] = useState<string>("");
+  const [formRefName, setFormRefName] = useState("");
+  const [formRefPhone, setFormRefPhone] = useState("");
+  const [formStatusId, setFormStatusId] = useState<string>("");
+  const [formProductIds, setFormProductIds] = useState<string[]>([]);
+  const [formEstimatedValue, setFormEstimatedValue] = useState<string>("");
+  const [formFollowUp, setFormFollowUp] = useState<string>("");
+  const [formNote, setFormNote] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Master Lookup Options (Sources, Statuses, Products)
+  const [sources, setSources] = useState<MasterLookupItem[]>(sourcesProp || []);
+  const [statuses, setStatuses] = useState<MasterLookupItem[]>(statusesProp || []);
+  const [products, setProducts] = useState<MasterLookupItem[]>(productsProp || []);
+  const [loadingMasters, setLoadingMasters] = useState(false);
+
+  // Sync props to state if provided
+  useEffect(() => {
+    if (sourcesProp && sourcesProp.length > 0) setSources(sourcesProp);
+  }, [sourcesProp]);
+
+  useEffect(() => {
+    if (statusesProp && statusesProp.length > 0) setStatuses(statusesProp);
+  }, [statusesProp]);
+
+  useEffect(() => {
+    if (productsProp && productsProp.length > 0) setProducts(productsProp);
+  }, [productsProp]);
+
+  // Load masters on demand if drawer is opened without preloaded options
+  const fetchMastersIfNeeded = useCallback(async () => {
+    if (sources.length > 0 && statuses.length > 0 && products.length > 0) return;
+    try {
+      setLoadingMasters(true);
+      const [sourcesRes, statusesRes, productsRes] = await Promise.allSettled([
+        mastersService.list("lead-sources", { limit: 100, isActive: true }),
+        mastersService.getOptions("lead-statuses"),
+        mastersService.list("products", { limit: 100, isActive: true }),
+      ]);
+
+      const extractRecords = (res: MasterListResult | MasterRecord[]): MasterRecord[] => {
+        if (Array.isArray(res)) return res;
+        if (res && Array.isArray(res.data)) return res.data;
+        return [];
+      };
+
+      const extractOptionRecords = (
+        res: MasterOptionItem[] | { data?: MasterOptionItem[] } | MasterListResult | MasterRecord[]
+      ): MasterOptionItem[] => {
+        if (Array.isArray(res)) return res as MasterOptionItem[];
+        if (res && "data" in res && Array.isArray(res.data)) return res.data as MasterOptionItem[];
+        return [];
+      };
+
+      if (sourcesRes.status === "fulfilled") {
+        const raw = extractRecords(sourcesRes.value);
+        const mapped = raw.map((r) => ({
+          id: String(r.leadSourceId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || r.sourceName || r.leadSourceName || r.code || ""),
+          code: typeof r.code === "string" ? r.code : undefined,
+          color: typeof r.color === "string" ? r.color : undefined,
+          isDefault: Boolean(r.isDefault ?? r.default ?? false),
+        }));
+        if (mapped.length > 0) setSources(mapped);
+      }
+
+      if (statusesRes.status === "fulfilled") {
+        const raw = extractOptionRecords(statusesRes.value);
+        const mapped = raw.map((r) => ({
+          id: String(r.leadStatusId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
+          code: typeof r.code === "string" ? r.code : undefined,
+          color: typeof r.color === "string" ? r.color : undefined,
+          isDefault: Boolean(r.isDefault ?? r.default ?? false),
+        }));
+        if (mapped.length > 0) setStatuses(mapped);
+      }
+
+      if (productsRes.status === "fulfilled") {
+        const raw = extractRecords(productsRes.value);
+        const mapped = raw.map((r) => ({
+          id: String(r.productId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || r.productName || r.code || ""),
+          code: typeof r.code === "string" ? r.code : undefined,
+          mrp: Number(r.mrp || r.price || r.sellPrice || 0),
+          price: Number(r.sellPrice || r.price || 0),
+        }));
+        if (mapped.length > 0) setProducts(mapped);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn("[LeadFormDrawer] Failed to fetch master options:", message);
+    } finally {
+      setLoadingMasters(false);
+    }
+  }, [sources.length, statuses.length, products.length]);
+
+  useEffect(() => {
+    if (open) {
+      fetchMastersIfNeeded();
+    }
+  }, [open, fetchMastersIfNeeded]);
+
+  // Default source and status
+  const defaultSource = useMemo(() => {
+    return defaultSourceProp || sources.find((s) => s.isDefault) || sources[0] || null;
+  }, [defaultSourceProp, sources]);
+
+  const defaultStatus = useMemo(() => {
+    return defaultStatusProp || statuses.find((st) => st.isDefault) || statuses[0] || null;
+  }, [defaultStatusProp, statuses]);
+
+  const selectedSourceId = formSourceId || defaultSource?.id || "";
+  const selectedStatusId = formStatusId || defaultStatus?.id || "";
+
+  // Reset form helper
+  const resetForm = useCallback(() => {
+    setFormName("");
+    setFormPhone("");
+    setFormEmail("");
+    setFormAddress("");
+    setFormSourceId("");
+    setFormRefName("");
+    setFormRefPhone("");
+    setFormStatusId("");
+    setFormProductIds([]);
+    setFormEstimatedValue("");
+    setFormFollowUp("");
+    setFormNote("");
+  }, []);
+
+  // Reset when drawer closes
+  useEffect(() => {
+    if (!open) {
+      resetForm();
+    }
+  }, [open, resetForm]);
+
+  // Dynamic Catalog MRP calculation
+  const calculatedCatalogMrp = useMemo(() => {
+    return formProductIds.reduce((sum, pId) => {
+      const found = products.find((p) => p.id === pId);
+      return sum + (found?.mrp || found?.price || 0);
+    }, 0);
+  }, [formProductIds, products]);
+
+  // Product selection change handler
+  const handleProductSelectionChange = (newIds: string[]) => {
+    setFormProductIds(newIds);
+    const newMrp = newIds.reduce((sum, pId) => {
+      const found = products.find((p) => p.id === pId);
+      return sum + (found?.mrp || found?.price || 0);
+    }, 0);
+    setFormEstimatedValue(String(newMrp));
+  };
+
+  // Check if selected source is Reference Person
+  const isReferencePersonSource = useMemo(() => {
+    const selected = sources.find((s) => s.id === selectedSourceId);
+    return selected?.name?.toLowerCase().includes("reference") ?? false;
+  }, [selectedSourceId, sources]);
+
+  // Submit Handler
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+
+    if (!formName.trim()) {
+      toast.error("Customer Name is required");
+      return;
+    }
+    if (!formPhone.trim()) {
+      toast.error("Phone number is required");
+      return;
+    }
+    if (!formAddress.trim()) {
+      toast.error("Address / Location is required");
+      return;
+    }
+
+    if (isReferencePersonSource && (!formRefName.trim() || !formRefPhone.trim())) {
+      toast.error("Referrer Name and Phone are required when Source is Reference Person");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const nextFollowUpTimestamp = formFollowUp
+        ? toSafeDate(formFollowUp)?.getTime()
+        : undefined;
+
+      const finalEstimatedValue = formEstimatedValue && !isNaN(Number(formEstimatedValue))
+        ? Number(formEstimatedValue)
+        : calculatedCatalogMrp;
+
+      const productsPayload = formProductIds.map((pId) => ({
+        productId: pId,
+        quantity: 1,
+      }));
+
+      const payload: CreateLeadInput = {
+        customerName: formName.trim(),
+        phone: formPhone.trim(),
+        email: formEmail.trim() || undefined,
+        address: formAddress.trim(),
+        leadSourceId: selectedSourceId || undefined,
+        referrerName: formRefName.trim() || undefined,
+        referrerPhone: formRefPhone.trim() || undefined,
+        leadStatusId: selectedStatusId || undefined,
+        products: productsPayload.length > 0 ? productsPayload : undefined,
+        estimatedValue: finalEstimatedValue,
+        nextFollowUpAt: nextFollowUpTimestamp,
+        initialNote: formNote.trim() || undefined,
+      };
+
+      if (onSave) {
+        await onSave(payload);
+      } else {
+        const created = await leadService.createLead(payload);
+        toast.success("Lead created successfully!");
+        onSuccess?.(created);
+      }
+
+      resetForm();
+      onOpenChange(false);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to create lead";
+      toast.error(message);
+      console.error("[LeadFormDrawer] Create lead failed:", err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full sm:max-w-lg md:max-w-xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l shadow-2xl">
+        {/* Sticky Header with Actions */}
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <UserPlus className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-foreground">Add New Lead</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Register a new customer inquiry and follow-up timeline.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={isSubmitting}
+              className="cursor-pointer h-8 text-xs font-medium"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => handleSubmit()}
+              disabled={isSubmitting}
+              className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs h-8 text-xs px-3.5"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Save Lead
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* Clean, Uniform Form Body */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 flex-1 overflow-y-auto">
+          {/* Customer Name */}
+          <Field label="Customer Name" required>
+            <Input
+              placeholder="e.g. Rajesh Sharma"
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              className="h-10 bg-background text-sm font-normal"
+              required
+            />
+          </Field>
+
+          {/* Phone & Email */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Phone Number" required>
+              <Input
+                placeholder="10-digit mobile number"
+                value={formPhone}
+                onChange={(e) => setFormPhone(e.target.value)}
+                className="h-10 bg-background text-sm font-normal"
+                required
+              />
+            </Field>
+
+            <Field label="Email Address">
+              <Input
+                type="email"
+                placeholder="customer@example.com"
+                value={formEmail}
+                onChange={(e) => setFormEmail(e.target.value)}
+                className="h-10 bg-background text-sm font-normal"
+              />
+            </Field>
+          </div>
+
+          {/* Lead Source & Lead Status */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Lead Source" required>
+              <Select value={selectedSourceId} onValueChange={setFormSourceId}>
+                <SelectTrigger className="h-10 bg-background text-sm font-normal">
+                  <SelectValue placeholder={loadingMasters ? "Loading sources..." : "Select Source"} />
+                </SelectTrigger>
+                <SelectContent className="max-h-56">
+                  {sources.map((s) => (
+                    <SelectItem key={s.id} value={s.id} className="cursor-pointer text-sm">
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Field label="Lead Status" required>
+              <Select value={selectedStatusId} onValueChange={setFormStatusId}>
+                <SelectTrigger className="h-10 bg-background text-sm font-normal">
+                  <SelectValue placeholder={loadingMasters ? "Loading statuses..." : "Select Status"} />
+                </SelectTrigger>
+                <SelectContent className="max-h-56">
+                  {statuses.map((st) => (
+                    <SelectItem key={st.id} value={st.id} className="cursor-pointer text-sm">
+                      <div className="flex items-center gap-2">
+                        {st.color && (
+                          <span
+                            className="h-2 w-2 rounded-full shrink-0"
+                            style={{ backgroundColor: st.color }}
+                          />
+                        )}
+                        <span>{st.name}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+
+          {/* Conditional Referrer Inputs if Source is Reference Person */}
+          {isReferencePersonSource && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border p-3.5 rounded-xl bg-muted/40 animate-in fade-in slide-in-from-top-2 duration-200">
+              <Field label="Referrer Name" required>
+                <Input
+                  placeholder="Enter referrer name"
+                  value={formRefName}
+                  onChange={(e) => setFormRefName(e.target.value)}
+                  className="h-10 bg-background text-sm font-normal"
+                  required
+                />
+              </Field>
+              <Field label="Referrer Phone" required>
+                <Input
+                  placeholder="Enter referrer phone"
+                  value={formRefPhone}
+                  onChange={(e) => setFormRefPhone(e.target.value)}
+                  className="h-10 bg-background text-sm font-normal"
+                  required
+                />
+              </Field>
+            </div>
+          )}
+
+          {/* Address / Location */}
+          <Field label="Address / Location" required>
+            <Input
+              placeholder="Door no, street, locality, city"
+              value={formAddress}
+              onChange={(e) => setFormAddress(e.target.value)}
+              className="h-10 bg-background text-sm font-normal"
+              required
+            />
+          </Field>
+
+          {/* Product Interest & Next Follow-up Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Product Interest">
+              <ProductSelectCombobox
+                multiple
+                values={formProductIds}
+                products={products}
+                onChangeMultiple={(ids) => handleProductSelectionChange(ids)}
+                placeholder="Select Products"
+                className="h-10 text-sm bg-background"
+              />
+            </Field>
+
+            <Field label="Next Follow-up Date">
+              <Input
+                type="date"
+                value={formFollowUp}
+                onChange={(e) => setFormFollowUp(e.target.value)}
+                className="h-10 bg-background text-sm font-normal"
+              />
+            </Field>
+          </div>
+
+          {/* Commercial Valuation Box */}
+          <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Catalog Total MRP
+                </span>
+                <div className="text-base font-bold text-foreground">
+                  ₹{calculatedCatalogMrp.toLocaleString("en-IN")}
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  {formProductIds.length} Product{formProductIds.length === 1 ? "" : "s"} Selected
+                </span>
+              </div>
+            </div>
+
+            <Field label="Estimated Deal Value (Customer Budget / Target ₹)">
+              <div className="space-y-2">
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
+                    ₹
+                  </span>
+                  <Input
+                    type="number"
+                    value={formEstimatedValue}
+                    onChange={(e) => setFormEstimatedValue(e.target.value)}
+                    placeholder="Enter target deal value"
+                    className="pl-7 h-10 font-bold text-emerald-600 dark:text-emerald-400 text-sm bg-background"
+                  />
+                </div>
+
+                {/* Quick Presets */}
+                {calculatedCatalogMrp > 0 && (
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground mr-0.5">Presets:</span>
+                    {[
+                      { label: "0% MRP", factor: 1 },
+                      { label: "-5%", factor: 0.95 },
+                      { label: "-10%", factor: 0.9 },
+                      { label: "-15%", factor: 0.85 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setFormEstimatedValue(String(Math.round(calculatedCatalogMrp * preset.factor)))}
+                        className="rounded border border-border/60 bg-background hover:bg-accent px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Field>
+          </div>
+
+          {/* Initial Note / Remarks */}
+          <Field label="Initial Note / Remarks">
+            <Textarea
+              placeholder="Enter customer requirements, inquiry notes, or special instructions..."
+              value={formNote}
+              onChange={(e) => setFormNote(e.target.value)}
+              rows={3}
+              className="resize-none text-sm bg-background leading-relaxed"
+            />
+          </Field>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}

@@ -11,6 +11,7 @@ import type {
   UpdateMasterInput,
   MasterAuditRecord,
   MasterQueryParams,
+  MasterOptionItem,
 } from "@/types/masters.types";
 
 export interface MasterRow {
@@ -796,6 +797,22 @@ class MastersService {
     }
 
     return promise;
+  }
+
+  /**
+   * GET /api/masters/{resource}/options
+   * Fetches lightweight, unpaginated dropdown options for a master resource
+   */
+  public async getOptions(
+    resource: MasterResourceKey | string,
+    params?: { search?: string; isActive?: boolean },
+    options?: { signal?: AbortSignal }
+  ): Promise<MasterOptionItem[]> {
+    return apiClient.get<MasterOptionItem[]>(
+      `/api/masters/${resource}/options`,
+      params,
+      options
+    );
   }
 
   /**

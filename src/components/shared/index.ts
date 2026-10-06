@@ -17,6 +17,7 @@ export {
 
 export { PageHeader } from "./PageHeader";
 export { ConfirmDialog } from "./ConfirmDialog";
+export { BalanceDueModal, type BalanceDueModalProps, type BalanceDueConfirmData } from "./BalanceDueModal";
 export { PermissionGuard } from "./PermissionGuard";
 export {
   FilterExpandablePanel,
