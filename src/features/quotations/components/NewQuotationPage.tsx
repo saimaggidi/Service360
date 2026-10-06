@@ -38,12 +38,15 @@ import {
   MapPin,
   RefreshCw,
   ClipboardList,
+  Loader2,
 } from "lucide-react";
 import { useCustomers } from "@/features/customers/hooks/useCustomers";
 import type { Customer } from "@/types/customer.types";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterListResult } from "@/types/masters.types";
-import { formatDateISO } from "@/lib/date-utils";
+import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
+import { quotationService } from "../services/quotation.service";
+import type { CreateQuotationInput, QuotationItemInput } from "@/types/quotation.types";
+import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 
 import {
@@ -79,6 +82,7 @@ export interface ItemRow {
   discountValue: number;
   offerPrice: number;
   gstRate?: number;       // e.g. undefined (unselected), 0, 5, 12, 18, 28
+  taxId?: string | null;
   taxableAmount: number; // Base taxable subtotal for line item
   taxAmount: number;     // Calculated GST for line item
   total: number;         // Line total (taxable + tax in Excluded mode; inclusive in Included mode)
@@ -152,6 +156,7 @@ export function calculateRowFromProduct(
     hsn?: string;
     category?: string;
     gstRate?: number;
+    taxId?: string;
   },
   quantity = 1,
   currentHsn?: string,
@@ -217,6 +222,7 @@ export function calculateRowFromProduct(
     discountValue,
     offerPrice,
     gstRate,
+    taxId: prod.taxId || null,
     taxableAmount,
     taxAmount,
     total,
@@ -327,6 +333,7 @@ export function calculateRowWithUpdates(
     discountValue,
     offerPrice,
     gstRate,
+    taxId: updates.taxId !== undefined ? updates.taxId : target.taxId,
     taxableAmount,
     taxAmount,
     total,
@@ -348,6 +355,7 @@ export function calculateRow(
     discountValue: 0,
     offerPrice: Math.max(0, row.mrp ?? 0),
     gstRate: row.gstRate,
+    taxId: row.taxId ?? null,
     taxableAmount: 0,
     taxAmount: 0,
     total: 0,
@@ -392,9 +400,14 @@ export function NewQuotationPage() {
 
   // Live Master Data from Backend APIs
   const [leadSources, setLeadSources] = useState<QuotationLeadSource[]>([]);
+  const [quotationStatuses, setQuotationStatuses] = useState<
+    Array<{ id: string; name: string; isDefault?: boolean }>
+  >([]);
+  const [selectedStatusId, setSelectedStatusId] = useState<string>("");
   const [products, setProducts] = useState<QuotationProduct[]>([]);
   const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const taxRateMapRef = useRef<Record<string, number>>({});
 
   // Customer State
@@ -480,10 +493,11 @@ export function NewQuotationPage() {
     async function loadMastersData() {
       try {
         setLoadingMasters(true);
-        const [sourcesRes, productsRes, taxesRes] = await Promise.allSettled([
-          mastersService.list("lead-sources", { limit: 100, isActive: true }),
+        const [sourcesRes, productsRes, taxesRes, statusesRes] = await Promise.allSettled([
+          mastersService.getOptions("lead-sources").catch(() => mastersService.list("lead-sources", { limit: 100, isActive: true })),
           mastersService.list("products", { limit: 100, isActive: true }),
-          mastersService.list("taxes", { page: 1, limit: 10 }),
+          mastersService.list("taxes", { page: 1, limit: 20 }),
+          mastersService.getOptions("quotation-statuses").catch(() => []),
         ]);
 
         if (!isMounted) return;
@@ -528,9 +542,22 @@ export function NewQuotationPage() {
         }
         taxRateMapRef.current = taxRateMap;
 
+        if (statusesRes.status === "fulfilled" && Array.isArray(statusesRes.value)) {
+          const mappedStatuses = (statusesRes.value as MasterOptionItem[]).map((st) => ({
+            id: String(st.id || st._id || st.code || st.name),
+            name: String(st.name || ("label" in st && typeof st.label === "string" ? st.label : "") || st.code || "Status"),
+            isDefault: Boolean(st.isDefault),
+          }));
+          setQuotationStatuses(mappedStatuses);
+          const def = mappedStatuses.find((s) => s.isDefault) || mappedStatuses[0];
+          if (def) {
+            setSelectedStatusId(def.id);
+          }
+        }
+
         let mappedSources: QuotationLeadSource[] = [];
         if (sourcesRes.status === "fulfilled") {
-          const rawRecords = extractMasterRecords(sourcesRes.value);
+          const rawRecords = extractMasterRecords(sourcesRes.value as MasterListResult | MasterRecord[]);
           mappedSources = rawRecords
             .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
             .map((r) => ({
@@ -547,15 +574,18 @@ export function NewQuotationPage() {
             if (searchSourceParam) {
               if (searchSourceParam.startsWith("Referral:")) {
                 const ref = mappedSources.find((s) => s.name.toLowerCase().includes("reference"));
-                return ref ? ref.name : "Reference Person";
+                return ref ? ref.id : "Reference Person";
               }
-              return searchSourceParam;
+              const match = mappedSources.find(
+                (s) => s.id === searchSourceParam || s.name.toLowerCase() === searchSourceParam.toLowerCase()
+              );
+              return match ? match.id : searchSourceParam;
             }
             const defaultSrc =
               mappedSources.find((s) => s.isDefault) ||
               mappedSources.find((s) => s.name.toLowerCase().includes("whatsapp")) ||
               mappedSources[0];
-            return defaultSrc ? defaultSrc.name : "";
+            return defaultSrc ? defaultSrc.id : "";
           });
         }
 
@@ -664,11 +694,21 @@ export function NewQuotationPage() {
     };
   }, [searchProductParam, searchSourceParam]);
 
+  const selectedLeadSourceObj = useMemo(() => {
+    return (
+      leadSources.find((s) => s.id === leadSource || s.name.toLowerCase() === leadSource.toLowerCase()) ||
+      leadSources.find((s) => s.isDefault) ||
+      leadSources[0] ||
+      null
+    );
+  }, [leadSources, leadSource]);
+
   // Check if current lead source indicates reference / referral
   const isReferenceLeadSource = useMemo(() => {
-    const lower = leadSource.toLowerCase();
+    const name = selectedLeadSourceObj?.name || leadSource;
+    const lower = name.toLowerCase();
     return lower.includes("reference") || lower.includes("referral");
-  }, [leadSource]);
+  }, [selectedLeadSourceObj, leadSource]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -691,9 +731,9 @@ export function NewQuotationPage() {
         (s) => s.name.toLowerCase().includes("existing") || s.code === "EXIST"
       );
       if (existingSource) {
-        setLeadSource(existingSource.name);
+        setLeadSource(existingSource.id);
       } else if (leadSources.length > 0) {
-        setLeadSource(leadSources[0].name);
+        setLeadSource(leadSources[0].id);
       } else {
         setLeadSource("Existing Client");
       }
@@ -715,7 +755,7 @@ export function NewQuotationPage() {
       leadSources.find((s) => s.name.toLowerCase().includes("whatsapp")) ||
       leadSources[0];
     if (defaultSource) {
-      setLeadSource(defaultSource.name);
+      setLeadSource(defaultSource.id);
     } else {
       setLeadSource("");
     }
@@ -918,67 +958,172 @@ export function NewQuotationPage() {
     };
   }, [items, extraDiscountType, extraDiscountValue, supplyType]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim()) return toast.error("Customer Name is required");
     if (!customerPhone.trim()) return toast.error("Customer Phone is required");
 
-    const newQuoteId = `QT-${Math.floor(8000 + Math.random() * 1999)}`;
-    const newQuotation = {
-      id: newQuoteId,
-      customer: customerName.trim(),
-      customerId: selectedCustomer?.id || undefined,
-      phone: customerPhone.trim(),
-      source: leadSource,
-      leadId: search.leadId || undefined,
-      referrerName: isReferenceLeadSource ? referrerName.trim() : undefined,
-      referrerPhone: isReferenceLeadSource ? referrerPhone.trim() : undefined,
-      address: address.trim(),
-      date: quoteDate,
-      validUntil,
-      amount: calculations.grandTotal,
-      grossAmount: calculations.totalGrossMrp,
-      discountAmount: calculations.totalItemDiscounts + calculations.extraDiscountAmount,
-      status: "Sent",
-      gstOption,
-      supplyType,
-      netTaxableAmount: calculations.netTaxableSubtotal,
-      taxAmount: calculations.totalTax,
-      cgstAmount: calculations.totalCgst,
-      sgstAmount: calculations.totalSgst,
-      igstAmount: calculations.totalIgst,
-      taxBreakdown: calculations.slabBreakdown,
-      roundOff: calculations.roundOff,
-      terms,
-      itemsList: items.map((item) => ({
-        productId: item.productId,
-        name: item.product,
-        hsn: item.hsn,
-        qty: item.quantity,
-        mrp: item.mrp,
-        discountType: item.discountType,
-        discountValue: item.discountValue,
-        discountAmount: Math.max(0, item.mrp - item.offerPrice),
-        discountPercent: item.mrp > 0 ? Number((((item.mrp - item.offerPrice) / item.mrp) * 100).toFixed(2)) : 0,
-        rate: item.offerPrice,
-        gstRate: item.gstRate ?? 0,
-        taxableAmount: item.taxableAmount,
-        taxAmount: item.taxAmount,
-        total: item.total,
-      })),
+    const validItems = items.filter((item) => Boolean(item.product && item.product.trim()));
+    if (validItems.length === 0) {
+      return toast.error("Please add at least one valid product item to the quotation");
+    }
+
+    for (const item of validItems) {
+      if (item.quantity <= 0) {
+        return toast.error(`Quantity for "${item.product}" must be at least 1`);
+      }
+      if (item.mrp < 0) {
+        return toast.error(`Price for "${item.product}" cannot be negative`);
+      }
+    }
+
+    const qDate = toSafeDate(quoteDate) || new Date();
+    const vDate = toSafeDate(validUntil) || new Date();
+    const quoteDateSec = Math.floor(qDate.getTime() / 1000);
+    const validUntilSec = Math.floor(vDate.getTime() / 1000);
+
+    if (validUntilSec < quoteDateSec) {
+      return toast.error("Validity date cannot be earlier than Quotation date");
+    }
+
+    const leadSourceId = selectedLeadSourceObj?.id || leadSource;
+    if (!leadSourceId) {
+      return toast.error("Please select a Lead Source");
+    }
+
+    if (isReferenceLeadSource && !referrerName.trim()) {
+      return toast.error("Referrer Name is required for Referral lead source");
+    }
+
+    const apiItems: QuotationItemInput[] = validItems.map((item) => {
+      const discountAmount = Math.max(0, item.mrp - item.offerPrice);
+      const discountPercent =
+        item.mrp > 0
+          ? Number((((item.mrp - item.offerPrice) / item.mrp) * 100).toFixed(2))
+          : 0;
+      const gstRate = item.gstRate !== undefined ? Number(item.gstRate) : 0;
+      const taxOptionMatch = taxOptions.find((t) => t.rate === gstRate);
+      const taxId = item.taxId || taxOptionMatch?.id || null;
+
+      return {
+        productId: item.productId || null,
+        productName: item.product.trim(),
+        hsn: item.hsn?.trim() || "8421",
+        taxId,
+        quantity: Number(item.quantity) || 1,
+        mrp: Number(item.mrp) || 0,
+        discountType: item.discountType === "amount" ? "amount" : "percent",
+        discountValue: Number(item.discountValue) || 0,
+        offerPrice: Number(item.offerPrice) || 0,
+        discountAmount: Number(discountAmount.toFixed(2)),
+        discountPercent: Number(discountPercent.toFixed(2)),
+        gstRate,
+        taxableAmount: Number(item.taxableAmount.toFixed(2)),
+        taxAmount: Number(item.taxAmount.toFixed(2)),
+        lineTotal: Number(item.total.toFixed(2)),
+      };
+    });
+
+    const payload: CreateQuotationInput = {
+      customerId: selectedCustomer?.id || null,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      address: address.trim() || null,
+      leadSourceId,
+      referrerName: isReferenceLeadSource && referrerName.trim() ? referrerName.trim() : null,
+      referrerPhone: isReferenceLeadSource && referrerPhone.trim() ? referrerPhone.trim() : null,
+      leadId: (search.leadId as string) || null,
+      quoteDate: quoteDateSec,
+      validUntil: validUntilSec,
+      gstOption: (gstOption.toLowerCase() === "included" ? "included" : "excluded"),
+      extraDiscountType: extraDiscountType === "amount" ? "amount" : "percent",
+      extraDiscountValue: Number(extraDiscountValue) || 0,
+      grossMrp: Number(calculations.totalGrossMrp.toFixed(2)),
+      itemDiscountAmount: Number(calculations.totalItemDiscounts.toFixed(2)),
+      overallDiscountAmount: Number(calculations.extraDiscountAmount.toFixed(2)),
+      netTaxableAmount: Number(calculations.netTaxableSubtotal.toFixed(2)),
+      taxAmount: Number(calculations.totalTax.toFixed(2)),
+      cgstAmount: Number(calculations.totalCgst.toFixed(2)),
+      sgstAmount: Number(calculations.totalSgst.toFixed(2)),
+      igstAmount: Number(calculations.totalIgst.toFixed(2)),
+      roundOff: Number(calculations.roundOff.toFixed(2)),
+      grandTotal: Number(calculations.grandTotal.toFixed(2)),
+      ...(selectedStatusId ? { quotationStatusId: selectedStatusId } : {}),
+      items: apiItems,
     };
 
     try {
-      localStorage.setItem(`quotation_${newQuoteId}`, JSON.stringify(newQuotation));
-      const list = JSON.parse(localStorage.getItem("quotations_list") || "[]");
-      list.unshift(newQuotation);
-      localStorage.setItem("quotations_list", JSON.stringify(list));
-    } catch {
-      // Storage write safeguard
-    }
+      setSubmitting(true);
+      const createdQuotation = await quotationService.createQuotation(payload);
+      const displayId = createdQuotation.code || createdQuotation.id;
 
-    toast.success(`Quotation ${newQuoteId} created successfully!`);
-    router.navigate({ to: "/quotations/$id", params: { id: newQuoteId } });
+      // Sync with local cache for instant detail page loading & list cache
+      if (typeof window !== "undefined") {
+        const detailData = {
+          id: displayId,
+          code: createdQuotation.code,
+          apiId: createdQuotation.id,
+          customer: createdQuotation.customerName,
+          customerId: createdQuotation.customerId || undefined,
+          phone: createdQuotation.customerPhone,
+          customerPhone: createdQuotation.customerPhone,
+          source: createdQuotation.leadSource?.name || selectedLeadSourceObj?.name || leadSource,
+          leadSourceId: payload.leadSourceId,
+          leadId: createdQuotation.leadId || undefined,
+          referrerName: createdQuotation.referrerName || undefined,
+          referrerPhone: createdQuotation.referrerPhone || undefined,
+          address: createdQuotation.address || "",
+          date: formatDateISO(toSafeDate(createdQuotation.quoteDate) || new Date()),
+          validUntil: formatDateISO(toSafeDate(createdQuotation.validUntil) || new Date()),
+          amount: createdQuotation.grandTotal,
+          grossAmount: createdQuotation.grossMrp,
+          discountAmount: createdQuotation.itemDiscountAmount + createdQuotation.overallDiscountAmount,
+          status: createdQuotation.status?.name || "Sent",
+          gstOption: createdQuotation.gstOption === "included" ? "Included" : "Excluded",
+          supplyType,
+          netTaxableAmount: createdQuotation.netTaxableAmount,
+          taxAmount: createdQuotation.taxAmount,
+          cgstAmount: createdQuotation.cgstAmount,
+          sgstAmount: createdQuotation.sgstAmount,
+          igstAmount: createdQuotation.igstAmount,
+          roundOff: createdQuotation.roundOff,
+          terms,
+          itemsList: (createdQuotation.items || []).map((item) => ({
+            id: item.id,
+            productId: item.productId || undefined,
+            name: item.productName,
+            hsn: item.hsn,
+            qty: item.quantity,
+            mrp: item.mrp,
+            discountType: item.discountType,
+            discountValue: item.discountValue,
+            discountAmount: item.discountAmount,
+            discountPercent: item.discountPercent,
+            rate: item.offerPrice,
+            gstRate: item.gstRate,
+            taxableAmount: item.taxableAmount,
+            taxAmount: item.taxAmount,
+            total: item.lineTotal,
+          })),
+        };
+
+        localStorage.setItem(`quotation_${createdQuotation.id}`, JSON.stringify(detailData));
+        if (createdQuotation.code) {
+          localStorage.setItem(`quotation_${createdQuotation.code}`, JSON.stringify(detailData));
+        }
+        const list = JSON.parse(localStorage.getItem("quotations_list") || "[]");
+        list.unshift(detailData);
+        localStorage.setItem("quotations_list", JSON.stringify(list));
+      }
+
+      toast.success(`Quotation ${displayId} created successfully!`);
+      router.navigate({ to: "/quotations/$id", params: { id: displayId } });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to create quotation: ${message}`);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const canAddRow = useMemo(
@@ -1201,7 +1346,7 @@ export function NewQuotationPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Field label="Lead Source" required>
                   <Select
-                    value={leadSource || undefined}
+                    value={selectedLeadSourceObj?.id || leadSource || undefined}
                     onValueChange={(val) => setLeadSource(val)}
                     disabled={loadingMasters && leadSources.length === 0}
                   >
@@ -1209,13 +1354,21 @@ export function NewQuotationPage() {
                       <SelectValue placeholder={loadingMasters ? "Loading lead sources..." : "Select Lead Source"} />
                     </SelectTrigger>
                     <SelectContent>
-                      {leadSources.map((source) => (
-                        <SelectItem key={source.id} value={source.name}>
-                          {source.name}
-                        </SelectItem>
-                      ))}
-                      {leadSource && !leadSources.some((s) => s.name === leadSource) && (
-                        <SelectItem value={leadSource}>{leadSource}</SelectItem>
+                      {loadingMasters && leadSources.length === 0 ? (
+                        <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                          Loading lead sources...
+                        </div>
+                      ) : leadSources.length === 0 ? (
+                        <div className="p-2 text-center text-xs text-muted-foreground">
+                          No lead sources found
+                        </div>
+                      ) : (
+                        leadSources.map((source) => (
+                          <SelectItem key={source.id} value={source.id}>
+                            {source.name}
+                          </SelectItem>
+                        ))
                       )}
                     </SelectContent>
                   </Select>
@@ -1271,6 +1424,28 @@ export function NewQuotationPage() {
                   />
                 </Field>
               </div>
+
+              {quotationStatuses.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Field label="Quotation Status">
+                    <Select
+                      value={selectedStatusId || undefined}
+                      onValueChange={(val) => setSelectedStatusId(val)}
+                    >
+                      <SelectTrigger className="h-10 text-sm bg-background">
+                        <SelectValue placeholder="Default Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {quotationStatuses.map((st) => (
+                          <SelectItem key={st.id} value={st.id}>
+                            {st.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+              )}
           </SectionCard>
 
           {/* Section 2: Items Table with Product-Level GST & Discount Support */}
@@ -1807,10 +1982,20 @@ export function NewQuotationPage() {
 
             <Button
               type="submit"
-              className="font-bold gap-1.5 cursor-pointer px-6 bg-primary hover:bg-primary/95 text-white shadow-md"
+              disabled={submitting}
+              className="font-bold gap-1.5 cursor-pointer px-6 bg-primary hover:bg-primary/95 text-white shadow-md disabled:opacity-50"
             >
-              <Save className="h-4 w-4" />
-              Save Quotation
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Creating Quotation...</span>
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>Save Quotation</span>
+                </>
+              )}
             </Button>
           </div>
         </form>
