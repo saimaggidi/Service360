@@ -2,8 +2,16 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge, StatCard } from "@/components/data-primitives";
-import { useState, useEffect } from "react";
-import { quotations } from "@/lib/mock-data";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { quotationService } from "../services/quotation.service";
+import type {
+  QuotationListDto,
+  QuotationQueryParams,
+  QuotationStats,
+} from "@/types/quotation.types";
+import { mastersService } from "@/features/masters/services/masters.service";
+import type { MasterOptionItem } from "@/types/masters.types";
+import { formatDisplayDate, toSafeDate } from "@/lib/date-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -16,7 +24,6 @@ import {
 } from "@/components/ui/select";
 import {
   FileText,
-  Send,
   CheckCircle,
   IndianRupee,
   Plus,
@@ -24,13 +31,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
-  ChevronDown,
   LayoutGrid,
   List,
-  CalendarRange,
   Download,
-  Filter,
-  RotateCcw,
+  Loader2,
+  RefreshCw,
+  TrendingUp,
 } from "lucide-react";
 import {
   FilterToggleButton,
@@ -39,145 +45,198 @@ import {
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
 
-const parseDate = (dStr: string) => {
-  if (!dStr) return null;
-  if (dStr.includes("-")) {
-    return new Date(dStr);
-  }
-  if (dStr.includes("/")) {
-    const parts = dStr.split("/");
-    if (parts.length === 3) {
-      const day = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1;
-      const year = parseInt(parts[2], 10);
-      return new Date(year, month, day);
-    }
-  }
-  return new Date(dStr);
-};
-
-function tone(s: string) {
-  return s === "Approved"
-    ? "success"
-    : s === "Rejected"
-      ? "destructive"
-      : s === "Draft"
-        ? "muted"
-        : "info";
+function getStatusTone(statusName?: string): "success" | "destructive" | "muted" | "info" {
+  if (!statusName) return "info";
+  const s = statusName.toLowerCase();
+  if (s.includes("accept") || s.includes("approv") || s.includes("convert")) return "success";
+  if (s.includes("reject") || s.includes("cancel") || s.includes("lost")) return "destructive";
+  if (s.includes("draft")) return "muted";
+  return "info";
 }
 
 export function QuotationsPage() {
   const router = useRouter();
 
-  const [quotationRows, setQuotationRows] = useState<any[]>(() => {
-    if (typeof window === "undefined") return quotations;
-    const saved = localStorage.getItem("quotations_list");
-    return saved ? JSON.parse(saved) : quotations;
-  });
+  // Quotation table rows loaded from live GET /api/quotations API
+  const [quotationsList, setQuotationsList] = useState<QuotationListDto[]>([]);
+  const [stats, setStats] = useState<QuotationStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
+  // Filters and search state
   const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [datePreset, setDatePreset] = useState("all");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
 
+  // Status master options loaded lazily on demand when filter panel is toggled
+  const [statusOptions, setStatusOptions] = useState<MasterOptionItem[]>([]);
+  const [loadingFilterOptions, setLoadingFilterOptions] = useState(false);
+  const filterOptionsLoadedRef = useRef(false);
+
+  const loadFilterOptions = useCallback(async (force = false) => {
+    if (filterOptionsLoadedRef.current && !force) return;
+    try {
+      setLoadingFilterOptions(true);
+      const res = await mastersService.getOptions("quotation-statuses");
+      if (Array.isArray(res)) {
+        setStatusOptions(res);
+      }
+      filterOptionsLoadedRef.current = true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[QuotationsPage] Failed to load quotation status options:", msg);
+    } finally {
+      setLoadingFilterOptions(false);
+    }
+  }, []);
+
+  // Debounce search input
   useEffect(() => {
-    setCurrentPage(1);
-  }, [q, statusFilter, datePreset, startDate, endDate]);
+    const timer = setTimeout(() => {
+      setDebouncedQ(q);
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q]);
 
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
 
-  const filtered = quotationRows.filter((r) => {
-    const matchesSearch =
-      !q ||
-      r.id.toLowerCase().includes(q.toLowerCase()) ||
-      r.customer.toLowerCase().includes(q.toLowerCase());
+  // Fetch live quotations from GET /api/quotations
+  const fetchQuotations = useCallback(async () => {
+    try {
+      setLoading(true);
 
-    const matchesStatus =
-      statusFilter === "all" ||
-      r.status.toLowerCase() === statusFilter.toLowerCase();
+      let quoteDateFrom: number | undefined;
+      let quoteDateTo: number | undefined;
 
-    let matchesDate = true;
-    if (datePreset !== "all") {
-      const fDate = parseDate(r.date);
-      if (fDate) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        if (datePreset === "today") {
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() !== today.getTime()) {
-            matchesDate = false;
-          }
-        } else if (datePreset === "yesterday") {
-          const yesterday = new Date(today);
-          yesterday.setDate(yesterday.getDate() - 1);
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() !== yesterday.getTime()) {
-            matchesDate = false;
-          }
-        } else if (datePreset === "last_7") {
-          const lastWeek = new Date(today);
-          lastWeek.setDate(lastWeek.getDate() - 7);
-          const compDate = new Date(fDate);
-          compDate.setHours(0, 0, 0, 0);
-          if (compDate.getTime() < lastWeek.getTime() || compDate.getTime() > today.getTime()) {
-            matchesDate = false;
-          }
-        } else if (datePreset === "custom") {
-          if (startDate) {
-            const sD = new Date(startDate);
-            sD.setHours(0, 0, 0, 0);
-            if (fDate.getTime() < sD.getTime()) {
-              matchesDate = false;
-            }
-          }
-          if (endDate) {
-            const eD = new Date(endDate);
-            eD.setHours(23, 59, 59, 999);
-            if (fDate.getTime() > eD.getTime()) {
-              matchesDate = false;
-            }
+      if (datePreset === "today") {
+        const d = new Date();
+        d.setHours(0, 0, 0, 0);
+        quoteDateFrom = Math.floor(d.getTime() / 1000);
+        const d2 = new Date();
+        d2.setHours(23, 59, 59, 999);
+        quoteDateTo = Math.floor(d2.getTime() / 1000);
+      } else if (datePreset === "yesterday") {
+        const d = new Date();
+        d.setDate(d.getDate() - 1);
+        d.setHours(0, 0, 0, 0);
+        quoteDateFrom = Math.floor(d.getTime() / 1000);
+        const d2 = new Date();
+        d2.setDate(d2.getDate() - 1);
+        d2.setHours(23, 59, 59, 999);
+        quoteDateTo = Math.floor(d2.getTime() / 1000);
+      } else if (datePreset === "last_7") {
+        const d = new Date();
+        d.setDate(d.getDate() - 7);
+        d.setHours(0, 0, 0, 0);
+        quoteDateFrom = Math.floor(d.getTime() / 1000);
+        const d2 = new Date();
+        d2.setHours(23, 59, 59, 999);
+        quoteDateTo = Math.floor(d2.getTime() / 1000);
+      } else if (datePreset === "custom") {
+        if (startDate) {
+          const s = toSafeDate(startDate);
+          if (s) {
+            s.setHours(0, 0, 0, 0);
+            quoteDateFrom = Math.floor(s.getTime() / 1000);
           }
         }
-      } else {
-        matchesDate = false;
+        if (endDate) {
+          const e = toSafeDate(endDate);
+          if (e) {
+            e.setHours(23, 59, 59, 999);
+            quoteDateTo = Math.floor(e.getTime() / 1000);
+          }
+        }
       }
+
+      const params: QuotationQueryParams = {
+        page: currentPage,
+        limit: pageSize,
+        search: debouncedQ.trim() || undefined,
+        statusId: statusFilter !== "all" ? statusFilter : undefined,
+        quoteDateFrom,
+        quoteDateTo,
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      };
+
+      const [listResult, statsResult] = await Promise.allSettled([
+        quotationService.listQuotations(params),
+        quotationService.getStats(),
+      ]);
+
+      if (listResult.status === "fulfilled") {
+        const res = listResult.value;
+        const items = Array.isArray(res.data) ? res.data : [];
+        setQuotationsList(items);
+        setTotalElements(res.totalElements ?? items.length);
+        setTotalPages(res.totalPages && res.totalPages > 0 ? res.totalPages : 1);
+      } else {
+        console.warn("[QuotationsPage] listQuotations error:", listResult.reason);
+      }
+
+      if (statsResult.status === "fulfilled") {
+        setStats(statsResult.value);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to load quotations: ${msg}`);
+    } finally {
+      setLoading(false);
     }
+  }, [currentPage, pageSize, debouncedQ, statusFilter, datePreset, startDate, endDate]);
 
-    return matchesSearch && matchesStatus && matchesDate;
-  });
+  useEffect(() => {
+    fetchQuotations();
+  }, [fetchQuotations]);
 
-  const totalItems = filtered.length;
-  const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const activePage = Math.min(currentPage, totalPages);
-
-  const startIndex = (activePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedQuotes = filtered.slice(startIndex, endIndex);
+  // Aggregate stats values
+  const totalCount = stats?.total ?? totalElements;
+  const totalQuotedValue =
+    stats?.totalQuotedValue ?? quotationsList.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
+  const acceptedValue = stats?.acceptedValue ?? 0;
+  const newThisMonth = stats?.newThisMonth ?? totalElements;
 
   const handleExportCSV = () => {
-    const headers = ["SL.No", "Quote Number", "Customer Name", "Created Date", "Items Count", "Total Value (INR)", "Validity Period", "Status"];
+    if (quotationsList.length === 0) {
+      toast.warning("No quotations to export");
+      return;
+    }
+    const headers = [
+      "SL.No",
+      "Quote Number",
+      "Customer Name",
+      "Customer Phone",
+      "Quote Date",
+      "Validity Date",
+      "Items Count",
+      "Grand Total (INR)",
+      "Status",
+    ];
     const csvRows = [
       headers.join(","),
-      ...filtered.map((r, idx) => [
+      ...quotationsList.map((r, idx) => [
         `"${idx + 1}"`,
-        `"${r.id}"`,
-        `"${r.customer.replace(/"/g, '""')}"`,
-        `"${r.date}"`,
-        `"${r.items}"`,
-        `"${r.amount}"`,
-        `"${r.validity.replace(/"/g, '""')}"`,
-        `"${r.status}"`
-      ].join(","))
+        `"${r.code || r.id}"`,
+        `"${(r.customerName || "").replace(/"/g, '""')}"`,
+        `"${r.customerPhone || ""}"`,
+        `"${r.quoteDate ? formatDisplayDate(r.quoteDate) : ""}"`,
+        `"${r.validUntil ? formatDisplayDate(r.validUntil) : ""}"`,
+        `"${r.itemsCount ?? 0}"`,
+        `"${r.grandTotal ?? 0}"`,
+        `"${r.status?.name || ""}"`,
+      ].join(",")),
     ];
 
     const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -195,7 +254,7 @@ export function QuotationsPage() {
   return (
     <AppShell
       title="Quotations"
-      subtitle="Create, send and track quotes"
+      subtitle="Create, send and track customer sales quotations"
       actions={
         <Button size="sm" asChild>
           <Link to="/quotations/new">
@@ -205,34 +264,35 @@ export function QuotationsPage() {
         </Button>
       }
     >
+      {/* Stat Cards Row */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Total Quotes"
-          value={String(quotationRows.length)}
-          hint="This month"
+          value={String(totalCount)}
+          hint="Organization total"
           icon={FileText}
           tone="primary"
         />
-        <StatCard 
-          label="Sent" 
-          value={String(quotationRows.filter(r => r.status === "Sent").length)} 
-          hint="Active pipeline" 
-          icon={Send} 
-          tone="info" 
-        />
-        <StatCard 
-          label="Approved" 
-          value={String(quotationRows.filter(r => r.status === "Approved").length)} 
-          hint="Converted" 
-          icon={CheckCircle} 
-          tone="success" 
-        />
         <StatCard
-          label="Avg. Value"
-          value={`₹${(quotationRows.reduce((acc, curr) => acc + curr.amount, 0) / (quotationRows.length || 1) / 1000).toFixed(1)} K`}
-          hint="Estimate value"
+          label="Total Quoted"
+          value={`₹${totalQuotedValue >= 100000 ? (totalQuotedValue / 100000).toFixed(2) + " L" : totalQuotedValue.toLocaleString("en-IN")}`}
+          hint="Total proposal value"
           icon={IndianRupee}
           tone="warning"
+        />
+        <StatCard
+          label="Accepted Value"
+          value={`₹${acceptedValue >= 100000 ? (acceptedValue / 100000).toFixed(2) + " L" : acceptedValue.toLocaleString("en-IN")}`}
+          hint="Converted value"
+          icon={CheckCircle}
+          tone="success"
+        />
+        <StatCard
+          label="New (30 Days)"
+          value={String(newThisMonth)}
+          hint="Recent proposals"
+          icon={TrendingUp}
+          tone="info"
         />
       </div>
 
@@ -245,15 +305,33 @@ export function QuotationsPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search customer, quote #..."
-              className="h-10 rounded-full border-border/70 pl-9"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fetchQuotations()}
+              disabled={loading}
+              className="h-10 bg-background flex items-center gap-1.5 cursor-pointer text-xs shrink-0 font-bold"
+              title="Refresh quotations list"
+            >
+              <RefreshCw className={cn("h-4 w-4 text-muted-foreground", loading && "animate-spin")} />
+              <span>Refresh</span>
+            </Button>
+
             {/* Expandable Filter Toggle Button */}
             <FilterToggleButton
               isOpen={showFilters}
-              onToggle={() => setShowFilters(!showFilters)}
+              onToggle={() => {
+                const next = !showFilters;
+                setShowFilters(next);
+                if (next) {
+                  void loadFilterOptions();
+                }
+              }}
               activeCount={activeFilterCount}
             />
 
@@ -263,7 +341,7 @@ export function QuotationsPage() {
               size="sm"
               onClick={handleExportCSV}
               className="h-10 bg-background flex items-center gap-1.5 cursor-pointer text-xs shrink-0 font-bold"
-              title="Export filtered quotations to CSV"
+              title="Export quotations to CSV"
             >
               <Download className="h-4 w-4 text-muted-foreground" />
               <span>Export</span>
@@ -303,6 +381,7 @@ export function QuotationsPage() {
             setDatePreset("all");
             setStartDate("");
             setEndDate("");
+            setCurrentPage(1);
           }}
           customDateRange={
             datePreset === "custom" && (
@@ -312,7 +391,10 @@ export function QuotationsPage() {
                   <Input
                     type="date"
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="h-9 w-full bg-background text-xs"
                   />
                 </div>
@@ -322,7 +404,10 @@ export function QuotationsPage() {
                   <Input
                     type="date"
                     value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     className="h-9 w-full bg-background text-xs"
                   />
                 </div>
@@ -330,11 +415,12 @@ export function QuotationsPage() {
             )
           }
         >
-          <FilterField label="Created Date">
+          <FilterField label="Quote Date">
             <Select
               value={datePreset}
               onValueChange={(val) => {
                 setDatePreset(val);
+                setCurrentPage(1);
                 if (val !== "custom") {
                   setStartDate("");
                   setEndDate("");
@@ -342,10 +428,10 @@ export function QuotationsPage() {
               }}
             >
               <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Created Date" />
+                <SelectValue placeholder="Quote Date" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Created Dates</SelectItem>
+                <SelectItem value="all">All Dates</SelectItem>
                 <SelectItem value="today">Today</SelectItem>
                 <SelectItem value="yesterday">Yesterday</SelectItem>
                 <SelectItem value="last_7">Last 7 Days (Week)</SelectItem>
@@ -355,16 +441,39 @@ export function QuotationsPage() {
           </FilterField>
 
           <FilterField label="Quotation Status">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select
+              value={statusFilter}
+              onValueChange={(val) => {
+                setStatusFilter(val);
+                setCurrentPage(1);
+              }}
+            >
               <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Status" />
+                <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="sent">Sent</SelectItem>
-                <SelectItem value="approved">Approved</SelectItem>
-                <SelectItem value="rejected">Rejected</SelectItem>
-                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="all">All Statuses</SelectItem>
+                {loadingFilterOptions && statusOptions.length === 0 ? (
+                  <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Loading statuses...
+                  </div>
+                ) : statusOptions.length === 0 ? (
+                  <div className="p-2 text-center text-xs text-muted-foreground">
+                    No statuses found
+                  </div>
+                ) : (
+                  statusOptions
+                    .filter((st): st is MasterOptionItem & { id: string } => Boolean(st.id || st._id))
+                    .map((st) => {
+                      const optId = (st.id || st._id) as string;
+                      return (
+                        <SelectItem key={optId} value={optId}>
+                          {st.name || st.code || optId}
+                        </SelectItem>
+                      );
+                    })
+                )}
               </SelectContent>
             </Select>
           </FilterField>
@@ -381,51 +490,75 @@ export function QuotationsPage() {
                   <th className="px-4 py-3">SL.No</th>
                   <th className="px-4 py-3">Quote #</th>
                   <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Created</th>
+                  <th className="px-4 py-3">Quote Date</th>
                   <th className="px-4 py-3 text-right">Items</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3 text-right">Grand Total</th>
                   <th className="px-4 py-3">Validity</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedQuotes.map((r, idx) => (
-                  <tr key={r.id} className="border-b last:border-0 align-middle hover:bg-muted/30">
-                    <td className="px-4 py-4 text-muted-foreground">
-                      {String(startIndex + idx + 1).padStart(2, "0")}
-                    </td>
-                    <td className="px-4 py-4 font-mono font-bold text-primary">
-                      <Link to="/quotations/$id" params={{ id: r.id }} className="hover:underline">
-                        {r.id}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-4 font-semibold">{r.customer}</td>
-                    <td className="px-4 py-4 text-muted-foreground">{r.date}</td>
-                    <td className="px-4 py-4 text-right tabular-nums">{r.items}</td>
-                    <td className="px-4 py-4 text-right font-semibold tabular-nums">
-                      ₹{r.amount.toLocaleString("en-IN")}
-                    </td>
-                    <td className="px-4 py-4 text-muted-foreground">{r.validity}</td>
-                    <td className="px-4 py-4">
-                      <StatusBadge tone={tone(r.status) as any}>{r.status}</StatusBadge>
-                    </td>
-                    <td className="px-4 py-4 text-right">
-                      <Button variant="outline" size="sm" asChild>
-                        <Link to="/quotations/$id" params={{ id: r.id }} className="flex items-center gap-1">
-                          <Eye className="h-3.5 w-3.5" />
-                          View
-                        </Link>
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-                {paginatedQuotes.length === 0 && (
+                {loading ? (
                   <tr>
-                    <td colSpan={9} className="p-10 text-center text-muted-foreground">
-                      No quotations found
+                    <td colSpan={9} className="p-12 text-center text-muted-foreground">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                        <span className="text-xs">Loading quotations from API...</span>
+                      </div>
                     </td>
                   </tr>
+                ) : quotationsList.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="p-12 text-center text-muted-foreground">
+                      <p className="text-sm font-semibold">No quotations found</p>
+                      <p className="text-xs mt-1">Try adjusting your filters or create a new quotation.</p>
+                    </td>
+                  </tr>
+                ) : (
+                  quotationsList.map((r, idx) => {
+                    const quoteNumber = r.code || r.id;
+                    const quoteDateStr = r.quoteDate ? formatDisplayDate(r.quoteDate) : "—";
+                    const validityStr = r.validUntil ? formatDisplayDate(r.validUntil) : "—";
+                    const statusName = r.status?.name || "Draft";
+                    const statusTone = getStatusTone(statusName);
+
+                    return (
+                      <tr key={r.id} className="border-b last:border-0 align-middle hover:bg-muted/30 transition-colors">
+                        <td className="px-4 py-3.5 text-muted-foreground tabular-nums">
+                          {String((currentPage - 1) * pageSize + idx + 1).padStart(2, "0")}
+                        </td>
+                        <td className="px-4 py-3.5 font-mono font-bold text-primary">
+                          <Link to="/quotations/$id" params={{ id: quoteNumber }} className="hover:underline flex items-center gap-1.5">
+                            <span>{quoteNumber}</span>
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="font-semibold text-foreground">{r.customerName}</div>
+                          {r.customerPhone && (
+                            <div className="text-[11px] text-muted-foreground font-mono mt-0.5">{r.customerPhone}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-muted-foreground text-xs">{quoteDateStr}</td>
+                        <td className="px-4 py-3.5 text-right tabular-nums text-xs font-medium">{r.itemsCount ?? 0}</td>
+                        <td className="px-4 py-3.5 text-right font-bold text-foreground tabular-nums">
+                          ₹{(r.grandTotal || 0).toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-4 py-3.5 text-muted-foreground text-xs">{validityStr}</td>
+                        <td className="px-4 py-3.5">
+                          <StatusBadge tone={statusTone}>{statusName}</StatusBadge>
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <Button variant="outline" size="sm" asChild className="h-8 text-xs font-semibold">
+                            <Link to="/quotations/$id" params={{ id: quoteNumber }} className="flex items-center gap-1.5">
+                              <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                              <span>View</span>
+                            </Link>
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -433,54 +566,71 @@ export function QuotationsPage() {
         ) : (
           <div className="p-4 bg-muted/5">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {paginatedQuotes.map((r) => (
-                <Card key={r.id} className="border border-border/60 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between h-full bg-card">
-                  <div className="p-4 space-y-3">
-                    {/* Top bar info */}
-                    <div className="flex items-start justify-between gap-2 border-b pb-2 border-slate-100 dark:border-slate-800">
-                      <div>
-                        <span className="text-[10px] font-mono text-muted-foreground">Quote ID: {r.id}</span>
-                        <h4 className="font-bold text-sm text-foreground mt-0.5">{r.customer}</h4>
-                      </div>
-                      <StatusBadge tone={tone(r.status) as any}>{r.status}</StatusBadge>
-                    </div>
-
-                    {/* Quotation info */}
-                    <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-400">
-                      <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Created Date</span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{r.date}</span>
-                      </div>
-                      <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Validity Period</span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{r.validity}</span>
-                      </div>
-                      <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Items Included</span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{r.items} items</span>
-                      </div>
-                      <div>
-                        <span className="font-bold text-slate-400 block text-[9px] uppercase tracking-wider">Total Value</span>
-                        <span className="font-bold text-primary">₹{r.amount.toLocaleString("en-IN")}</span>
-                      </div>
-                    </div>
+              {loading ? (
+                <div className="col-span-full py-16 text-center text-muted-foreground">
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <span className="text-xs">Loading quotations from API...</span>
                   </div>
-
-                  {/* Actions footer of Card */}
-                  <div className="px-4 py-3 bg-muted/20 border-t flex justify-end">
-                    <Button variant="outline" size="sm" className="w-full sm:w-auto hover:bg-primary/10 hover:text-primary cursor-pointer" asChild>
-                      <Link to="/quotations/$id" params={{ id: r.id }} className="flex items-center justify-center gap-1">
-                        <Eye className="h-3.5 w-3.5" />
-                        View Details
-                      </Link>
-                    </Button>
-                  </div>
-                </Card>
-              ))}
-              {paginatedQuotes.length === 0 && (
-                <div className="col-span-full py-12 text-center text-muted-foreground italic">
-                  No matching quotations found for current filters.
                 </div>
+              ) : quotationsList.length === 0 ? (
+                <div className="col-span-full py-16 text-center text-muted-foreground">
+                  <p className="text-sm font-semibold">No quotations found</p>
+                  <p className="text-xs mt-1">Try adjusting your filters or create a new quotation.</p>
+                </div>
+              ) : (
+                quotationsList.map((r) => {
+                  const quoteNumber = r.code || r.id;
+                  const quoteDateStr = r.quoteDate ? formatDisplayDate(r.quoteDate) : "—";
+                  const validityStr = r.validUntil ? formatDisplayDate(r.validUntil) : "—";
+                  const statusName = r.status?.name || "Draft";
+                  const statusTone = getStatusTone(statusName);
+
+                  return (
+                    <Card key={r.id} className="border border-border/70 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between h-full bg-card">
+                      <div className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2 border-b pb-2 border-border/50">
+                          <div>
+                            <span className="text-[10px] font-mono text-muted-foreground">Quote #{quoteNumber}</span>
+                            <h4 className="font-bold text-sm text-foreground mt-0.5">{r.customerName}</h4>
+                            {r.customerPhone && (
+                              <span className="text-[11px] text-muted-foreground font-mono block">{r.customerPhone}</span>
+                            )}
+                          </div>
+                          <StatusBadge tone={statusTone}>{statusName}</StatusBadge>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div>
+                            <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Quote Date</span>
+                            <span className="font-medium text-foreground">{quoteDateStr}</span>
+                          </div>
+                          <div>
+                            <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Validity Period</span>
+                            <span className="font-medium text-foreground">{validityStr}</span>
+                          </div>
+                          <div>
+                            <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Items Included</span>
+                            <span className="font-medium text-foreground">{r.itemsCount ?? 0} items</span>
+                          </div>
+                          <div>
+                            <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Grand Total</span>
+                            <span className="font-bold text-primary">₹{(r.grandTotal || 0).toLocaleString("en-IN")}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="px-4 py-3 bg-muted/20 border-t flex justify-end">
+                        <Button variant="outline" size="sm" className="w-full sm:w-auto hover:bg-primary/10 hover:text-primary cursor-pointer text-xs" asChild>
+                          <Link to="/quotations/$id" params={{ id: quoteNumber }} className="flex items-center justify-center gap-1.5">
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>View Details</span>
+                          </Link>
+                        </Button>
+                      </div>
+                    </Card>
+                  );
+                })
               )}
             </div>
           </div>
@@ -511,7 +661,8 @@ export function QuotationsPage() {
           </div>
 
           <span>
-            Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+            Showing {totalElements === 0 ? 0 : (currentPage - 1) * pageSize + 1} to{" "}
+            {Math.min(currentPage * pageSize, totalElements)} of {totalElements} entries
           </span>
 
           <div className="flex items-center gap-1">
@@ -519,34 +670,44 @@ export function QuotationsPage() {
               variant="ghost"
               size="sm"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={activePage === 1}
-              className="h-8 px-2 animate-none"
+              disabled={currentPage <= 1 || loading}
+              className="h-8 px-2"
             >
               <ChevronLeft className="h-4 w-4" />
               Prev
             </Button>
 
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <Button
-                key={p}
-                variant={p === activePage ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setCurrentPage(p)}
-                className={cn(
-                  "h-8 w-8 p-0",
-                  p === activePage && "bg-primary text-primary-foreground",
-                )}
-              >
-                {p}
-              </Button>
-            ))}
+            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+              let p = i + 1;
+              if (totalPages > 5) {
+                if (currentPage > 3) {
+                  p = currentPage - 2 + i;
+                  if (p > totalPages) p = totalPages - (4 - i);
+                }
+              }
+              return (
+                <Button
+                  key={p}
+                  variant={p === currentPage ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setCurrentPage(p)}
+                  disabled={loading}
+                  className={cn(
+                    "h-8 w-8 p-0",
+                    p === currentPage && "bg-primary text-primary-foreground",
+                  )}
+                >
+                  {p}
+                </Button>
+              );
+            })}
 
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={activePage === totalPages}
-              className="h-8 px-2 animate-none"
+              disabled={currentPage >= totalPages || loading}
+              className="h-8 px-2"
             >
               Next
               <ChevronRight className="h-4 w-4" />
