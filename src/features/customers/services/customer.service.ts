@@ -162,7 +162,17 @@ class CustomerService {
     if (params?.limit !== undefined) queryParams.limit = params.limit;
     if (params?.search && params.search.trim()) queryParams.search = params.search.trim();
     if (params?.zoneId && params.zoneId !== "All") queryParams.zoneId = params.zoneId;
-    if (params?.status && params.status !== "All") queryParams.status = params.status;
+    if (params?.status && params.status !== "All") {
+      if (["Active", "Inactive", "Blocked"].includes(params.status)) {
+        queryParams.status = params.status;
+      } else {
+        queryParams.tagId = params.status;
+      }
+    }
+    if (params?.tagId && params.tagId !== "All") queryParams.tagId = params.tagId;
+    if (params?.typeId && params.typeId !== "All") queryParams.typeId = params.typeId;
+    if (params?.categoryId && params.categoryId !== "All") queryParams.categoryId = params.categoryId;
+    if (params?.sourceId && params.sourceId !== "All") queryParams.sourceId = params.sourceId;
     if (params?.sortBy) queryParams.sortBy = params.sortBy;
     if (params?.sortOrder) queryParams.sortOrder = params.sortOrder;
 

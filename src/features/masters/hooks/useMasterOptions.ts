@@ -348,13 +348,23 @@ export async function fetchMasterOptionResource(
 
   const promise = (async () => {
     try {
-      const response = await mastersService.list(
-        resource,
-        { limit: 100, isActive: true },
-        { signal: AbortSignal.timeout(6000) }
-      );
+      let records: MasterRecord[] = [];
+      try {
+        const optionsResponse = await mastersService.getOptions(
+          resource,
+          undefined,
+          { signal: AbortSignal.timeout(6000) }
+        );
+        records = extractRawList(optionsResponse);
+      } catch {
+        const response = await mastersService.list(
+          resource,
+          { limit: 100, isActive: true },
+          { signal: AbortSignal.timeout(6000) }
+        );
+        records = extractRawList(response);
+      }
 
-      const records = extractRawList(response);
       if (records.length > 0) {
         const transformed = records
           .filter((r) => r.isActive !== false && r.status !== "Inactive")

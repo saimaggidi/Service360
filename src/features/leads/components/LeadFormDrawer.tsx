@@ -85,7 +85,7 @@ export function LeadFormDrawer({
     try {
       setLoadingMasters(true);
       const [sourcesRes, statusesRes, productsRes] = await Promise.allSettled([
-        mastersService.list("lead-sources", { limit: 100, isActive: true }),
+        mastersService.getOptions("lead-sources"),
         mastersService.getOptions("lead-statuses"),
         mastersService.list("products", { limit: 100, isActive: true }),
       ]);
@@ -105,10 +105,10 @@ export function LeadFormDrawer({
       };
 
       if (sourcesRes.status === "fulfilled") {
-        const raw = extractRecords(sourcesRes.value);
+        const raw = extractOptionRecords(sourcesRes.value);
         const mapped = raw.map((r) => ({
           id: String(r.leadSourceId || r.id || r._id || r.code || r.name || ""),
-          name: String(r.name || r.sourceName || r.leadSourceName || r.code || ""),
+          name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
           code: typeof r.code === "string" ? r.code : undefined,
           color: typeof r.color === "string" ? r.color : undefined,
           isDefault: Boolean(r.isDefault ?? r.default ?? false),

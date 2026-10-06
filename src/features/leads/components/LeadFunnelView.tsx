@@ -62,21 +62,12 @@ export interface FunnelStageConfig {
 
 const FUNNEL_STAGES_STORAGE_KEY = "service360_lead_funnel_stages_config_v2";
 
-// Standard fallback pipeline stages matching CRM defaults
-const DEFAULT_FALLBACK_STAGES: Array<{ id: string; name: string; color: string; code?: string }> = [
-  { id: "st-1", name: "Interested", color: "#3B82F6", code: "INT" },
-  { id: "st-2", name: "Quotation Shared", color: "#F59E0B", code: "QUOT" },
-  { id: "st-3", name: "Follow-up", color: "#6366F1", code: "FU" },
-  { id: "st-4", name: "Converted", color: "#10B981", code: "CONV" },
-  { id: "st-5", name: "Not Interested", color: "#EF4444", code: "NOT" },
-];
-
 export function LeadFunnelView({
   leads,
   statuses,
   onStatusChange,
 }: LeadFunnelViewProps) {
-  // 1. Build stage columns strictly from Master statuses (fallback to CRM defaults if empty)
+  // 1. Build stage columns strictly from live master statuses or live lead records
   const effectiveStages = useMemo(() => {
     if (statuses && statuses.length > 0) {
       return statuses.map((s) => ({
@@ -86,8 +77,25 @@ export function LeadFunnelView({
         code: s.code,
       }));
     }
-    return DEFAULT_FALLBACK_STAGES;
-  }, [statuses]);
+    const stagesFromLeads = new Map<string, { id: string; name: string; color: string; code?: string }>();
+    leads.forEach((l) => {
+      if (l.status && l.status.name) {
+        const id = l.status.id || l.status.code || l.status.name;
+        if (!stagesFromLeads.has(id)) {
+          stagesFromLeads.set(id, {
+            id,
+            name: l.status.name,
+            color: l.status.color || "#3B82F6",
+            code: l.status.code,
+          });
+        }
+      }
+    });
+    if (stagesFromLeads.size > 0) {
+      return Array.from(stagesFromLeads.values());
+    }
+    return [];
+  }, [statuses, leads]);
 
   // 2. Load custom order and visibility from localStorage, reconciling against effective stages
   const [stages, setStages] = useState<FunnelStageConfig[]>(() => {

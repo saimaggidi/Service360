@@ -50,14 +50,6 @@ interface DocumentAttachment {
   data?: string;
 }
 
-const ZONE_OPTIONS = [
-  "South Zone",
-  "North Zone",
-  "Central Zone",
-  "East Zone",
-  "West Zone",
-] as const;
-
 const SPECIAL_DAY_OPTIONS = [
   { value: "none", label: "None / Not Applicable" },
   { value: "Marriage / Anniversary Day", label: "Marriage / Anniversary Day" },
@@ -251,10 +243,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         name: loc.name,
       }));
     }
-    return ZONE_OPTIONS.map((name) => ({
-      id: name,
-      name: name,
-    }));
+    return [];
   }, [apiLocations]);
 
   // Find the selected location item based on zoneId or zone name

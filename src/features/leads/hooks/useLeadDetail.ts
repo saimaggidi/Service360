@@ -15,7 +15,7 @@ import type {
   LeadLogsQueryParams,
   CreateValueAdjustmentInput,
 } from "@/types/lead.types";
-import type { MasterRecord, MasterListResult } from "@/types/masters.types";
+import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
 import { toast } from "sonner";
 
 export interface MasterLookupItem {
@@ -44,6 +44,15 @@ function extractItems(res: MasterListResult | MasterRecord[] | null | undefined)
   if (!res) return [];
   if (Array.isArray(res)) return res;
   if (Array.isArray(res.data)) return res.data;
+  return [];
+}
+
+function extractOptionRecords(
+  res: MasterOptionItem[] | { data?: MasterOptionItem[] } | null | undefined
+): MasterOptionItem[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if ("data" in res && Array.isArray(res.data)) return res.data;
   return [];
 }
 
@@ -211,19 +220,20 @@ export function useLeadDetail(leadId?: string) {
     try {
       setLoadingMasters(true);
       const [sourcesRes, statusesRes] = await Promise.allSettled([
-        mastersService.list("lead-sources", { limit: 100, isActive: true }),
-        mastersService.list("lead-statuses", { limit: 100, isActive: true }),
+        mastersService.getOptions("lead-sources"),
+        mastersService.getOptions("lead-statuses"),
       ]);
 
       let newSources: MasterLookupItem[] = [];
       let newStatuses: MasterLookupItem[] = [];
 
       if (sourcesRes.status === "fulfilled") {
-        newSources = extractItems(sourcesRes.value)
-          .filter((r) => r && (r.name || r.sourceName || r.code))
+        const raw = extractOptionRecords(sourcesRes.value);
+        newSources = raw
+          .filter((r) => r && (r.name || r.code))
           .map((r) => ({
             id: String(r.leadSourceId || r.id || r._id || r.code || r.name),
-            name: String(r.name || r.sourceName || r.code),
+            name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code),
             code: r.code ? String(r.code) : undefined,
             color: typeof r.color === "string" ? r.color : undefined,
           }));
@@ -234,11 +244,12 @@ export function useLeadDetail(leadId?: string) {
       }
 
       if (statusesRes.status === "fulfilled") {
-        newStatuses = extractItems(statusesRes.value)
-          .filter((r) => r && (r.name || r.statusName || r.code))
+        const raw = extractOptionRecords(statusesRes.value);
+        newStatuses = raw
+          .filter((r) => r && (r.name || r.code))
           .map((r) => ({
             id: String(r.leadStatusId || r.id || r._id || r.code || r.name),
-            name: String(r.name || r.statusName || r.code),
+            name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code),
             code: r.code ? String(r.code) : undefined,
             color:
               typeof r.color === "string"
