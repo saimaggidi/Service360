@@ -80,6 +80,53 @@ class QuotationService {
   }
 
   /**
+   * GET /api/quotations/:id
+   * Fetches full quotation detail by id or code
+   */
+  public async getQuotationById(id: string): Promise<QuotationDetailDto> {
+    try {
+      return await apiClient.get<QuotationDetailDto>(`/api/quotations/${encodeURIComponent(id)}`);
+    } catch (err: unknown) {
+      try {
+        const list = await this.listQuotations({ search: id, limit: 10 });
+        const found = list.data?.find((q) => q.id === id || q.code === id);
+        if (found) {
+          return {
+            id: found.id,
+            code: found.code,
+            customerId: found.customerId,
+            customerName: found.customerName,
+            customerPhone: found.customerPhone,
+            leadSource: found.leadSource,
+            quoteDate: found.quoteDate,
+            validUntil: found.validUntil,
+            gstOption: "included",
+            extraDiscountType: "percent",
+            extraDiscountValue: 0,
+            grossMrp: found.grandTotal,
+            itemDiscountAmount: 0,
+            overallDiscountAmount: 0,
+            netTaxableAmount: found.netTaxableAmount,
+            taxAmount: 0,
+            cgstAmount: 0,
+            sgstAmount: 0,
+            igstAmount: 0,
+            roundOff: 0,
+            grandTotal: found.grandTotal,
+            status: found.status,
+            items: [],
+            createdAt: found.createdAt,
+            updatedAt: found.createdAt,
+          };
+        }
+      } catch {
+        // ignore fallback search error
+      }
+      throw err;
+    }
+  }
+
+  /**
    * PUT /api/quotations/:id
    * Corrects / updates a quotation before it is accepted or rejected
    */
@@ -104,7 +151,7 @@ class QuotationService {
     return this.repo.getAll();
   }
 
-  public getQuotationById(id: string): Quotation | undefined {
+  public getQuotationByIdLocal(id: string): Quotation | undefined {
     return this.repo.getById(id);
   }
 

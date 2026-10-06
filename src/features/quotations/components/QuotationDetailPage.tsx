@@ -28,9 +28,13 @@ import {
   ExternalLink,
   CreditCard,
   Smartphone,
+  Pencil,
+  Loader2,
 } from "lucide-react";
 import { quotations } from "@/lib/mock-data";
 import { useCompanyBranding, UpiPaymentQrBox } from "@/features/settings";
+import { quotationService } from "../services/quotation.service";
+import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 
 // Helper function to return detailed items for mock quotes
 const getMockItems = (id: string, amount: number) => {
@@ -114,10 +118,13 @@ export interface QuotationDetailItem {
 
 export interface QuotationDetailData {
   id: string;
+  apiId?: string;
+  code?: string;
   quoteId?: string;
   quotationNumber?: string;
   title?: string;
   customer: string;
+  customerId?: string;
   customerPhone?: string;
   phone?: string;
   email?: string;
@@ -128,6 +135,9 @@ export interface QuotationDetailData {
   status: string;
   leadId?: string;
   leadSource?: string;
+  leadSourceId?: string;
+  referrerName?: string;
+  referrerPhone?: string;
   amount?: number;
   subtotal?: number;
   netTaxableAmount?: number;
@@ -159,97 +169,164 @@ export function QuotationDetailPage() {
   const [isShareOpen, setIsShareOpen] = useState(false);
 
   useEffect(() => {
-    // 0. Try finding directly in quotations local storage key
-    if (typeof window !== "undefined") {
-      const savedQuote = localStorage.getItem(`quotation_${quoteId}`);
-      if (savedQuote) {
-        const parsed = JSON.parse(savedQuote);
-        if (!parsed.itemsList) {
-          parsed.itemsList = getMockItems(quoteId, parsed.amount || 0);
-        }
-        setQuote(parsed);
-        return;
-      }
+    let isMounted = true;
 
-      const savedList = localStorage.getItem("quotations_list");
-      if (savedList) {
-        const list = JSON.parse(savedList);
-        const found = list.find((q: any) => q.id === quoteId);
-        if (found) {
-          setQuote({
-            ...found,
-            validUntil: found.validity || "30 days",
-            itemsList: getMockItems(quoteId, found.amount || 0),
-            gstOption: found.gstOption || "Excluded",
-            gstPercent: found.gstPercent || 18,
-          });
+    async function loadQuotation() {
+      // 1. Try loading from live backend API first
+      try {
+        const live = await quotationService.getQuotationById(quoteId);
+        if (live && isMounted) {
+          const detailData: QuotationDetailData = {
+            id: live.code || live.id,
+            apiId: live.id,
+            code: live.code,
+            customer: live.customerName,
+            customerPhone: live.customerPhone,
+            phone: live.customerPhone,
+            customerId: live.customerId || undefined,
+            address: live.address || undefined,
+            date: formatDateISO(toSafeDate(live.quoteDate) || new Date()),
+            validUntil: formatDateISO(toSafeDate(live.validUntil) || new Date()),
+            amount: live.grandTotal,
+            subtotal: live.grossMrp,
+            grossAmount: live.grossMrp,
+            netTaxableAmount: live.netTaxableAmount,
+            taxAmount: live.taxAmount,
+            discountAmount: (live.itemDiscountAmount || 0) + (live.overallDiscountAmount || 0),
+            cgstAmount: live.cgstAmount,
+            sgstAmount: live.sgstAmount,
+            igstAmount: live.igstAmount,
+            roundOff: live.roundOff,
+            status: live.status?.name || "Draft",
+            leadSource: live.leadSource?.name,
+            leadSourceId: live.leadSource?.id,
+            leadId: live.leadId || undefined,
+            referrerName: live.referrerName || undefined,
+            referrerPhone: live.referrerPhone || undefined,
+            gstOption: live.gstOption === "included" ? "Included" : "Excluded",
+            itemsList: (live.items || []).map((it) => ({
+              id: it.id,
+              name: it.productName,
+              qty: it.quantity,
+              rate: it.offerPrice,
+              mrp: it.mrp,
+              hsn: it.hsn,
+              discountType: it.discountType,
+              discountValue: it.discountValue,
+              discountAmount: it.discountAmount,
+              discountPercent: it.discountPercent,
+              gstRate: it.gstRate,
+              taxableAmount: it.taxableAmount,
+              taxAmount: it.taxAmount,
+              total: it.lineTotal,
+            })),
+          };
+          setQuote(detailData);
           return;
         }
+      } catch (err: unknown) {
+        // Fallback to local storage or cache
       }
-    }
 
-    // 1. Try finding in mock list
-    const foundMock = quotations.find((q) => q.id === quoteId);
-    if (foundMock) {
-      setQuote({
-        ...foundMock,
-        validUntil: foundMock.validity !== "—" ? foundMock.validity : "30 days",
-        itemsList: getMockItems(quoteId, foundMock.amount),
-        gstOption: "Excluded",
-        gstPercent: 18,
-      });
-      return;
-    }
+      if (!isMounted) return;
 
-    // 2. Scan leads in local storage
-    if (typeof window !== "undefined") {
-      let foundLocal = false;
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith("lead_")) {
-          try {
-            const leadData = JSON.parse(localStorage.getItem(key) || "");
-            if (leadData.quotations) {
-              const q = leadData.quotations.find((x: any) => x.id === quoteId);
-              if (q) {
-                setQuote({
-                  id: q.id,
-                  customer: leadData.customer,
-                  phone: leadData.phone,
-                  address: leadData.address,
-                  date: q.date,
-                  amount: q.amount,
-                  status: q.status || "Sent",
-                  validUntil: "15 days",
-                  itemsList: getMockItems(quoteId, q.amount),
-                  gstOption: "Excluded",
-                  gstPercent: 18,
-                });
-                foundLocal = true;
-                break;
-              }
-            }
-          } catch (e) {
-            console.error(e);
+      // 2. Try finding directly in quotations local storage key
+      if (typeof window !== "undefined") {
+        const savedQuote = localStorage.getItem(`quotation_${quoteId}`);
+        if (savedQuote) {
+          const parsed = JSON.parse(savedQuote);
+          if (!parsed.itemsList) {
+            parsed.itemsList = getMockItems(quoteId, parsed.amount || 0);
+          }
+          setQuote(parsed);
+          return;
+        }
+
+        const savedList = localStorage.getItem("quotations_list");
+        if (savedList) {
+          const list = JSON.parse(savedList);
+          const found = list.find((q: { id?: string; code?: string; apiId?: string }) => q.id === quoteId || q.code === quoteId || q.apiId === quoteId);
+          if (found) {
+            setQuote({
+              ...found,
+              validUntil: found.validity || "30 days",
+              itemsList: found.itemsList || getMockItems(quoteId, found.amount || 0),
+              gstOption: found.gstOption || "Excluded",
+              gstPercent: found.gstPercent || 18,
+            });
+            return;
           }
         }
       }
-      
-      if (!foundLocal) {
-        // Build a fallback if not found anywhere
+
+      // 3. Try finding in mock list
+      const foundMock = quotations.find((q) => q.id === quoteId);
+      if (foundMock) {
         setQuote({
-          id: quoteId,
-          customer: "Walk-in Lead Prospect",
-          date: new Date().toISOString().split("T")[0],
-          amount: 25000,
-          status: "Draft",
-          validUntil: "30 days",
-          itemsList: getMockItems(quoteId, 25000),
+          ...foundMock,
+          validUntil: foundMock.validity !== "—" ? foundMock.validity : "30 days",
+          itemsList: getMockItems(quoteId, foundMock.amount),
           gstOption: "Excluded",
           gstPercent: 18,
         });
+        return;
+      }
+
+      // 4. Scan leads in local storage
+      if (typeof window !== "undefined") {
+        let foundLocal = false;
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith("lead_")) {
+            try {
+              const leadData = JSON.parse(localStorage.getItem(key) || "");
+              if (leadData.quotations) {
+                const q = leadData.quotations.find((x: { id?: string }) => x.id === quoteId);
+                if (q) {
+                  setQuote({
+                    id: q.id,
+                    customer: leadData.customer,
+                    phone: leadData.phone,
+                    address: leadData.address,
+                    date: q.date,
+                    amount: q.amount,
+                    status: q.status || "Sent",
+                    validUntil: "15 days",
+                    itemsList: getMockItems(quoteId, q.amount),
+                    gstOption: "Excluded",
+                    gstPercent: 18,
+                  });
+                  foundLocal = true;
+                  break;
+                }
+              }
+            } catch (e) {
+              console.error(e);
+            }
+          }
+        }
+        
+        if (!foundLocal) {
+          // Build a fallback if not found anywhere
+          setQuote({
+            id: quoteId,
+            customer: "Walk-in Lead Prospect",
+            date: new Date().toISOString().split("T")[0],
+            amount: 25000,
+            status: "Draft",
+            validUntil: "30 days",
+            itemsList: getMockItems(quoteId, 25000),
+            gstOption: "Excluded",
+            gstPercent: 18,
+          });
+        }
       }
     }
+
+    loadQuotation();
+    return () => {
+      isMounted = false;
+    };
   }, [quoteId]);
 
   useEffect(() => {
@@ -536,6 +613,17 @@ export function QuotationDetailPage() {
     toast.success(`Quotation status changed to ${newStatus}`);
   };
 
+  if (!quote) {
+    return (
+      <AppShell>
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm font-medium text-muted-foreground">Loading quotation details...</p>
+        </div>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell>
       {/* Dynamic Print Stylesheet injected inline */}
@@ -607,6 +695,27 @@ export function QuotationDetailPage() {
                   View Profile
                 </Button>
               </Link>
+            )}
+
+            {/* Edit Quotation Button */}
+            {quote.status !== "Approved" && quote.status !== "Converted to Sale" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 cursor-pointer border-primary/40 text-primary hover:bg-primary/10 font-semibold"
+                asChild
+              >
+                <Link
+                  to="/quotations/new"
+                  search={{
+                    id: quote.apiId || quote.id,
+                    editId: quote.apiId || quote.id,
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Quotation
+                </Link>
+              </Button>
             )}
             {quote.status !== "Approved" && quote.status !== "Converted to Sale" && (
               <>
