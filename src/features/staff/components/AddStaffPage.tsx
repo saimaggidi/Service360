@@ -35,11 +35,42 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { StaffRow, UploadedDoc } from "@/types/staff.types";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   DEFAULT_DESIGNATIONS,
   PRESET_SKILLS,
   DOC_TYPES,
 } from "@/types/staff.types";
+
+/* ──────────────── Section Card component matching AddCustomerPage ──────────────── */
+function SectionCard({
+  icon: Icon,
+  title,
+  accentClass,
+  rightAction,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  accentClass: string;
+  rightAction?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+      <CardContent className="p-0">
+        <div className={cn("flex items-center justify-between px-5 py-3.5 border-b border-border/60", accentClass)}>
+          <div className="flex items-center gap-2.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+          </div>
+          {rightAction}
+        </div>
+        <div className="p-5">{children}</div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function AddStaffPage() {
   const router = useRouter();
@@ -236,62 +267,31 @@ export function AddStaffPage() {
   ]);
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6 max-w-5xl mx-auto px-4 py-4">
-        {/* Top Header Card */}
-        <div className="rounded-xl border bg-card p-4 shadow-[var(--shadow-elegant)] border-border/70 flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-3.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 rounded-full bg-background hover:bg-muted text-muted-foreground hover:text-foreground shadow-none"
-              onClick={() => router.navigate({ to: "/staff-list" })}
-              aria-label="Back to staff list"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
-                Add New Staff Member
-              </h1>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Register a field technician, sales engineer, or office staff with role, roster, compensation, and KYC verification.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => router.navigate({ to: "/staff-list" })}
-              className="h-9 px-4 text-xs font-semibold"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={handleSubmit}
-              disabled={isSubmitting}
-              className="h-9 px-5 text-xs font-semibold gap-1.5 shadow-sm"
-            >
-              <Save className="h-4 w-4" />
-              {isSubmitting ? "Saving..." : "Save Staff"}
-            </Button>
-          </div>
+    <AppShell
+      title={
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+            onClick={() => router.navigate({ to: "/staff-list" })}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <span className="font-bold tracking-tight">Add New Staff Member</span>
         </div>
-
-        {/* Main Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
+      }
+      subtitle="Register a field technician, sales engineer, or office staff with role, roster, compensation, and KYC verification."
+    >
+      <div className="space-y-5 pb-28">
+        <form onSubmit={handleSubmit} className="space-y-5">
           {/* 1. Basic Profile Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-[var(--shadow-elegant)] border-border/70 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <User className="h-4 w-4 text-primary" />
-              <span>Personal & Contact Information</span>
-            </div>
-
-            <div className="space-y-4 pt-1">
+          <SectionCard
+            icon={User}
+            title="1. Personal & Contact Information"
+            accentClass="bg-primary/5 text-primary"
+          >
+            <div className="space-y-4">
               {/* Row 1: Full Name & Phone */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -381,16 +381,15 @@ export function AddStaffPage() {
                 />
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 2. Role & Designation */}
-          <div className="rounded-xl border bg-card p-6 shadow-[var(--shadow-elegant)] border-border/70 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <Briefcase className="h-4 w-4 text-primary" />
-              <span>Role & Designation Assignment</span>
-            </div>
-
-            <div className="space-y-4 pt-1">
+          <SectionCard
+            icon={Briefcase}
+            title="2. Role & Designation Assignment"
+            accentClass="bg-blue-500/5 text-blue-600 dark:text-blue-400"
+          >
+            <div className="space-y-4">
               {/* Row 1: Staff Type & Designation */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -478,42 +477,38 @@ export function AddStaffPage() {
                 </div>
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 3. Compensation */}
-          <div className="rounded-xl border bg-card p-6 shadow-[var(--shadow-elegant)] border-border/70 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <Wallet className="h-4 w-4 text-primary" />
-              <span>Compensation & Monthly Salary</span>
-            </div>
-
-            <div className="space-y-4 pt-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    <IndianRupee className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Monthly Base Salary (₹)</span> <span className="text-destructive font-bold">*</span>
-                  </Label>
-                  <Input
-                    type="number"
-                    placeholder="25000"
-                    value={baseSalary}
-                    onChange={(e) => setBaseSalary(e.target.value)}
-                    className="h-10 text-sm bg-background font-semibold"
-                  />
-                </div>
+          <SectionCard
+            icon={Wallet}
+            title="3. Compensation & Monthly Salary"
+            accentClass="bg-emerald-500/5 text-emerald-600 dark:text-emerald-400"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                  <IndianRupee className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Monthly Base Salary (₹)</span> <span className="text-destructive font-bold">*</span>
+                </Label>
+                <Input
+                  type="number"
+                  placeholder="25000"
+                  value={baseSalary}
+                  onChange={(e) => setBaseSalary(e.target.value)}
+                  className="h-10 text-sm bg-background font-semibold"
+                />
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 4. Shift Timings & Working Roster */}
-          <div className="rounded-xl border bg-card p-6 shadow-[var(--shadow-elegant)] border-border/70 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-border/50 text-foreground font-bold text-sm">
-              <Clock className="h-4 w-4 text-primary" />
-              <span>Shift Timings & Working Roster</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 pt-1">
+          <SectionCard
+            icon={Clock}
+            title="4. Shift Timings & Working Roster"
+            accentClass="bg-amber-500/5 text-amber-600 dark:text-amber-400"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
               <div>
                 <Label className="text-xs font-semibold text-foreground mb-1.5 block">
                   Shift Start Time
@@ -564,22 +559,20 @@ export function AddStaffPage() {
                 />
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 5. Expertise Skills Matrix */}
-          <div className="rounded-xl border bg-card p-6 shadow-[var(--shadow-elegant)] border-border/70 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <div className="flex items-center gap-2 text-foreground font-bold text-sm">
-                <Wrench className="h-4 w-4 text-primary" />
-                <span>Expertise Skills Matrix</span>
-                <span className="text-destructive font-bold">*</span>
-              </div>
-              <span className="text-xs text-muted-foreground">
+          <SectionCard
+            icon={Wrench}
+            title="5. Expertise Skills Matrix"
+            accentClass="bg-indigo-500/5 text-indigo-600 dark:text-indigo-400"
+            rightAction={
+              <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                 {skills.length} skill{skills.length === 1 ? "" : "s"} selected
               </span>
-            </div>
-
-            <div className="space-y-4 pt-1">
+            }
+          >
+            <div className="space-y-4">
               {/* Preset Skills Quick Picker */}
               <div>
                 <Label className="text-xs font-semibold text-muted-foreground mb-2 block">
@@ -669,30 +662,29 @@ export function AddStaffPage() {
                 )}
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* 6. Verified KYC & ID Proof Attachments */}
-          <div className="rounded-xl border bg-card p-6 shadow-[var(--shadow-elegant)] border-border/70 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-border/50">
-              <div className="flex items-center gap-2 text-foreground font-bold text-sm">
-                <FileUp className="h-4 w-4 text-primary" />
-                <span>Verified KYC & ID Proof Attachments</span>
-              </div>
-              {docs.length > 0 && (
+          <SectionCard
+            icon={FileUp}
+            title="6. Verified KYC & ID Proof Attachments"
+            accentClass="bg-purple-500/5 text-purple-600 dark:text-purple-400"
+            rightAction={
+              docs.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => {
                     setDocs([]);
                     toast.success("All attachments cleared");
                   }}
-                  className="text-xs text-destructive hover:underline font-semibold"
+                  className="text-xs text-destructive hover:underline font-semibold cursor-pointer"
                 >
                   Clear All ({docs.length})
                 </button>
-              )}
-            </div>
-
-            <div className="space-y-4 pt-1">
+              ) : undefined
+            }
+          >
+            <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
@@ -781,7 +773,7 @@ export function AddStaffPage() {
                 </div>
               )}
             </div>
-          </div>
+          </SectionCard>
 
           {/* Action Buttons Footer */}
           <div className="flex items-center justify-end gap-3 pt-2">
@@ -789,7 +781,7 @@ export function AddStaffPage() {
               type="button"
               variant="outline"
               onClick={() => router.navigate({ to: "/staff-list" })}
-              className="h-10 px-5 text-xs font-semibold gap-1.5"
+              className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
             >
               <X className="h-4 w-4" />
               Cancel
@@ -797,7 +789,7 @@ export function AddStaffPage() {
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="h-10 px-6 text-xs font-semibold gap-1.5 bg-[#1e293b] hover:bg-[#0f172a] text-white dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 shadow-sm"
+              className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
             >
               <Save className="h-4 w-4" />
               {isSubmitting ? "Saving..." : "Save Staff Member"}
