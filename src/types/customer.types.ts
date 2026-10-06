@@ -129,6 +129,10 @@ export interface CustomerQueryParams {
   search?: string;
   zoneId?: string;
   status?: string;
+  tagId?: string;
+  typeId?: string;
+  categoryId?: string;
+  sourceId?: string;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
 }

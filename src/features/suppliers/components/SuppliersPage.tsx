@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
-import { AddDrawer, Field, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { Field, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { DataTable, EntityCell, IdCell, ActionCell, FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,13 +27,14 @@ import {
   BadgeCheck,
   ChevronLeft,
   ChevronRight,
+  Edit3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { checkAccess } from "@/lib/permissions";
-
-
+import { SupplierFormDrawer } from "./SupplierFormDrawer";
+import { suppliersService } from "../services/suppliers.service";
 
 export interface SupplierRecord {
   id: string;
@@ -47,6 +48,8 @@ export interface SupplierRecord {
   category?: string;
   activeOrders: number;
   rating?: number;
+  paymentTerms?: string;
+  vendorType?: string;
 }
 
 export const initialSuppliers: SupplierRecord[] = [
@@ -127,7 +130,7 @@ function StatBlock({
   label: string;
   value: string;
   hint: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   tone?: "primary" | "success" | "warning" | "info";
 }) {
   const iconTones = {
@@ -181,57 +184,46 @@ export function SuppliersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Add Supplier Drawer
+  // Add / Edit Supplier Drawer state
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
-  const [formName, setFormName] = useState("");
-  const [formContact, setFormContact] = useState("");
-  const [formPhone, setFormPhone] = useState("");
-  const [formEmail, setFormEmail] = useState("");
-  const [formCity, setFormCity] = useState("");
-  const [formGst, setFormGst] = useState("");
-  const [formAddress, setFormAddress] = useState("");
-  const [formCategory, setFormCategory] = useState("Water Purification Systems");
+  const [selectedSupplierForEdit, setSelectedSupplierForEdit] = useState<SupplierRecord | null>(null);
 
-  const resetForm = () => {
-    setFormName("");
-    setFormContact("");
-    setFormPhone("");
-    setFormEmail("");
-    setFormCity("");
-    setFormGst("");
-    setFormAddress("");
-    setFormCategory("Water Purification Systems");
-  };
+  const nextSupplierCode = useMemo(() => {
+    return `SPL-${String(suppliers.length + 1).padStart(3, "0")}`;
+  }, [suppliers.length]);
 
-  const handleSaveSupplier = () => {
-    if (!formName.trim()) {
-      toast.error("Supplier / Vendor Name is required.");
-      return;
-    }
-    if (!formPhone.trim()) {
-      toast.error("Contact Phone Number is required.");
-      return;
-    }
+  const handleSaveSupplier = (data: Partial<SupplierRecord>) => {
+    const isEdit = Boolean(data.id && suppliers.some((s) => s.id === data.id));
+    const finalId = data.id || nextSupplierCode;
 
-    const newSupplier: SupplierRecord = {
-      id: `SPL-${String(suppliers.length + 1).padStart(3, "0")}`,
-      name: formName.trim(),
-      contact: formContact.trim() || "N/A",
-      phone: formPhone.trim(),
-      email: formEmail.trim() || "N/A",
-      city: formCity.trim() || "Bengaluru",
-      gst: formGst.trim() || "N/A",
-      address: formAddress.trim() || "",
-      category: formCategory,
-      activeOrders: 0,
-      rating: 5.0,
+    const record: SupplierRecord = {
+      id: finalId,
+      name: (data.name || "").trim(),
+      contact: (data.contact || "").trim() || "N/A",
+      phone: (data.phone || "").trim(),
+      email: (data.email || "").trim() || "N/A",
+      city: (data.city || "").trim() || "Bengaluru",
+      gst: (data.gst || "").trim().toUpperCase() || "N/A",
+      address: (data.address || "").trim(),
+      category: (data.category || "").trim() || "General",
+      activeOrders: data.activeOrders ?? 0,
+      rating: data.rating ?? 5.0,
+      paymentTerms: data.paymentTerms || "Net 30 Days",
+      vendorType: data.vendorType || "Wholesaler / Distributor",
     };
 
-    const updated = [newSupplier, ...suppliers];
-    setSuppliers(updated);
+    if (isEdit) {
+      setSuppliers((prev) => prev.map((s) => (s.id === finalId ? record : s)));
+      suppliersService.update(finalId, record);
+      toast.success(`Supplier "${record.name}" updated successfully!`);
+    } else {
+      setSuppliers((prev) => [record, ...prev]);
+      suppliersService.create(record);
+      toast.success(`Supplier vendor "${record.name}" registered successfully!`);
+    }
+
     setIsAddDrawerOpen(false);
-    resetForm();
-    toast.success(`Supplier vendor ${newSupplier.name} registered successfully!`);
+    setSelectedSupplierForEdit(null);
   };
 
   // Distinct cities and categories
@@ -275,101 +267,17 @@ export function SuppliersPage() {
       title="Supplier Directory"
       subtitle="Manage vendor relationships, contacts, procurement accounts, and ledger histories."
       actions={
-        <AddDrawer
-          title="Add New Supplier"
-          description="Register a new wholesale vendor or equipment distributor in your master directory."
-          open={isAddDrawerOpen}
-          onOpenChange={setIsAddDrawerOpen}
-          onSave={handleSaveSupplier}
-          onCancel={() => setIsAddDrawerOpen(false)}
-          submitLabel="Save Supplier Vendor"
-          trigger={
-            <Button
-              size="sm"
-              className="gap-1 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-sm"
-              onClick={() => setIsAddDrawerOpen(true)}
-            >
-              <Plus className="h-4 w-4" />
-              Add New Supplier
-            </Button>
-          }
+        <Button
+          size="sm"
+          className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
+          onClick={() => {
+            setSelectedSupplierForEdit(null);
+            setIsAddDrawerOpen(true);
+          }}
         >
-          <Field label="Supplier / Vendor Company Name" required>
-            <Input
-              placeholder="e.g. Havells India Ltd."
-              value={formName}
-              onChange={(e) => setFormName(e.target.value)}
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Contact Person" required>
-              <Input
-                placeholder="e.g. Anil Kumar"
-                value={formContact}
-                onChange={(e) => setFormContact(e.target.value)}
-              />
-            </Field>
-            <Field label="Phone Number" required>
-              <Input
-                placeholder="9845012345"
-                value={formPhone}
-                onChange={(e) => setFormPhone(e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Email Address">
-              <Input
-                type="email"
-                placeholder="contact@vendor.com"
-                value={formEmail}
-                onChange={(e) => setFormEmail(e.target.value)}
-              />
-            </Field>
-            <Field label="Location City" required>
-              <Input
-                placeholder="e.g. Bengaluru"
-                value={formCity}
-                onChange={(e) => setFormCity(e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="GSTIN Number">
-              <Input
-                placeholder="29AAACD1234F1Z5"
-                value={formGst}
-                onChange={(e) => setFormGst(e.target.value)}
-              />
-            </Field>
-            <Field label="Vendor Category">
-              <Select value={formCategory} onValueChange={setFormCategory}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Category" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Water Purification Systems">Water Purification Systems</SelectItem>
-                  <SelectItem value="Solar & Electrical Spares">Solar & Electrical Spares</SelectItem>
-                  <SelectItem value="HVAC & Air Conditioning">HVAC & Air Conditioning</SelectItem>
-                  <SelectItem value="CCTV & Security Systems">CCTV & Security Systems</SelectItem>
-                  <SelectItem value="Filters & Cartridges">Filters & Cartridges</SelectItem>
-                  <SelectItem value="General Hardware">General Hardware</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-
-          <Field label="Office / Factory Address">
-            <Input
-              placeholder="Door No, Industrial Estate, Area, Pincode"
-              value={formAddress}
-              onChange={(e) => setFormAddress(e.target.value)}
-            />
-          </Field>
-        </AddDrawer>
+          <Plus className="h-4 w-4" />
+          Add New Supplier
+        </Button>
       }
     >
       {/* Stat Block Summaries */}
@@ -542,9 +450,29 @@ export function SuppliersPage() {
                       <Phone className="h-3.5 w-3.5 text-primary" />
                       <span>+91 {sup.phone}</span>
                     </div>
-                    <Button variant="outline" size="sm" className="h-7 text-xs font-bold gap-1 cursor-pointer">
-                      <Eye className="h-3 w-3" /> Profile
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedSupplierForEdit(sup);
+                          setIsAddDrawerOpen(true);
+                        }}
+                        className="h-7 px-2 text-xs font-semibold gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Edit vendor details"
+                      >
+                        <Edit3 className="h-3 w-3" /> Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => router.navigate({ to: `/suppliers/${sup.id}` })}
+                        className="h-7 text-xs font-bold gap-1 cursor-pointer"
+                      >
+                        <Eye className="h-3 w-3" /> Profile
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -611,18 +539,33 @@ export function SuppliersPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          router.navigate({ to: `/suppliers/${sup.id}` });
-                        }}
-                        className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20 cursor-pointer ml-auto"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        View
-                      </Button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedSupplierForEdit(sup);
+                            setIsAddDrawerOpen(true);
+                          }}
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                          title="Edit supplier details"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            router.navigate({ to: `/suppliers/${sup.id}` });
+                          }}
+                          className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20 cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -706,6 +649,18 @@ export function SuppliersPage() {
           </div>
         </Card>
       )}
+
+      {/* Polished Master-Aligned Supplier Form Drawer */}
+      <SupplierFormDrawer
+        open={isAddDrawerOpen}
+        onOpenChange={(open) => {
+          setIsAddDrawerOpen(open);
+          if (!open) setSelectedSupplierForEdit(null);
+        }}
+        onSave={handleSaveSupplier}
+        initialData={selectedSupplierForEdit}
+        nextSupplierCode={nextSupplierCode}
+      />
     </AppShell>
   );
 }

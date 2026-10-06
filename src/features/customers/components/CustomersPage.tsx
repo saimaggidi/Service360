@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge } from "@/components/data-primitives";
 import { customerService } from "../services/customer.service";
 import type { CustomerApiItem, CustomerStatsApiResponse } from "@/types/customer.types";
-import { useMasterOptions, loadMasterOptions } from "@/features/masters";
+import type { MasterOptionItem } from "@/types/masters.types";
+import { mastersService } from "@/features/masters";
 import {
   UserRound,
   UserCheck,
@@ -55,8 +56,34 @@ export function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<CustomerStatsApiResponse | null>(null);
 
-  // Load locations from master options for Zone filter
-  const { locations: apiLocations } = useMasterOptions(["locations"]);
+  // Master options for filters loaded on-demand when filter panel is toggled
+  const [statusOptions, setStatusOptions] = useState<MasterOptionItem[]>([]);
+  const [locationOptions, setLocationOptions] = useState<MasterOptionItem[]>([]);
+  const [loadingFilterOptions, setLoadingFilterOptions] = useState(false);
+  const filterOptionsLoadedRef = useRef(false);
+
+  const loadFilterOptions = useCallback(async (force = false) => {
+    if (filterOptionsLoadedRef.current && !force) return;
+    try {
+      setLoadingFilterOptions(true);
+      const [tagsRes, locsRes] = await Promise.allSettled([
+        mastersService.getOptions("customer-tags"),
+        mastersService.getOptions("locations"),
+      ]);
+      if (tagsRes.status === "fulfilled" && Array.isArray(tagsRes.value)) {
+        setStatusOptions(tagsRes.value);
+      }
+      if (locsRes.status === "fulfilled" && Array.isArray(locsRes.value)) {
+        setLocationOptions(locsRes.value);
+      }
+      filterOptionsLoadedRef.current = true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[CustomersPage] Failed to load filter options:", msg);
+    } finally {
+      setLoadingFilterOptions(false);
+    }
+  }, []);
 
   // Debounce search query
   useEffect(() => {
@@ -80,6 +107,7 @@ export function CustomersPage() {
         search: debouncedQ,
         zoneId: zoneFilter !== "All" ? zoneFilter : undefined,
         status: statusFilter !== "All" ? statusFilter : undefined,
+        tagId: statusFilter !== "All" ? statusFilter : undefined,
       })
       .then((res) => {
         if (!isCancelled) {
@@ -165,31 +193,7 @@ export function CustomersPage() {
             Refresh
           </Button>
 
-          <Button
-            size="sm"
-            asChild
-            onClick={() => {
-              void loadMasterOptions(
-                [
-                  "customer-types",
-                  "customer-categories",
-                  "customer-tags",
-                  "lead-sources",
-                  "locations",
-                ],
-                true
-              );
-            }}
-            onMouseEnter={() => {
-              void loadMasterOptions([
-                "customer-types",
-                "customer-categories",
-                "customer-tags",
-                "lead-sources",
-                "locations",
-              ]);
-            }}
-          >
+          <Button size="sm" asChild>
             <Link to="/customers/new">
               <Plus className="h-4 w-4" />
               Add Customer
@@ -254,7 +258,13 @@ export function CustomersPage() {
           <div className="flex items-center gap-2 flex-wrap justify-end">
             <FilterToggleButton
               isOpen={showFilters}
-              onToggle={() => setShowFilters(!showFilters)}
+              onToggle={() => {
+                const next = !showFilters;
+                setShowFilters(next);
+                if (next) {
+                  void loadFilterOptions();
+                }
+              }}
               activeCount={activeFilterCount}
             />
 
@@ -305,11 +315,22 @@ export function CustomersPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All">All Zones</SelectItem>
-                {apiLocations.map((loc) => (
-                  <SelectItem key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </SelectItem>
-                ))}
+                {loadingFilterOptions && locationOptions.length === 0 ? (
+                  <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Loading zones...
+                  </div>
+                ) : (
+                  locationOptions.map((loc) => {
+                    const locId = loc.id || loc._id || loc.code || loc.name || "";
+                    const label = loc.name || loc.label || loc.code || locId;
+                    return (
+                      <SelectItem key={locId} value={locId}>
+                        {label}
+                      </SelectItem>
+                    );
+                  })
+                )}
               </SelectContent>
             </Select>
           </FilterField>
@@ -327,9 +348,26 @@ export function CustomersPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All">All Statuses</SelectItem>
-                <SelectItem value="Active">Active</SelectItem>
-                <SelectItem value="Inactive">Inactive</SelectItem>
-                <SelectItem value="VIP">VIP</SelectItem>
+                {loadingFilterOptions && statusOptions.length === 0 ? (
+                  <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Loading status options...
+                  </div>
+                ) : statusOptions.length === 0 ? (
+                  <div className="p-2 text-center text-xs text-muted-foreground">
+                    No status options found
+                  </div>
+                ) : (
+                  statusOptions.map((opt) => {
+                    const optId = opt.id || opt._id || opt.code || opt.name || "";
+                    const label = opt.name || opt.label || opt.code || optId;
+                    return (
+                      <SelectItem key={optId} value={optId}>
+                        {label}
+                      </SelectItem>
+                    );
+                  })
+                )}
               </SelectContent>
             </Select>
           </FilterField>

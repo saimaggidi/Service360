@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared";
 import {
   ArrowLeft,
   Plus,
@@ -39,7 +40,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { customers as defaultCustomers } from "@/lib/mock-data";
-import { formatDateISO } from "@/lib/date-utils";
+import { formatDateISO, formatDisplayDate } from "@/lib/date-utils";
 import {
   ProductSelectCombobox,
   type CatalogProductItem,
@@ -733,8 +734,23 @@ export function NewBillingPage() {
   const totalPaid = useMemo(() => appliedPayments.reduce((s, p) => s + p.amount, 0), [appliedPayments]);
   const duePayment = Math.max(0, grandTotal - totalPaid);
 
+  /* ── Balance Due Alert Modal State ── */
+  const [isDueModalOpen, setIsDueModalOpen] = useState(false);
+  const [dueRepaymentDate, setDueRepaymentDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return formatDateISO(d);
+  });
+  const [dueRepaymentNotes, setDueRepaymentNotes] = useState("");
+
   /* ── Save Invoice Logic ── */
-  const saveInvoice = (status: "Draft" | "Paid" | "Partial" | "Unpaid") => {
+  const saveInvoice = (
+    status: "Draft" | "Paid" | "Partial" | "Unpaid",
+    dueDetails?: {
+      dueDate?: string;
+      dueNotes?: string;
+    }
+  ) => {
     const customerObj = {
       name: customerName.trim() || "Walk-in Customer",
       phone: customerPhone.trim(),
@@ -751,28 +767,41 @@ export function NewBillingPage() {
           ? "Partial" 
           : "Unpaid";
 
+    const resolvedDueDate = dueDetails?.dueDate || (duePayment > 0 ? dueRepaymentDate : "—");
+
     const newInvoice = {
       id: invoiceId,
       customer: customerObj.name,
+      customerPhone: customerObj.phone,
       date: orderDate,
       amount: grandTotal,
       paid: totalPaid,
       status: finalStatus,
-      due: duePayment > 0 ? new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split("T")[0] : "—",
+      due: resolvedDueDate,
+      dueDate: resolvedDueDate,
+      dueAmount: duePayment,
+      dueNotes: dueDetails?.dueNotes || "",
       warehouse,
       items,
       mrp,
       discountPct,
       discountAmt,
+      taxableAmt,
       gstAmt,
       otherCharges: otherAmt,
       payments: appliedPayments,
-      notes,
+      notes: notes + (dueDetails?.dueNotes ? `\n[Due: ₹${duePayment.toLocaleString("en-IN")} on ${resolvedDueDate} - ${dueDetails.dueNotes}]` : ""),
       attachmentFile: invoiceFile ? { name: invoiceFile.name, url: invoiceFile.url } : null
     };
 
     if (typeof window !== "undefined") {
       localStorage.setItem(`invoice_${invoiceId}`, JSON.stringify(newInvoice));
+      
+      const savedBilling = localStorage.getItem("billing_invoices_list");
+      const listBilling = savedBilling ? JSON.parse(savedBilling) : [];
+      listBilling.unshift(newInvoice);
+      localStorage.setItem("billing_invoices_list", JSON.stringify(listBilling));
+
       const savedList = localStorage.getItem("invoices_list");
       const list = savedList ? JSON.parse(savedList) : [];
       list.unshift(newInvoice);
@@ -802,7 +831,28 @@ export function NewBillingPage() {
       toast.error("Add at least one product line item.");
       return;
     }
-    const inv = saveInvoice("Unpaid");
+
+    // Intercept when there is an unpaid balance
+    if (duePayment > 0) {
+      setIsDueModalOpen(true);
+      return;
+    }
+
+    const inv = saveInvoice("Paid");
+    toast.success(`Invoice ${inv.id} created successfully!`);
+    router.navigate({ to: "/billing" });
+  };
+
+  const handleConfirmDueAndGenerate = ({ repaymentDate, notes: noteContent }: BalanceDueConfirmData) => {
+    setDueRepaymentDate(repaymentDate);
+    setDueRepaymentNotes(noteContent);
+
+    const inv = saveInvoice(totalPaid > 0 ? "Partial" : "Unpaid", {
+      dueDate: repaymentDate,
+      dueNotes: noteContent,
+    });
+
+    setIsDueModalOpen(false);
     toast.success(`Invoice ${inv.id} created successfully!`);
     router.navigate({ to: "/billing" });
   };
@@ -1512,6 +1562,18 @@ export function NewBillingPage() {
         </div>
 
       </div>
+
+      {/* Reusable Balance Due Modal */}
+      <BalanceDueModal
+        open={isDueModalOpen}
+        onOpenChange={setIsDueModalOpen}
+        totalAmount={grandTotal}
+        totalPaid={totalPaid}
+        balanceDue={duePayment}
+        initialDate={dueRepaymentDate}
+        initialNotes={dueRepaymentNotes}
+        onConfirm={handleConfirmDueAndGenerate}
+      />
     </AppShell>
   );
 }

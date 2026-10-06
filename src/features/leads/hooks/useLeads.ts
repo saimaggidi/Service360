@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { leadService } from "../services/lead.service";
 import { mastersService } from "@/features/masters/services/masters.service";
+import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
 import type {
   LeadApiItem,
   LeadStatsApiResponse,
@@ -55,90 +56,165 @@ export function useLeads(initialParams?: LeadQueryParams) {
   // In-flight abort controller
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // 1. Fetch Masters on demand (when Add Lead button or filters are opened)
+  const extractRecords = (res: MasterListResult | MasterRecord[]): MasterRecord[] => {
+    if (Array.isArray(res)) return res;
+    if (res && Array.isArray(res.data)) return res.data;
+    return [];
+  };
+
+  const extractOptionRecords = (
+    res: MasterOptionItem[] | { data?: MasterOptionItem[] } | MasterListResult | MasterRecord[]
+  ): MasterOptionItem[] => {
+    if (Array.isArray(res)) return res as MasterOptionItem[];
+    if (res && "data" in res && Array.isArray(res.data)) return res.data as MasterOptionItem[];
+    return [];
+  };
+
+  const mapStatusRecords = (records: (MasterOptionItem | MasterRecord)[]): MasterLookupItem[] => {
+    return records.map((r) => ({
+      id: String(r.leadStatusId || r.id || r._id || r.code || r.name || ""),
+      name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
+      code: typeof r.code === "string" ? r.code : undefined,
+      color:
+        typeof r.color === "string"
+          ? r.color
+          : r.code === "CONV"
+            ? "#10B981"
+            : r.code === "LOST"
+              ? "#EF4444"
+              : "#3B82F6",
+      isDefault: Boolean(r.isDefault),
+    }));
+  };
+
+  const statusesLoadedRef = useRef(false);
+  const filterOptionsLoadedRef = useRef(false);
+  const [loadingFilterOptions, setLoadingFilterOptions] = useState(false);
+
+  // Fetch Lead Statuses on demand via GET /api/masters/lead-statuses/options
+  const loadLeadStatuses = useCallback(async (force = false) => {
+    if (statusesLoadedRef.current && !force) return;
+    try {
+      const res = await mastersService.getOptions("lead-statuses");
+      const raw = extractOptionRecords(res);
+      const mapped = mapStatusRecords(raw);
+      if (mapped.length > 0) {
+        setStatuses(mapped);
+        statusesLoadedRef.current = true;
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn("[useLeads] Failed to load lead-statuses options:", message);
+    }
+  }, []);
+
+  // 1. Fetch ONLY lead-statuses options when clicking on leads menu (on mount)
+  // Lightweight options API for pipeline stages and status badges
+  useEffect(() => {
+    loadLeadStatuses();
+  }, [loadLeadStatuses]);
+
+  // Fetch filter options on demand via GET /api/masters/{resource}/options
+  // Only called when the user opens the filter panel (fetches lead-sources options)
+  const loadFilterOptions = useCallback(async (force = false) => {
+    if (filterOptionsLoadedRef.current && !force) return;
+    try {
+      setLoadingFilterOptions(true);
+      const promises: [Promise<MasterOptionItem[]>, Promise<MasterOptionItem[]>?] = [
+        mastersService.getOptions("lead-sources"),
+        !statusesLoadedRef.current ? mastersService.getOptions("lead-statuses") : undefined,
+      ];
+
+      const [sourcesRes, statusesRes] = await Promise.allSettled(
+        promises.filter(Boolean) as Promise<MasterOptionItem[]>[]
+      );
+
+      if (sourcesRes && sourcesRes.status === "fulfilled") {
+        const raw = extractOptionRecords(sourcesRes.value);
+        const mapped: MasterLookupItem[] = raw.map((r) => ({
+          id: String(r.leadSourceId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
+          code: typeof r.code === "string" ? r.code : undefined,
+          color: typeof r.color === "string" ? r.color : undefined,
+          isDefault: Boolean(r.isDefault),
+        }));
+        if (mapped.length > 0) {
+          setSources(mapped);
+        }
+      }
+
+      if (statusesRes && statusesRes.status === "fulfilled") {
+        const raw = extractOptionRecords(statusesRes.value);
+        const mapped = mapStatusRecords(raw);
+        if (mapped.length > 0) {
+          setStatuses(mapped);
+          statusesLoadedRef.current = true;
+        }
+      }
+
+      filterOptionsLoadedRef.current = true;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn("[useLeads] Failed to load filter options on demand:", message);
+    } finally {
+      setLoadingFilterOptions(false);
+    }
+  }, []);
+
+  // 2. Fetch all Masters on demand (lead-sources & products are only fetched when clicking "Add Lead", opening Filters, or Bulk Upload)
   const loadMasters = useCallback(async (force = false) => {
     if (mastersLoadedRef.current && !force) return;
     try {
       setLoadingMasters(true);
-      const [sourcesRes, statusesRes, productsRes] = await Promise.allSettled([
-        mastersService.list("lead-sources", { limit: 100, isActive: true }),
-        mastersService.list("lead-statuses", { limit: 100, isActive: true }),
+      const promises: [Promise<MasterOptionItem[]>, Promise<MasterListResult>, Promise<MasterOptionItem[]>?] = [
+        mastersService.getOptions("lead-sources"),
         mastersService.list("products", { limit: 100, isActive: true }),
-      ]);
+        !statusesLoadedRef.current
+          ? mastersService.getOptions("lead-statuses")
+          : undefined,
+      ];
 
-      const parseMasterRecords = (value: unknown): Array<Record<string, unknown>> => {
-        if (Array.isArray(value)) return value as Array<Record<string, unknown>>;
-        if (value && typeof value === "object" && "data" in value && Array.isArray((value as { data: unknown[] }).data)) {
-          return (value as { data: Array<Record<string, unknown>> }).data;
-        }
-        return [];
-      };
+      const [sourcesRes, productsRes, statusesRes] = await Promise.allSettled(
+        promises.filter(Boolean) as Promise<MasterListResult | MasterOptionItem[]>[]
+      );
 
-      if (sourcesRes.status === "fulfilled") {
-        const raw = parseMasterRecords(sourcesRes.value);
+      if (sourcesRes && sourcesRes.status === "fulfilled") {
+        const raw = extractOptionRecords(sourcesRes.value as MasterOptionItem[]);
         const mapped = raw.map((r) => ({
           id: String(r.leadSourceId || r.id || r._id || r.code || r.name || ""),
-          name: String(r.name || r.sourceName || r.leadSourceName || r.code || ""),
+          name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
           code: typeof r.code === "string" ? r.code : undefined,
           color: typeof r.color === "string" ? r.color : undefined,
-          isDefault: Boolean(
-            r.isDefault === true ||
-            r.isDefault === "true" ||
-            r.isDefault === 1 ||
-            r.is_default === true ||
-            r.is_default === "true" ||
-            r.is_default === 1 ||
-            r.default === true ||
-            r.default === "true" ||
-            r.default === 1
-          ),
+          isDefault: Boolean(r.isDefault),
         }));
         if (mapped.length > 0) setSources(mapped);
       }
 
-      if (statusesRes.status === "fulfilled") {
-        const raw = parseMasterRecords(statusesRes.value);
-        const mapped = raw.map((r) => ({
-          id: String(r.leadStatusId || r.id || r._id || r.code || r.name || ""),
-          name: String(r.name || r.statusName || r.leadStatusName || r.code || ""),
-          code: typeof r.code === "string" ? r.code : undefined,
-          color:
-            typeof r.color === "string"
-              ? r.color
-              : r.code === "CONV"
-              ? "#10B981"
-              : r.code === "LOST"
-              ? "#EF4444"
-              : "#3B82F6",
-          isDefault: Boolean(
-            r.isDefault === true ||
-            r.isDefault === "true" ||
-            r.isDefault === 1 ||
-            r.is_default === true ||
-            r.is_default === "true" ||
-            r.is_default === 1 ||
-            r.default === true ||
-            r.default === "true" ||
-            r.default === 1
-          ),
-        }));
-        if (mapped.length > 0) setStatuses(mapped);
-      }
-
-      if (productsRes.status === "fulfilled") {
-        const raw = parseMasterRecords(productsRes.value);
+      if (productsRes && productsRes.status === "fulfilled") {
+        const raw = extractRecords(productsRes.value as MasterListResult);
         const mapped = raw.map((r) => ({
           id: String(r.productId || r.id || r._id || r.code || r.name || ""),
           name: String(r.name || r.productName || r.code || ""),
           code: typeof r.code === "string" ? r.code : undefined,
-          mrp: Number(r.mrp || r.price || r.sellPrice || 24000),
-          price: Number(r.sellPrice || r.price || 24000),
+          mrp: Number(r.mrp || r.price || r.sellPrice || 0),
+          price: Number(r.sellPrice || r.price || 0),
         }));
         if (mapped.length > 0) setProducts(mapped);
       }
+
+      if (statusesRes && statusesRes.status === "fulfilled") {
+        const raw = extractOptionRecords(statusesRes.value as MasterOptionItem[]);
+        const mapped = mapStatusRecords(raw);
+        if (mapped.length > 0) {
+          setStatuses(mapped);
+          statusesLoadedRef.current = true;
+        }
+      }
       mastersLoadedRef.current = true;
+      filterOptionsLoadedRef.current = true;
     } catch (err: unknown) {
-      console.warn("[useLeads] Failed to load masters on demand:", err);
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn("[useLeads] Failed to load masters on demand:", message);
     } finally {
       setLoadingMasters(false);
     }
@@ -255,10 +331,6 @@ export function useLeads(initialParams?: LeadQueryParams) {
     return () => clearTimeout(timer);
   }, [fetchLeads]);
 
-  // Preload masters on hook initialization for filters, drawers, and funnel
-  useEffect(() => {
-    loadMasters();
-  }, [loadMasters]);
 
   // 3. Create Lead via POST /api/leads
   const handleCreateLead = async (input: CreateLeadInput): Promise<LeadApiItem> => {
@@ -298,15 +370,15 @@ export function useLeads(initialParams?: LeadQueryParams) {
       prev.map((l) =>
         l.id === leadId
           ? {
-              ...l,
-              leadStatusId: newStatus.id,
-              status: {
-                id: newStatus.id,
-                name: newStatus.name,
-                code: newStatus.code,
-                color: newStatus.color,
-              },
-            }
+            ...l,
+            leadStatusId: newStatus.id,
+            status: {
+              id: newStatus.id,
+              name: newStatus.name,
+              code: newStatus.code,
+              color: newStatus.color,
+            },
+          }
           : l
       )
     );
@@ -315,12 +387,12 @@ export function useLeads(initialParams?: LeadQueryParams) {
     try {
       const saved = localStorage.getItem("service360_cached_leads");
       if (saved) {
-        const parsed: unknown = JSON.parse(saved);
+        const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          const updated = parsed.map((item: unknown) => {
-            if (item && typeof item === "object" && "id" in item && (item as { id: string }).id === leadId) {
+          const updated = (parsed as LeadApiItem[]).map((item) => {
+            if (item && item.id === leadId) {
               return {
-                ...(item as Record<string, unknown>),
+                ...item,
                 leadStatusId: newStatus.id,
                 status: {
                   id: newStatus.id,
@@ -338,14 +410,19 @@ export function useLeads(initialParams?: LeadQueryParams) {
 
       const leadsList = localStorage.getItem("leads_list");
       if (leadsList) {
-        const parsed: unknown = JSON.parse(leadsList);
+        const parsed = JSON.parse(leadsList);
         if (Array.isArray(parsed)) {
-          const updated = parsed.map((item: unknown) => {
-            if (item && typeof item === "object" && "id" in item && (item as { id: string }).id === leadId) {
+          const updated = (parsed as LeadApiItem[]).map((item) => {
+            if (item && item.id === leadId) {
               return {
-                ...(item as Record<string, unknown>),
+                ...item,
                 leadStatusId: newStatus.id,
-                status: newStatus.name,
+                status: {
+                  id: newStatus.id,
+                  name: newStatus.name,
+                  code: newStatus.code,
+                  color: newStatus.color,
+                },
               };
             }
             return item;
@@ -406,6 +483,9 @@ export function useLeads(initialParams?: LeadQueryParams) {
     defaultSource: sources.find((s) => s.isDefault) || sources[0] || null,
     defaultStatus: statuses.find((st) => st.isDefault) || statuses[0] || null,
     loadingMasters,
+    loadingFilterOptions,
+    loadLeadStatuses,
+    loadFilterOptions,
     loadMasters,
     refetch: () => fetchLeads(true),
     createLead: handleCreateLead,
