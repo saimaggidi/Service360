@@ -1,12 +1,13 @@
-import { Link, useRouter, notFound, useLoaderData } from "@tanstack/react-router";
+import { useRouter, useLoaderData } from "@tanstack/react-router";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { customers, technicians } from "@/lib/mock-data";
+import { technicians } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
   Wrench,
@@ -14,10 +15,8 @@ import {
   MapPin,
   Calendar,
   Clock,
-  Briefcase,
   Users,
-  Settings,
-  ChevronDown,
+  X,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import {
@@ -27,8 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-
 
 // Mock technician profiles detailed list matching mockup structure
 interface TechnicianDetails {
@@ -83,10 +80,52 @@ const technicianProfiles: Record<string, TechnicianDetails> = {
   },
 };
 
+/* ──────────────── Section Card component matching AddCustomerPage ──────────────── */
+function SectionCard({
+  icon: Icon,
+  title,
+  accentClass,
+  rightAction,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  accentClass: string;
+  rightAction?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+      <CardContent className="p-0">
+        <div className={cn("flex items-center justify-between px-5 py-3.5 border-b border-border/60", accentClass)}>
+          <div className="flex items-center gap-2.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+          </div>
+          {rightAction}
+        </div>
+        <div className="p-5">{children}</div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function NewCustomerServicePage() {
   const loaderData = useLoaderData({ strict: false }) as any;
   const baseCustomer = loaderData?.customer;
-  const customer = baseCustomer as ExtendedCustomer;
+  const fallbackCustomer: ExtendedCustomer = {
+    id: "unknown",
+    name: "Customer Profile",
+    contact: "Primary Contact",
+    phone: "+91 98450 00000",
+    city: "Bengaluru",
+    type: "Corporate",
+    industry: "Retail & Services",
+    value: 50000,
+    amc: "Active Comprehensive AMC",
+    status: "Active",
+  };
+  const customer = (baseCustomer || fallbackCustomer) as ExtendedCustomer;
   const router = useRouter();
 
   const [customerProducts] = useState<any[]>(() => {
@@ -106,7 +145,7 @@ export function NewCustomerServicePage() {
   const [serviceCategory, setServiceCategory] = useState("Repair");
   const [serviceType, setServiceType] = useState<"Warranty" | "Out-of-Warranty" | "AMC">("Warranty");
   const [serviceLocation, setServiceLocation] = useState(
-    "124, Rose Garden Apartments, Gurgaon Sector 45"
+    customer.address || "124, Rose Garden Apartments, Sector 45"
   );
   const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().split("T")[0]);
   const [timeSlot, setTimeSlot] = useState("Afternoon (13:00 - 16:00)");
@@ -191,75 +230,79 @@ export function NewCustomerServicePage() {
   };
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6 max-w-5xl mx-auto px-4 py-2">
-        
-        {/* Header Section */}
-        <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/10 p-4 rounded-xl border">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/customers/$id"
-              params={{ id: customer.id }}
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-sm bg-background"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div>
-              <h1 className="text-xl font-black tracking-tight">Create Service Request</h1>
-              <p className="text-xs text-muted-foreground mt-0.5">Schedule installation, inspection, or maintenance calls.</p>
-            </div>
-          </div>
+    <AppShell
+      title={
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+            onClick={() => router.navigate({ to: "/customers/$id", params: { id: customer.id } })}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <span className="font-bold tracking-tight">Create Service Request</span>
         </div>
-
-        {/* Customer Profile Banner */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <User className="h-6 w-6" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold leading-none">{customer.name}</h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span className="font-mono bg-muted px-1.5 py-0.5 rounded">ID: {customer.id}</span>
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {customer.city}, India
-                </span>
+      }
+      subtitle="Schedule installation, inspection, or maintenance calls for this customer."
+    >
+      <div className="space-y-5 pb-28">
+        {/* Customer Identity Banner */}
+        <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+          <CardContent className="p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary font-bold">
+                <User className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <span>{customer.name}</span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-muted text-muted-foreground font-semibold">
+                    {customer.id}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-primary/70" />
+                    {customer.city ? `${customer.city}, India` : "India"}
+                  </span>
+                  {customer.phone && (
+                    <span className="text-muted-foreground">
+                      Tel: {customer.phone}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="text-right">
-            <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">Account Status</div>
-            <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-success">
-              <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
-              ● New Customer
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                {customer.status || "Active Customer"}
+              </span>
             </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
 
-        {/* Form Grid */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid gap-6 md:grid-cols-3">
-            
-            {/* Left Card: Service Information (Col-span 2) */}
-            <div className="md:col-span-2 space-y-6">
-              <Card className="overflow-hidden border border-border shadow-sm">
-                <div className="bg-muted/40 border-b px-4 py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-bold text-foreground">
-                    <Wrench className="h-5 w-5 text-primary" />
-                    Service Information
-                  </div>
-                </div>
-
-                <CardContent className="p-6 space-y-5">
-                  
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Left Column: Service Details & Scheduling (lg:col-span-2) */}
+            <div className="lg:col-span-2 space-y-5">
+              <SectionCard
+                icon={Wrench}
+                title="1. Service Details & Scheduling"
+                accentClass="bg-primary/5 text-primary"
+              >
+                <div className="space-y-4">
                   {/* Row 1: Product Selection & Service Category */}
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-foreground">Product Selection</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        Product Selection <span className="text-destructive font-bold">*</span>
+                      </label>
                       <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                        <SelectTrigger className="bg-background">
+                        <SelectTrigger className="h-10 text-sm bg-background">
                           <SelectValue placeholder="Select Product" />
                         </SelectTrigger>
                         <SelectContent>
@@ -273,10 +316,12 @@ export function NewCustomerServicePage() {
                       </Select>
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-foreground">Service Category</label>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        Service Category <span className="text-destructive font-bold">*</span>
+                      </label>
                       <Select value={serviceCategory} onValueChange={setServiceCategory}>
-                        <SelectTrigger className="bg-background">
+                        <SelectTrigger className="h-10 text-sm bg-background">
                           <SelectValue placeholder="Select Category" />
                         </SelectTrigger>
                         <SelectContent>
@@ -291,19 +336,22 @@ export function NewCustomerServicePage() {
                   </div>
 
                   {/* Row 2: Service Type pills selector */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground block">Service Type</label>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Service Type <span className="text-destructive font-bold">*</span>
+                    </label>
                     <div className="flex flex-wrap items-center gap-2">
                       {(["Warranty", "Out-of-Warranty", "AMC"] as const).map((type) => (
                         <button
                           key={type}
                           type="button"
                           onClick={() => setServiceType(type)}
-                          className={`px-4 py-2 text-sm font-semibold rounded-lg border transition-all ${
+                          className={cn(
+                            "px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer",
                             serviceType === type
-                              ? "bg-primary/10 border-primary text-primary shadow-sm"
+                              ? "bg-primary/10 border-primary text-primary font-bold shadow-2xs"
                               : "bg-background border-border text-muted-foreground hover:text-foreground"
-                          }`}
+                          )}
                         >
                           {type}
                         </button>
@@ -312,8 +360,10 @@ export function NewCustomerServicePage() {
                   </div>
 
                   {/* Row 3: Service Location */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">Service Location</label>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Service Location <span className="text-destructive font-bold">*</span>
+                    </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
                         <MapPin className="h-4 w-4" />
@@ -322,29 +372,35 @@ export function NewCustomerServicePage() {
                         value={serviceLocation}
                         onChange={(e) => setServiceLocation(e.target.value)}
                         placeholder="Enter service address"
-                        className="pl-9 bg-background"
+                        className="h-10 pl-9 text-sm bg-background"
                         required
                       />
                     </div>
                   </div>
 
                   {/* Row 4: Scheduled Date & Time Slot */}
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-foreground">Scheduled Date</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                        <span>Scheduled Date</span> <span className="text-destructive font-bold">*</span>
+                      </label>
                       <Input
                         type="date"
                         value={scheduledDate}
                         onChange={(e) => setScheduledDate(e.target.value)}
-                        className="bg-background"
+                        className="h-10 text-sm bg-background"
                         required
                       />
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-sm font-semibold text-foreground">Time Slot</label>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        <Clock className="h-3.5 w-3.5 text-primary" />
+                        <span>Time Slot</span> <span className="text-destructive font-bold">*</span>
+                      </label>
                       <Select value={timeSlot} onValueChange={setTimeSlot}>
-                        <SelectTrigger className="bg-background">
+                        <SelectTrigger className="h-10 text-sm bg-background">
                           <SelectValue placeholder="Select Time Slot" />
                         </SelectTrigger>
                         <SelectContent>
@@ -357,38 +413,37 @@ export function NewCustomerServicePage() {
                   </div>
 
                   {/* Row 5: Complaint / Remark */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">Complaint / Remark</label>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Complaint / Remark
+                    </label>
                     <Textarea
                       value={complaintRemark}
                       onChange={(e) => setComplaintRemark(e.target.value)}
                       placeholder="Describe the complaint or technician instructions..."
                       rows={4}
-                      className="bg-background"
+                      className="text-sm bg-background resize-none"
                     />
                   </div>
-
-                </CardContent>
-              </Card>
+                </div>
+              </SectionCard>
             </div>
 
-            {/* Right Card: Technician Fleet (Col-span 1) */}
-            <div className="space-y-6">
-              <Card className="overflow-hidden border border-border shadow-sm">
-                <div className="bg-muted/40 border-b px-4 py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-bold text-foreground">
-                    <Users className="h-5 w-5 text-primary" />
-                    Technician Fleet
-                  </div>
-                </div>
-
-                <CardContent className="p-6 space-y-6">
-                  
+            {/* Right Column: Technician Fleet (lg:col-span-1) */}
+            <div className="space-y-5">
+              <SectionCard
+                icon={Users}
+                title="2. Technician Assignment"
+                accentClass="bg-blue-500/5 text-blue-600 dark:text-blue-400"
+              >
+                <div className="space-y-4">
                   {/* Select Technician */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">Assign Technician</label>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Assign Field Technician <span className="text-destructive font-bold">*</span>
+                    </label>
                     <Select value={assignedTech} onValueChange={setAssignedTech}>
-                      <SelectTrigger className="bg-background">
+                      <SelectTrigger className="h-10 text-sm bg-background">
                         <SelectValue placeholder="Select Technician" />
                       </SelectTrigger>
                       <SelectContent>
@@ -402,15 +457,14 @@ export function NewCustomerServicePage() {
                     </Select>
                   </div>
 
-                  {/* Technician Profile sub-card */}
-                  <div className="rounded-xl border bg-muted/40 p-4 flex items-center gap-3">
-                    {/* Avatar Initials Circle */}
-                    <div className="h-12 w-12 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-lg border">
+                  {/* Technician Profile Card */}
+                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 flex items-center gap-3">
+                    <div className="h-11 w-11 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-base border border-primary/20 shrink-0">
                       {techDetails.avatarInitials}
                     </div>
 
-                    <div className="space-y-1">
-                      <div className="font-bold text-foreground text-sm">{techDetails.name}</div>
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="font-bold text-foreground text-sm truncate">{techDetails.name}</div>
                       <div className="text-xs text-muted-foreground font-semibold">Emp ID: {techDetails.empId}</div>
                       <div className="text-[10px] uppercase font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded w-fit">
                         {techDetails.role}
@@ -419,44 +473,43 @@ export function NewCustomerServicePage() {
                   </div>
 
                   {/* Technician Internal Note */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">Technician Internal Note</label>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Technician Dispatch Notes
+                    </label>
                     <Textarea
                       value={internalNote}
                       onChange={(e) => setInternalNote(e.target.value)}
-                      placeholder="Add internal note for the field technician..."
-                      rows={6}
-                      className="bg-background"
+                      placeholder="Add internal note or part kits for the field technician..."
+                      rows={5}
+                      className="text-sm bg-background resize-none"
                     />
                   </div>
-
-                </CardContent>
-              </Card>
+                </div>
+              </SectionCard>
             </div>
-
           </div>
 
-          {/* Actions Footer */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t">
+          {/* Action Buttons Footer matching AddCustomerPage */}
+          <div className="flex items-center justify-end gap-3 pt-2">
             <Button
-              variant="outline"
               type="button"
-              asChild
-              className="min-w-[100px]"
+              variant="outline"
+              onClick={() => router.navigate({ to: "/customers/$id", params: { id: customer.id } })}
+              className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
             >
-              <Link to="/customers/$id" params={{ id: customer.id }}>Cancel</Link>
+              <X className="h-4 w-4" />
+              Cancel
             </Button>
             <Button
               type="submit"
-              className="bg-primary hover:bg-primary/95 text-white gap-2 font-semibold px-5"
+              className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
             >
-              <Wrench className="h-4 w-4 text-white" />
-              Assign Service
+              <Wrench className="h-4 w-4" />
+              Assign Service Request
             </Button>
           </div>
-
         </form>
-
       </div>
     </AppShell>
   );

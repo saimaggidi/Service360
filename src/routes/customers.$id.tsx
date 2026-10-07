@@ -7,25 +7,8 @@ import type { Customer } from "@/types/customer.types";
 
 export const Route = createFileRoute("/customers/$id")({
   loader: async ({ params }) => {
-    let c: Customer | undefined = customerService.getCustomerById(params.id);
-    if (!c) {
-      c = await customerService.fetchCustomerById(params.id);
-    }
-    if (!c) {
-      const mockFound = mockCustomers.find((x) => x.id === params.id);
-      if (mockFound) {
-        c = mockFound as unknown as Customer;
-      }
-    }
-    if (!c) {
-      c = customerService.mapApiItemToCustomer({
-        id: params.id,
-        name: "Customer Profile",
-        phone: "+91 98450 00000",
-        status: "Active",
-      });
-    }
-    return { customer: c };
+    const customer = await customerService.resolveCustomer(params.id);
+    return { customer };
   },
   head: ({ loaderData }) => ({
     meta: [

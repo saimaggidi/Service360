@@ -62,6 +62,35 @@ class CustomerService {
   }
 
   /**
+   * Resolves a customer record by ID using all available channels:
+   * 1. Local storage repository cache
+   * 2. Direct backend API fetch
+   * 3. Static mock dataset fallback
+   * 4. Synthesized customer fallback with specified ID so UI navigation never breaks.
+   */
+  public async resolveCustomer(id: string): Promise<Customer> {
+    let c = this.getCustomerById(id);
+    if (!c) {
+      c = await this.fetchCustomerById(id);
+    }
+    if (!c) {
+      const mockFound = (defaultCustomersData as RawMockCustomer[]).find((x) => x.id === id);
+      if (mockFound) {
+        c = mockFound as unknown as Customer;
+      }
+    }
+    if (!c) {
+      c = this.mapApiItemToCustomer({
+        id,
+        name: "Customer Profile",
+        phone: "+91 98450 00000",
+        status: "Active",
+      });
+    }
+    return c;
+  }
+
+  /**
    * Transforms an API customer item into a full Customer object,
    * using real API values and clean fallbacks.
    */

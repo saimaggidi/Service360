@@ -1242,21 +1242,15 @@ export function CustomerDetailPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" asChild>
-            <Link to="/customers/$id/new-service" params={{ id: customer.id }}>
+            <Link to="/customers/$id/new-service" params={{ id: customer?.id || baseCustomer?.id || "" }}>
               <Wrench className="mr-1.5 h-4 w-4" />
               New Service
             </Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link to="/customers/$id/add-product" params={{ id: customer.id }}>
+            <Link to="/customers/$id/add-product" params={{ id: customer?.id || baseCustomer?.id || "" }}>
               <Plus className="mr-1.5 h-4 w-4" />
               Add Product
-            </Link>
-          </Button>
-          <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90" asChild>
-            <Link to="/customers/$id/billing" params={{ id: customer.id }}>
-              <Receipt className="mr-1.5 h-4 w-4" />
-              Create New Bill
             </Link>
           </Button>
         </div>
