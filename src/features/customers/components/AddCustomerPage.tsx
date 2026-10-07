@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   ArrowLeft,
   Save,
@@ -71,8 +72,8 @@ function parseInitialAddress(rawAddress?: string) {
       houseNumber: "",
       buildingName: "",
       landmark: "",
-      mainArea: "KA",
-      city: "Nizamabad",
+      mainArea: "",
+      city: "",
       pincode: "",
     };
   }
@@ -85,8 +86,8 @@ function parseInitialAddress(rawAddress?: string) {
   let houseNumber = "";
   let buildingName = "";
   let landmark = "";
-  let mainArea = "KA";
-  let city = "Nizamabad";
+  let mainArea = "";
+  let city = "";
 
   const knownCities = [
     "Nizamabad",
@@ -136,7 +137,7 @@ function parseInitialAddress(rawAddress?: string) {
     const third = parts[2];
     if (/near|opp|behind|beside/i.test(third)) {
       landmark = third;
-    } else if (mainArea === "KA" || !mainArea) {
+    } else if (!mainArea) {
       mainArea = third.replace(/\b\d{6}\b/, "").trim();
     }
   }
@@ -145,8 +146,8 @@ function parseInitialAddress(rawAddress?: string) {
     houseNumber: houseNumber || (parts[0] && parts[0] !== city ? parts[0] : ""),
     buildingName: buildingName || (parts[1] && parts[1] !== city ? parts[1] : ""),
     landmark: landmark || "",
-    mainArea: mainArea || "KA",
-    city: city || "Nizamabad",
+    mainArea: mainArea || "",
+    city: city || "",
     pincode: pincode || "",
   };
 }
@@ -211,9 +212,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     status: "Active",
 
     // Operational Details
-    zone: "South Zone",
+    zone: "",
     zoneId: "",
-    mainArea: parsedAddress.mainArea || "KA",
+    mainArea: parsedAddress.mainArea || "",
     referenceSource: initialValues?.source || "",
     customerSourceId: "",
 
@@ -221,11 +222,13 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     houseNumber: parsedAddress.houseNumber || "",
     buildingName: parsedAddress.buildingName || "",
     landmark: parsedAddress.landmark || "",
-    addressMainArea: parsedAddress.mainArea || "KA",
+    addressMainArea: parsedAddress.mainArea || "",
     pincode: parsedAddress.pincode || "",
-    city: parsedAddress.city || "Nizamabad",
+    city: parsedAddress.city || "",
     mapLink: "",
   }));
+
+  const [sameWhatsApp, setSameWhatsApp] = useState(true);
 
   // Master Dropdown Options loaded via APIs
   const {
@@ -340,7 +343,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           ...prev,
           mainArea: mainAreaOptions[0],
           addressMainArea:
-            !prev.addressMainArea || prev.addressMainArea === "KA" || !mainAreaOptions.includes(prev.addressMainArea)
+            !prev.addressMainArea || !mainAreaOptions.includes(prev.addressMainArea)
               ? mainAreaOptions[0]
               : prev.addressMainArea,
         }));
@@ -398,19 +401,21 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           notes: c.notes || c.note || "",
           gstId: c.gstin || c.gstId || "",
           status: c.status || "Active",
-          zone: c.operationalDetails?.zone || "South Zone",
+          zone: c.operationalDetails?.zone || "",
           zoneId: c.operationalDetails?.zoneId || "",
-          mainArea: c.addressDetails?.mainArea || c.area || "KA",
+          mainArea: c.addressDetails?.mainArea || c.area || "",
           referenceSource: c.customerSource || c.operationalDetails?.referenceSource || "",
           customerSourceId: c.customerSourceId || c.operationalDetails?.customerSourceId || "",
           houseNumber: c.addressDetails?.houseNumber || "",
           buildingName: c.addressDetails?.buildingName || "",
           landmark: c.addressDetails?.landmark || "",
-          addressMainArea: c.addressDetails?.addressArea || c.addressDetails?.mainArea || c.area || "KA",
+          addressMainArea: c.addressDetails?.addressArea || c.addressDetails?.mainArea || c.area || "",
           pincode: c.addressDetails?.pincode || c.pincode || "",
-          city: c.city || c.addressDetails?.city || "Nizamabad",
+          city: c.city || c.addressDetails?.city || "",
           mapLink: c.addressDetails?.mapLink || "",
         });
+
+        if (c.phone) setSameWhatsApp(!c.whatsapp || c.whatsapp === c.phone);
 
         if (c.profileImage) {
           setPhotoPreview(c.profileImage);
@@ -544,7 +549,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         pincode.trim() ? `PIN: ${pincode.trim()}` : "",
       ].filter(Boolean);
 
-      const consolidatedAddress = fullAddressParts.join(", ") || `${city.trim() || "Nizamabad"}, India`;
+      const consolidatedAddress = fullAddressParts.join(", ") || city.trim();
 
       const chosenSpecialDay =
         specialDay !== "none"
@@ -598,14 +603,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           ...(isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
           ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
           zoneId: resolvedZoneId,
-          mainArea: mainArea.trim() || "KA",
+          mainArea: mainArea.trim(),
           ...(isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
           houseNumber: houseNumber.trim(),
           buildingName: buildingName.trim(),
           landmark: landmark.trim(),
           addressArea: (addressMainArea || mainArea).trim(),
           pincode: pincode.trim(),
-          city: city.trim() || "Nizamabad",
+          city: city.trim(),
           mapLink: mapLink.trim(),
           address: consolidatedAddress,
           status: formData.status || "Active",
@@ -642,14 +647,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         ...(isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
         ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
         zoneId: resolvedZoneId,
-        mainArea: mainArea.trim() || "KA",
+        mainArea: mainArea.trim(),
         ...(isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
         houseNumber: houseNumber.trim(),
         buildingName: buildingName.trim(),
         landmark: landmark.trim(),
         addressArea: (addressMainArea || mainArea).trim(),
         pincode: pincode.trim(),
-        city: city.trim() || "Nizamabad",
+        city: city.trim(),
         mapLink: mapLink.trim(),
         address: consolidatedAddress,
         status: "Active",
@@ -825,13 +830,35 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </div>
 
                 <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    Phone Number <span className="text-destructive font-bold">*</span>
-                  </Label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                      Phone Number <span className="text-destructive font-bold">*</span>
+                    </Label>
+                    <div className="flex items-center gap-1.5">
+                      <Checkbox
+                        id="sameWhatsApp"
+                        checked={sameWhatsApp}
+                        onCheckedChange={(checked) => {
+                          const isChecked = Boolean(checked);
+                          setSameWhatsApp(isChecked);
+                          if (isChecked) setFormData((prev) => ({ ...prev, whatsapp: prev.phone }));
+                        }}
+                      />
+                      <Label
+                        htmlFor="sameWhatsApp"
+                        className="text-xs font-normal text-muted-foreground hover:text-foreground cursor-pointer select-none"
+                      >
+                        Same number has WhatsApp
+                      </Label>
+                    </div>
+                  </div>
                   <Input
                     placeholder="Primary phone number (10-digit)"
                     value={formData.phone}
-                    onChange={(e) => updateField("phone", e.target.value)}
+                    onChange={(e) => {
+                      const phone = e.target.value;
+                      setFormData((prev) => ({ ...prev, phone, ...(sameWhatsApp ? { whatsapp: phone } : {}) }));
+                    }}
                     className="h-10 text-sm bg-background"
                     required
                   />
@@ -847,7 +874,11 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                   <Input
                     placeholder="WhatsApp number (leave blank if same)"
                     value={formData.whatsapp}
-                    onChange={(e) => updateField("whatsapp", e.target.value)}
+                    onChange={(e) => {
+                      const whatsapp = e.target.value;
+                      if (whatsapp !== formData.phone) setSameWhatsApp(false);
+                      updateField("whatsapp", whatsapp);
+                    }}
                     className="h-10 text-sm bg-background"
                   />
                 </div>
@@ -866,7 +897,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </div>
               </div>
 
-              {/* Row 5: GST ID (GSTIN) & Status */}
+              {/* Row 5: GST ID (GSTIN) & Status (Status visible in Edit Mode only) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
@@ -881,25 +912,27 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                   />
                 </div>
 
-                <div>
-                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    Account Status
-                  </Label>
-                  <Select
-                    value={formData.status}
-                    onValueChange={(val) => updateField("status", val)}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Active">Active</SelectItem>
-                      <SelectItem value="Inactive">Inactive</SelectItem>
-                      <SelectItem value="VIP">VIP</SelectItem>
-                      <SelectItem value="Blocked">Blocked</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                {isEditMode && (
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                      Account Status
+                    </Label>
+                    <Select
+                      value={formData.status}
+                      onValueChange={(val) => updateField("status", val)}
+                    >
+                      <SelectTrigger className="h-10 text-sm bg-background">
+                        <SelectValue placeholder="Select Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Active">Active</SelectItem>
+                        <SelectItem value="Inactive">Inactive</SelectItem>
+                        <SelectItem value="VIP">VIP</SelectItem>
+                        <SelectItem value="Blocked">Blocked</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
 
               {/* Row 6: Date of Birth & Special Day Dropdown */}
@@ -1158,7 +1191,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     Main Area / Locality
                   </Label>
                   <Input
-                    placeholder="KA"
+                    placeholder="Area or locality"
                     value={formData.addressMainArea}
                     onChange={(e) => updateField("addressMainArea", e.target.value)}
                     className="h-10 text-sm bg-background"
@@ -1186,7 +1219,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     City <span className="text-destructive font-bold">*</span>
                   </Label>
                   <Input
-                    placeholder="Nizamabad"
+                    placeholder="City name"
                     value={formData.city}
                     onChange={(e) => updateField("city", e.target.value)}
                     className="h-10 text-sm bg-background"

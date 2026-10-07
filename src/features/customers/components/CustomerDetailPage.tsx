@@ -1322,26 +1322,28 @@ export function CustomerDetailPage() {
                       <span>{customer.email}</span>
                     </a>
                   )}
-                </div>
-
-                {/* Full Location Address */}
-                <div className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
-                  <span className="text-foreground/90 font-medium leading-relaxed">
-                    {customer.address ||
-                      [
-                        customer.addressDetails?.houseNumber,
-                        customer.addressDetails?.buildingName,
-                        customer.addressDetails?.landmark ? `near ${customer.addressDetails.landmark}` : undefined,
-                        customer.addressDetails?.addressArea || customer.addressDetails?.mainArea || customer.area,
-                        customer.city,
-                        customer.addressDetails?.pincode ? `PIN: ${customer.addressDetails.pincode}` : undefined,
-                      ]
-                        .filter(Boolean)
-                        .join(", ") ||
-                      customer.city ||
-                      "Address not recorded"}
-                  </span>
+                  {(customer.address ||
+                    customer.city ||
+                    customer.addressDetails?.addressArea ||
+                    customer.addressDetails?.mainArea) && (
+                    <span className="inline-flex items-center gap-1 text-foreground/90 font-medium">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span>
+                        {customer.address ||
+                          [
+                            customer.addressDetails?.houseNumber,
+                            customer.addressDetails?.buildingName,
+                            customer.addressDetails?.landmark ? `near ${customer.addressDetails.landmark}` : undefined,
+                            customer.addressDetails?.addressArea || customer.addressDetails?.mainArea || customer.area,
+                            customer.city,
+                            customer.addressDetails?.pincode ? `PIN: ${customer.addressDetails.pincode}` : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(", ") ||
+                          customer.city}
+                      </span>
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
