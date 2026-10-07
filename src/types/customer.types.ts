@@ -20,11 +20,25 @@ export type CustomerServiceRecord = {
   cost: number;
 };
 
+export interface MasterEntityRef {
+  id: string;
+  name: string;
+  color?: string | null;
+}
+
+export interface ZoneEntityRef {
+  id: string;
+  name: string;
+  code?: string | null;
+}
+
 export type Customer = {
   id: string;
   sl?: string;
+  code?: string;
   name: string;
   contact?: string;
+  contactPerson?: string;
   phone: string;
   email?: string;
   whatsapp?: string;
@@ -33,6 +47,8 @@ export type Customer = {
   city?: string;
   pincode?: string;
   customerType?: string;
+  customerTypeId?: string;
+  customerTypeColor?: string;
   type?: string;
   industry?: string;
   value?: number;
@@ -40,24 +56,38 @@ export type Customer = {
   status: CustomerStatus;
   joinedDate: string;
   note?: string;
+  notes?: string;
   gstId?: string;
+  gstin?: string;
   registrationDate?: string;
   customerCategory?: string;
+  customerCategoryId?: string;
+  customerCategoryColor?: string;
   customerTag?: string;
-  dob?: string;
+  customerTagId?: string;
+  customerTagColor?: string;
+  customerSource?: string;
+  customerSourceId?: string;
+  customerSourceColor?: string;
+  sourceLeadId?: string;
+  dob?: string | number;
   specialDay?: string;
-  specialDate?: string;
+  specialDate?: string | number;
   addressDetails?: {
     houseNumber?: string;
     buildingName?: string;
     landmark?: string;
+    addressArea?: string;
     mainArea?: string;
     pincode?: string;
+    city?: string;
     mapLink?: string;
   };
   operationalDetails?: {
     zone?: string;
+    zoneId?: string;
     referenceSource?: string;
+    customerSourceId?: string;
   };
   profileImage?: string;
   documents?: Array<{ name: string; type: string; size: string; data?: string }>;
@@ -65,6 +95,8 @@ export type Customer = {
   totalSpent?: number;
   products?: CustomerProduct[];
   services?: CustomerServiceRecord[];
+  createdAt?: number | string;
+  updatedAt?: number | string;
 };
 
 export interface CreateCustomerApiInput {
@@ -96,23 +128,70 @@ export interface CreateCustomerApiInput {
   sourceLeadId?: string;
 }
 
+export interface UpdateCustomerApiInput {
+  name?: string;
+  phone?: string;
+  contactPerson?: string;
+  email?: string;
+  whatsapp?: string;
+  gstin?: string;
+  dob?: number;
+  specialDay?: string;
+  specialDate?: number;
+  notes?: string;
+  customerTypeId?: string;
+  customerCategoryId?: string;
+  customerTagId?: string;
+  zoneId?: string;
+  mainArea?: string;
+  customerSourceId?: string;
+  houseNumber?: string;
+  buildingName?: string;
+  landmark?: string;
+  addressArea?: string;
+  pincode?: string;
+  city?: string;
+  mapLink?: string;
+  address?: string;
+  status?: "Active" | "Inactive" | "VIP" | "Blacklisted" | "Blocked" | string;
+}
+
 export interface CustomerApiItem {
   id: string;
   code?: string;
+  customerId?: string;
   name: string;
-  contactPerson?: string;
-  phone: string;
-  whatsapp?: string;
-  email?: string;
-  city?: string;
+  contactPerson?: string | null;
+  customerType?: MasterEntityRef | string | null;
+  customerCategory?: MasterEntityRef | string | null;
+  customerTag?: MasterEntityRef | string | null;
+  customerSource?: MasterEntityRef | string | null;
+  zone?: ZoneEntityRef | string | null;
   zoneId?: string;
   zoneName?: string;
-  mainArea?: string;
-  status: "Active" | "Inactive" | "VIP" | "Blacklisted" | string;
+  phone: string;
+  whatsapp?: string | null;
+  email?: string | null;
+  dob?: number | string | null;
+  specialDay?: string | null;
+  specialDate?: number | string | null;
+  notes?: string | null;
+  gstin?: string | null;
+  mainArea?: string | null;
+  addressArea?: string | null;
+  houseNumber?: string | null;
+  buildingName?: string | null;
+  landmark?: string | null;
+  pincode?: string | null;
+  city?: string | null;
+  mapLink?: string | null;
+  address?: string | null;
+  status: "Active" | "Inactive" | "VIP" | "Blacklisted" | "Blocked" | string;
+  sourceLeadId?: string | null;
   totalSpent?: number;
   productsCount?: number;
   createdAt?: number | string;
-  customerId?: string;
+  updatedAt?: number | string;
 }
 
 export interface CustomerListApiResponse {

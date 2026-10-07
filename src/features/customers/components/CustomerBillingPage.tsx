@@ -80,7 +80,19 @@ interface LineItem {
 export function CustomerBillingPage() {
   const loaderData = useLoaderData({ strict: false }) as any;
   const baseCustomer = loaderData?.customer;
-  const customer = baseCustomer as ExtendedCustomer;
+  const fallbackCustomer: ExtendedCustomer = {
+    id: "unknown",
+    name: "Customer Profile",
+    contact: "Primary Contact",
+    phone: "+91 98450 00000",
+    city: "Bengaluru",
+    type: "Corporate",
+    industry: "Retail & Services",
+    value: 50000,
+    amc: "Active Comprehensive AMC",
+    status: "Active",
+  };
+  const customer = (baseCustomer || fallbackCustomer) as ExtendedCustomer;
   const router = useRouter();
   const { branding } = useCompanyBranding();
 

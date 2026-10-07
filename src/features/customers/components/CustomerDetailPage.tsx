@@ -1,6 +1,6 @@
 import { Link, notFound, useRouter, useLoaderData } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { StatusBadge, StatCard, AddDrawer, Field } from "@/components/data-primitives";
+import { StatusBadge, StatCard } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
 import {
   customers,
@@ -18,7 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
-import { formatDisplayDate, toSafeDate } from "@/lib/date-utils";
+import type { Customer, CustomerStatus } from "@/types/customer.types";
+import { formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,7 @@ import {
   DialogTitle,
   DialogFooter,
   DialogDescription,
+  DialogClose,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,6 +57,7 @@ import {
   Package,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Circle,
   Clock,
   CreditCard,
@@ -69,6 +72,13 @@ import {
   Calendar,
   User,
   X,
+  Copy,
+  CheckCheck,
+  ExternalLink,
+  Cake,
+  Tag,
+  ArrowUpRight,
+  Bookmark,
 } from "lucide-react";
 
 
@@ -133,40 +143,69 @@ const toneBg: Record<string, string> = {
 
 export interface ExtendedCustomer {
   id: string;
+  code?: string;
+  sl?: string;
   name: string;
   contact: string;
+  contactPerson?: string;
   phone: string;
   city: string;
   address?: string;
+  area?: string;
+  pincode?: string;
   type: string;
+  customerType?: string;
+  customerTypeId?: string;
+  customerTypeColor?: string;
   industry: string;
   value: number;
+  totalSpent?: number;
+  productsCount?: number;
   amc: string;
   status: string;
   whatsapp?: string;
   email?: string;
   note?: string;
+  notes?: string;
   gstId?: string;
+  gstin?: string;
   registrationDate?: string;
   customerCategory?: string;
+  customerCategoryId?: string;
+  customerCategoryColor?: string;
   customerTag?: string;
-  dob?: string;
+  customerTagId?: string;
+  customerTagColor?: string;
+  customerSource?: string;
+  customerSourceId?: string;
+  customerSourceColor?: string;
+  sourceLeadId?: string;
+  dob?: string | number;
   specialDay?: string;
-  specialDate?: string;
+  specialDate?: string | number;
   addressDetails?: {
     houseNumber?: string;
     buildingName?: string;
     landmark?: string;
+    addressArea?: string;
     mainArea?: string;
     pincode?: string;
+    city?: string;
     mapLink?: string;
   };
   operationalDetails?: {
     zone?: string;
+    zoneId?: string;
     referenceSource?: string;
+    customerSourceId?: string;
   };
+  zone?: string;
+  zoneId?: string;
   profileImage?: string;
   documents?: Array<{ name: string; type: string; size: string; data?: string }>;
+  joinedDate?: string;
+  createdAt?: number | string;
+  updatedAt?: number | string;
 }
 
 const formatDate = (dateString?: string | number | null) => formatDisplayDate(dateString);
@@ -205,6 +244,7 @@ export function CustomerDetailPage() {
       contact: "Primary Contact",
       phone: "+91 98450 00000",
       city: "Bengaluru",
+      address: "6-56, near temple, 2 floor billing, Mubarak Nagar, nizamabad, PIN: 500302",
       type: "Corporate",
       industry: "Retail & Services",
       value: 50000,
@@ -259,6 +299,19 @@ export function CustomerDetailPage() {
     const saved = localStorage.getItem(`invoices_${customer.id}`);
     return saved ? JSON.parse(saved) : mockInvoices.filter((inv) => inv.customer.toLowerCase() === customer.name.toLowerCase());
   });
+
+  const totalPendingDue = useMemo(() => {
+    return invoiceList.reduce(
+      (sum: number, inv: any) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)),
+      0
+    );
+  }, [invoiceList]);
+
+  const pendingInvoicesCount = useMemo(() => {
+    return invoiceList.filter(
+      (inv: any) => Math.max(0, (inv.amount || 0) - (inv.paid || 0)) > 0
+    ).length;
+  }, [invoiceList]);
 
   // Clearance popup states
   const [clearingInvoice, setClearingInvoice] = useState<{ id: string; amount: number; currentDue: number } | null>(null);
@@ -434,7 +487,7 @@ export function CustomerDetailPage() {
       id: `DOC-${Math.floor(1000 + Math.random() * 9000)}`,
       name: cleanName,
       type: uploadDocType,
-      uploadDate: new Date().toISOString().split("T")[0],
+      uploadDate: formatDateISO(new Date()),
       fileSize: "750 KB",
       fileUrl: "#"
     };
@@ -454,7 +507,7 @@ export function CustomerDetailPage() {
       toast.error("Please write some note content first");
       return;
     }
-    const timestamp = new Date().toLocaleString("en-IN", { hour12: true });
+    const timestamp = formatDisplayDateTime(new Date());
     const formattedNote = `${newNoteText.trim()} \n— Added on ${timestamp}`;
     const updated = [formattedNote, ...notesList];
     setNotesList(updated);
@@ -507,7 +560,7 @@ export function CustomerDetailPage() {
   const [newComplaintText, setNewComplaintText] = useState("");
   const [complaintStep, setComplaintStep] = useState(0); // 0 = details, 1 = assignment
   const [assignTech, setAssignTech] = useState("Rahul Sharma");
-  const [assignDate, setAssignDate] = useState(new Date().toISOString().split("T")[0]);
+  const [assignDate, setAssignDate] = useState(formatDateISO(new Date()));
   const [assignTime, setAssignTime] = useState("10:00");
   const [selectedComplaintId, setSelectedComplaintId] = useState<string | null>("CMP-7701");
   const [statusUpdateVal, setStatusUpdateVal] = useState<"Open" | "Assigned" | "In Progress" | "Resolved">("In Progress");
@@ -519,12 +572,12 @@ export function CustomerDetailPage() {
       return;
     }
     const newId = `CMP-${Math.floor(1000 + Math.random() * 9000)}`;
-    const nowStr = new Date().toISOString().split("T")[0] + " " + new Date().toTimeString().split(" ")[0].slice(0, 5);
+    const nowStr = formatDisplayDateTime(new Date());
     
     const newComplaint: ComplaintRecord = {
       id: newId,
       complaintText: newComplaintText.trim(),
-      createdDate: new Date().toISOString().split("T")[0],
+      createdDate: formatDateISO(new Date()),
       status: "Assigned",
       assignedTech: assignTech,
       assignedDate: assignDate,
@@ -561,7 +614,7 @@ export function CustomerDetailPage() {
 
   const handleLogStatusUpdate = () => {
     if (!selectedComplaintId) return;
-    const nowStr = new Date().toISOString().split("T")[0] + " " + new Date().toTimeString().split(" ")[0].slice(0, 5);
+    const nowStr = formatDisplayDateTime(new Date());
 
     const updated = complaintList.map((cmp) => {
       if (cmp.id !== selectedComplaintId) return cmp;
@@ -818,162 +871,51 @@ export function CustomerDetailPage() {
   const [isWarrantyDialogOpen, setIsWarrantyDialogOpen] = useState(false);
   const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
 
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [editName, setEditName] = useState(customer.name);
-  const [editType, setEditType] = useState(customer.type);
-  const [editContact, setEditContact] = useState(customer.contact);
-  const [editPhone, setEditPhone] = useState(customer.phone);
-  const [editWhatsapp, setEditWhatsapp] = useState(customer.whatsapp || "");
-  const [editEmail, setEditEmail] = useState(customer.email || "");
-  const [editNote, setEditNote] = useState(customer.note || "");
-  const [editGstId, setEditGstId] = useState(customer.gstId || "");
-  const [editRegDate, setEditRegDate] = useState(customer.registrationDate || "");
-  const [editHouseNumber, setEditHouseNumber] = useState(customer.addressDetails?.houseNumber || "");
-  const [editBuildingName, setEditBuildingName] = useState(customer.addressDetails?.buildingName || "");
-  const [editLandmark, setEditLandmark] = useState(customer.addressDetails?.landmark || "");
-  const [editMainArea, setEditMainArea] = useState(customer.addressDetails?.mainArea || "");
-  const [editPincode, setEditPincode] = useState(customer.addressDetails?.pincode || "");
-  const [editCity, setEditCity] = useState(customer.city || "");
-  const [editMapLink, setEditMapLink] = useState(customer.addressDetails?.mapLink || "");
-  // Zone & Main Area mapping
-  const zoneAreasMap: Record<string, string[]> = {
-    North: ["Delhi NCR", "Punjab", "Haryana", "Adilabad"],
-    South: ["KA", "TN", "KL", "AP", "TG", "Armoor", "Banswada", "Arsapally", "Basar", "Balkonda"],
-    West: ["MH", "GJ", "GA", "Bhaimsa", "Beerkur"],
-    East: ["WB", "OD", "Northeast", "Asifa Bad"],
-    Central: ["Arya Nagar", "Vinayak Nagar"]
+  const [copiedGst, setCopiedGst] = useState(false);
+
+  // Collapsible Right-Column Sections State (Timeline Tab - Default Collapsed)
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
+    address: true,
+    taxes: true,
+    dates: true,
+    governance: true,
+    remarks: true,
+    upcoming: true,
+  });
+
+  const toggleSection = (key: string) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const [editZone, setEditZone] = useState(customer.operationalDetails?.zone || "South");
-  const [editRefSource, setEditRefSource] = useState(customer.operationalDetails?.referenceSource || "Referral");
-  const [editProfileImage, setEditProfileImage] = useState<string | null>(customer.profileImage || null);
-  const [editUploadedDocs, setEditUploadedDocs] = useState<any[]>(customer.documents || []);
+  const allSectionsOpen = Object.values(collapsedSections).every((isCollapsed) => !isCollapsed);
 
-  const editAvailableAreas = zoneAreasMap[editZone] || [];
-
-  const handleEditZoneChange = (newZone: string) => {
-    setEditZone(newZone);
-    const areas = zoneAreasMap[newZone] || [];
-    if (areas.length > 0) {
-      setEditMainArea(areas[0]);
-    } else {
-      setEditMainArea("");
-    }
+  const toggleAllSections = () => {
+    const nextState = allSectionsOpen;
+    setCollapsedSections({
+      address: nextState,
+      taxes: nextState,
+      dates: nextState,
+      governance: nextState,
+      remarks: nextState,
+      upcoming: nextState,
+    });
   };
 
-  const handleEditPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setEditProfileImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
+  const handleCopyGst = (text: string) => {
+    if (!text) return;
+    void navigator.clipboard.writeText(text);
+    setCopiedGst(true);
+    toast.success("GSTIN copied to clipboard!");
+    setTimeout(() => setCopiedGst(false), 2000);
   };
 
-  const handleEditDocumentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files) {
-      Array.from(files).forEach((file) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setEditUploadedDocs((prev) => [
-            ...prev,
-            {
-              name: file.name,
-              type: file.type,
-              size: (file.size / 1024).toFixed(1) + " KB",
-              data: reader.result as string,
-            },
-          ]);
-        };
-        reader.readAsDataURL(file);
-      });
+  const derivedPan = useMemo(() => {
+    const raw = (customer.gstin || customer.gstId || "").trim().toUpperCase();
+    if (raw.length === 15) {
+      return raw.slice(2, 12);
     }
-  };
-
-  // Sync edits if base customer changes
-  useEffect(() => {
-    setEditName(customer.name);
-    setEditType(customer.type);
-    setEditContact(customer.contact);
-    setEditPhone(customer.phone);
-    setEditWhatsapp(customer.whatsapp || "");
-    setEditEmail(customer.email || "");
-    setEditNote(customer.note || "");
-    setEditGstId(customer.gstId || "");
-    setEditRegDate(customer.registrationDate || "");
-    setEditHouseNumber(customer.addressDetails?.houseNumber || "");
-    setEditBuildingName(customer.addressDetails?.buildingName || "");
-    setEditLandmark(customer.addressDetails?.landmark || "");
-    setEditMainArea(customer.addressDetails?.mainArea || "");
-    setEditPincode(customer.addressDetails?.pincode || "");
-    setEditCity(customer.city || "");
-    setEditMapLink(customer.addressDetails?.mapLink || "");
-    setEditZone(customer.operationalDetails?.zone || "South");
-    setEditRefSource(customer.operationalDetails?.referenceSource || "Referral");
-    setEditProfileImage(customer.profileImage || null);
-    setEditUploadedDocs(customer.documents || []);
-  }, [customer]);
-
-  const handleSaveEdit = () => {
-    if (!editName.trim()) {
-      toast.error("Customer name is required");
-      return;
-    }
-    if (!editPhone.trim()) {
-      toast.error("Phone number is required");
-      return;
-    }
-
-    const updatedCustomer: ExtendedCustomer = {
-      ...customer,
-      name: editName.trim(),
-      type: editType,
-      contact: editContact.trim() || editName.trim(),
-      phone: editPhone.trim(),
-      whatsapp: editWhatsapp.trim() || editPhone.trim(),
-      email: editEmail.trim(),
-      note: editNote.trim(),
-      gstId: editGstId.trim(),
-      registrationDate: editRegDate,
-      city: editCity.trim(),
-      addressDetails: {
-        houseNumber: editHouseNumber.trim(),
-        buildingName: editBuildingName.trim(),
-        landmark: editLandmark.trim(),
-        mainArea: editMainArea.trim(),
-        pincode: editPincode.trim(),
-        mapLink: editMapLink.trim(),
-      },
-      operationalDetails: {
-        zone: editZone,
-        referenceSource: editRefSource,
-      },
-      profileImage: editProfileImage || undefined,
-      documents: editUploadedDocs,
-    };
-
-    setCustomer(updatedCustomer);
-
-    // Save to local storage list
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("customers_list");
-      let list = saved ? JSON.parse(saved) : [];
-      
-      const idx = list.findIndex((x: any) => x.id === customer.id);
-      if (idx !== -1) {
-        list[idx] = updatedCustomer;
-      } else {
-        list.push(updatedCustomer);
-      }
-      localStorage.setItem("customers_list", JSON.stringify(list));
-    }
-
-    setIsEditOpen(false);
-    toast.success("Customer profile updated successfully!");
-  };
+    return null;
+  }, [customer.gstin, customer.gstId]);
 
   // Controlled ledger duration states
   const [ledgerDuration, setLedgerDuration] = useState("all");
@@ -1015,7 +957,7 @@ export function CustomerDetailPage() {
       }
     });
 
-    rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    rows.sort((a, b) => (toSafeDate(a.date)?.getTime() || 0) - (toSafeDate(b.date)?.getTime() || 0));
 
     let running = 0;
     rows.forEach((r) => {
@@ -1035,32 +977,42 @@ export function CustomerDetailPage() {
     if (ledgerDuration === "this-month") {
       const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
       result = result.filter((r) => {
-        const d = new Date(r.date);
-        return d >= startOfMonth && d <= today;
+        const d = toSafeDate(r.date);
+        return Boolean(d && d >= startOfMonth && d <= today);
       });
     } else if (ledgerDuration === "last-30") {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(today.getDate() - 30);
       result = result.filter((r) => {
-        const d = new Date(r.date);
-        return d >= thirtyDaysAgo && d <= today;
+        const d = toSafeDate(r.date);
+        return Boolean(d && d >= thirtyDaysAgo && d <= today);
       });
     } else if (ledgerDuration === "last-90") {
       const ninetyDaysAgo = new Date();
       ninetyDaysAgo.setDate(today.getDate() - 90);
       result = result.filter((r) => {
-        const d = new Date(r.date);
-        return d >= ninetyDaysAgo && d <= today;
+        const d = toSafeDate(r.date);
+        return Boolean(d && d >= ninetyDaysAgo && d <= today);
       });
     } else if (ledgerDuration === "custom") {
       if (ledgerStartDate) {
-        const start = new Date(ledgerStartDate);
-        result = result.filter((r) => new Date(r.date) >= start);
+        const start = toSafeDate(ledgerStartDate);
+        if (start) {
+          result = result.filter((r) => {
+            const d = toSafeDate(r.date);
+            return Boolean(d && d >= start);
+          });
+        }
       }
       if (ledgerEndDate) {
-        const end = new Date(ledgerEndDate);
-        end.setHours(23, 59, 59, 999);
-        result = result.filter((r) => new Date(r.date) <= end);
+        const end = toSafeDate(ledgerEndDate);
+        if (end) {
+          end.setHours(23, 59, 59, 999);
+          result = result.filter((r) => {
+            const d = toSafeDate(r.date);
+            return Boolean(d && d <= end);
+          });
+        }
       }
     }
 
@@ -1090,10 +1042,10 @@ export function CustomerDetailPage() {
       "Blue Star Hotels": "Plot 5, Shivaji Nagar, Mumbai",
     };
     
-    const expDate = new Date(w.expiry);
+    const expDate = toSafeDate(w.expiry);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const diffTime = expDate.getTime() - today.getTime();
+    const diffTime = (expDate?.getTime() || 0) - today.getTime();
     const days = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
     setViewWarranty({
@@ -1242,21 +1194,15 @@ export function CustomerDetailPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" asChild>
-            <Link to="/customers/$id/new-service" params={{ id: customer.id }}>
+            <Link to="/customers/$id/new-service" params={{ id: customer?.id || baseCustomer?.id || "" }}>
               <Wrench className="mr-1.5 h-4 w-4" />
               New Service
             </Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link to="/customers/$id/add-product" params={{ id: customer.id }}>
+            <Link to="/customers/$id/add-product" params={{ id: customer?.id || baseCustomer?.id || "" }}>
               <Plus className="mr-1.5 h-4 w-4" />
               Add Product
-            </Link>
-          </Button>
-          <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90" asChild>
-            <Link to="/customers/$id/billing" params={{ id: customer.id }}>
-              <Receipt className="mr-1.5 h-4 w-4" />
-              Create New Bill
             </Link>
           </Button>
         </div>
@@ -1268,7 +1214,7 @@ export function CustomerDetailPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
               <Avatar 
-                className="h-16 w-16 shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                className="h-16 w-16 shrink-0 cursor-pointer hover:opacity-85 transition-opacity ring-2 ring-border/50"
                 onClick={() => setIsPhotoPreviewOpen(true)}
                 title="Click to view full-size profile photo"
               >
@@ -1284,44 +1230,117 @@ export function CustomerDetailPage() {
                   </AvatarFallback>
                 )}
               </Avatar>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="truncate text-xl font-bold sm:text-2xl">{customer.name}</h2>
-                  <StatusBadge tone={customer.status === "VIP" ? "warning" : "success"}>
+                  <h2 className="truncate text-xl font-bold sm:text-2xl text-foreground">{customer.name}</h2>
+                  <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 bg-muted/50 border-border/80 text-foreground font-semibold">
+                    {customer.code || customer.sl || customer.id}
+                  </Badge>
+                  <StatusBadge tone={customer.status === "VIP" ? "warning" : customer.status === "Inactive" ? "muted" : customer.status === "Blacklisted" || customer.status === "Blocked" ? "destructive" : "success"}>
                     {customer.status}
                   </StatusBadge>
                 </div>
-                <div className="mt-1 text-sm text-muted-foreground flex flex-wrap items-center gap-1.5">
-                  <span>{customer.id}</span>
-                  <span>·</span>
-                  <span>{customer.type}</span>
-                  <span>·</span>
-                  <span>{customer.industry}</span>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <Building2 className="h-3.5 w-3.5 shrink-0" />
-                    {customer.contact}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Phone className="h-3.5 w-3.5 shrink-0" />
-                    {customer.phone}
-                  </span>
-                  {customer.whatsapp && (
-                    <span className="inline-flex items-center gap-1 text-success font-medium">
-                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#25D366] shrink-0 fill-current" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></svg>
-                      {customer.whatsapp}
+
+                {/* Master Badges: Type, Category, Tag, Zone, Source */}
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  {customer.customerType && (
+                    <span
+                      className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold border text-xs"
+                      style={
+                        customer.customerTypeColor
+                          ? {
+                              backgroundColor: `${customer.customerTypeColor}15`,
+                              color: customer.customerTypeColor,
+                              borderColor: `${customer.customerTypeColor}35`,
+                            }
+                          : { backgroundColor: "rgba(59, 130, 246, 0.1)", color: "#2563eb", borderColor: "rgba(59, 130, 246, 0.2)" }
+                      }
+                    >
+                      {customer.customerType}
                     </span>
+                  )}
+                  {customer.customerCategory && (
+                    <span
+                      className="inline-flex items-center px-2 py-0.5 rounded-md font-medium border text-xs"
+                      style={
+                        customer.customerCategoryColor
+                          ? {
+                              backgroundColor: `${customer.customerCategoryColor}15`,
+                              color: customer.customerCategoryColor,
+                              borderColor: `${customer.customerCategoryColor}35`,
+                            }
+                          : { backgroundColor: "rgba(245, 158, 11, 0.1)", color: "#d97706", borderColor: "rgba(245, 158, 11, 0.2)" }
+                      }
+                    >
+                      {customer.customerCategory}
+                    </span>
+                  )}
+                  {customer.customerTag && (
+                    <Badge variant="outline" className="text-xs bg-muted/40 font-medium">
+                      {customer.customerTag}
+                    </Badge>
+                  )}
+                  {customer.sourceLeadId && (
+                    <Badge variant="secondary" className="text-xs font-mono bg-primary/10 text-primary border-primary/20">
+                      Lead Ref: {customer.sourceLeadId}
+                    </Badge>
+                  )}
+                </div>
+
+                {/* Quick Contact & Details Bar */}
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <User className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                    <span className="text-foreground/90 font-medium">{customer.contactPerson || customer.contact}</span>
+                  </span>
+                  <a
+                    href={`tel:${customer.phone}`}
+                    className="inline-flex items-center gap-1 hover:text-primary transition-colors"
+                  >
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                    <span className="font-medium">{customer.phone}</span>
+                  </a>
+                  {customer.whatsapp && (
+                    <a
+                      href={`https://wa.me/${customer.whatsapp.replace(/\D/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-success font-medium hover:underline"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#25D366] shrink-0 fill-current" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z" />
+                      </svg>
+                      <span>{customer.whatsapp}</span>
+                    </a>
                   )}
                   {customer.email && (
-                    <span className="inline-flex items-center gap-1">
-                      <Mail className="h-3.5 w-3.5 shrink-0" />
-                      {customer.email}
-                    </span>
+                    <a
+                      href={`mailto:${customer.email}`}
+                      className="inline-flex items-center gap-1 hover:text-primary transition-colors"
+                    >
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                      <span>{customer.email}</span>
+                    </a>
                   )}
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    {customer.city}
+                </div>
+
+                {/* Full Location Address */}
+                <div className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-primary mt-0.5" />
+                  <span className="text-foreground/90 font-medium leading-relaxed">
+                    {customer.address ||
+                      [
+                        customer.addressDetails?.houseNumber,
+                        customer.addressDetails?.buildingName,
+                        customer.addressDetails?.landmark ? `near ${customer.addressDetails.landmark}` : undefined,
+                        customer.addressDetails?.addressArea || customer.addressDetails?.mainArea || customer.area,
+                        customer.city,
+                        customer.addressDetails?.pincode ? `PIN: ${customer.addressDetails.pincode}` : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") ||
+                      customer.city ||
+                      "Address not recorded"}
                   </span>
                 </div>
               </div>
@@ -1332,7 +1351,7 @@ export function CustomerDetailPage() {
                 size="sm"
                 className="gap-2 border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/10 hover:border-[#25D366]"
                 onClick={() => {
-                  const phone = (customer.phone || "").replace(/\D/g, "");
+                  const phone = (customer.whatsapp || customer.phone || "").replace(/\D/g, "");
                   window.open(`https://wa.me/${phone}`, "_blank");
                 }}
               >
@@ -1345,290 +1364,56 @@ export function CustomerDetailPage() {
                 </svg>
                 WhatsApp
               </Button>
-              <AddDrawer
-                title="Edit Customer Profile"
-                open={isEditOpen}
-                onOpenChange={setIsEditOpen}
-                onSave={handleSaveEdit}
-                onCancel={() => setIsEditOpen(false)}
-                trigger={
-                  <Button size="sm" onClick={() => setIsEditOpen(true)}>
-                    <Edit className="mr-1.5 h-4 w-4" />
-                    Edit
-                  </Button>
-                }
-              >
-                <Field label="Customer / Company Name" required>
-                  <Input
-                    placeholder="Enter company name or individual name"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                  />
-                </Field>
-
-                <Field label="Customer Type" required>
-                  <Select value={editType} onValueChange={(val) => setEditType(val)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Corporate">Corporate</SelectItem>
-                      <SelectItem value="Individual">Individual</SelectItem>
-                      <SelectItem value="Housing">Housing Society</SelectItem>
-                      <SelectItem value="Government">Government</SelectItem>
-                      <SelectItem value="Healthcare">Healthcare</SelectItem>
-                      <SelectItem value="Hospitality">Hospitality</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                <Field label="Contact Person" required>
-                  <Input
-                    placeholder="Primary contact person"
-                    value={editContact}
-                    onChange={(e) => setEditContact(e.target.value)}
-                  />
-                </Field>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Phone Number" required>
-                    <Input
-                      placeholder="Primary phone number"
-                      type="tel"
-                      value={editPhone}
-                      onChange={(e) => setEditPhone(e.target.value)}
-                    />
-                  </Field>
-
-                  <Field label="WhatsApp Number">
-                    <Input
-                      placeholder="WhatsApp number"
-                      type="tel"
-                      value={editWhatsapp}
-                      onChange={(e) => setEditWhatsapp(e.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                <Field label="Email ID">
-                  <Input
-                    placeholder="email@example.com"
-                    type="email"
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                  />
-                </Field>
-
-                <Field label="GST ID (GSTIN)">
-                  <Input
-                    placeholder="15-character GSTIN"
-                    maxLength={15}
-                    value={editGstId}
-                    onChange={(e) => setEditGstId(e.target.value.toUpperCase())}
-                  />
-                </Field>
-
-                <Field label="Registration Date">
-                  <Input type="date" value={editRegDate} onChange={(e) => setEditRegDate(e.target.value)} />
-                </Field>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Select Zone" required>
-                    <Select value={editZone} onValueChange={handleEditZoneChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select Zone" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="North">North Zone</SelectItem>
-                        <SelectItem value="South">South Zone</SelectItem>
-                        <SelectItem value="East">East Zone</SelectItem>
-                        <SelectItem value="West">West Zone</SelectItem>
-                        <SelectItem value="Central">Central Zone</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-
-                  <Field label="Main Area" required>
-                    <Select value={editMainArea} onValueChange={setEditMainArea}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select Main Area" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {editAvailableAreas.map((area) => (
-                          <SelectItem key={area} value={area}>
-                            {area}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3">
-                  <Field label="Reference Source">
-                    <Select value={editRefSource} onValueChange={(val) => setEditRefSource(val)}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select source" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Referral">Customer Referral</SelectItem>
-                        <SelectItem value="Website">Website Form</SelectItem>
-                        <SelectItem value="Cold Call">Cold Outreach</SelectItem>
-                        <SelectItem value="Event">Trade Event</SelectItem>
-                        <SelectItem value="Social Media">Social Media</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
-
-                {/* Address Section */}
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="House Number">
-                    <Input
-                      placeholder="e.g. F-No 101"
-                      value={editHouseNumber}
-                      onChange={(e) => setEditHouseNumber(e.target.value)}
-                    />
-                  </Field>
-
-                  <Field label="Building Name">
-                    <Input
-                      placeholder="e.g. Towers"
-                      value={editBuildingName}
-                      onChange={(e) => setEditBuildingName(e.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Landmark">
-                    <Input
-                      placeholder="Nearby landmark"
-                      value={editLandmark}
-                      onChange={(e) => setEditLandmark(e.target.value)}
-                    />
-                  </Field>
-
-                  <Field label="Main Area">
-                    <Input
-                      placeholder="Main Area / Locality"
-                      value={editMainArea}
-                      onChange={(e) => setEditMainArea(e.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Pincode">
-                    <Input
-                      placeholder="6-digit pincode"
-                      maxLength={6}
-                      value={editPincode}
-                      onChange={(e) => setEditPincode(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </Field>
-
-                  <Field label="City" required>
-                    <Input
-                      placeholder="e.g. Nizamabad"
-                      value={editCity}
-                      onChange={(e) => setEditCity(e.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                <Field label="Google Map Link">
-                  <Input
-                    placeholder="https://maps.google.com/?q=..."
-                    type="url"
-                    value={editMapLink}
-                    onChange={(e) => setEditMapLink(e.target.value)}
-                  />
-                </Field>
-
-                {/* Attachments Section */}
-                <Field label="Update Customer Photo">
-                  <div className="flex items-center gap-4 border p-2 rounded bg-muted/10">
-                    <Input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleEditPhotoChange}
-                      className="h-10 cursor-pointer pt-1.5 flex-1"
-                    />
-                    {editProfileImage && (
-                      <img
-                        src={editProfileImage}
-                        alt="Preview"
-                        className="h-12 w-12 rounded-full object-cover border shrink-0"
-                      />
-                    )}
-                  </div>
-                </Field>
-
-                <Field label="Add Identity Documents">
-                  <div className="space-y-2">
-                    <Input
-                      type="file"
-                      accept=".pdf,.png,.jpg,.jpeg"
-                      multiple
-                      onChange={handleEditDocumentChange}
-                      className="h-10 cursor-pointer pt-1.5 flex-1"
-                    />
-                    {editUploadedDocs.length > 0 && (
-                      <div className="text-xs space-y-1 bg-muted/30 p-2 rounded border border-border/40">
-                        {editUploadedDocs.map((doc, idx) => (
-                          <div key={idx} className="flex justify-between items-center bg-background px-2 py-1 rounded border border-border/60">
-                            <span className="truncate max-w-[200px] font-mono text-[10px]">{doc.name}</span>
-                            <span className="text-[10px] text-muted-foreground shrink-0">{doc.size}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </Field>
-
-                <Field label="Additional Note">
-                  <Textarea
-                    placeholder="Add special instructions, client background info, or internal notes..."
-                    rows={3}
-                    value={editNote}
-                    onChange={(e) => setEditNote(e.target.value)}
-                  />
-                </Field>
-              </AddDrawer>
+              <Button size="sm" asChild>
+                <Link to="/customers/new" search={{ editId: customer.id }}>
+                  <Edit className="mr-1.5 h-4 w-4" />
+                  Edit Profile
+                </Link>
+              </Button>
             </div>
           </div>
         </CardContent>
       </Card>
 
+      {/* Top Stat Cards */}
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Lifetime Value"
-          value={`₹${(customer.value / 100000).toFixed(2)}L`}
+          value={`₹${Number(customer.totalSpent ?? customer.value ?? 0).toLocaleString("en-IN")}`}
           hint="Total Revenue"
           icon={Coins}
           tone="primary"
         />
+        <div
+          onClick={() => setActiveTab("payments")}
+          className="cursor-pointer transition-transform hover:scale-[1.01]"
+          title="Click to view Due Payments"
+        >
+          <StatCard
+            label="Due Payments"
+            value={`₹${totalPendingDue.toLocaleString("en-IN")}`}
+            hint={
+              totalPendingDue > 0
+                ? `${pendingInvoicesCount} ${pendingInvoicesCount === 1 ? "Pending Invoice" : "Pending Invoices"}`
+                : "All Invoices Cleared"
+            }
+            icon={Receipt}
+            tone={totalPendingDue > 0 ? "warning" : "success"}
+          />
+        </div>
         <StatCard
-          label="Customer Type"
-          value={customer.amc === "Expired" ? "Expired AMC" : (customer.amc === "Active" || customer.amc === "Expiring") ? "AMC Customer" : "Paid Service"}
-          hint="(Warranty / Paid Service / AMC)"
-          icon={ShieldCheck}
-          tone="info"
+          label="Registered Products"
+          value={`${customer.productsCount ?? productList.length ?? 0} ${Number(customer.productsCount ?? productList.length ?? 0) === 1 ? "Product" : "Products"}`}
+          hint="Active Equipment Assets"
+          icon={Package}
+          tone="success"
         />
         <StatCard
-          label="Customer Category"
-          value={customer.status === "VIP" ? "VIP Customer" : "Regular Customer"}
-          hint="(VIP / Regular)"
-          icon={Crown}
+          label="Operational Zone"
+          value={customer.operationalDetails?.zone || customer.zone || "South Zone"}
+          hint={customer.addressDetails?.mainArea || customer.city || "Operational Area"}
+          icon={Building2}
           tone="warning"
-        />
-        <StatCard
-          label="Due Amount"
-          value="₹68,000"
-          hint="2 Pending Invoices"
-          icon={Receipt}
-          tone="destructive"
         />
       </div>
 
@@ -1681,122 +1466,517 @@ export function CustomerDetailPage() {
                 </CardContent>
               </Card>
 
-              <div className="space-y-4">
-                {/* Installation Address */}
-                <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Installation Address</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-sm space-y-2">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
-                      <div>
-                        {customer.addressDetails ? (
-                          <>
-                            {[
-                              customer.addressDetails.houseNumber,
-                              customer.addressDetails.buildingName,
-                            ]
-                              .filter(Boolean)
-                              .join(", ")}
-                            {[customer.addressDetails.landmark].filter(Boolean).map((l) => (
-                              <div key={l} className="text-xs text-muted-foreground mt-0.5">
-                                Landmark: {l}
-                              </div>
-                            ))}
-                            {[customer.addressDetails.mainArea].filter(Boolean).map((a) => (
-                              <div key={a} className="mt-0.5">
-                                {a}
-                              </div>
-                            ))}
-                            <div className="mt-0.5">
-                              {customer.city}{" "}
-                              {customer.addressDetails.pincode
-                                ? ` - ${customer.addressDetails.pincode}`
-                                : ""}
-                            </div>
-                          </>
-                        ) : (
-                          <span>
-                            Plot 42, Industrial Layout,
-                            <br />
-                            Peenya, {customer.city} 560058
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {customer.addressDetails?.mapLink && (
-                      <div className="pt-1">
-                        <a
-                          href={customer.addressDetails.mapLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs text-primary font-medium hover:underline inline-flex items-center gap-1"
-                        >
-                          <MapPin className="h-3 w-3 text-primary" /> View on Google Maps
-                        </a>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+              <div className="space-y-3">
+                {/* Collapsible Column Header Controls */}
+                <div className="flex items-center justify-between px-1 pb-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Customer Information
+                    </span>
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal text-muted-foreground">
+                      {Object.values(collapsedSections).filter((c) => !c).length} / 6 Open
+                    </Badge>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 text-[11px] text-primary px-2 font-medium hover:bg-primary/10 cursor-pointer"
+                    onClick={toggleAllSections}
+                  >
+                    {allSectionsOpen ? "Collapse All" : "Expand All"}
+                  </Button>
+                </div>
 
-                {/* Taxes & Compliance */}
-                <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Taxes & Compliance</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-sm space-y-2">
-                    <div>
-                      <span className="text-muted-foreground mr-1">GST ID:</span>
-                      {customer.gstId || "29ABCDE1234F1Z5"}
-                    </div>
-                    {(customer.registrationDate || customer.gstId) && (
-                      <div>
-                        <span className="text-muted-foreground mr-1">Reg. Date:</span>
-                        {customer.registrationDate || "15/08/2024"}
-                      </div>
+                {/* 1. Installation & Service Address */}
+                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
+                  <div
+                    className={cn(
+                      "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
+                      !collapsedSections.address ? "border-b border-border/50 bg-muted/10" : ""
                     )}
-                    <div>
-                      <span className="text-muted-foreground mr-1">PAN:</span> ABCDE1234F
+                    onClick={() => toggleSection("address")}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
+                        <MapPin className="h-4 w-4" />
+                      </div>
+                      <span className="font-semibold text-sm text-foreground truncate">
+                        Installation & Service Address
+                      </span>
                     </div>
-                  </CardContent>
-                </Card>
-
-                {/* Operational Details */}
-                <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Operational Details</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-sm space-y-2">
-                    <div>
-                      <span className="text-muted-foreground mr-1">Zone:</span>
-                      {customer.operationalDetails?.zone || "South Zone"}
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground mr-1">Ref. Source:</span>
-                      {customer.operationalDetails?.referenceSource || "Referral"}
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Upcoming</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 text-sm">
-                    {[
-                      { icon: CalendarClock, text: "AMC visit · Aug 10", tone: "info" },
-                      { icon: Receipt, text: "Invoice due · Aug 15", tone: "warning" },
-                      { icon: ShieldCheck, text: "AMC renewal · Jan 15", tone: "primary" },
-                    ].map((u, i) => (
-                      <div
-                        key={i}
-                        className={`flex items-center gap-2 rounded-md p-2 ${toneBg[u.tone]}`}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {collapsedSections.address && (customer.city || customer.addressDetails?.mainArea || customer.area) && (
+                        <Badge variant="outline" className="text-[10px] px-2 py-0 text-muted-foreground hidden sm:inline-flex">
+                          {[customer.addressDetails?.mainArea || customer.area, customer.city].filter(Boolean).join(", ")}
+                        </Badge>
+                      )}
+                      <button
+                        type="button"
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-label={collapsedSections.address ? "Expand Installation Address" : "Collapse Installation Address"}
                       >
-                        <u.icon className="h-4 w-4" />
-                        <span className="text-sm font-medium">{u.text}</span>
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                            !collapsedSections.address && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {!collapsedSections.address && (
+                    <CardContent className="text-xs space-y-2.5 p-3.5 pt-3 animate-in fade-in-50 duration-200">
+                      {(customer.addressDetails?.houseNumber || customer.addressDetails?.buildingName) && (
+                        <div>
+                          <span className="text-muted-foreground block text-[11px]">Building / Unit</span>
+                          <span className="font-medium text-foreground">
+                            {[customer.addressDetails.houseNumber, customer.addressDetails.buildingName].filter(Boolean).join(", ")}
+                          </span>
+                        </div>
+                      )}
+                      {customer.addressDetails?.landmark && (
+                        <div>
+                          <span className="text-muted-foreground block text-[11px]">Landmark</span>
+                          <span className="font-medium text-foreground">Near {customer.addressDetails.landmark}</span>
+                        </div>
+                      )}
+                      {(customer.addressDetails?.addressArea || customer.addressDetails?.mainArea || customer.area) && (
+                        <div>
+                          <span className="text-muted-foreground block text-[11px]">Locality / Cluster</span>
+                          <span className="font-medium text-foreground">
+                            {customer.addressDetails?.addressArea || customer.addressDetails?.mainArea || customer.area}
+                          </span>
+                        </div>
+                      )}
+                      {(customer.city || customer.addressDetails?.pincode) && (
+                        <div>
+                          <span className="text-muted-foreground block text-[11px]">City & Pincode</span>
+                          <span className="font-medium text-foreground">
+                            {customer.city}
+                            {customer.addressDetails?.pincode ? ` - ${customer.addressDetails.pincode}` : ""}
+                          </span>
+                        </div>
+                      )}
+                      {customer.address && (
+                        <div className="pt-1.5 border-t border-border/50">
+                          <span className="text-muted-foreground block text-[10px] uppercase tracking-wide">Full Formatted Address</span>
+                          <p className="mt-0.5 text-foreground leading-relaxed font-mono text-[11px] bg-muted/30 p-2 rounded border border-border/60">
+                            {customer.address}
+                          </p>
+                        </div>
+                      )}
+                      <div className="pt-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="w-full text-xs gap-1.5 h-8 font-medium cursor-pointer"
+                          onClick={() => {
+                            if (customer.addressDetails?.mapLink) {
+                              window.open(customer.addressDetails.mapLink, "_blank");
+                            } else {
+                              const query = encodeURIComponent([customer.address, customer.city].filter(Boolean).join(", ") || customer.name);
+                              window.open(`https://maps.google.com/?q=${query}`, "_blank");
+                            }
+                          }}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 text-primary" />
+                          {customer.addressDetails?.mapLink ? "Open in Google Maps" : "Search on Google Maps"}
+                        </Button>
                       </div>
-                    ))}
-                  </CardContent>
+                    </CardContent>
+                  )}
+                </Card>
+
+                {/* 2. Taxes & Compliance */}
+                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
+                  <div
+                    className={cn(
+                      "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
+                      !collapsedSections.taxes ? "border-b border-border/50 bg-muted/10" : ""
+                    )}
+                    onClick={() => toggleSection("taxes")}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
+                        <Receipt className="h-4 w-4" />
+                      </div>
+                      <span className="font-semibold text-sm text-foreground truncate">
+                        Taxes & Compliance
+                      </span>
+                      {(customer.gstin || customer.gstId) ? (
+                        <Badge className="bg-success/15 text-success border-success/30 text-[10px] px-2 py-0 hidden sm:inline-flex">
+                          GST Registered
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-muted-foreground text-[10px] px-2 py-0 hidden sm:inline-flex">
+                          Consumer / Unregistered
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {(customer.gstin || customer.gstId) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCopyGst(customer.gstin || customer.gstId || "");
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline px-1.5 py-0.5 rounded cursor-pointer"
+                          title="Copy GSTIN"
+                        >
+                          {copiedGst ? <CheckCheck className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+                          <span className="hidden sm:inline">{copiedGst ? "Copied" : "Copy"}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-label={collapsedSections.taxes ? "Expand Taxes & Compliance" : "Collapse Taxes & Compliance"}
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                            !collapsedSections.taxes && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {!collapsedSections.taxes && (
+                    <CardContent className="text-xs space-y-2.5 p-3.5 pt-3 animate-in fade-in-50 duration-200">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground text-[11px]">GSTIN / Tax ID:</span>
+                        </div>
+                        <div className="font-mono text-sm font-semibold text-foreground mt-0.5">
+                          {customer.gstin || customer.gstId || "Not Registered"}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground text-[11px] block">Derived PAN Number:</span>
+                        <span className="font-mono font-semibold text-foreground text-xs">
+                          {derivedPan || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground text-[11px] block">Registration / Onboard Date:</span>
+                        <span className="font-medium text-foreground">
+                          {formatDate(customer.registrationDate || customer.createdAt)}
+                        </span>
+                      </div>
+                    </CardContent>
+                  )}
+                </Card>
+
+                {/* 3. Important Dates & Milestones */}
+                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
+                  <div
+                    className={cn(
+                      "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
+                      !collapsedSections.dates ? "border-b border-border/50 bg-muted/10" : ""
+                    )}
+                    onClick={() => toggleSection("dates")}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
+                        <Calendar className="h-4 w-4" />
+                      </div>
+                      <span className="font-semibold text-sm text-foreground truncate">
+                        Important Dates & Milestones
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {collapsedSections.dates && (customer.dob || customer.specialDate) && (
+                        <Badge variant="outline" className="text-[10px] px-2 py-0 text-muted-foreground hidden sm:inline-flex">
+                          {customer.specialDay ? `${customer.specialDay}` : customer.dob ? `DOB: ${formatDate(customer.dob)}` : ""}
+                        </Badge>
+                      )}
+                      <button
+                        type="button"
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-label={collapsedSections.dates ? "Expand Dates & Milestones" : "Collapse Dates & Milestones"}
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                            !collapsedSections.dates && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {!collapsedSections.dates && (
+                    <CardContent className="text-xs space-y-3 p-3.5 pt-3 animate-in fade-in-50 duration-200">
+                      <div className="flex items-center gap-3 p-2 rounded-md bg-muted/20 border border-border/50">
+                        <div className="h-8 w-8 rounded-full bg-pink-500/10 text-pink-500 grid place-items-center shrink-0">
+                          <Cake className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] uppercase font-semibold text-muted-foreground">Date of Birth / Foundation</div>
+                          <div className="font-medium text-foreground text-xs">
+                            {customer.dob ? formatDate(customer.dob) : "Not recorded"}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 p-2 rounded-md bg-muted/20 border border-border/50">
+                        <div className="h-8 w-8 rounded-full bg-amber-500/10 text-amber-500 grid place-items-center shrink-0">
+                          <Sparkles className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] uppercase font-semibold text-muted-foreground">
+                            {customer.specialDay || "Special Occasion"}
+                          </div>
+                          <div className="font-medium text-foreground text-xs">
+                            {customer.specialDate ? formatDate(customer.specialDate) : (customer.specialDay ? "Date Pending" : "None configured")}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 p-2 rounded-md bg-muted/20 border border-border/50">
+                        <div className="h-8 w-8 rounded-full bg-blue-500/10 text-blue-500 grid place-items-center shrink-0">
+                          <Clock className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] uppercase font-semibold text-muted-foreground">Customer Since</div>
+                          <div className="font-medium text-foreground text-xs">
+                            {formatDate(customer.createdAt || customer.joinedDate)}
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  )}
+                </Card>
+
+                {/* 4. Operational Details & Governance */}
+                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
+                  <div
+                    className={cn(
+                      "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
+                      !collapsedSections.governance ? "border-b border-border/50 bg-muted/10" : ""
+                    )}
+                    onClick={() => toggleSection("governance")}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
+                        <Building2 className="h-4 w-4" />
+                      </div>
+                      <span className="font-semibold text-sm text-foreground truncate">
+                        Operational & Governance
+                      </span>
+                      <span
+                        className="items-center px-1.5 py-0.5 rounded text-[10px] font-medium border hidden sm:inline-flex"
+                        style={
+                          customer.customerTypeColor
+                            ? { backgroundColor: `${customer.customerTypeColor}15`, color: customer.customerTypeColor, borderColor: `${customer.customerTypeColor}30` }
+                            : undefined
+                        }
+                      >
+                        {customer.customerType || customer.type || "Corporate"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-label={collapsedSections.governance ? "Expand Operational & Governance" : "Collapse Operational & Governance"}
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                            !collapsedSections.governance && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {!collapsedSections.governance && (
+                    <CardContent className="text-xs space-y-2.5 p-3.5 pt-3 animate-in fade-in-50 duration-200">
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground text-[11px]">Customer Type:</span>
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border"
+                          style={
+                            customer.customerTypeColor
+                              ? { backgroundColor: `${customer.customerTypeColor}15`, color: customer.customerTypeColor, borderColor: `${customer.customerTypeColor}30` }
+                              : undefined
+                          }
+                        >
+                          {customer.customerType || customer.type || "Corporate"}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground text-[11px]">Category:</span>
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border"
+                          style={
+                            customer.customerCategoryColor
+                              ? { backgroundColor: `${customer.customerCategoryColor}15`, color: customer.customerCategoryColor, borderColor: `${customer.customerCategoryColor}30` }
+                              : undefined
+                          }
+                        >
+                          {customer.customerCategory || "Standard Category"}
+                        </span>
+                      </div>
+                      {customer.customerTag && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground text-[11px]">Tag:</span>
+                          <Badge variant="outline" className="text-[11px] px-2 py-0">
+                            {customer.customerTag}
+                          </Badge>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground text-[11px]">Acquisition Source:</span>
+                        <span className="font-medium text-foreground">
+                          {customer.customerSource || customer.operationalDetails?.referenceSource || "Direct Walk-in"}
+                        </span>
+                      </div>
+                      {customer.sourceLeadId && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground text-[11px]">Converted Lead ID:</span>
+                          <span className="font-mono text-primary font-medium">
+                            {customer.sourceLeadId}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground text-[11px]">Zone & Area:</span>
+                        <span className="font-medium text-foreground">
+                          {[customer.operationalDetails?.zone || customer.zone, customer.addressDetails?.mainArea || customer.area].filter(Boolean).join(" · ") || "—"}
+                        </span>
+                      </div>
+                      {customer.updatedAt && (
+                        <div className="pt-2 border-t border-border/50 text-[10px] text-muted-foreground flex justify-between">
+                          <span>Last Updated:</span>
+                          <span className="font-medium">{formatDisplayDateTime(customer.updatedAt)}</span>
+                        </div>
+                      )}
+                    </CardContent>
+                  )}
+                </Card>
+
+                {/* 5. Administrative Remarks & Notes */}
+                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
+                  <div
+                    className={cn(
+                      "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
+                      !collapsedSections.remarks ? "border-b border-border/50 bg-muted/10" : ""
+                    )}
+                    onClick={() => toggleSection("remarks")}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                      <span className="font-semibold text-sm text-foreground truncate">
+                        Administrative Remarks
+                      </span>
+                      {(customer.notes || customer.note) && (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-primary/10 text-primary border-primary/20 hidden sm:inline-flex">
+                          Notes Available
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 text-[11px] text-primary px-2 hover:bg-primary/10 cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTab("notes");
+                        }}
+                      >
+                        View Notes Tab
+                      </Button>
+                      <button
+                        type="button"
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-label={collapsedSections.remarks ? "Expand Administrative Remarks" : "Collapse Administrative Remarks"}
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                            !collapsedSections.remarks && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {!collapsedSections.remarks && (
+                    <CardContent className="text-xs p-3.5 pt-3 animate-in fade-in-50 duration-200">
+                      {(customer.notes || customer.note) ? (
+                        <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+                          {customer.notes || customer.note}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-muted-foreground italic p-2 rounded bg-muted/20 text-center">
+                          No administrative notes recorded yet.
+                        </div>
+                      )}
+                    </CardContent>
+                  )}
+                </Card>
+
+                {/* 6. Upcoming Service Schedule */}
+                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden transition-all">
+                  <div
+                    className={cn(
+                      "flex items-center justify-between p-3.5 select-none cursor-pointer transition-colors hover:bg-muted/40",
+                      !collapsedSections.upcoming ? "border-b border-border/50 bg-muted/10" : ""
+                    )}
+                    onClick={() => toggleSection("upcoming")}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="h-7 w-7 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0">
+                        <CalendarClock className="h-4 w-4" />
+                      </div>
+                      <span className="font-semibold text-sm text-foreground truncate">
+                        Upcoming Service Schedule
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground hidden sm:inline-flex">
+                        3 Scheduled
+                      </Badge>
+                      <button
+                        type="button"
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-label={collapsedSections.upcoming ? "Expand Upcoming Schedule" : "Collapse Upcoming Schedule"}
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                            !collapsedSections.upcoming && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {!collapsedSections.upcoming && (
+                    <CardContent className="space-y-2 text-sm p-3.5 pt-3 animate-in fade-in-50 duration-200">
+                      {[
+                        { icon: CalendarClock, text: "AMC visit · Scheduled", tone: "info" },
+                        { icon: Receipt, text: "Pending invoice clearance window", tone: "warning" },
+                        { icon: ShieldCheck, text: "Annual contract renewal check", tone: "primary" },
+                      ].map((u, i) => (
+                        <div
+                          key={i}
+                          className={`flex items-center gap-2 rounded-md p-2 ${toneBg[u.tone]}`}
+                        >
+                          <u.icon className="h-4 w-4" />
+                          <span className="text-xs font-medium">{u.text}</span>
+                        </div>
+                      ))}
+                    </CardContent>
+                  )}
                 </Card>
               </div>
             </div>
@@ -1970,10 +2150,10 @@ export function CustomerDetailPage() {
                                   </span>
                                 );
                               }
-                              const dueDate = new Date(inv.due);
+                              const dueDate = toSafeDate(inv.due);
                               const today = new Date();
                               today.setHours(0, 0, 0, 0);
-                              if (dueDate < today) {
+                              if (dueDate && dueDate < today) {
                                 return (
                                   <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
                                     Overdue
@@ -2136,10 +2316,10 @@ export function CustomerDetailPage() {
                                             </span>
                                           );
                                         }
-                                        const dueDate = new Date(inv.due);
+                                        const dueDate = toSafeDate(inv.due);
                                         const today = new Date();
                                         today.setHours(0, 0, 0, 0);
-                                        if (dueDate < today) {
+                                        if (dueDate && dueDate < today) {
                                           return (
                                             <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
                                               Overdue
@@ -3685,7 +3865,7 @@ export function CustomerDetailPage() {
 
                         <div className="flex justify-between items-end border-t pt-4 text-[10px] font-sans text-slate-500">
                           <div>
-                            <span>Generated: {new Date().toISOString().split("T")[0]}</span>
+                            <span>Generated: {formatDateISO(new Date())}</span>
                           </div>
                           <div className="text-right">
                             <span className="block border-b pb-1 font-semibold text-slate-900 italic font-serif">Secure Platform Console</span>

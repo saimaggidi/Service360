@@ -8,6 +8,8 @@ type CustomerNewSearch = {
   source?: string;
   leadId?: string;
   value?: string;
+  id?: string;
+  editId?: string;
 };
 
 export const Route = createFileRoute("/customers/new")({
@@ -19,6 +21,8 @@ export const Route = createFileRoute("/customers/new")({
       source: (search.source as string) || undefined,
       leadId: (search.leadId as string) || undefined,
       value: (search.value as string) || undefined,
+      id: (search.id as string) || undefined,
+      editId: (search.editId as string) || undefined,
     };
   },
   head: () => ({
