@@ -30,7 +30,8 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { customerService } from "../services/customer.service";
-import type { CreateCustomerApiInput } from "@/types/customer.types";
+import type { CreateCustomerApiInput, UpdateCustomerApiInput } from "@/types/customer.types";
+import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { useMasterOptions } from "@/features/masters";
 import { toast } from "sonner";
 
@@ -41,6 +42,8 @@ export interface CustomerNewSearchProps {
   source?: string;
   leadId?: string;
   value?: string;
+  id?: string;
+  editId?: string;
 }
 
 interface DocumentAttachment {
@@ -180,6 +183,8 @@ function SectionCard({
 
 export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNewSearchProps }) {
   const router = useRouter();
+  const editCustomerId = initialValues?.editId || initialValues?.id;
+  const isEditMode = Boolean(editCustomerId);
   const parsedAddress = useMemo(() => parseInitialAddress(initialValues?.address), [initialValues?.address]);
 
   // Form State
@@ -203,6 +208,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     notes: "",
 
     gstId: "",
+    status: "Active",
 
     // Operational Details
     zone: "South Zone",
@@ -347,6 +353,86 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   const [photoFileName, setPhotoFileName] = useState("");
   const [documents, setDocuments] = useState<DocumentAttachment[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingCustomer, setIsLoadingCustomer] = useState(false);
+
+  // Fetch existing customer data in edit mode
+  useEffect(() => {
+    if (!editCustomerId) return;
+    const targetId = editCustomerId;
+    let active = true;
+
+    async function loadCustomer() {
+      setIsLoadingCustomer(true);
+      try {
+        const c = await customerService.resolveCustomer(targetId);
+        if (!active || !c) return;
+
+        let parsedSpecialDay = "none";
+        let customOccasion = "";
+        if (c.specialDay) {
+          const known = SPECIAL_DAY_OPTIONS.find((opt) => opt.value === c.specialDay);
+          if (known) {
+            parsedSpecialDay = known.value;
+          } else {
+            parsedSpecialDay = "Other Special Day";
+            customOccasion = c.specialDay;
+          }
+        }
+
+        setFormData({
+          customerName: c.name || "",
+          contactPerson: c.contactPerson || c.contact || "",
+          customerType: c.customerType || c.type || "",
+          customerTypeId: c.customerTypeId || "",
+          customerCategory: c.customerCategory || "",
+          customerCategoryId: c.customerCategoryId || "",
+          customerTag: c.customerTag || "",
+          customerTagId: c.customerTagId || "",
+          phone: c.phone || "",
+          whatsapp: c.whatsapp || c.phone || "",
+          email: c.email || "",
+          dob: formatDateISO(c.dob),
+          specialDay: parsedSpecialDay,
+          customSpecialDayName: customOccasion,
+          specialDate: formatDateISO(c.specialDate),
+          notes: c.notes || c.note || "",
+          gstId: c.gstin || c.gstId || "",
+          status: c.status || "Active",
+          zone: c.operationalDetails?.zone || "South Zone",
+          zoneId: c.operationalDetails?.zoneId || "",
+          mainArea: c.addressDetails?.mainArea || c.area || "KA",
+          referenceSource: c.customerSource || c.operationalDetails?.referenceSource || "",
+          customerSourceId: c.customerSourceId || c.operationalDetails?.customerSourceId || "",
+          houseNumber: c.addressDetails?.houseNumber || "",
+          buildingName: c.addressDetails?.buildingName || "",
+          landmark: c.addressDetails?.landmark || "",
+          addressMainArea: c.addressDetails?.addressArea || c.addressDetails?.mainArea || c.area || "KA",
+          pincode: c.addressDetails?.pincode || c.pincode || "",
+          city: c.city || c.addressDetails?.city || "Nizamabad",
+          mapLink: c.addressDetails?.mapLink || "",
+        });
+
+        if (c.profileImage) {
+          setPhotoPreview(c.profileImage);
+        }
+        if (c.documents && c.documents.length > 0) {
+          setDocuments(c.documents);
+        }
+      } catch (err) {
+        console.error("Failed to load customer for edit:", err);
+        toast.error("Could not load customer details for editing.");
+      } finally {
+        if (active) {
+          setIsLoadingCustomer(false);
+        }
+      }
+    }
+
+    void loadCustomer();
+    return () => {
+      active = false;
+    };
+  }, [editCustomerId]);
 
   // Generic Field Updater
   const updateField = useCallback(<K extends keyof typeof formData>(field: K, value: (typeof formData)[K]) => {
@@ -469,8 +555,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
       const parseDateToTimestamp = (dateStr?: string): number => {
         if (!dateStr) return 0;
-        const ts = new Date(dateStr).getTime();
-        return isNaN(ts) ? 0 : ts;
+        return toSafeDate(dateStr)?.getTime() || 0;
       };
 
       const resolvedCustomerTypeId =
@@ -495,6 +580,51 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
       const isUuid = (val?: string): boolean =>
         Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim()));
+
+      if (isEditMode && editCustomerId) {
+        // Strictly typed payload according to OpenAPI PUT /api/customers/{id} schema
+        const updatePayload: UpdateCustomerApiInput = {
+          name: customerName.trim(),
+          phone: phone.trim(),
+          contactPerson: contactPerson.trim() || customerName.trim(),
+          email: email.trim(),
+          whatsapp: whatsapp.trim() || phone.trim(),
+          gstin: gstId.trim(),
+          dob: parseDateToTimestamp(dob),
+          specialDay: chosenSpecialDay,
+          specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
+          notes: notes.trim(),
+          customerTypeId: resolvedCustomerTypeId,
+          ...(isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
+          ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
+          zoneId: resolvedZoneId,
+          mainArea: mainArea.trim() || "KA",
+          ...(isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+          houseNumber: houseNumber.trim(),
+          buildingName: buildingName.trim(),
+          landmark: landmark.trim(),
+          addressArea: (addressMainArea || mainArea).trim(),
+          pincode: pincode.trim(),
+          city: city.trim() || "Nizamabad",
+          mapLink: mapLink.trim(),
+          address: consolidatedAddress,
+          status: formData.status || "Active",
+        };
+
+        const updatedCustomer = await customerService.updateCustomerViaApi(editCustomerId, updatePayload, {
+          profileImage: photoPreview || undefined,
+          documents: documents.length > 0 ? documents : undefined,
+          customerType: customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name,
+          customerCategory: customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name,
+          customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
+          referenceSource: referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name,
+          zone: zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name,
+        });
+
+        toast.success(`Customer profile "${updatedCustomer.name}" updated successfully!`);
+        router.navigate({ to: "/customers/$id", params: { id: editCustomerId } });
+        return;
+      }
 
       // Strictly typed payload according to OpenAPI POST /api/customers schema
       const payload: CreateCustomerApiInput = {
@@ -555,14 +685,20 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: "/customers" })}
+            onClick={() => router.navigate({ to: isEditMode && editCustomerId ? `/customers/${editCustomerId}` : "/customers" })}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <span className="font-bold tracking-tight">Create Customer Profile</span>
+          <span className="font-bold tracking-tight">
+            {isEditMode ? "Edit Customer Profile" : "Create Customer Profile"}
+          </span>
         </div>
       }
-      subtitle="Register a new client account with full tax, contact, and address details."
+      subtitle={
+        isEditMode
+          ? "Update client details, contact information, tax, and address records."
+          : "Register a new client account with full tax, contact, and address details."
+      }
     >
       <div className="space-y-5 pb-28">
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -730,7 +866,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </div>
               </div>
 
-              {/* Row 5: GST ID (GSTIN) */}
+              {/* Row 5: GST ID (GSTIN) & Status */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
@@ -743,6 +879,26 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     onChange={(e) => updateField("gstId", e.target.value.toUpperCase())}
                     className="h-10 text-sm bg-background uppercase font-mono"
                   />
+                </div>
+
+                <div>
+                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                    Account Status
+                  </Label>
+                  <Select
+                    value={formData.status}
+                    onValueChange={(val) => updateField("status", val)}
+                  >
+                    <SelectTrigger className="h-10 text-sm bg-background">
+                      <SelectValue placeholder="Select Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Active">Active</SelectItem>
+                      <SelectItem value="Inactive">Inactive</SelectItem>
+                      <SelectItem value="VIP">VIP</SelectItem>
+                      <SelectItem value="Blocked">Blocked</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
@@ -1134,7 +1290,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.navigate({ to: "/customers" })}
+              onClick={() => router.navigate({ to: isEditMode && editCustomerId ? `/customers/${editCustomerId}` : "/customers" })}
               className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -1142,11 +1298,11 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoadingCustomer}
               className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
             >
               <Save className="h-4 w-4" />
-              {isSubmitting ? "Saving..." : "Save Customer Profile"}
+              {isSubmitting ? "Saving..." : isEditMode ? "Update Customer Profile" : "Save Customer Profile"}
             </Button>
           </div>
         </form>

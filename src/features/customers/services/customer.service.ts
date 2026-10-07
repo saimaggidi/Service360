@@ -1,14 +1,17 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
-import { formatDateISO } from "@/lib/date-utils";
+import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import type {
   Customer,
   CreateCustomerApiInput,
+  UpdateCustomerApiInput,
   CustomerStatus,
   CustomerApiItem,
   CustomerListApiResponse,
   CustomerQueryParams,
   CustomerStatsApiResponse,
+  MasterEntityRef,
+  ZoneEntityRef,
 } from "@/types/customer.types";
 import { customers as defaultCustomersData } from "@/lib/mock-data";
 
@@ -63,15 +66,18 @@ class CustomerService {
 
   /**
    * Resolves a customer record by ID using all available channels:
-   * 1. Local storage repository cache
+   * 1. Local storage repository cache (if complete)
    * 2. Direct backend API fetch
    * 3. Static mock dataset fallback
    * 4. Synthesized customer fallback with specified ID so UI navigation never breaks.
    */
   public async resolveCustomer(id: string): Promise<Customer> {
     let c = this.getCustomerById(id);
-    if (!c) {
-      c = await this.fetchCustomerById(id);
+    if (!c || (!c.code && !c.gstin && !c.customerType && !c.addressDetails?.buildingName)) {
+      const fetched = await this.fetchCustomerById(id);
+      if (fetched) {
+        c = fetched;
+      }
     }
     if (!c) {
       const mockFound = (defaultCustomersData as RawMockCustomer[]).find((x) => x.id === id);
@@ -82,6 +88,7 @@ class CustomerService {
     if (!c) {
       c = this.mapApiItemToCustomer({
         id,
+        code: id,
         name: "Customer Profile",
         phone: "+91 98450 00000",
         status: "Active",
@@ -92,49 +99,133 @@ class CustomerService {
 
   /**
    * Transforms an API customer item into a full Customer object,
-   * using real API values and clean fallbacks.
+   * preserving all real API master relations, dates, addresses, and compliance fields.
    */
   public mapApiItemToCustomer(item: CustomerApiItem): Customer {
     const customerId = String(item.customerId || item.id || item.code || "");
-    const defaultAddress = [item.mainArea, item.city].filter(Boolean).join(", ") || (item.city ? `${item.city}, India` : "");
-    const regDate = formatDateISO(item.createdAt) || new Date().toISOString().split("T")[0];
+    const customerCode = item.code || customerId;
+
+    const resolveName = (val: MasterEntityRef | ZoneEntityRef | string | null | undefined): string => {
+      if (!val) return "";
+      if (typeof val === "string") return val;
+      return val.name || "";
+    };
+
+    const resolveColor = (val: MasterEntityRef | ZoneEntityRef | string | null | undefined): string | undefined => {
+      if (!val || typeof val !== "object") return undefined;
+      return "color" in val && val.color ? val.color : undefined;
+    };
+
+    const resolveId = (val: MasterEntityRef | ZoneEntityRef | string | null | undefined): string | undefined => {
+      if (!val) return undefined;
+      if (typeof val === "string") return val;
+      return val.id || undefined;
+    };
+
+    const typeName = resolveName(item.customerType) || "Corporate";
+    const typeColor = resolveColor(item.customerType);
+    const typeId = resolveId(item.customerType);
+
+    const categoryName = resolveName(item.customerCategory) || "Regular Priority";
+    const categoryColor = resolveColor(item.customerCategory);
+    const categoryId = resolveId(item.customerCategory);
+
+    const tagName = resolveName(item.customerTag) || "Direct Client";
+    const tagColor = resolveColor(item.customerTag);
+    const tagId = resolveId(item.customerTag);
+
+    const sourceName = resolveName(item.customerSource) || "Direct Walk-in";
+    const sourceColor = resolveColor(item.customerSource);
+    const sourceId = resolveId(item.customerSource);
+
+    const zoneName = resolveName(item.zone) || item.zoneName || "South";
+    const zoneId = resolveId(item.zone) || item.zoneId;
+
+    const area = item.addressArea || item.mainArea || "";
+    const city = item.city || "";
+    const pincode = item.pincode || "";
+
+    // Build structured full address if address string is not explicitly provided
+    const addressParts = [
+      item.houseNumber,
+      item.buildingName,
+      item.landmark ? `Near ${item.landmark}` : "",
+      area,
+      city ? (pincode ? `${city} - ${pincode}` : city) : pincode,
+    ].filter(Boolean);
+    const computedAddress = addressParts.join(", ") || (city ? `${city}, India` : "India");
+    const formattedAddress = item.address && item.address.trim() ? item.address.trim() : computedAddress;
+
+    const regDate = formatDateISO(item.createdAt) || formatDateISO(new Date());
+    const dobFormatted = item.dob ? (typeof item.dob === "number" ? formatDateISO(item.dob) : String(item.dob)) : undefined;
+    const specialDateFormatted = item.specialDate ? (typeof item.specialDate === "number" ? formatDateISO(item.specialDate) : String(item.specialDate)) : undefined;
+    const gstinValue = (item.gstin || "").trim();
 
     return {
       id: customerId,
-      sl: item.code || "01",
-      name: item.name,
-      contact: item.contactPerson || item.name,
+      code: customerCode,
+      sl: customerCode,
+      name: item.name || "Customer Profile",
+      contact: item.contactPerson || item.name || "Primary Contact",
+      contactPerson: item.contactPerson || item.name || "Primary Contact",
       phone: item.phone || "",
-      whatsapp: item.whatsapp || item.phone,
+      whatsapp: item.whatsapp || item.phone || "",
       email: item.email || undefined,
-      address: defaultAddress,
-      city: item.city || "",
-      area: item.mainArea || "",
-      type: "Corporate",
-      customerType: "Commercial Enterprise",
+      address: formattedAddress,
+      city: city,
+      area: area,
+      pincode: pincode,
+      type: typeName,
+      customerType: typeName,
+      customerTypeId: typeId,
+      customerTypeColor: typeColor,
       industry: "Retail & Services",
       value: typeof item.totalSpent === "number" ? item.totalSpent : 0,
       totalSpent: typeof item.totalSpent === "number" ? item.totalSpent : 0,
       productsCount: typeof item.productsCount === "number" ? item.productsCount : 0,
       amc: "Active Comprehensive AMC",
-      status: (item.status === "Inactive" || item.status === "VIP" || item.status === "Blacklisted" ? item.status : "Active") as CustomerStatus,
+      status: (item.status === "Inactive" || item.status === "VIP" || item.status === "Blacklisted" || item.status === "Blocked"
+        ? (item.status === "Blocked" ? "Blacklisted" : item.status)
+        : "Active") as CustomerStatus,
       joinedDate: regDate,
       registrationDate: regDate,
-      customerCategory: "Regular Priority",
-      customerTag: "Direct Client",
+      customerCategory: categoryName,
+      customerCategoryId: categoryId,
+      customerCategoryColor: categoryColor,
+      customerTag: tagName,
+      customerTagId: tagId,
+      customerTagColor: tagColor,
+      customerSource: sourceName,
+      customerSourceId: sourceId,
+      customerSourceColor: sourceColor,
+      sourceLeadId: item.sourceLeadId || undefined,
+      gstId: gstinValue || undefined,
+      gstin: gstinValue || undefined,
+      dob: dobFormatted,
+      specialDay: item.specialDay || undefined,
+      specialDate: specialDateFormatted,
+      note: item.notes || undefined,
+      notes: item.notes || undefined,
       addressDetails: {
-        houseNumber: "",
-        buildingName: "",
-        landmark: "",
-        mainArea: item.mainArea || "",
-        pincode: "",
+        houseNumber: item.houseNumber || undefined,
+        buildingName: item.buildingName || undefined,
+        landmark: item.landmark || undefined,
+        addressArea: item.addressArea || undefined,
+        mainArea: item.mainArea || area || undefined,
+        pincode: pincode || undefined,
+        city: city || undefined,
+        mapLink: item.mapLink || undefined,
       },
       operationalDetails: {
-        zone: item.zoneName || "",
-        referenceSource: "Direct Walk-in",
+        zone: zoneName,
+        zoneId: zoneId,
+        referenceSource: sourceName,
+        customerSourceId: sourceId,
       },
       products: [],
       services: [],
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
     };
   }
 
@@ -142,10 +233,12 @@ class CustomerService {
    * Fetches a customer by ID either from the local repository, direct API call,
    * or by searching the customer list.
    */
-  public async fetchCustomerById(id: string): Promise<Customer | undefined> {
-    const cached = this.repo.getById(id);
-    if (cached) {
-      return cached;
+  public async fetchCustomerById(id: string, force = false): Promise<Customer | undefined> {
+    if (!force) {
+      const cached = this.repo.getById(id);
+      if (cached && (cached.code || cached.gstin || cached.notes || cached.addressDetails?.buildingName)) {
+        return cached;
+      }
     }
 
     try {
@@ -155,7 +248,12 @@ class CustomerService {
         const candidateId = item.id || item.customerId || item._id;
         if (candidateId || item.name) {
           const customer = this.mapApiItemToCustomer(item as unknown as CustomerApiItem);
-          this.repo.create(customer);
+          const exists = this.repo.getById(customer.id);
+          if (exists) {
+            this.repo.update(customer.id, customer);
+          } else {
+            this.repo.create(customer);
+          }
           return customer;
         }
       }
@@ -168,14 +266,19 @@ class CustomerService {
       const found = listRes.data.find((c) => c.id === id || c.customerId === id || c.code === id);
       if (found) {
         const customer = this.mapApiItemToCustomer(found);
-        this.repo.create(customer);
+        const exists = this.repo.getById(customer.id);
+        if (exists) {
+          this.repo.update(customer.id, customer);
+        } else {
+          this.repo.create(customer);
+        }
         return customer;
       }
     } catch {
       // ignore
     }
 
-    return undefined;
+    return this.repo.getById(id);
   }
 
   /**
@@ -303,7 +406,7 @@ class CustomerService {
             status: c.status,
             totalSpent: c.totalSpent || 0,
             productsCount: c.productsCount || 0,
-            createdAt: c.joinedDate ? new Date(c.joinedDate).getTime() : Date.now(),
+            createdAt: c.joinedDate ? (toSafeDate(c.joinedDate)?.getTime() || Date.now()) : Date.now(),
           })),
         };
       } finally {
@@ -422,13 +525,13 @@ class CustomerService {
       customerType: extraData?.customerType,
       customerCategory: extraData?.customerCategory,
       customerTag: extraData?.customerTag,
-      dob: input.dob ? new Date(input.dob).toISOString().split("T")[0] : undefined,
+      dob: input.dob ? formatDateISO(input.dob) : undefined,
       specialDay: input.specialDay || undefined,
-      specialDate: input.specialDate ? new Date(input.specialDate).toISOString().split("T")[0] : undefined,
+      specialDate: input.specialDate ? formatDateISO(input.specialDate) : undefined,
       note: input.notes || undefined,
       gstId: input.gstin || undefined,
       status: (input.status === "Inactive" || input.status === "VIP" || input.status === "Blacklisted" ? input.status : "Active") as CustomerStatus,
-      joinedDate: new Date().toISOString().split("T")[0],
+      joinedDate: formatDateISO(new Date()),
       addressDetails: {
         houseNumber: input.houseNumber || undefined,
         buildingName: input.buildingName || undefined,
@@ -450,8 +553,174 @@ class CustomerService {
     return this.repo.create(newCustomer);
   }
 
+  /**
+   * Calls PUT /api/customers/:id with strictly sanitized UpdateCustomerInput payload,
+   * updates the local storage repository, and returns the updated customer.
+   */
+  public async updateCustomerViaApi(
+    id: string,
+    input: UpdateCustomerApiInput,
+    extraData?: CreateCustomerExtraData
+  ): Promise<Customer> {
+    const isUuid = (val: unknown): boolean =>
+      typeof val === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim());
+
+    // Build strictly typed payload matching OpenAPI PUT /api/customers/{id} schema
+    // UpdateCustomerInput specifies additionalProperties: false, so omit undefined/disallowed keys.
+    const apiPayload: Record<string, unknown> = {};
+    if (input.name !== undefined) apiPayload.name = input.name;
+    if (input.phone !== undefined) apiPayload.phone = input.phone;
+    if (input.contactPerson !== undefined) apiPayload.contactPerson = input.contactPerson;
+    if (input.email !== undefined) apiPayload.email = input.email;
+    if (input.whatsapp !== undefined) apiPayload.whatsapp = input.whatsapp;
+    if (input.gstin !== undefined) apiPayload.gstin = input.gstin;
+    if (input.dob !== undefined) apiPayload.dob = input.dob;
+    if (input.specialDay !== undefined) apiPayload.specialDay = input.specialDay;
+    if (input.specialDate !== undefined) apiPayload.specialDate = input.specialDate;
+    if (input.notes !== undefined) apiPayload.notes = input.notes;
+    if (input.customerTypeId && isUuid(input.customerTypeId)) apiPayload.customerTypeId = input.customerTypeId;
+    if (input.customerCategoryId && isUuid(input.customerCategoryId)) apiPayload.customerCategoryId = input.customerCategoryId;
+    if (input.customerTagId && isUuid(input.customerTagId)) apiPayload.customerTagId = input.customerTagId;
+    if (input.zoneId && isUuid(input.zoneId)) apiPayload.zoneId = input.zoneId;
+    if (input.mainArea !== undefined) apiPayload.mainArea = input.mainArea;
+    if (input.customerSourceId && isUuid(input.customerSourceId)) apiPayload.customerSourceId = input.customerSourceId;
+    if (input.houseNumber !== undefined) apiPayload.houseNumber = input.houseNumber;
+    if (input.buildingName !== undefined) apiPayload.buildingName = input.buildingName;
+    if (input.landmark !== undefined) apiPayload.landmark = input.landmark;
+    if (input.addressArea !== undefined) apiPayload.addressArea = input.addressArea;
+    if (input.pincode !== undefined) apiPayload.pincode = input.pincode;
+    if (input.city !== undefined) apiPayload.city = input.city;
+    if (input.mapLink !== undefined) apiPayload.mapLink = input.mapLink;
+    if (input.address !== undefined) apiPayload.address = input.address;
+    if (input.status !== undefined) apiPayload.status = input.status;
+
+    try {
+      await apiClient.put(`/api/customers/${id}`, apiPayload);
+    } catch (err: unknown) {
+      if (isUuid(id)) {
+        throw err;
+      }
+      console.warn(`[CustomerService] PUT /api/customers/${id} bypassed for local ID:`, err);
+    }
+
+    const existing = this.repo.getById(id);
+    const updatedCustomer: Customer = {
+      ...(existing || {}),
+      id,
+      name: input.name ?? existing?.name ?? "",
+      contact: input.contactPerson ?? existing?.contact ?? "",
+      contactPerson: input.contactPerson ?? existing?.contactPerson ?? "",
+      phone: input.phone ?? existing?.phone ?? "",
+      email: input.email ?? existing?.email,
+      whatsapp: input.whatsapp ?? existing?.whatsapp,
+      address: input.address ?? existing?.address ?? "",
+      city: input.city ?? existing?.city ?? "",
+      area: input.addressArea || input.mainArea || existing?.area,
+      pincode: input.pincode ?? existing?.pincode,
+      customerType: extraData?.customerType ?? existing?.customerType,
+      customerTypeId: input.customerTypeId ?? existing?.customerTypeId,
+      customerCategory: extraData?.customerCategory ?? existing?.customerCategory,
+      customerCategoryId: input.customerCategoryId ?? existing?.customerCategoryId,
+      customerTag: extraData?.customerTag ?? existing?.customerTag,
+      customerTagId: input.customerTagId ?? existing?.customerTagId,
+      customerSource: extraData?.referenceSource ?? existing?.customerSource,
+      customerSourceId: input.customerSourceId ?? existing?.customerSourceId,
+      dob: input.dob ? formatDateISO(input.dob) : existing?.dob,
+      specialDay: input.specialDay ?? existing?.specialDay,
+      specialDate: input.specialDate ? formatDateISO(input.specialDate) : existing?.specialDate,
+      note: input.notes ?? existing?.note,
+      notes: input.notes ?? existing?.notes,
+      gstId: input.gstin ?? existing?.gstId,
+      gstin: input.gstin ?? existing?.gstin,
+      status: (input.status as CustomerStatus) ?? existing?.status ?? "Active",
+      joinedDate: existing?.joinedDate ?? formatDateISO(new Date()),
+      addressDetails: {
+        houseNumber: input.houseNumber ?? existing?.addressDetails?.houseNumber,
+        buildingName: input.buildingName ?? existing?.addressDetails?.buildingName,
+        landmark: input.landmark ?? existing?.addressDetails?.landmark,
+        addressArea: input.addressArea ?? existing?.addressDetails?.addressArea,
+        mainArea: input.mainArea ?? existing?.addressDetails?.mainArea,
+        pincode: input.pincode ?? existing?.addressDetails?.pincode,
+        city: input.city ?? existing?.addressDetails?.city,
+        mapLink: input.mapLink ?? existing?.addressDetails?.mapLink,
+      },
+      operationalDetails: {
+        zone: extraData?.zone ?? existing?.operationalDetails?.zone,
+        zoneId: input.zoneId ?? existing?.operationalDetails?.zoneId,
+        referenceSource: extraData?.referenceSource ?? existing?.operationalDetails?.referenceSource,
+        customerSourceId: input.customerSourceId ?? existing?.operationalDetails?.customerSourceId,
+      },
+      profileImage: extraData?.profileImage ?? existing?.profileImage,
+      documents: extraData?.documents ?? existing?.documents,
+      totalSpent: extraData?.totalSpent ?? existing?.totalSpent ?? 0,
+      productsCount: existing?.productsCount ?? 0,
+    };
+
+    if (existing) {
+      this.repo.update(id, updatedCustomer);
+    } else {
+      this.repo.create(updatedCustomer);
+    }
+
+    return updatedCustomer;
+  }
+
   public updateCustomer(id: string, updates: Partial<Customer>): Customer | undefined {
-    return this.repo.update(id, updates);
+    const updated = this.repo.update(id, updates);
+
+    // Synchronize with backend REST PUT /api/customers/:id in background if valid UUID
+    try {
+      const isUuid = (val: unknown): boolean =>
+        typeof val === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim());
+
+      if (isUuid(id)) {
+        const patchPayload: UpdateCustomerApiInput = {};
+        if (updates.name !== undefined) patchPayload.name = updates.name;
+        if (updates.phone !== undefined) patchPayload.phone = updates.phone;
+        if (updates.contact !== undefined || updates.contactPerson !== undefined) patchPayload.contactPerson = updates.contactPerson || updates.contact;
+        if (updates.email !== undefined) patchPayload.email = updates.email;
+        if (updates.whatsapp !== undefined) patchPayload.whatsapp = updates.whatsapp;
+        if (updates.gstin !== undefined || updates.gstId !== undefined) patchPayload.gstin = updates.gstin || updates.gstId;
+        if (updates.city !== undefined) patchPayload.city = updates.city;
+        if (updates.address !== undefined) patchPayload.address = updates.address;
+        if (updates.notes !== undefined || updates.note !== undefined) patchPayload.notes = updates.notes || updates.note;
+        if (updates.specialDay !== undefined) patchPayload.specialDay = updates.specialDay;
+        if (updates.dob !== undefined) {
+          patchPayload.dob = typeof updates.dob === "number" ? updates.dob : (toSafeDate(updates.dob)?.getTime() || undefined);
+        }
+        if (updates.specialDate !== undefined) {
+          patchPayload.specialDate = typeof updates.specialDate === "number" ? updates.specialDate : (toSafeDate(updates.specialDate)?.getTime() || undefined);
+        }
+        if (updates.addressDetails?.houseNumber !== undefined) patchPayload.houseNumber = updates.addressDetails.houseNumber;
+        if (updates.addressDetails?.buildingName !== undefined) patchPayload.buildingName = updates.addressDetails.buildingName;
+        if (updates.addressDetails?.landmark !== undefined) patchPayload.landmark = updates.addressDetails.landmark;
+        if (updates.addressDetails?.addressArea !== undefined || updates.addressDetails?.mainArea !== undefined) {
+          patchPayload.addressArea = updates.addressDetails.addressArea || updates.addressDetails.mainArea;
+        }
+        if (updates.addressDetails?.mainArea !== undefined) patchPayload.mainArea = updates.addressDetails.mainArea;
+        if (updates.addressDetails?.pincode !== undefined) patchPayload.pincode = updates.addressDetails.pincode;
+        if (updates.addressDetails?.mapLink !== undefined) patchPayload.mapLink = updates.addressDetails.mapLink;
+        if (isUuid(updates.customerTypeId)) patchPayload.customerTypeId = updates.customerTypeId;
+        if (isUuid(updates.customerCategoryId)) patchPayload.customerCategoryId = updates.customerCategoryId;
+        if (isUuid(updates.customerTagId)) patchPayload.customerTagId = updates.customerTagId;
+        if (isUuid(updates.customerSourceId)) patchPayload.customerSourceId = updates.customerSourceId;
+        const targetZoneId = updates.operationalDetails?.zoneId;
+        if (isUuid(targetZoneId)) patchPayload.zoneId = targetZoneId;
+
+        void apiClient.put(`/api/customers/${id}`, patchPayload).catch((err: unknown) => {
+          console.warn(
+            "[CustomerService] Backend PUT /api/customers/:id failed, preserved in local repository:",
+            err instanceof Error ? err.message : String(err)
+          );
+        });
+      }
+    } catch {
+      // ignore
+    }
+
+    return updated;
   }
 
   public deleteCustomer(id: string): boolean {
