@@ -124,11 +124,34 @@ export interface QuotationSearchParams {
   dealValue?: string;
 }
 
-/** Pure helper to extract MasterRecord array from API responses safely without any or unknown */
-function extractMasterRecords(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
+/** Helper to parse numeric tax rate percentage from MasterOptionItem / MasterRecord */
+function parseTaxRate(t: MasterOptionItem | MasterRecord | Record<string, unknown>): number {
+  if (t && typeof t === "object") {
+    if ("rate" in t && t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))) {
+      return Number(t.rate);
+    }
+    const str = String(
+      ("name" in t && t.name ? t.name : "") ||
+      ("taxName" in t && t.taxName ? t.taxName : "") ||
+      ("label" in t && t.label ? t.label : "") ||
+      ("code" in t && t.code ? t.code : "") ||
+      ""
+    );
+    const match = str.match(/(\d+(?:\.\d+)?)/);
+    if (match) {
+      return parseFloat(match[1]);
+    }
+  }
+  return 0;
+}
+
+/** Pure helper to extract MasterRecord or MasterOptionItem array from API responses safely without any or unknown */
+function extractMasterRecords<T = MasterRecord>(res: unknown): T[] {
   if (!res) return [];
-  if (Array.isArray(res)) return res;
-  if (Array.isArray(res.data)) return res.data;
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: unknown }).data)) {
+    return (res as { data: T[] }).data;
+  }
   return [];
 }
 
@@ -506,7 +529,7 @@ export function NewQuotationPage() {
         const [sourcesRes, productsRes, taxesRes, statusesRes] = await Promise.allSettled([
           mastersService.getOptions("lead-sources").catch(() => mastersService.list("lead-sources", { limit: 100, isActive: true })),
           mastersService.list("products", { limit: 100, isActive: true }),
-          mastersService.list("taxes", { page: 1, limit: 20 }),
+          mastersService.getOptions("taxes"),
           mastersService.getOptions("quotation-statuses").catch(() => []),
         ]);
 
@@ -515,40 +538,46 @@ export function NewQuotationPage() {
         // Build Tax Rate lookup map & dynamic tax options from taxes master API
         const taxRateMap: Record<string, number> = {};
         if (taxesRes.status === "fulfilled") {
-          const rawTaxes = extractMasterRecords(taxesRes.value);
+          const rawTaxes = extractMasterRecords<MasterOptionItem>(taxesRes.value);
           rawTaxes.forEach((t) => {
-            const rateVal = t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate)) ? Number(t.rate) : undefined;
-            if (rateVal !== undefined) {
-              if (t.taxId) taxRateMap[t.taxId] = rateVal;
-              if (t.id) taxRateMap[t.id] = rateVal;
-              if (t._id) taxRateMap[String(t._id)] = rateVal;
-              if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
-            }
+            const rateVal = parseTaxRate(t);
+            if (t.taxId) taxRateMap[String(t.taxId)] = rateVal;
+            if (t.id) taxRateMap[String(t.id)] = rateVal;
+            if (t._id) taxRateMap[String(t._id)] = rateVal;
+            if (t.code) taxRateMap[String(t.code)] = rateVal;
+            if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
           });
 
           const mappedTaxes: QuotationTaxOption[] = rawTaxes
             .filter((t) => t.isActive !== false)
             .map((t) => {
-              const rateVal =
-                t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))
-                  ? Number(t.rate)
-                  : 0;
-              const nameVal = extractSafeString((t.name || t.taxName) as StringOrRecord, `GST ${rateVal}%`);
-              const id = String(t.taxId || t.id || t._id || t.code || nameVal);
-              const label = nameVal.toLowerCase().includes("gst")
-                ? (nameVal.includes("%") ? nameVal : `${nameVal} (${rateVal}%)`)
-                : `${rateVal}% GST (${nameVal})`;
+              const rateVal = parseTaxRate(t);
+              const rawName = extractSafeString((t.name || t.taxName || t.label) as StringOrRecord, `GST ${rateVal}%`);
+              const id = String(t.taxId || t.id || t._id || t.code || rawName);
+              const label = rawName.toLowerCase().includes("gst")
+                ? (rawName.includes("%") ? rawName : `${rawName} (${rateVal}%)`)
+                : `${rateVal}% GST (${rawName})`;
 
               return {
                 id,
-                name: nameVal,
+                name: rawName,
                 rate: rateVal,
                 label,
               };
             })
             .sort((a, b) => b.rate - a.rate);
 
-          setTaxOptions(mappedTaxes);
+          // Deduplicate by rate so each SelectItem value is strictly unique
+          const seenRates = new Set<number>();
+          const dedupedTaxes: QuotationTaxOption[] = [];
+          for (const tax of mappedTaxes) {
+            if (!seenRates.has(tax.rate)) {
+              seenRates.add(tax.rate);
+              dedupedTaxes.push(tax);
+            }
+          }
+
+          setTaxOptions(dedupedTaxes);
         }
         taxRateMapRef.current = taxRateMap;
 
@@ -1890,7 +1919,7 @@ export function NewQuotationPage() {
                             value={hasProduct && row.gstRate !== undefined ? String(row.gstRate) : undefined}
                             onValueChange={(val) =>
                               handleUpdateItem(idx, {
-                                gstRate: val === "__none__" ? undefined : parseFloat(val) || 0,
+                                gstRate: val === "__none__" ? undefined : isNaN(parseFloat(val)) ? 0 : parseFloat(val),
                               })
                             }
                           >
@@ -1907,7 +1936,7 @@ export function NewQuotationPage() {
                                 <span className="text-muted-foreground">Select GST Slab...</span>
                               </SelectItem>
                               {taxOptions.map((opt) => (
-                                <SelectItem key={opt.id || opt.rate} value={String(opt.rate)}>
+                                <SelectItem key={opt.id || String(opt.rate)} value={String(opt.rate)}>
                                   {opt.label}
                                 </SelectItem>
                               ))}

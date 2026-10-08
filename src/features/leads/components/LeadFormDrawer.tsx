@@ -14,7 +14,7 @@ import {
 import { ProductSelectCombobox } from "@/components/shared/catalog";
 import { leadService } from "../services/lead.service";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
+import type { MasterOptionItem } from "@/types/masters.types";
 import type { MasterLookupItem } from "../hooks/useLeads";
 import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
 import { toSafeDate } from "@/lib/date-utils";
@@ -87,20 +87,16 @@ export function LeadFormDrawer({
       const [sourcesRes, statusesRes, productsRes] = await Promise.allSettled([
         mastersService.getOptions("lead-sources"),
         mastersService.getOptions("lead-statuses"),
-        mastersService.list("products", { limit: 100, isActive: true }),
+        mastersService.getOptions("products"),
       ]);
 
-      const extractRecords = (res: MasterListResult | MasterRecord[]): MasterRecord[] => {
-        if (Array.isArray(res)) return res;
-        if (res && Array.isArray(res.data)) return res.data;
-        return [];
-      };
-
       const extractOptionRecords = (
-        res: MasterOptionItem[] | { data?: MasterOptionItem[] } | MasterListResult | MasterRecord[]
+        res: MasterOptionItem[] | { data?: MasterOptionItem[] } | unknown
       ): MasterOptionItem[] => {
         if (Array.isArray(res)) return res as MasterOptionItem[];
-        if (res && "data" in res && Array.isArray(res.data)) return res.data as MasterOptionItem[];
+        if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: unknown }).data)) {
+          return (res as { data: MasterOptionItem[] }).data;
+        }
         return [];
       };
 
@@ -129,13 +125,13 @@ export function LeadFormDrawer({
       }
 
       if (productsRes.status === "fulfilled") {
-        const raw = extractRecords(productsRes.value);
+        const raw = extractOptionRecords(productsRes.value);
         const mapped = raw.map((r) => ({
           id: String(r.productId || r.id || r._id || r.code || r.name || ""),
-          name: String(r.name || r.productName || r.code || ""),
-          code: typeof r.code === "string" ? r.code : undefined,
-          mrp: Number(r.mrp || r.price || r.sellPrice || 0),
-          price: Number(r.sellPrice || r.price || 0),
+          name: String(r.name || r.productName || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
+          code: typeof r.code === "string" ? r.code : (typeof r.sku === "string" ? r.sku : undefined),
+          mrp: Number(r.mrp || r.price || r.sellPrice || r.rate || 0),
+          price: Number(r.sellPrice || r.price || r.mrp || r.rate || 0),
         }));
         if (mapped.length > 0) setProducts(mapped);
       }
