@@ -229,6 +229,7 @@ export function LeadsPage() {
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
     (sourceFilter !== "all" ? 1 : 0) +
+    (productFilter !== "all" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
 
   const totalLeadsCount = stats?.total ?? totalElements;
@@ -564,7 +565,7 @@ export function LeadsPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          cols={3}
+          cols={4}
           onReset={() => {
             setStatusFilter("all");
             setSourceFilter("all");
@@ -690,6 +691,39 @@ export function LeadsPage() {
                   sources.map((src) => (
                     <SelectItem key={src.id} value={src.id}>
                       {src.name}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          <FilterField label="Product">
+            <Select
+              value={productFilter}
+              onValueChange={(val) => {
+                setProductFilter(val);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Products" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Products</SelectItem>
+                {loadingFilterOptions && products.length === 0 ? (
+                  <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Loading products...
+                  </div>
+                ) : products.length === 0 ? (
+                  <div className="p-2 text-center text-xs text-muted-foreground">
+                    No products found
+                  </div>
+                ) : (
+                  products.map((prod) => (
+                    <SelectItem key={prod.id} value={prod.id}>
+                      {prod.name}
                     </SelectItem>
                   ))
                 )}

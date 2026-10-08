@@ -47,6 +47,7 @@ export function CustomersPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState("All");
   const [zoneFilter, setZoneFilter] = useState("All");
+  const [productFilter, setProductFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -59,6 +60,7 @@ export function CustomersPage() {
   // Master options for filters loaded on-demand when filter panel is toggled
   const [statusOptions, setStatusOptions] = useState<MasterOptionItem[]>([]);
   const [locationOptions, setLocationOptions] = useState<MasterOptionItem[]>([]);
+  const [productOptions, setProductOptions] = useState<MasterOptionItem[]>([]);
   const [loadingFilterOptions, setLoadingFilterOptions] = useState(false);
   const filterOptionsLoadedRef = useRef(false);
 
@@ -66,15 +68,30 @@ export function CustomersPage() {
     if (filterOptionsLoadedRef.current && !force) return;
     try {
       setLoadingFilterOptions(true);
-      const [tagsRes, locsRes] = await Promise.allSettled([
+      const [tagsRes, locsRes, prodsRes] = await Promise.allSettled([
         mastersService.getOptions("customer-tags"),
         mastersService.getOptions("locations"),
+        mastersService.getOptions("products"),
       ]);
-      if (tagsRes.status === "fulfilled" && Array.isArray(tagsRes.value)) {
-        setStatusOptions(tagsRes.value);
+
+      const extractOptionRecords = (
+        res: MasterOptionItem[] | { data?: MasterOptionItem[] } | unknown
+      ): MasterOptionItem[] => {
+        if (Array.isArray(res)) return res as MasterOptionItem[];
+        if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: unknown }).data)) {
+          return (res as { data: MasterOptionItem[] }).data;
+        }
+        return [];
+      };
+
+      if (tagsRes.status === "fulfilled") {
+        setStatusOptions(extractOptionRecords(tagsRes.value));
       }
-      if (locsRes.status === "fulfilled" && Array.isArray(locsRes.value)) {
-        setLocationOptions(locsRes.value);
+      if (locsRes.status === "fulfilled") {
+        setLocationOptions(extractOptionRecords(locsRes.value));
+      }
+      if (prodsRes.status === "fulfilled") {
+        setProductOptions(extractOptionRecords(prodsRes.value));
       }
       filterOptionsLoadedRef.current = true;
     } catch (err: unknown) {
@@ -108,6 +125,7 @@ export function CustomersPage() {
         zoneId: zoneFilter !== "All" ? zoneFilter : undefined,
         status: statusFilter !== "All" ? statusFilter : undefined,
         tagId: statusFilter !== "All" ? statusFilter : undefined,
+        productId: productFilter !== "All" ? productFilter : undefined,
       })
       .then((res) => {
         if (!isCancelled) {
@@ -126,7 +144,7 @@ export function CustomersPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter]);
+  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, productFilter]);
 
   useEffect(() => {
     return fetchCustomers();
@@ -154,7 +172,8 @@ export function CustomersPage() {
 
   const activeFilterCount =
     (zoneFilter !== "All" ? 1 : 0) +
-    (statusFilter !== "All" ? 1 : 0);
+    (statusFilter !== "All" ? 1 : 0) +
+    (productFilter !== "All" ? 1 : 0);
 
   const activeCount = useMemo(() => {
     return customersList.filter((c) => c.status === "Active").length;
@@ -295,10 +314,11 @@ export function CustomersPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          cols={2}
+          cols={3}
           onReset={() => {
             setZoneFilter("All");
             setStatusFilter("All");
+            setProductFilter("All");
             setCurrentPage(1);
           }}
         >
@@ -363,6 +383,43 @@ export function CustomersPage() {
                     const label = opt.name || opt.label || opt.code || optId;
                     return (
                       <SelectItem key={optId} value={optId}>
+                        {label}
+                      </SelectItem>
+                    );
+                  })
+                )}
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          <FilterField label="Product">
+            <Select
+              value={productFilter}
+              onValueChange={(val) => {
+                setProductFilter(val);
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Products" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All Products</SelectItem>
+                {loadingFilterOptions && productOptions.length === 0 ? (
+                  <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Loading products...
+                  </div>
+                ) : productOptions.length === 0 ? (
+                  <div className="p-2 text-center text-xs text-muted-foreground">
+                    No products found
+                  </div>
+                ) : (
+                  productOptions.map((prod) => {
+                    const prodId = String(prod.productId || prod.id || prod._id || prod.code || prod.name || "");
+                    const label = String(prod.name || prod.productName || prod.label || prod.code || prodId);
+                    return (
+                      <SelectItem key={prodId} value={prodId}>
                         {label}
                       </SelectItem>
                     );

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { leadService } from "../services/lead.service";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
+import type { MasterOptionItem } from "@/types/masters.types";
 import type {
   LeadApiItem,
   LeadStatsApiResponse,
@@ -56,21 +56,17 @@ export function useLeads(initialParams?: LeadQueryParams) {
   // In-flight abort controller
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  const extractRecords = (res: MasterListResult | MasterRecord[]): MasterRecord[] => {
-    if (Array.isArray(res)) return res;
-    if (res && Array.isArray(res.data)) return res.data;
-    return [];
-  };
-
   const extractOptionRecords = (
-    res: MasterOptionItem[] | { data?: MasterOptionItem[] } | MasterListResult | MasterRecord[]
+    res: MasterOptionItem[] | { data?: MasterOptionItem[] } | unknown
   ): MasterOptionItem[] => {
     if (Array.isArray(res)) return res as MasterOptionItem[];
-    if (res && "data" in res && Array.isArray(res.data)) return res.data as MasterOptionItem[];
+    if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: unknown }).data)) {
+      return (res as { data: MasterOptionItem[] }).data;
+    }
     return [];
   };
 
-  const mapStatusRecords = (records: (MasterOptionItem | MasterRecord)[]): MasterLookupItem[] => {
+  const mapStatusRecords = (records: MasterOptionItem[]): MasterLookupItem[] => {
     return records.map((r) => ({
       id: String(r.leadStatusId || r.id || r._id || r.code || r.name || ""),
       name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
@@ -120,12 +116,13 @@ export function useLeads(initialParams?: LeadQueryParams) {
     if (filterOptionsLoadedRef.current && !force) return;
     try {
       setLoadingFilterOptions(true);
-      const promises: [Promise<MasterOptionItem[]>, Promise<MasterOptionItem[]>?] = [
+      const promises: [Promise<MasterOptionItem[]>, Promise<MasterOptionItem[]>, Promise<MasterOptionItem[]>?] = [
         mastersService.getOptions("lead-sources"),
+        mastersService.getOptions("products"),
         !statusesLoadedRef.current ? mastersService.getOptions("lead-statuses") : undefined,
       ];
 
-      const [sourcesRes, statusesRes] = await Promise.allSettled(
+      const [sourcesRes, productsRes, statusesRes] = await Promise.allSettled(
         promises.filter(Boolean) as Promise<MasterOptionItem[]>[]
       );
 
@@ -140,6 +137,20 @@ export function useLeads(initialParams?: LeadQueryParams) {
         }));
         if (mapped.length > 0) {
           setSources(mapped);
+        }
+      }
+
+      if (productsRes && productsRes.status === "fulfilled") {
+        const raw = extractOptionRecords(productsRes.value);
+        const mapped: MasterLookupItem[] = raw.map((r) => ({
+          id: String(r.productId || r.id || r._id || r.code || r.name || ""),
+          name: String(r.name || r.productName || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
+          code: typeof r.code === "string" ? r.code : (typeof r.sku === "string" ? r.sku : undefined),
+          mrp: Number(r.mrp || r.price || r.sellPrice || r.rate || 0),
+          price: Number(r.sellPrice || r.price || r.mrp || r.rate || 0),
+        }));
+        if (mapped.length > 0) {
+          setProducts(mapped);
         }
       }
 
@@ -166,16 +177,16 @@ export function useLeads(initialParams?: LeadQueryParams) {
     if (mastersLoadedRef.current && !force) return;
     try {
       setLoadingMasters(true);
-      const promises: [Promise<MasterOptionItem[]>, Promise<MasterListResult>, Promise<MasterOptionItem[]>?] = [
+      const promises: [Promise<MasterOptionItem[]>, Promise<MasterOptionItem[]>, Promise<MasterOptionItem[]>?] = [
         mastersService.getOptions("lead-sources"),
-        mastersService.list("products", { limit: 100, isActive: true }),
+        mastersService.getOptions("products"),
         !statusesLoadedRef.current
           ? mastersService.getOptions("lead-statuses")
           : undefined,
       ];
 
       const [sourcesRes, productsRes, statusesRes] = await Promise.allSettled(
-        promises.filter(Boolean) as Promise<MasterListResult | MasterOptionItem[]>[]
+        promises.filter(Boolean) as Promise<MasterOptionItem[]>[]
       );
 
       if (sourcesRes && sourcesRes.status === "fulfilled") {
@@ -191,13 +202,13 @@ export function useLeads(initialParams?: LeadQueryParams) {
       }
 
       if (productsRes && productsRes.status === "fulfilled") {
-        const raw = extractRecords(productsRes.value as MasterListResult);
+        const raw = extractOptionRecords(productsRes.value as MasterOptionItem[]);
         const mapped = raw.map((r) => ({
           id: String(r.productId || r.id || r._id || r.code || r.name || ""),
-          name: String(r.name || r.productName || r.code || ""),
-          code: typeof r.code === "string" ? r.code : undefined,
-          mrp: Number(r.mrp || r.price || r.sellPrice || 0),
-          price: Number(r.sellPrice || r.price || 0),
+          name: String(r.name || r.productName || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code || ""),
+          code: typeof r.code === "string" ? r.code : (typeof r.sku === "string" ? r.sku : undefined),
+          mrp: Number(r.mrp || r.price || r.sellPrice || r.rate || 0),
+          price: Number(r.sellPrice || r.price || r.mrp || r.rate || 0),
         }));
         if (mapped.length > 0) setProducts(mapped);
       }

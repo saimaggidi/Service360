@@ -212,6 +212,7 @@ export interface CustomerQueryParams {
   typeId?: string;
   categoryId?: string;
   sourceId?: string;
+  productId?: string;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
 }
