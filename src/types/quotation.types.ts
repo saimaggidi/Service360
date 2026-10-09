@@ -184,6 +184,7 @@ export interface QuotationQueryParams {
   customerId?: string;
   leadId?: string;
   sourceId?: string;
+  productId?: string;
   quoteDateFrom?: number;
   quoteDateTo?: number;
   sortBy?: "code" | "customerName" | "quoteDate" | "validUntil" | "grandTotal" | "createdAt";

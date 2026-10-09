@@ -426,9 +426,6 @@ export function NewQuotationPage() {
 
   // Live Master Data from Backend APIs
   const [leadSources, setLeadSources] = useState<QuotationLeadSource[]>([]);
-  const [quotationStatuses, setQuotationStatuses] = useState<
-    Array<{ id: string; name: string; isDefault?: boolean }>
-  >([]);
   const [selectedStatusId, setSelectedStatusId] = useState<string>("");
   const [products, setProducts] = useState<QuotationProduct[]>([]);
   const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
@@ -587,7 +584,6 @@ export function NewQuotationPage() {
             name: String(st.name || ("label" in st && typeof st.label === "string" ? st.label : "") || st.code || "Status"),
             isDefault: Boolean(st.isDefault),
           }));
-          setQuotationStatuses(mappedStatuses);
           const def = mappedStatuses.find((s) => s.isDefault) || mappedStatuses[0];
           if (def) {
             setSelectedStatusId((curr) => curr || def.id);
@@ -1649,28 +1645,6 @@ export function NewQuotationPage() {
                   />
                 </Field>
               </div>
-
-              {quotationStatuses.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Field label="Quotation Status">
-                    <Select
-                      value={selectedStatusId || undefined}
-                      onValueChange={(val) => setSelectedStatusId(val)}
-                    >
-                      <SelectTrigger className="h-10 text-sm bg-background">
-                        <SelectValue placeholder="Default Status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {quotationStatuses.map((st) => (
-                          <SelectItem key={st.id} value={st.id}>
-                            {st.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
-              )}
           </SectionCard>
 
           {/* Section 2: Items Table with Product-Level GST & Discount Support */}

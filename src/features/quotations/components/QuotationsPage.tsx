@@ -76,8 +76,10 @@ export function QuotationsPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
-  // Status master options loaded lazily on demand when filter panel is toggled
+  // Status and Product master options loaded lazily on demand when filter panel is toggled
   const [statusOptions, setStatusOptions] = useState<MasterOptionItem[]>([]);
+  const [productOptions, setProductOptions] = useState<MasterOptionItem[]>([]);
+  const [productFilter, setProductFilter] = useState("all");
   const [loadingFilterOptions, setLoadingFilterOptions] = useState(false);
   const filterOptionsLoadedRef = useRef(false);
 
@@ -85,14 +87,31 @@ export function QuotationsPage() {
     if (filterOptionsLoadedRef.current && !force) return;
     try {
       setLoadingFilterOptions(true);
-      const res = await mastersService.getOptions("quotation-statuses");
-      if (Array.isArray(res)) {
-        setStatusOptions(res);
+      const [statusesRes, productsRes] = await Promise.allSettled([
+        mastersService.getOptions("quotation-statuses"),
+        mastersService.getOptions("products"),
+      ]);
+
+      const extractOptionRecords = (
+        res: MasterOptionItem[] | { data?: MasterOptionItem[] } | unknown
+      ): MasterOptionItem[] => {
+        if (Array.isArray(res)) return res as MasterOptionItem[];
+        if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: unknown }).data)) {
+          return (res as { data: MasterOptionItem[] }).data;
+        }
+        return [];
+      };
+
+      if (statusesRes.status === "fulfilled") {
+        setStatusOptions(extractOptionRecords(statusesRes.value));
+      }
+      if (productsRes.status === "fulfilled") {
+        setProductOptions(extractOptionRecords(productsRes.value));
       }
       filterOptionsLoadedRef.current = true;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn("[QuotationsPage] Failed to load quotation status options:", msg);
+      console.warn("[QuotationsPage] Failed to load quotation filter options:", msg);
     } finally {
       setLoadingFilterOptions(false);
     }
@@ -109,6 +128,7 @@ export function QuotationsPage() {
 
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
+    (productFilter !== "all" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
 
   // Fetch live quotations from GET /api/quotations
@@ -165,6 +185,7 @@ export function QuotationsPage() {
         limit: pageSize,
         search: debouncedQ.trim() || undefined,
         statusId: statusFilter !== "all" ? statusFilter : undefined,
+        productId: productFilter !== "all" ? productFilter : undefined,
         quoteDateFrom,
         quoteDateTo,
         sortBy: "createdAt",
@@ -195,7 +216,7 @@ export function QuotationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, pageSize, debouncedQ, statusFilter, datePreset, startDate, endDate]);
+  }, [currentPage, pageSize, debouncedQ, statusFilter, productFilter, datePreset, startDate, endDate]);
 
   useEffect(() => {
     fetchQuotations();
@@ -375,9 +396,10 @@ export function QuotationsPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          cols={2}
+          cols={3}
           onReset={() => {
             setStatusFilter("all");
+            setProductFilter("all");
             setDatePreset("all");
             setStartDate("");
             setEndDate("");
@@ -470,6 +492,45 @@ export function QuotationsPage() {
                       return (
                         <SelectItem key={optId} value={optId}>
                           {st.name || st.code || optId}
+                        </SelectItem>
+                      );
+                    })
+                )}
+              </SelectContent>
+            </Select>
+          </FilterField>
+
+          <FilterField label="Product">
+            <Select
+              value={productFilter}
+              onValueChange={(val) => {
+                setProductFilter(val);
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Products" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Products</SelectItem>
+                {loadingFilterOptions && productOptions.length === 0 ? (
+                  <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Loading products...
+                  </div>
+                ) : productOptions.length === 0 ? (
+                  <div className="p-2 text-center text-xs text-muted-foreground">
+                    No products found
+                  </div>
+                ) : (
+                  productOptions
+                    .filter((prod) => Boolean(prod.id || prod._id || prod.productId))
+                    .map((prod) => {
+                      const prodId = String(prod.id || prod._id || prod.productId);
+                      const label = String(prod.name || prod.productName || prod.label || prod.code || prodId);
+                      return (
+                        <SelectItem key={prodId} value={prodId}>
+                          {label}
                         </SelectItem>
                       );
                     })
