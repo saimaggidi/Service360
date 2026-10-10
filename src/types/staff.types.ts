@@ -169,6 +169,7 @@ export interface CreateStaffInput {
 
 export interface StaffDto {
   id: string;
+  code?: string;
   name: string;
   phone: string;
   email?: string | null;
@@ -186,6 +187,35 @@ export interface StaffDto {
   monthlyWeekOffs?: number | null;
   notes?: string | null;
   isActive: boolean;
-  createdAt?: number | string;
-  updatedAt?: number | string;
+  createdAt?: number | string | null;
+  updatedAt?: number | string | null;
 }
+
+export interface StaffListParams {
+  pageOffset?: number;
+  pageSize?: number;
+  search?: string;
+  staffType?: string;
+  isActive?: boolean;
+}
+
+export interface StaffListResponse {
+  totalPages: number;
+  totalElements: number;
+  pageOffset: number;
+  pageSize: number;
+  data: StaffDto[];
+}
+
+export interface StaffStatsDto {
+  total: number;
+  active: number;
+  inactive: number;
+  byStaffType: Array<{
+    staffType: string;
+    count: number;
+  }>;
+  newThisMonth: number;
+}
+
+

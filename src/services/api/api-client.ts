@@ -46,7 +46,12 @@ class ApiClient {
     return { ...headers, ...customHeaders };
   }
 
-  private buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
+  private buildUrl(path: string, rawParams?: Record<string, unknown>): string {
+    let params: Record<string, unknown> | undefined = rawParams;
+    if (rawParams && typeof rawParams === "object" && "params" in rawParams && typeof (rawParams as { params?: unknown }).params === "object" && (rawParams as { params?: unknown }).params !== null) {
+      params = (rawParams as { params: Record<string, unknown> }).params;
+    }
+
     const isAbsolute = path.startsWith("http://") || path.startsWith("https://");
     if (isAbsolute) {
       const url = new URL(path);
