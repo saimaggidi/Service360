@@ -1,12 +1,27 @@
+import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
+import type { CreateStaffInput, StaffDto } from "@/types/staff.types";
 
 export interface StaffServiceItem {
   id: string;
-  [key: string]: any;
+  name?: string;
+  phone?: string;
+  email?: string;
+  designation?: string;
+  staffType?: string;
+  [key: string]: string | number | boolean | null | undefined | object;
 }
 
 class StaffService {
   private repo = new StorageRepository<StaffServiceItem>("staff_members", []);
+
+  /**
+   * POST /api/staff
+   * Creates a new staff member on the live backend
+   */
+  public async createStaff(input: CreateStaffInput): Promise<StaffDto> {
+    return apiClient.post<StaffDto>("/api/staff", input);
+  }
 
   public getAll(): StaffServiceItem[] {
     return this.repo.getAll();
@@ -38,3 +53,4 @@ class StaffService {
 }
 
 export const staffService = new StaffService();
+
