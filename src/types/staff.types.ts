@@ -55,15 +55,15 @@ export type StaffRow = {
   id: string;
   name: string;
   designation: string;
-  staffType?: "Field Agent" | "Office Staff";
+  staffType?: "Field Agent" | "Office / Sales Staff" | "Office Staff";
   phone: string;
-  email: string;
+  email?: string;
   skills: string[];
   status: "Available" | "Working" | "On Duty" | "Break" | "On Leave";
   rating: number;
   sla: number;
   jobs: number;
-  zone: string;
+  zone?: string;
   joinDate: string;
   experience?: number | string;
   documents: UploadedDoc[];
@@ -147,3 +147,45 @@ export const DOC_TYPES = [
   "Police Verification",
   "Educational Certificate",
 ] as const;
+
+export interface CreateStaffInput {
+  name: string;
+  phone: string;
+  email?: string | null;
+  emergencyContact?: string | null;
+  residentialAddress?: string | null;
+  staffType: "Field Agent" | "Office / Sales Staff" | string;
+  roleId: string;
+  joiningDate: number;
+  experienceYears: number;
+  monthlyBaseSalary: number;
+  shiftStartTime?: string | null;
+  shiftEndTime?: string | null;
+  dailyWorkingHours?: number | null;
+  monthlyWeekOffs?: number | null;
+  notes?: string | null;
+  isActive: boolean;
+}
+
+export interface StaffDto {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string | null;
+  emergencyContact?: string | null;
+  residentialAddress?: string | null;
+  staffType: "Field Agent" | "Office / Sales Staff" | string;
+  roleId?: string | null;
+  role?: { id: string; name: string } | null;
+  joiningDate?: number | null;
+  experienceYears?: number | null;
+  monthlyBaseSalary?: number | null;
+  shiftStartTime?: string | null;
+  shiftEndTime?: string | null;
+  dailyWorkingHours?: number | null;
+  monthlyWeekOffs?: number | null;
+  notes?: string | null;
+  isActive: boolean;
+  createdAt?: number | string;
+  updatedAt?: number | string;
+}

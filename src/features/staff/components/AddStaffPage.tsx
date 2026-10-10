@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -31,16 +31,18 @@ import {
   Plus,
   Calendar,
   Award,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import type { StaffRow, UploadedDoc } from "@/types/staff.types";
+import type { StaffRow, UploadedDoc, CreateStaffInput } from "@/types/staff.types";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  DEFAULT_DESIGNATIONS,
-  PRESET_SKILLS,
-  DOC_TYPES,
-} from "@/types/staff.types";
+import { DOC_TYPES } from "@/types/staff.types";
+import { mastersService } from "@/features/masters/services/masters.service";
+import { staffService } from "@/features/staff/services/staff.service";
+import { apiClient } from "@/services/api/api-client";
+import type { MasterOptionItem, RoleDto } from "@/types/masters.types";
+import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 
 /* ──────────────── Section Card component matching AddCustomerPage ──────────────── */
 function SectionCard({
@@ -84,24 +86,104 @@ export function AddStaffPage() {
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
 
-  // Role & Designation
-  const [staffType, setStaffType] = useState<"Field Agent" | "Office Staff">("Field Agent");
-  const [designation, setDesignation] = useState<string>("Field Service Agent");
-  const [joinDate, setJoinDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
+  // Role & Designation from GET /api/roles
+  const [staffType, setStaffType] = useState<"Field Agent" | "Office / Sales Staff">("Field Agent");
+  const [selectedRoleId, setSelectedRoleId] = useState<string>("");
+  const [roleOptions, setRoleOptions] = useState<RoleDto[]>([]);
+  const [loadingRoles, setLoadingRoles] = useState(true);
+  const [joinDate, setJoinDate] = useState<string>("");
   const [experience, setExperience] = useState<string>("");
 
   // Compensation
-  const [baseSalary, setBaseSalary] = useState<string>("25000");
+  const [baseSalary, setBaseSalary] = useState<string>("");
 
   // Shift & Roster
-  const [shiftStart, setShiftStart] = useState<string>("09:00");
-  const [shiftEnd, setShiftEnd] = useState<string>("18:00");
-  const [workingHours, setWorkingHours] = useState<string>("8");
-  const [weekOffs, setWeekOffs] = useState<string>("4");
+  const [shiftStart, setShiftStart] = useState<string>("");
+  const [shiftEnd, setShiftEnd] = useState<string>("");
+  const [workingHours, setWorkingHours] = useState<string>("");
+  const [weekOffs, setWeekOffs] = useState<string>("");
 
-  // Skills
-  const [skills, setSkills] = useState<string[]>(["RO Systems", "HVAC L2"]);
+  // Live Skills from GET /api/masters/skills/options
+  const [skills, setSkills] = useState<string[]>([]);
+  const [skillOptions, setSkillOptions] = useState<MasterOptionItem[]>([]);
+  const [loadingSkills, setLoadingSkills] = useState(true);
   const [newSkillText, setNewSkillText] = useState("");
+
+  // Resolve currently active selected role
+  const selectedRole = roleOptions.find((r) => r.id === selectedRoleId) || null;
+
+  // Calculate Daily Working Hours automatically when shiftStart and shiftEnd are selected/changed
+  useEffect(() => {
+    if (shiftStart && shiftEnd) {
+      const [sH, sM] = shiftStart.split(":").map(Number);
+      const [eH, eM] = shiftEnd.split(":").map(Number);
+      if (!isNaN(sH) && !isNaN(sM) && !isNaN(eH) && !isNaN(eM)) {
+        let diffMinutes = eH * 60 + eM - (sH * 60 + sM);
+        if (diffMinutes < 0) {
+          diffMinutes += 24 * 60; // Overnight shift calculation (e.g. 22:00 to 06:00)
+        }
+        const rawHours = diffMinutes / 60;
+        const formattedHours = Number.isInteger(rawHours)
+          ? String(rawHours)
+          : rawHours.toFixed(1).replace(/\.0$/, "");
+        setWorkingHours(formattedHours);
+      }
+    } else {
+      setWorkingHours("");
+    }
+  }, [shiftStart, shiftEnd]);
+
+  // Fetch live Skills and Roles options concurrently from backend APIs
+  useEffect(() => {
+    let isMounted = true;
+    async function loadMasterData() {
+      try {
+        setLoadingSkills(true);
+        setLoadingRoles(true);
+
+        const [skillsResult, rolesResult] = await Promise.allSettled([
+          mastersService.getOptions("skills"),
+          apiClient.get<RoleDto[]>("/api/roles"),
+        ]);
+
+        if (!isMounted) return;
+
+        // 1. Process Skills options from GET /api/masters/skills/options
+        if (skillsResult.status === "fulfilled") {
+          const res = skillsResult.value;
+          let options: MasterOptionItem[] = [];
+          if (Array.isArray(res)) {
+            options = res;
+          } else if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: MasterOptionItem[] }).data)) {
+            options = (res as { data: MasterOptionItem[] }).data;
+          }
+
+          setSkillOptions(options);
+        }
+
+        // 2. Process Roles from GET /api/roles
+        if (rolesResult.status === "fulfilled") {
+          const res = rolesResult.value;
+          const roles = Array.isArray(res) ? res : [];
+          const activeRoles = roles.filter((r) => r.isActive !== false);
+          setRoleOptions(activeRoles);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn("[AddStaffPage] Failed to fetch master options:", msg);
+      } finally {
+        if (isMounted) {
+          setLoadingSkills(false);
+          setLoadingRoles(false);
+        }
+      }
+    }
+
+    loadMasterData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Documents
   const [docTypeInput, setDocTypeInput] = useState<string>("Aadhaar Card");
@@ -159,7 +241,7 @@ export function AddStaffPage() {
 
   // Form Submission
   const handleSubmit = useCallback(
-    (e: React.FormEvent) => {
+    async (e: React.FormEvent) => {
       e.preventDefault();
 
       if (!name.trim()) {
@@ -172,6 +254,16 @@ export function AddStaffPage() {
         return;
       }
 
+      if (!selectedRoleId) {
+        toast.error("Please select a Role / Designation");
+        return;
+      }
+
+      if (!joinDate.trim()) {
+        toast.error("Joining Date is required");
+        return;
+      }
+
       if (skills.length === 0) {
         toast.error("Please add at least one expertise skill");
         return;
@@ -179,92 +271,123 @@ export function AddStaffPage() {
 
       setIsSubmitting(true);
 
-    try {
-      // Load existing staff
-      let existingStaff: StaffRow[] = [];
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("staff_list_data");
-        if (saved) {
-          try {
-            existingStaff = JSON.parse(saved);
-          } catch {
-            existingStaff = [];
-          }
-        }
-      }
+      const jDate = toSafeDate(joinDate) || new Date();
+      const joiningDateTimestamp = Math.floor(jDate.getTime() / 1000);
 
-      const newId = `S-${String(existingStaff.length + 1).padStart(2, "0")}`;
-      const defaultDate = joinDate.trim() || new Date().toISOString().split("T")[0];
-
-      const newStaffItem: StaffRow = {
-        id: newId,
+      const payload: CreateStaffInput = {
         name: name.trim(),
         phone: phone.trim(),
-        email: email.trim() || `${name.toLowerCase().replace(/\s+/g, "")}@synergy.com`,
-        designation: designation.trim() || "Field Service Agent",
+        email: email.trim() || null,
+        emergencyContact: emergencyPhone.trim() || null,
+        residentialAddress: address.trim() || null,
         staffType: staffType,
-        zone: "Bengaluru South",
-        skills: skills,
-        jobs: 0,
-        sla: 100,
-        rating: 5.0,
-        status: "Available",
-        joinDate: defaultDate,
-        experience: experience ? `${experience} Years` : undefined,
-        baseSalary: Number(baseSalary) || 20000,
-        shiftStart: shiftStart.trim() || undefined,
-        shiftEnd: shiftEnd.trim() || undefined,
-        workingHours: workingHours ? Number(workingHours) : undefined,
-        weekOffs: weekOffs ? Number(weekOffs) : undefined,
-        documents: docs,
-        emergencyPhone: emergencyPhone.trim() || undefined,
-        address: address.trim() || undefined,
-        notes: notes.trim() || undefined,
-        cashCollections: staffType === "Field Agent" ? [] : undefined,
-        salesDeals:
-          staffType === "Office Staff" && designation.toLowerCase().includes("sales")
-            ? []
-            : undefined,
-        adminTasks:
-          staffType === "Office Staff" && !designation.toLowerCase().includes("sales")
-            ? []
-            : undefined,
-        fieldServices: staffType === "Field Agent" ? [] : undefined,
-        leaves: [],
-        payments: [],
+        roleId: selectedRoleId,
+        joiningDate: joiningDateTimestamp,
+        experienceYears: Number(experience) || 0,
+        monthlyBaseSalary: Number(baseSalary) || 0,
+        shiftStartTime: shiftStart.trim() || null,
+        shiftEndTime: shiftEnd.trim() || null,
+        dailyWorkingHours: workingHours ? Number(workingHours) : null,
+        monthlyWeekOffs: weekOffs ? Number(weekOffs) : null,
+        notes: notes.trim() || null,
+        isActive: true,
       };
 
-      const updatedList = [...existingStaff, newStaffItem];
-      localStorage.setItem("staff_list_data", JSON.stringify(updatedList));
+      try {
+        const createdStaff = await staffService.createStaff(payload);
 
-      toast.success(`Staff Member "${name.trim()}" created successfully!`);
-      router.navigate({ to: "/staff-list" });
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to create staff member. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, [
-    name,
-    phone,
-    email,
-    emergencyPhone,
-    address,
-    notes,
-    staffType,
-    designation,
-    joinDate,
-    experience,
-    baseSalary,
-    shiftStart,
-    shiftEnd,
-    workingHours,
-    weekOffs,
-    skills,
-    docs,
-    router,
-  ]);
+        // Load existing staff for local cache persistence
+        let existingStaff: StaffRow[] = [];
+        if (typeof window !== "undefined") {
+          const saved = localStorage.getItem("staff_list_data");
+          if (saved) {
+            try {
+              existingStaff = JSON.parse(saved);
+            } catch {
+              existingStaff = [];
+            }
+          }
+        }
+
+        const newId = createdStaff.id || `S-${String(existingStaff.length + 1).padStart(2, "0")}`;
+        const defaultDate = joinDate.trim() || formatDateISO(new Date());
+
+        const newStaffItem: StaffRow = {
+          id: newId,
+          name: createdStaff.name || name.trim(),
+          phone: createdStaff.phone || phone.trim(),
+          email: createdStaff.email || email.trim() || undefined,
+          designation: selectedRole?.name || "Staff Member",
+          staffType: staffType,
+          zone: undefined,
+          skills: skills,
+          jobs: 0,
+          sla: 100,
+          rating: 5.0,
+          status: "Available",
+          joinDate: defaultDate,
+          experience: experience ? `${experience} Years` : undefined,
+          baseSalary: Number(baseSalary) || 0,
+          shiftStart: shiftStart.trim() || undefined,
+          shiftEnd: shiftEnd.trim() || undefined,
+          workingHours: workingHours ? Number(workingHours) : undefined,
+          weekOffs: weekOffs ? Number(weekOffs) : undefined,
+          documents: docs,
+          emergencyPhone: emergencyPhone.trim() || undefined,
+          address: address.trim() || undefined,
+          notes: notes.trim() || undefined,
+          cashCollections: staffType === "Field Agent" ? [] : undefined,
+          salesDeals:
+            staffType === "Office / Sales Staff" && selectedRole?.name?.toLowerCase().includes("sales")
+              ? []
+              : undefined,
+          adminTasks:
+            staffType === "Office / Sales Staff" && !selectedRole?.name?.toLowerCase().includes("sales")
+              ? []
+              : undefined,
+          fieldServices: staffType === "Field Agent" ? [] : undefined,
+          leaves: [],
+          payments: [],
+        };
+
+        const updatedList = [...existingStaff, newStaffItem];
+        if (typeof window !== "undefined") {
+          localStorage.setItem("staff_list_data", JSON.stringify(updatedList));
+        }
+
+        toast.success(`Staff Member "${name.trim()}" registered successfully!`);
+        router.navigate({ to: "/staff-list" });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[AddStaffPage] createStaff error:", msg);
+        toast.error(`Failed to create staff member: ${msg}`);
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [
+      name,
+      phone,
+      email,
+      emergencyPhone,
+      address,
+      notes,
+      staffType,
+      selectedRoleId,
+      roleOptions,
+      selectedRole,
+      joinDate,
+      experience,
+      baseSalary,
+      shiftStart,
+      shiftEnd,
+      workingHours,
+      weekOffs,
+      skills,
+      docs,
+      router,
+    ]
+  );
 
   return (
     <AppShell
@@ -412,10 +535,10 @@ export function AddStaffPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setStaffType("Office Staff")}
+                      onClick={() => setStaffType("Office / Sales Staff")}
                       className={cn(
                         "h-10 rounded-lg border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2",
-                        staffType === "Office Staff"
+                        staffType === "Office / Sales Staff"
                           ? "border-primary bg-primary/10 text-primary font-bold shadow-xs"
                           : "border-border bg-background text-muted-foreground hover:text-foreground"
                       )}
@@ -430,16 +553,31 @@ export function AddStaffPage() {
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
                     Role / Designation <span className="text-destructive font-bold">*</span>
                   </Label>
-                  <Select value={designation} onValueChange={setDesignation}>
+                  <Select
+                    value={selectedRoleId}
+                    onValueChange={setSelectedRoleId}
+                    disabled={loadingRoles && roleOptions.length === 0}
+                  >
                     <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Designation" />
+                      <SelectValue placeholder={loadingRoles ? "Loading roles..." : "Select Role / Designation"} />
                     </SelectTrigger>
                     <SelectContent>
-                      {DEFAULT_DESIGNATIONS.map((des) => (
-                        <SelectItem key={des} value={des}>
-                          {des}
-                        </SelectItem>
-                      ))}
+                      {loadingRoles && roleOptions.length === 0 ? (
+                        <div className="flex items-center justify-center p-2 text-xs text-muted-foreground">
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin text-primary" />
+                          <span>Loading roles from API...</span>
+                        </div>
+                      ) : roleOptions.length === 0 ? (
+                        <div className="p-2 text-center text-xs text-muted-foreground">
+                          No roles found
+                        </div>
+                      ) : (
+                        roleOptions.map((role) => (
+                          <SelectItem key={role.id} value={role.id}>
+                            {role.name || role.id}
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -450,7 +588,7 @@ export function AddStaffPage() {
                 <div>
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
                     <Calendar className="h-3.5 w-3.5 text-primary" />
-                    <span>Joining Date</span>
+                    <span>Joining Date</span> <span className="text-destructive font-bold">*</span>
                   </Label>
                   <Input
                     type="date"
@@ -493,7 +631,7 @@ export function AddStaffPage() {
                 </Label>
                 <Input
                   type="number"
-                  placeholder="25000"
+                  placeholder="e.g. 25000"
                   value={baseSalary}
                   onChange={(e) => setBaseSalary(e.target.value)}
                   className="h-10 text-sm bg-background font-semibold"
@@ -534,12 +672,19 @@ export function AddStaffPage() {
               </div>
 
               <div>
-                <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                  Daily Working Hours
-                </Label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <Label className="text-xs font-semibold text-foreground">
+                    Daily Working Hours
+                  </Label>
+                  {workingHours && (
+                    <span className="text-[10px] text-primary font-medium bg-primary/10 px-1.5 py-0.5 rounded">
+                      Auto-calculated
+                    </span>
+                  )}
+                </div>
                 <Input
                   type="number"
-                  placeholder="8"
+                  placeholder="e.g. 8 (Auto)"
                   value={workingHours}
                   onChange={(e) => setWorkingHours(e.target.value)}
                   className="h-10 text-sm bg-background"
@@ -552,7 +697,7 @@ export function AddStaffPage() {
                 </Label>
                 <Input
                   type="number"
-                  placeholder="4"
+                  placeholder="e.g. 4"
                   value={weekOffs}
                   onChange={(e) => setWeekOffs(e.target.value)}
                   className="h-10 text-sm bg-background"
@@ -573,38 +718,61 @@ export function AddStaffPage() {
             }
           >
             <div className="space-y-4">
-              {/* Preset Skills Quick Picker */}
+              {/* Master Skills Quick Select */}
               <div>
-                <Label className="text-xs font-semibold text-muted-foreground mb-2 block">
-                  Quick Select Suggested Skills:
-                </Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {PRESET_SKILLS.map((preset) => {
-                    const isSelected = skills.includes(preset);
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => {
-                          if (isSelected) {
-                            handleRemoveSkill(preset);
-                          } else {
-                            handleAddSkill(preset);
-                          }
-                        }}
-                        className={cn(
-                          "rounded-full px-3 py-1 text-xs font-medium border transition-all cursor-pointer",
-                          isSelected
-                            ? "border-primary bg-primary text-primary-foreground font-semibold shadow-2xs"
-                            : "border-border bg-background hover:bg-muted text-foreground"
-                        )}
-                      >
-                        {isSelected ? "✓ " : "+ "}
-                        {preset}
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center justify-between mb-2">
+                  <Label className="text-xs font-semibold text-muted-foreground block">
+                    Select Skills from Master Catalog:
+                  </Label>
+                  {loadingSkills && (
+                    <span className="flex items-center gap-1.5 text-[11px] text-primary font-medium">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Loading master skills...
+                    </span>
+                  )}
                 </div>
+
+                {loadingSkills && skillOptions.length === 0 ? (
+                  <div className="flex items-center gap-2 p-3 bg-muted/20 border rounded-lg text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span>Loading skill options from API...</span>
+                  </div>
+                ) : skillOptions.length === 0 ? (
+                  <div className="p-3 bg-muted/15 border rounded-lg text-xs text-muted-foreground italic">
+                    No skills found in master catalog. You can type and add custom skills below.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {skillOptions.map((opt) => {
+                      const skillName = String(opt.name || opt.label || opt.code || opt.id || "").trim();
+                      if (!skillName) return null;
+                      const isSelected = skills.some((s) => s.toLowerCase() === skillName.toLowerCase());
+                      const optKey = String(opt.id || opt._id || opt.code || skillName);
+                      return (
+                        <button
+                          key={optKey}
+                          type="button"
+                          onClick={() => {
+                            if (isSelected) {
+                              handleRemoveSkill(skillName);
+                            } else {
+                              handleAddSkill(skillName);
+                            }
+                          }}
+                          className={cn(
+                            "rounded-full px-3 py-1 text-xs font-medium border transition-all cursor-pointer flex items-center gap-1",
+                            isSelected
+                              ? "border-primary bg-primary text-primary-foreground font-semibold shadow-2xs"
+                              : "border-border bg-background hover:bg-muted text-foreground"
+                          )}
+                        >
+                          <span className="text-[11px] font-bold">{isSelected ? "✓" : "+"}</span>
+                          <span>{skillName}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Custom Skill Input */}
@@ -657,7 +825,7 @@ export function AddStaffPage() {
                   ))
                 ) : (
                   <span className="text-xs italic text-muted-foreground">
-                    No skills selected yet. Please select presets above or type custom skills.
+                    No skills selected yet. Please select options above or type custom skills.
                   </span>
                 )}
               </div>
