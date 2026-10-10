@@ -66,3 +66,31 @@ export function formatDateISO(
   if (!d) return fallback;
   return d.toISOString().split("T")[0];
 }
+
+/**
+ * Format 24-hour time string ("09:00" or "09:00:00") to 12-hour format ("09:00 AM")
+ */
+export function formatTime12h(timeStr?: string | null, fallback = "—"): string {
+  if (!timeStr) return fallback;
+  const parts = timeStr.trim().split(":");
+  if (parts.length < 2) return timeStr;
+  const h = parseInt(parts[0], 10);
+  const m = parts[1].padStart(2, "0");
+  if (isNaN(h)) return timeStr;
+  const ampm = h >= 12 ? "PM" : "AM";
+  const dispHour = h % 12 || 12;
+  return `${String(dispHour).padStart(2, "0")}:${m} ${ampm}`;
+}
+
+/**
+ * Format shift start and end times into a readable range (e.g. "09:00 AM – 06:00 PM")
+ */
+export function formatShiftRange(start?: string | null, end?: string | null, fallback = "—"): string {
+  const s = start ? formatTime12h(start, "") : "";
+  const e = end ? formatTime12h(end, "") : "";
+  if (s && e) return `${s} – ${e}`;
+  if (s) return `From ${s}`;
+  if (e) return `Until ${e}`;
+  return fallback;
+}
+

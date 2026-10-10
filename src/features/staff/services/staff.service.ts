@@ -54,6 +54,18 @@ class StaffService {
   }
 
   /**
+   * GET /api/staff/{id}
+   * Fetches staff member details by ID from the live backend
+   */
+  public async getStaffById(id: string): Promise<StaffDto> {
+    const res = await apiClient.get<StaffDto | { data: StaffDto }>(`/api/staff/${encodeURIComponent(id)}`);
+    if (res && typeof res === "object" && "data" in res && (res as { data: StaffDto }).data) {
+      return (res as { data: StaffDto }).data;
+    }
+    return res as StaffDto;
+  }
+
+  /**
    * POST /api/staff
    * Creates a new staff member on the live backend
    */
