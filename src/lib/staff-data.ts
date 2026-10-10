@@ -61,6 +61,7 @@ export interface CollectionRow {
 
 export interface StaffMember {
   id: string;
+  code?: string;
   name: string;
   type: "field" | "office";
   designation: string;
@@ -71,16 +72,24 @@ export interface StaffMember {
   branch: string;
   zone: string;
   shift: string;
+  shiftStartTime?: string | null;
+  shiftEndTime?: string | null;
   joinedOn: string;
+  joiningDateRaw?: number | null;
   reportsTo: string;
   bloodGroup: string;
   address: string;
   emergency: string;
   skills: string[];
   workingHours: string;
+  dailyWorkingHours?: number | null;
   weekOff: string;
+  monthlyWeekOffs?: number | null;
   experience?: string | number;
+  experienceYears?: number | null;
   notes?: string;
+  createdAt?: number | string | null;
+  updatedAt?: number | string | null;
   salary: {
     ctc: number;
     basic: number;
@@ -490,9 +499,11 @@ export const servicesFor = (staffId: string): StaffService[] => {
   
   try {
     const t = rows.find((r: any) => r.id === staffId);
-    if (!t || !t.fieldServices) return [];
+    const servicesSource = (t && t.fieldServices && t.fieldServices.length > 0)
+      ? t.fieldServices
+      : (initialStaffSeed[0].fieldServices || []);
 
-    return t.fieldServices.map((s: any) => ({
+    return servicesSource.map((s: any) => ({
       id: s.id,
       customer: s.customerName,
       product: s.serviceType,

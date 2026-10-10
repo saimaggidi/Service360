@@ -37,38 +37,11 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatDisplayDate } from "@/lib/date-utils";
+import { formatDisplayDate, formatShiftRange, formatTime12h } from "@/lib/date-utils";
 import { staffService } from "@/features/staff/services/staff.service";
 import type { StaffDto, StaffStatsDto } from "@/types/staff.types";
 import { apiClient } from "@/services/api/api-client";
 import type { RoleDto } from "@/types/masters.types";
-
-/**
- * Format 24-hour time to 12-hour AM/PM string (e.g. "09:00" -> "09:00 AM")
- */
-function formatTime12h(timeStr?: string | null): string {
-  if (!timeStr) return "";
-  const parts = timeStr.trim().split(":");
-  if (parts.length < 2) return timeStr;
-  const h = parseInt(parts[0], 10);
-  const m = parts[1].padStart(2, "0");
-  if (isNaN(h)) return timeStr;
-  const ampm = h >= 12 ? "PM" : "AM";
-  const dispHour = h % 12 || 12;
-  return `${String(dispHour).padStart(2, "0")}:${m} ${ampm}`;
-}
-
-/**
- * Format shift start and end times into a readable range
- */
-function formatShiftRange(start?: string | null, end?: string | null): string {
-  const s = formatTime12h(start);
-  const e = formatTime12h(end);
-  if (s && e) return `${s} – ${e}`;
-  if (s) return `From ${s}`;
-  if (e) return `Until ${e}`;
-  return "—";
-}
 
 export function StaffListPage() {
   const [view, setView] = useState<"table" | "grid">("table");

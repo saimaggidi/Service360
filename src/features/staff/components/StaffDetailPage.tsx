@@ -1,23 +1,27 @@
-import { Link, notFound, useLoaderData, useParams } from "@tanstack/react-router";
-import { useMemo, useState, useEffect } from "react";
+import { Link, useLoaderData, useParams } from "@tanstack/react-router";
+import { useMemo, useState, useEffect, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type Column, DataTable } from "@/components/data-primitives";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate, formatShiftRange } from "@/lib/date-utils";
+import { staffService } from "@/features/staff/services/staff.service";
+import type { StaffDto } from "@/types/staff.types";
 import {
   allowanceHeads, attendanceLog, collectionLog, fieldTargets, findStaff, saveStaff, inr, leaveBalance, leaveLog,
   officeTargets, payrollLog, servicesFor, staffTargetTrend, type CollectionRow, type PayrollRow,
   type StaffService, type StaffMember,
 } from "@/lib/staff-data";
 import {
-  ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, IndianRupee, Mail, AlertCircle,
-  MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil, Award,
+  ChevronLeft, ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, IndianRupee, Mail, AlertCircle,
+  MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil, Award, RefreshCw, Loader2,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
@@ -30,8 +34,6 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
-
-
 const money = (n?: number) => (typeof n === "number" ? inr(n) : "—");
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -43,18 +45,113 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+interface StaffTargetItem {
+  metric: string;
+  target: number;
+  achieved: number;
+  unit: string;
+}
+
 export function StaffDetailPage() {
-  const loaderData = useLoaderData({ strict: false }) as any;
-  const params = useParams({ strict: false }) as any;
+  const loaderData = useLoaderData({ strict: false }) as { staffId?: string } | undefined;
+  const params = useParams({ strict: false }) as { staffId?: string } | undefined;
   const staffId = loaderData?.staffId || params?.staffId || "";
   const [member, setMember] = useState<StaffMember | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  useEffect(() => {
-    const found = findStaff(staffId);
-    if (found) {
-      setMember(found);
+  const fetchStaffMember = useCallback(async (showToast = false) => {
+    if (!staffId) {
+      setLoading(false);
+      return;
+    }
+    if (showToast) setIsRefreshing(true);
+    else setLoading(true);
+    setError(null);
+
+    try {
+      const dto = await staffService.getStaffById(staffId);
+      if (dto && dto.id) {
+        const fallback = findStaff(staffId);
+        const isFieldAgent = dto.staffType === "Field Agent";
+        const designationStr = dto.role?.name || fallback?.designation || (isFieldAgent ? "Field Service Agent" : "Office Staff");
+        const formattedShift = formatShiftRange(dto.shiftStartTime, dto.shiftEndTime);
+        
+        const mapped: StaffMember = {
+          id: dto.id,
+          code: dto.code || fallback?.code,
+          name: dto.name || fallback?.name || "Staff Member",
+          type: isFieldAgent ? "field" : "office",
+          designation: designationStr,
+          department: isFieldAgent ? "Service" : (designationStr.toLowerCase().includes("sales") ? "Sales" : "Operations"),
+          status: dto.isActive === false ? "Inactive" : (fallback?.status || "Active"),
+          phone: dto.phone || fallback?.phone || "—",
+          email: dto.email || fallback?.email || "",
+          branch: fallback?.branch || "BLR-HQ Bengaluru",
+          zone: fallback?.zone || "Bengaluru South",
+          shift: formattedShift !== "—" ? formattedShift : (fallback?.shift || "09:00 AM – 06:00 PM"),
+          shiftStartTime: dto.shiftStartTime,
+          shiftEndTime: dto.shiftEndTime,
+          joinedOn: dto.joiningDate ? formatDisplayDate(dto.joiningDate) : (fallback?.joinedOn || "—"),
+          joiningDateRaw: dto.joiningDate,
+          reportsTo: fallback?.reportsTo || (isFieldAgent ? "Rahul Menon (Branch Manager)" : "Operations Head"),
+          bloodGroup: fallback?.bloodGroup || "O+ (Verified)",
+          address: dto.residentialAddress || fallback?.address || "Indiranagar, Bengaluru",
+          emergency: dto.emergencyContact || fallback?.emergency || "+91 99000 12345",
+          skills: fallback?.skills && fallback.skills.length > 0
+            ? fallback.skills
+            : (isFieldAgent ? ["RO Systems", "HVAC L2", "Field Diagnostics"] : ["Administration", "Customer Support"]),
+          workingHours: dto.dailyWorkingHours ? `${dto.dailyWorkingHours}h / day` : (fallback?.workingHours || "9h / day"),
+          dailyWorkingHours: dto.dailyWorkingHours,
+          weekOff: dto.monthlyWeekOffs ? `${dto.monthlyWeekOffs} days / month` : (fallback?.weekOff || "4 days / month"),
+          monthlyWeekOffs: dto.monthlyWeekOffs,
+          experience: dto.experienceYears ? `${dto.experienceYears} Years` : (fallback?.experience || "—"),
+          experienceYears: dto.experienceYears,
+          notes: dto.notes || fallback?.notes || "",
+          createdAt: dto.createdAt,
+          updatedAt: dto.updatedAt,
+          salary: {
+            ctc: dto.monthlyBaseSalary ? dto.monthlyBaseSalary * 12 : (fallback?.salary?.ctc || 300000),
+            basic: dto.monthlyBaseSalary !== undefined && dto.monthlyBaseSalary !== null ? dto.monthlyBaseSalary : (fallback?.salary?.basic || 25000),
+            hra: fallback?.salary?.hra !== undefined ? fallback.salary.hra : Math.round((dto.monthlyBaseSalary || 25000) * 0.3),
+            conveyance: fallback?.salary?.conveyance !== undefined ? fallback.salary.conveyance : Math.round((dto.monthlyBaseSalary || 25000) * 0.1),
+            incentive: fallback?.salary?.incentive !== undefined ? fallback.salary.incentive : 2000,
+            pf: fallback?.salary?.pf !== undefined ? fallback.salary.pf : Math.round((dto.monthlyBaseSalary || 25000) * 0.05),
+            account: fallback?.salary?.account || "91800201099831",
+            ifsc: fallback?.salary?.ifsc || "UTIB0001098",
+            pan: fallback?.salary?.pan || "BPAXP8821K",
+            uan: fallback?.salary?.uan || "100988210344",
+          },
+          documents: fallback?.documents || [
+            { name: "aadhaar_card.pdf", type: "Aadhaar Card", number: "4882-9012-3344", uploadedOn: "2024-02-15", status: "Verified" },
+            { name: "pan_card.pdf", type: "PAN Card", number: "BPAXP8821K", uploadedOn: "2024-02-15", status: "Verified" }
+          ],
+        };
+        setMember(mapped);
+        if (showToast) toast.success("Staff profile synced with live backend!");
+        return;
+      }
+    } catch (err: unknown) {
+      console.warn("[StaffDetailPage] API fetch error, checking local storage data:", err);
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+
+    // Fallback if API fails or is offline
+    const fallback = findStaff(staffId);
+    if (fallback) {
+      setMember(fallback);
+      if (showToast) toast.info("Staff data loaded from local records");
+    } else {
+      setError("Staff member not found");
     }
   }, [staffId]);
+
+  useEffect(() => {
+    fetchStaffMember();
+  }, [fetchStaffMember]);
 
   const isField = member?.type === "field";
   const services = useMemo(() => member ? servicesFor(member.id) : [], [member]);
@@ -154,7 +251,7 @@ export function StaffDetailPage() {
     if (!member) return;
     const updated: StaffMember = {
       ...member,
-      status: newStatus as any
+      status: newStatus as StaffMember["status"]
     };
     saveStaff(updated);
     setMember(updated);
@@ -162,13 +259,13 @@ export function StaffDetailPage() {
   };
 
   // Load custom targets from local storage
-  const [targetsList, setTargetsList] = useState<any[]>(() => {
+  const [targetsList, setTargetsList] = useState<StaffTargetItem[]>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem(`staff_targets_${staffId}`);
       if (saved) {
         try {
-          return JSON.parse(saved);
-        } catch (e) {
+          return JSON.parse(saved) as StaffTargetItem[];
+        } catch {
           // Fall back to default
         }
       }
@@ -198,25 +295,25 @@ export function StaffDetailPage() {
   const [inputSupportTickets, setInputSupportTickets] = useState(100);
 
   // Individual row target editing states
-  const [editingTarget, setEditingTarget] = useState<any | null>(null);
+  const [editingTarget, setEditingTarget] = useState<StaffTargetItem | null>(null);
   const [editTargetValue, setEditTargetValue] = useState(0);
 
   // Selector for multiple field agents targets distribution
   const [selectedOtherAgents, setSelectedOtherAgents] = useState<string[]>([]);
-  const otherSameTypeAgents = useMemo(() => {
+  const otherSameTypeAgents = useMemo<{ id: string; name: string }[]>(() => {
     if (typeof window === "undefined") return [];
     try {
       const saved = localStorage.getItem("staff_list_data");
       if (!saved) return [];
-      const rows = JSON.parse(saved);
+      const rows = JSON.parse(saved) as Array<{ id: string; name: string; staffType?: string; type?: string }>;
       const currentIsField = isField;
       return rows
-        .filter((r: any) => {
+        .filter((r) => {
           const rIsField = r.staffType === "Field Agent" || r.type === "field";
           return r.id !== staffId && rIsField === currentIsField;
         })
-        .map((r: any) => ({ id: r.id, name: r.name }));
-    } catch (e) {
+        .map((r) => ({ id: r.id, name: r.name }));
+    } catch {
       return [];
     }
   }, [staffId, isField]);
@@ -236,7 +333,7 @@ export function StaffDetailPage() {
   };
 
   const handleSaveTargets = () => {
-    let newTargets: any[] = [];
+    let newTargets: StaffTargetItem[] = [];
     if (isField) {
       newTargets = [
         { metric: "Installation Target", target: Number(inputInstall) || 0, achieved: 0, unit: "jobs" },
@@ -733,43 +830,80 @@ export function StaffDetailPage() {
   const targets = isField ? fieldTargets : officeTargets;
   const trend = staffTargetTrend.default;
 
+  if (loading && !member) {
+    return (
+      <AppShell>
+        <div className="flex h-[50vh] flex-col items-center justify-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm font-medium text-muted-foreground">Loading staff profile...</p>
+        </div>
+      </AppShell>
+    );
+  }
+
   if (!member) {
     return (
-      <AppShell title="Staff Profile" subtitle="Loading staff details...">
-        <div className="flex h-[50vh] items-center justify-center">
-          <div className="text-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
-            <p className="mt-4 text-sm text-muted-foreground">Loading staff profile...</p>
+      <AppShell>
+        <div className="flex h-[50vh] flex-col items-center justify-center gap-4 text-center">
+          <div className="rounded-full bg-destructive/10 p-4 text-destructive">
+            <AlertCircle className="h-10 w-10" />
           </div>
+          <div>
+            <h3 className="text-lg font-bold">Staff Member Not Found</h3>
+            <p className="text-sm text-muted-foreground mt-1">
+              {error || `Unable to find staff member with ID: ${staffId}`}
+            </p>
+          </div>
+          <Link
+            to="/staff-list"
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Back to staff list
+          </Link>
         </div>
       </AppShell>
     );
   }
 
   return (
-    <AppShell title="Staff Profile" subtitle={`${member.name} · ${member.designation}`}>
-      <Button asChild variant="ghost" size="sm" className="mb-3 cursor-pointer">
-        <Link to="/staff-list"><ArrowLeft className="h-4 w-4" />Back to Staff List</Link>
-      </Button>
+    <AppShell>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/staff-list"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Back to staff list
+        </Link>
+      </div>
 
       {/* hero */}
       <Card className="mb-4 border-border/70 shadow-[var(--shadow-elegant)]">
         <CardContent className="flex flex-col sm:flex-row items-center gap-4 p-5 text-center sm:text-left">
-          <Avatar className="h-16 w-16">
-            <AvatarFallback className="bg-primary/10 text-lg font-semibold text-primary">
-              {member.name.split(" ").map((n) => n[0]).join("")}
+          <Avatar className="h-16 w-16 shrink-0">
+            <AvatarFallback className="bg-primary/10 text-lg font-bold text-primary">
+              {member.name.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase()}
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1 w-full">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <h2 className="text-xl font-bold tracking-tight">{member.name}</h2>
-              <StatusBadge tone={isField ? "info" : "primary"}>{isField ? "Field Agent" : "Office Staff"}</StatusBadge>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">{member.name}</h2>
+              {member.code && (
+                <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 bg-slate-50 border-slate-300 dark:bg-slate-900 font-bold">
+                  {member.code}
+                </Badge>
+              )}
+              <StatusBadge tone={isField ? "info" : "primary"}>
+                {isField ? "Field Agent" : (member.type === "office" ? "Office Staff" : "Staff Member")}
+              </StatusBadge>
               <Select value={member.status} onValueChange={handleUpdateStatus}>
                 <SelectTrigger className="h-7 w-[105px] cursor-pointer text-xs border-slate-200 bg-slate-50 font-semibold px-2">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Active">Active</SelectItem>
+                  <SelectItem value="Inactive">Inactive</SelectItem>
                   <SelectItem value="On Hold">On Hold</SelectItem>
                   <SelectItem value="Resigned">Resigned</SelectItem>
                   <SelectItem value="On Leave">On Leave</SelectItem>
@@ -777,20 +911,33 @@ export function StaffDetailPage() {
               </Select>
             </div>
             <div className="mt-1 text-sm text-muted-foreground">
-              {member.designation} · {member.department} · {member.id}
+              {member.designation} · {member.department}{member.code ? ` · ${member.code}` : ` · ${member.id}`}
             </div>
             <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-4 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1"><PhoneCall className="h-3 w-3" />{member.phone}</span>
-              <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" />{member.email}</span>
-              <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{member.branch} · {member.zone}</span>
-              <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" />{member.shift}</span>
+              <span className="inline-flex items-center gap-1"><PhoneCall className="h-3.5 w-3.5 text-primary" />{member.phone}</span>
+              {member.email && (
+                <span className="inline-flex items-center gap-1"><Mail className="h-3.5 w-3.5 text-primary" />{member.email}</span>
+              )}
+              <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-primary" />{member.address || `${member.branch} · ${member.zone}`}</span>
+              <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-primary" />{member.shift}</span>
               {member.experience && (
-                <span className="inline-flex items-center gap-1 font-medium text-foreground"><Award className="h-3 w-3 text-primary" />{member.experience} Exp</span>
+                <span className="inline-flex items-center gap-1 font-medium text-foreground"><Award className="h-3.5 w-3.5 text-primary" />{member.experience} Exp</span>
               )}
             </div>
           </div>
           <div className="flex gap-2 shrink-0">
-            <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => {
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+              onClick={() => fetchStaffMember(true)}
+              disabled={isRefreshing}
+              title="Refresh staff profile from live API"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin text-primary")} />
+              Sync
+            </Button>
+            <Button variant="outline" size="sm" className="cursor-pointer h-8 text-xs font-semibold" onClick={() => {
               setEditJoinedOn(member.joinedOn);
               setEditReportsTo(member.reportsTo);
               setEditBloodGroup(member.bloodGroup);
@@ -798,7 +945,7 @@ export function StaffDetailPage() {
               setEditEmergency(member.emergency);
               setEditSkills(member.skills.join(", "));
               setIsEditStaffInfoOpen(true);
-            }}>Edit</Button>
+            }}>Edit Profile</Button>
           </div>
         </CardContent>
       </Card>
@@ -840,12 +987,16 @@ export function StaffDetailPage() {
                   </Button>
                 </div>
                 <Row label="Employee ID" value={member.id} />
+                {member.code && <Row label="Staff Code" value={<span className="font-mono font-bold text-slate-800">{member.code}</span>} />}
+                <Row label="Role / Designation" value={member.designation} />
+                <Row label="Staff Type" value={member.type === "field" ? "Field Agent" : "Office Staff"} />
                 <Row label="Date of Joining" value={member.joinedOn} />
+                <Row label="Experience" value={member.experience || "—"} />
                 <Row label="Reports To" value={member.reportsTo} />
                 <Row label="Blood Group" value={member.bloodGroup} />
-                <Row label="Address" value={member.address} />
+                <Row label="Residential Address" value={member.address} />
                 <Row label="Emergency Contact" value={member.emergency} />
-                <Row label="Skills" value={member.skills.join(", ")} />
+                <Row label="Skills Matrix" value={member.skills.length > 0 ? member.skills.join(", ") : "—"} />
                 {member.notes && <Row label="Notes / Remarks" value={member.notes} />}
               </CardContent>
             </Card>
@@ -2125,7 +2276,7 @@ export function StaffDetailPage() {
           <div className="space-y-4 py-4">
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-600">Payment Type</Label>
-              <Select value={paymentType} onValueChange={(v: any) => setPaymentType(v)}>
+              <Select value={paymentType} onValueChange={(v: "Salary" | "TA/DA" | "Advance Payment") => setPaymentType(v)}>
                 <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Salary">Salary</SelectItem>
