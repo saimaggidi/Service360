@@ -1,6 +1,6 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
-import type { CreateStaffInput, StaffDto } from "@/types/staff.types";
+import type { CreateStaffInput, StaffDto, StaffListParams, StaffListResponse, StaffStatsDto } from "@/types/staff.types";
 
 export interface StaffServiceItem {
   id: string;
@@ -14,6 +14,44 @@ export interface StaffServiceItem {
 
 class StaffService {
   private repo = new StorageRepository<StaffServiceItem>("staff_members", []);
+
+  /**
+   * GET /api/staff
+   * Fetches staff list from the live backend
+   */
+  public async getStaffList(): Promise<StaffListResponse> {
+    const res = await apiClient.get<StaffListResponse | StaffDto[]>("/api/staff");
+
+    if (Array.isArray(res)) {
+      return {
+        totalPages: 1,
+        totalElements: res.length,
+        pageOffset: 0,
+        pageSize: res.length,
+        data: res,
+      };
+    }
+
+    if (res && Array.isArray(res.data)) {
+      return res as StaffListResponse;
+    }
+
+    return {
+      totalPages: 0,
+      totalElements: 0,
+      pageOffset: 0,
+      pageSize: 10,
+      data: [],
+    };
+  }
+
+  /**
+   * GET /api/staff/stats
+   * Fetches aggregate staff statistics
+   */
+  public async getStaffStats(): Promise<StaffStatsDto> {
+    return apiClient.get<StaffStatsDto>("/api/staff/stats");
+  }
 
   /**
    * POST /api/staff
