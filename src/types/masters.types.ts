@@ -29,7 +29,8 @@ export type MasterResourceKey =
   | "stock-adjustment-reasons"
   | "quotation-statuses"
   | "sales-statuses"
-  | "expense-categories";
+  | "expense-categories"
+  | "roles";
 
 export type MasterPrimitive = string | number | boolean | null | undefined;
 
@@ -83,7 +84,8 @@ export type MasterFieldValue =
   | MasterSpareTuple[]
   | MasterSpareItem[]
   | MasterObjectRef
-  | Record<string, MasterPrimitive>;
+  | Record<string, MasterPrimitive>
+  | Record<string, unknown>;
 
 export interface MasterRecord {
   organizationId: string;
@@ -132,8 +134,11 @@ export interface MasterRecord {
   quotationStatusId?: string;
   salesStatusId?: string;
   expenseCategoryId?: string;
+  roleId?: string;
   id?: string;
   _id?: string;
+  isSystem?: boolean;
+  meta?: Record<string, unknown>;
 
   // Specific properties across master entities
   hsn?: string | null;
@@ -442,4 +447,26 @@ export interface MasterOptionItem {
   isDefault?: boolean | null;
   isActive?: boolean | null;
   [key: string]: MasterFieldValue;
+}
+
+export interface RoleDto {
+  id: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateRoleInput {
+  name: string;
+  description?: string | null;
+  isActive?: boolean;
+}
+
+export interface UpdateRoleInput {
+  name?: string;
+  description?: string | null;
+  isActive?: boolean;
 }

@@ -12,6 +12,9 @@ import type {
   MasterAuditRecord,
   MasterQueryParams,
   MasterOptionItem,
+  RoleDto,
+  CreateRoleInput,
+  UpdateRoleInput,
 } from "@/types/masters.types";
 
 export interface MasterRow {
@@ -106,6 +109,10 @@ export const MASTER_KEY_TO_RESOURCE: Record<string, MasterResourceKey> = {
   "sales-statuses": "sales-statuses",
   "exp-cat": "expense-categories",
   "expense-categories": "expense-categories",
+  "role": "roles",
+  "roles": "roles",
+  "employeeRole": "roles",
+  "employee-role": "roles",
 };
 
 /**
@@ -113,6 +120,10 @@ export const MASTER_KEY_TO_RESOURCE: Record<string, MasterResourceKey> = {
  * Maps each master resource to its dedicated primary key property on MasterRecord.
  */
 export const RESOURCE_PRIMARY_KEY_MAP: Record<string, keyof MasterRecord> = {
+  // Roles
+  "roles": "id",
+  "role": "id",
+
   // Dedicated Masters
   "locations": "locationId",
   "location": "locationId",
@@ -460,8 +471,20 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
     extractStringValue(record.title) ||
     "";
 
-  const rawCode = extractStringValue(record.code) || id || "";
+  const isRole = resourceOrKey === "roles" || resourceOrKey === "role" || resourceOrKey === "employeeRole";
+  const rawCode = extractStringValue(record.code) || (isRole ? "" : id) || "";
   const rawDesc = extractStringValue(record.description) || "—";
+
+  const isSystem =
+    record.isSystem !== undefined
+      ? Boolean(record.isSystem)
+      : record.meta?.isSystem !== undefined
+      ? Boolean(record.meta.isSystem)
+      : undefined;
+
+  if (isSystem !== undefined) {
+    meta.isSystem = isSystem;
+  }
 
   return {
     id: id || rawCode || String(Date.now()),
@@ -517,6 +540,15 @@ export function masterRowToApiInput(
   let payload: Record<string, unknown>;
 
   switch (resolvedResource) {
+    case "roles": {
+      payload = {
+        name,
+        ...(description !== undefined ? { description } : {}),
+        isActive,
+      };
+      break;
+    }
+
     case "locations": {
       const mainAreas = row.mainAreas || meta.mainAreas;
       payload = {
@@ -775,6 +807,54 @@ class MastersService {
     params?: MasterQueryParams,
     options?: { signal?: AbortSignal }
   ): Promise<MasterListResult> {
+    if (resource === "roles") {
+      const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
+      const list = Array.isArray(roles) ? roles : [];
+      let filtered = list;
+      if (params?.search && params.search.trim()) {
+        const q = params.search.trim().toLowerCase();
+        filtered = list.filter(
+          (r) =>
+            r.name.toLowerCase().includes(q) ||
+            (r.description && r.description.toLowerCase().includes(q))
+        );
+      }
+      if (params?.isActive !== undefined) {
+        filtered = filtered.filter((r) => r.isActive === params.isActive);
+      }
+      const mappedData: MasterRecord[] = filtered.map((r) => ({
+        organizationId: "",
+        code: "",
+        name: r.name,
+        description: r.description || "",
+        displayOrder: 10,
+        isDefault: false,
+        isActive: Boolean(r.isActive),
+        createdDate: r.createdAt,
+        updatedDate: r.updatedAt,
+        id: r.id,
+        isSystem: Boolean(r.isSystem),
+        meta: {
+          isSystem: Boolean(r.isSystem),
+        },
+      }));
+
+      const page = params?.page || 1;
+      const limit = params?.limit || 50;
+      const totalElements = mappedData.length;
+      const totalPages = Math.ceil(totalElements / limit) || 1;
+      const startIndex = (page - 1) * limit;
+      const paginatedData = mappedData.slice(startIndex, startIndex + limit);
+
+      return {
+        totalPages,
+        totalElements,
+        pageOffset: startIndex,
+        pageSize: limit,
+        data: paginatedData,
+      };
+    }
+
     const queryParams: Record<string, string | number | boolean | undefined> = {};
     if (params?.page !== undefined) queryParams.page = params.page;
     if (params?.limit !== undefined) queryParams.limit = params.limit;
@@ -808,6 +888,22 @@ class MastersService {
     params?: { search?: string; isActive?: boolean },
     options?: { signal?: AbortSignal }
   ): Promise<MasterOptionItem[]> {
+    if (resource === "roles" || resource === "role") {
+      const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
+      const list = Array.isArray(roles) ? roles : [];
+      return list
+        .filter((r) => params?.isActive === undefined || r.isActive === params.isActive)
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          code: r.id,
+          isDefault: false,
+          displayOrder: 10,
+          isActive: r.isActive,
+          isSystem: r.isSystem,
+        }));
+    }
+
     return apiClient.get<MasterOptionItem[]>(
       `/api/masters/${resource}/options`,
       params,
@@ -832,6 +928,32 @@ class MastersService {
    * Creates a new master record
    */
   public async create(resource: MasterResourceKey, input: CreateMasterInput): Promise<MasterRecord> {
+    if (resource === "roles") {
+      const rawInput = input as Record<string, unknown>;
+      const roleInput: CreateRoleInput = {
+        name: String(rawInput.name || "").trim(),
+        ...(rawInput.description !== undefined && rawInput.description !== null && String(rawInput.description).trim() !== "—"
+          ? { description: String(rawInput.description).trim() }
+          : { description: null }),
+        isActive: rawInput.isActive !== undefined ? Boolean(rawInput.isActive) : true,
+      };
+      const created = await apiClient.post<RoleDto>("/api/roles", roleInput);
+      return {
+        organizationId: "",
+        code: created.id,
+        name: created.name,
+        description: created.description || "",
+        displayOrder: 10,
+        isDefault: false,
+        isActive: Boolean(created.isActive),
+        createdDate: created.createdAt,
+        updatedDate: created.updatedAt,
+        id: created.id,
+        isSystem: Boolean(created.isSystem),
+        meta: { isSystem: Boolean(created.isSystem) },
+      };
+    }
+
     const { code, id, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as Record<string, unknown>;
     return apiClient.post<MasterRecord>(`/api/masters/${resource}`, cleanInput);
   }
@@ -845,6 +967,32 @@ class MastersService {
     id: string,
     input: UpdateMasterInput
   ): Promise<MasterRecord> {
+    if (resource === "roles") {
+      const rawInput = input as Record<string, unknown>;
+      const roleInput: UpdateRoleInput = {
+        ...(rawInput.name !== undefined ? { name: String(rawInput.name).trim() } : {}),
+        ...(rawInput.description !== undefined
+          ? { description: rawInput.description && String(rawInput.description).trim() !== "—" ? String(rawInput.description).trim() : null }
+          : {}),
+        ...(rawInput.isActive !== undefined ? { isActive: Boolean(rawInput.isActive) } : {}),
+      };
+      const updated = await apiClient.put<RoleDto>(`/api/roles/${encodeURIComponent(id)}`, roleInput);
+      return {
+        organizationId: "",
+        code: updated.id,
+        name: updated.name,
+        description: updated.description || "",
+        displayOrder: 10,
+        isDefault: false,
+        isActive: Boolean(updated.isActive),
+        createdDate: updated.createdAt,
+        updatedDate: updated.updatedAt,
+        id: updated.id,
+        isSystem: Boolean(updated.isSystem),
+        meta: { isSystem: Boolean(updated.isSystem) },
+      };
+    }
+
     const { code, id: _rowId, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as Record<string, unknown>;
     return apiClient.put<MasterRecord>(`/api/masters/${resource}/${encodeURIComponent(id)}`, cleanInput);
   }
@@ -854,6 +1002,9 @@ class MastersService {
    * Soft-deletes a master record
    */
   public async delete(resource: MasterResourceKey, id: string): Promise<{ success: boolean }> {
+    if (resource === "roles") {
+      throw new Error("Roles cannot be deleted via the API");
+    }
     return apiClient.delete<{ success: boolean }>(`/api/masters/${resource}/${encodeURIComponent(id)}`);
   }
 
@@ -871,10 +1022,29 @@ class MastersService {
       if (this.allCountsInFlight) return this.allCountsInFlight;
     }
 
-    this.allCountsInFlight = apiClient
-      .get<MasterTableCount[]>("/api/masters/counts", undefined, options)
-      .then((data) => {
-        const list = Array.isArray(data) ? data : [];
+    this.allCountsInFlight = Promise.allSettled([
+      apiClient.get<MasterTableCount[]>("/api/masters/counts", undefined, options),
+      apiClient.get<RoleDto[]>("/api/roles", undefined, options).catch(() => []),
+    ])
+      .then(([mastersRes, rolesRes]) => {
+        const list = mastersRes.status === "fulfilled" && Array.isArray(mastersRes.value) ? mastersRes.value : [];
+        if (rolesRes.status === "fulfilled" && Array.isArray(rolesRes.value)) {
+          const roles = rolesRes.value;
+          const total = roles.length;
+          const active = roles.filter((r) => r.isActive).length;
+          const inactive = total - active;
+          const roleCountItem: MasterTableCount = {
+            resource: "roles",
+            tableName: "roles",
+            count: total,
+          };
+          const existingIdx = list.findIndex((c) => c.resource === "roles");
+          if (existingIdx >= 0) {
+            list[existingIdx] = roleCountItem;
+          } else {
+            list.push(roleCountItem);
+          }
+        }
         this.allCountsCache = { data: list, timestamp: Date.now() };
         return list;
       })
@@ -893,6 +1063,15 @@ class MastersService {
     resource: MasterResourceKey,
     options?: { signal?: AbortSignal; forceRefresh?: boolean }
   ): Promise<MasterCounts> {
+    if (resource === "roles") {
+      const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
+      const list = Array.isArray(roles) ? roles : [];
+      const total = list.length;
+      const active = list.filter((r) => r.isActive).length;
+      const inactive = total - active;
+      return { total, active, inactive, default: 0 };
+    }
+
     if (!options?.forceRefresh && this.resourceCountsInFlight[resource]) {
       return this.resourceCountsInFlight[resource]!;
     }
