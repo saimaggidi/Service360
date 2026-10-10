@@ -125,7 +125,9 @@ export interface QuotationSearchParams {
 }
 
 /** Helper to parse numeric tax rate percentage from MasterOptionItem / MasterRecord */
-function parseTaxRate(t: MasterOptionItem | MasterRecord | Record<string, unknown>): number {
+function parseTaxRate(
+  t: MasterOptionItem | MasterRecord | { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string } | null | undefined
+): number {
   if (t && typeof t === "object") {
     if ("rate" in t && t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))) {
       return Number(t.rate);
@@ -146,10 +148,12 @@ function parseTaxRate(t: MasterOptionItem | MasterRecord | Record<string, unknow
 }
 
 /** Pure helper to extract MasterRecord or MasterOptionItem array from API responses safely without any or unknown */
-function extractMasterRecords<T = MasterRecord>(res: unknown): T[] {
+function extractMasterRecords<T = MasterRecord>(
+  res: T[] | { data?: T[] } | MasterListResult | null | undefined
+): T[] {
   if (!res) return [];
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: unknown }).data)) {
+  if (Array.isArray(res)) return res;
+  if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: T[] }).data)) {
     return (res as { data: T[] }).data;
   }
   return [];
@@ -1278,10 +1282,10 @@ export function NewQuotationPage() {
           igstAmount: savedQuotation.igstAmount,
           roundOff: savedQuotation.roundOff,
           terms,
-          itemsList: (savedQuotation.items || []).map((item) => ({
-            id: item.id,
+          itemsList: (savedQuotation.items && savedQuotation.items.length > 0 ? savedQuotation.items : apiItems).map((item, idx) => ({
+            id: ("id" in item && typeof item.id === "string" ? item.id : "") || String(idx + 1),
             productId: item.productId || undefined,
-            name: item.productName,
+            name: item.productName || `Product ${idx + 1}`,
             hsn: item.hsn,
             qty: item.quantity,
             mrp: item.mrp,
@@ -1289,7 +1293,7 @@ export function NewQuotationPage() {
             discountValue: item.discountValue,
             discountAmount: item.discountAmount,
             discountPercent: item.discountPercent,
-            rate: item.offerPrice,
+            rate: item.offerPrice ?? item.mrp,
             gstRate: item.gstRate,
             taxableAmount: item.taxableAmount,
             taxAmount: item.taxAmount,

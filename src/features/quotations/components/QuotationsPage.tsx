@@ -93,11 +93,12 @@ export function QuotationsPage() {
       ]);
 
       const extractOptionRecords = (
-        res: MasterOptionItem[] | { data?: MasterOptionItem[] } | unknown
+        res: MasterOptionItem[] | { data?: MasterOptionItem[] } | null | undefined
       ): MasterOptionItem[] => {
-        if (Array.isArray(res)) return res as MasterOptionItem[];
-        if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data?: unknown }).data)) {
-          return (res as { data: MasterOptionItem[] }).data;
+        if (!res) return [];
+        if (Array.isArray(res)) return res;
+        if ("data" in res && Array.isArray(res.data)) {
+          return res.data;
         }
         return [];
       };
@@ -203,6 +204,13 @@ export function QuotationsPage() {
         setQuotationsList(items);
         setTotalElements(res.totalElements ?? items.length);
         setTotalPages(res.totalPages && res.totalPages > 0 ? res.totalPages : 1);
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem("quotations_list", JSON.stringify(items));
+          } catch {
+            // ignore storage errors
+          }
+        }
       } else {
         console.warn("[QuotationsPage] listQuotations error:", listResult.reason);
       }

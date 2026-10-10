@@ -32,6 +32,7 @@ import {
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
   Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown, Sparkles,
+  ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
 
@@ -87,13 +88,7 @@ const groups: MasterGroup[] = [
         ])
       },
       {
-        key: "role", name: "Employee Role Master", description: "Functional roles used for RBAC", icon: UserCog, kind: "employeeRole", rows: mk("ROL", [
-          ["Administrator", "Full system access", "#EF4444"],
-          ["Branch Manager", "Manages one branch end-to-end", "#3B82F6"],
-          ["Sales Executive", "Leads, quotations, orders", "#10B981"],
-          ["Service Technician", "Assigned service calls only", "#F59E0B"],
-          ["Accounts", "Invoicing, payments, GST", "#8B5CF6"],
-        ])
+        key: "role", name: "Employee Role Master", description: "Functional roles used for RBAC", icon: UserCog, kind: "employeeRole", rows: []
       },
       {
         key: "color-master", name: "Color Master", description: "Standard product and spare colors", icon: Palette, kind: "color", rows: mk("CLR", [
@@ -870,7 +865,7 @@ export function MastersPage() {
                   <LayoutGrid className="h-4 w-4" />
                 </Button>
               </div>
-              {active.kind !== "barcode" && (
+              {active.kind !== "barcode" && active.kind !== "employeeRole" && (
                 <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
                   <Upload className="h-4 w-4" />Import
                 </Button>
@@ -879,11 +874,11 @@ export function MastersPage() {
                 <Button variant="outline" size="sm" onClick={() => setBulkDesignerOpen(true)}>
                   <Download className="h-4 w-4" />Bulk Download
                 </Button>
-              ) : (
+              ) : active.kind !== "employeeRole" ? (
                 <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
                   <Download className="h-4 w-4" />Download Template
                 </Button>
-              )}
+              ) : null}
             </div>
           )}
 
@@ -1268,8 +1263,12 @@ function MasterTable({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <th className="px-3 py-2.5 font-medium">Code</th>
-              <th className="px-3 py-2.5 font-medium">{master.key === "location" ? "Zone" : isProductish ? "Product" : "Name"}</th>
+              {master.kind !== "employeeRole" && (
+                <th className="px-3 py-2.5 font-medium">Code</th>
+              )}
+              <th className="px-3 py-2.5 font-medium">
+                {master.key === "location" ? "Zone" : isProductish ? "Product" : master.kind === "employeeRole" ? "Role Name" : "Name"}
+              </th>
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium">Category / Brand</th>}
               {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium">Brand</th>}
               {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">MRP / Sell</th>}
@@ -1338,7 +1337,11 @@ function MasterTable({
               <tr><td colSpan={12} className="p-10 text-center text-muted-foreground">No entries found</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40 transition-colors">
-                <td className="px-3 py-3"><span className="font-mono text-xs font-semibold">{renderSafe(r.code)}</span></td>
+                {master.kind !== "employeeRole" && (
+                  <td className="px-3 py-3">
+                    <span className="font-mono text-xs font-semibold">{renderSafe(r.code)}</span>
+                  </td>
+                )}
                 <td className="px-3 py-3">
                   <div className="flex items-center gap-2.5">
                     {isProductish ? (
@@ -1350,6 +1353,17 @@ function MasterTable({
                       <div className="flex items-center gap-1.5">
                         <span className="font-medium truncate">{renderSafe(r.name)}</span>
                         {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
+                        {master.kind === "employeeRole" && (
+                          r.meta?.isSystem ? (
+                            <Badge variant="secondary" className="h-4 px-1.5 text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                              SYSTEM
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-medium text-muted-foreground">
+                              CUSTOM
+                            </Badge>
+                          )
+                        )}
                       </div>
                       {isProductish && r.meta?.sku && (
                         <div className="text-[11px] text-muted-foreground font-mono">{renderSafe(r.meta.sku)}</div>
@@ -1489,7 +1503,9 @@ function MasterTable({
                     <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onView(r)} aria-label="View" title="View Details"><Eye className="h-3.5 w-3.5" /></Button>
                     {master.kind !== "tax" && (
                       <>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)} aria-label="Edit" title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+                        {!(master.kind === "employeeRole" && Boolean(r.meta?.isSystem)) && (
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)} aria-label="Edit" title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+                        )}
                         {master.kind === "barcode" && (
                           <>
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-primary hover:text-primary" onClick={() => onDesign?.(r)} title="Print Barcode"><Printer className="h-3.5 w-3.5" /></Button>
@@ -1581,7 +1597,9 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                   <div className="font-semibold truncate">{renderSafe(r.name)}</div>
                   {r.isDefault && <Star className="h-3.5 w-3.5 fill-warning text-warning" />}
                 </div>
-                <div className="font-mono text-[11px] text-muted-foreground">{renderSafe(r.code)}</div>
+                {master.kind !== "employeeRole" && r.code && (
+                  <div className="font-mono text-[11px] text-muted-foreground">{renderSafe(r.code)}</div>
+                )}
               </div>
               {!isProductish && <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{renderSafe(r.status, "Active")}</StatusBadge>}
             </div>
@@ -1692,7 +1710,9 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                 <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onView(r)}><Eye className="h-3.5 w-3.5" />View</Button>
                 {master.kind !== "tax" && (
                   <>
-                    <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onEdit(r)}><Pencil className="h-3.5 w-3.5" /></Button>
+                    {!(master.kind === "employeeRole" && Boolean(r.meta?.isSystem)) && (
+                      <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onEdit(r)}><Pencil className="h-3.5 w-3.5" /></Button>
+                    )}
                     {master.kind === "barcode" && (
                       <>
                         <Button variant="ghost" size="sm" className="h-7 px-2 text-primary" onClick={() => onDesign?.(r)}><Printer className="h-3.5 w-3.5" />Print</Button>
@@ -1833,7 +1853,7 @@ function MasterViewSheet({
             <button onClick={onClose} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-4 w-4" /> Back to {shortName(master)}
             </button>
-            {master.kind !== "tax" && (
+            {master.kind !== "tax" && !(master.kind === "employeeRole" && Boolean(row?.meta?.isSystem)) && (
               <div className="flex items-center gap-2">
                 <Button size="sm" onClick={() => { onEdit(row); }}><Pencil className="h-4 w-4" />Edit</Button>
               </div>
@@ -1859,10 +1879,12 @@ function MasterViewSheet({
                 {row.isDefault && <Badge variant="secondary" className="text-[10px]">DEFAULT</Badge>}
                 <StatusBadge tone={row.status === "Active" ? "success" : "muted"}>{row.status || "Active"}</StatusBadge>
               </div>
-              <div className="mt-1 font-mono text-xs text-muted-foreground">
-                {renderSafe(row.code)}
-                {master.kind !== "productCategory" && master.kind !== "product" && master.kind !== "sparePart" && master.key !== "disc-type" && row.order !== undefined && ` · Order ${row.order}`}
-              </div>
+              {master.kind !== "employeeRole" && (
+                <div className="mt-1 font-mono text-xs text-muted-foreground">
+                  {renderSafe(row.code)}
+                  {master.kind !== "productCategory" && master.kind !== "product" && master.kind !== "sparePart" && master.key !== "disc-type" && row.order !== undefined && ` · Order ${row.order}`}
+                </div>
+              )}
               {row.description && <p className="mt-1.5 text-sm text-muted-foreground">{renderSafe(row.description)}</p>}
             </div>
           </div>
@@ -2220,13 +2242,30 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       case "leadStatus":
       case "brand":
       case "uom":
-      case "employeeRole":
       case "skill":
       case "warrantyType":
       case "stockAdjustmentReason":
       case "expenseCategory":
       case "color":
         return base;
+      case "employeeRole":
+        return [
+          ["Role Name", r.name || "—"],
+          ["Description", r.description || "—"],
+          [
+            "Role Type",
+            r.meta?.isSystem ? (
+              <Badge variant="secondary" className="h-5 text-[11px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                System Role (Built-in)
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="h-5 text-[11px] font-medium text-muted-foreground">
+                Custom Role
+              </Badge>
+            ),
+          ],
+          ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
+        ];
       case "leadSource":
         return [
           ...base,
@@ -2458,9 +2497,17 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
-              <Button onClick={handleSave} disabled={submitting} className="gap-1.5 font-semibold">
+              <Button
+                onClick={handleSave}
+                disabled={submitting || (master.kind === "employeeRole" && isEdit && Boolean(row?.meta?.isSystem))}
+                className="gap-1.5 font-semibold"
+              >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                {isEdit ? "Save changes" : `Create ${shortName(master)}`}
+                {isEdit
+                  ? master.kind === "employeeRole" && row?.meta?.isSystem
+                    ? "System Role (Protected)"
+                    : "Save changes"
+                  : `Create ${shortName(master)}`}
               </Button>
             </div>
           </div>
@@ -2539,6 +2586,8 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
                 <ServiceTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
               ) : master.kind === "leadSource" ? (
                 <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} />
+              ) : master.kind === "employeeRole" ? (
+                <RoleForm row={row} formData={formData} updateField={updateField} />
               ) : (
                 <GenericBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
               )}
@@ -2589,6 +2638,61 @@ function ToggleRow({
         onCheckedChange={onCheckedChange}
       />
     </div>
+  );
+}
+
+function RoleForm({
+  row,
+  formData,
+  updateField,
+}: {
+  row?: MasterRow;
+  formData: MasterFormData;
+  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
+}) {
+  const isSystem = Boolean(row?.meta?.isSystem);
+
+  return (
+    <Section title="Role Details" hint="Configure functional employee role for access control (RBAC)">
+      {isSystem && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+          <div className="space-y-0.5">
+            <span className="font-semibold">System Role (Protected)</span>
+            <p className="text-amber-700/90 dark:text-amber-400/90 leading-relaxed">
+              This is a built-in system role seeded at organization creation. System roles are permanent and cannot be modified or deleted via the API.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <Field label="Role Name" required>
+        <Input
+          placeholder="e.g. Sales Executive, Branch Manager, Service Technician"
+          value={formData.name}
+          disabled={isSystem}
+          onChange={(e) => updateField("name", e.target.value)}
+          maxLength={100}
+        />
+      </Field>
+
+      <Field label="Description">
+        <Textarea
+          rows={3}
+          placeholder="Describe role responsibilities, scope, and system access level"
+          value={formData.description}
+          disabled={isSystem}
+          onChange={(e) => updateField("description", e.target.value)}
+        />
+      </Field>
+
+      <ToggleRow
+        label="Active Status"
+        hint="Active roles can be assigned to users and employees"
+        checked={formData.status === "Active"}
+        onCheckedChange={(checked) => !isSystem && updateField("status", checked ? "Active" : "Inactive")}
+      />
+    </Section>
   );
 }
 
