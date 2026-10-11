@@ -45,10 +45,33 @@ import {
   Trash2,
   RotateCcw,
   Edit3,
+  PhoneCall,
+  Mail,
+  Pencil,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+interface OfficeStaffOption {
+  id: string;
+  name: string;
+  designation?: string;
+  email?: string;
+  phone?: string;
+  branch?: string;
+  status?: string;
+  joinedOn?: string;
+  joinedDate?: string;
+  staffType?: string;
+}
 
+interface UserListStorageItem {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  branch: string;
+  status: UserRecord["status"];
+}
 
 interface UserRecord {
   id: string;
@@ -231,7 +254,7 @@ function StatBlock({
   label: string;
   value: string;
   hint: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   tone?: "primary" | "success" | "warning" | "info" | "destructive";
 }) {
   const iconTones = {
@@ -260,7 +283,7 @@ function StatBlock({
 }
 
 export function UserDetailPage() {
-  const params = useParams({ strict: false }) as any;
+  const params = useParams({ strict: false }) as { id?: string } | undefined;
   const id = params?.id || "";
   const router = useRouter();
 
@@ -316,7 +339,7 @@ export function UserDetailPage() {
   const [formSalaryFuelRate, setFormSalaryFuelRate] = useState(0);
   const [selectedStaffId, setSelectedStaffId] = useState("");
 
-  const officeStaffMembers = useMemo(() => {
+  const officeStaffMembers: OfficeStaffOption[] = useMemo(() => {
     if (typeof window === "undefined") return [];
     const saved = localStorage.getItem("staff_list_data");
     if (!saved) return [
@@ -325,19 +348,19 @@ export function UserDetailPage() {
       { id: "STF-103", name: "Meera Nair", designation: "Operations Lead", email: "meera.n@service360.in" }
     ];
     try {
-      const rows = JSON.parse(saved);
-      return rows.filter((r: any) => {
+      const rows = JSON.parse(saved) as OfficeStaffOption[];
+      return rows.filter((r) => {
         const isField = r.designation === "Field Service Agent" || r.staffType === "Field Agent";
         return !isField;
       });
-    } catch (e) {
+    } catch {
       return [];
     }
   }, []);
 
   const handleStaffSelect = (staffId: string) => {
     setSelectedStaffId(staffId);
-    const sObj = officeStaffMembers.find((s: any) => s.id === staffId);
+    const sObj = officeStaffMembers.find((s) => s.id === staffId);
     if (sObj) {
       setFormName(sObj.name);
       setFormEmail(sObj.email || "");
@@ -376,7 +399,7 @@ export function UserDetailPage() {
     }
   };
   const handleStartEdit = () => {
-    const matchingStaff = officeStaffMembers.find((s: any) => s.name === staff.name || s.email === staff.email);
+    const matchingStaff = officeStaffMembers.find((s) => s.name === staff.name || s.email === staff.email);
     setSelectedStaffId(matchingStaff?.id || "");
     setFormName(staff.name);
     setFormEmail(staff.email);
@@ -424,7 +447,7 @@ export function UserDetailPage() {
     const savedUsersStr = localStorage.getItem("service360_users");
     if (savedUsersStr) {
       try {
-        const usersList: any[] = JSON.parse(savedUsersStr);
+        const usersList: UserListStorageItem[] = JSON.parse(savedUsersStr);
         const updatedUsersList = usersList.map((u) => {
           if (u.id === id) {
             return {
@@ -449,9 +472,10 @@ export function UserDetailPage() {
   };
 
   const handleUpdateStatus = (newStatus: string) => {
+    const updatedStatus = newStatus as UserRecord["status"];
     const updated: UserRecord = {
       ...staff,
-      status: newStatus as any
+      status: updatedStatus
     };
     setStaff(updated);
     if (typeof window !== "undefined") {
@@ -459,8 +483,8 @@ export function UserDetailPage() {
       try {
         const savedUsers = localStorage.getItem("service360_users");
         if (savedUsers) {
-          const parsed = JSON.parse(savedUsers);
-          const updatedUsers = parsed.map((u: any) => u.id === id ? { ...u, status: newStatus } : u);
+          const parsed: UserListStorageItem[] = JSON.parse(savedUsers);
+          const updatedUsers = parsed.map((u) => u.id === id ? { ...u, status: updatedStatus } : u);
           localStorage.setItem("service360_users", JSON.stringify(updatedUsers));
         }
       } catch (err) {
@@ -666,64 +690,84 @@ export function UserDetailPage() {
   };
 
   return (
-    <AppShell
-      title={`User Profile — ${staff.name}`}
-      subtitle={`User ID: ${staff.id} | System Role: ${staff.role}`}
-      actions={
-        <Button size="sm" onClick={handleStartEdit} className="cursor-pointer gap-1">
-          <Edit3 className="h-4 w-4" />
-          Edit Profile
-        </Button>
-      }
-    >
-      <Link
-        to="/users"
-        className="inline-flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors mb-3 cursor-pointer"
-      >
-        <ChevronLeft className="h-4 w-4" /> Back to Users Registry
-      </Link>
-      {/* Header Profile Overview Card */}
-      <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-gradient-to-r from-card via-card to-muted/20">
-        <CardContent className="p-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-14 w-14 border-2 border-primary/20 shadow-sm">
-                <AvatarFallback className="bg-primary/10 text-primary font-extrabold text-xl">
-                  {staff.name.substring(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold text-foreground">{staff.name}</h1>
-                  <Select value={staff.status} onValueChange={handleUpdateStatus}>
-                    <SelectTrigger className="h-7 w-[105px] cursor-pointer text-xs border-slate-200 bg-slate-50 font-semibold px-2">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Active">Active</SelectItem>
-                      <SelectItem value="Pending">Pending</SelectItem>
-                      <SelectItem value="Suspended">Suspended</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-3">
-                  <span className="flex items-center gap-1">
-                    <Briefcase className="h-3.5 w-3.5 text-primary" /> {staff.designation}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Shield className="h-3.5 w-3.5 text-primary" /> {staff.role}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-primary" /> Branch: {staff.branch}
-                  </span>
-                </div>
-                <div className="text-xs text-muted-foreground/80 mt-1 flex flex-wrap items-center gap-3">
-                  <span>Joined: <span className="font-semibold text-foreground">{staff.joinedDate}</span></span>
-                  <span>Contact: <span className="font-semibold text-foreground">+91 {staff.phone}</span></span>
-                  <span>Email: <span className="font-semibold text-foreground">{staff.email}</span></span>
-                </div>
-              </div>
+    <AppShell>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/users"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Back to users & roles
+        </Link>
+      </div>
+
+      {/* hero */}
+      <Card className="mb-4 border-border/70 shadow-[var(--shadow-elegant)]">
+        <CardContent className="flex flex-col sm:flex-row items-center gap-4 p-5 text-center sm:text-left">
+          <Avatar className="h-16 w-16 shrink-0">
+            <AvatarFallback className="bg-primary/10 text-lg font-bold text-primary">
+              {staff.name
+                .split(" ")
+                .map((n) => n[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1 w-full">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <h2 className="text-xl font-bold tracking-tight text-foreground">{staff.name}</h2>
+              <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 bg-slate-50 border-slate-300 dark:bg-slate-900 font-bold">
+                {staff.id}
+              </Badge>
+              <StatusBadge tone="primary">
+                {staff.role}
+              </StatusBadge>
+              <Select value={staff.status} onValueChange={handleUpdateStatus}>
+                <SelectTrigger className="h-7 w-[105px] cursor-pointer text-xs border-slate-200 bg-slate-50 font-semibold px-2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Active">Active</SelectItem>
+                  <SelectItem value="Pending">Pending</SelectItem>
+                  <SelectItem value="Suspended">Suspended</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
+            <div className="mt-1 text-sm text-muted-foreground">
+              {staff.designation} · {staff.role} · {staff.id}
+            </div>
+            <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-4 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <PhoneCall className="h-3.5 w-3.5 text-primary" />
+                +91 {staff.phone}
+              </span>
+              {staff.email && (
+                <span className="inline-flex items-center gap-1">
+                  <Mail className="h-3.5 w-3.5 text-primary" />
+                  {staff.email}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 text-primary" />
+                Branch: {staff.branch}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5 text-primary" />
+                Joined: {staff.joinedDate}
+              </span>
+            </div>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleStartEdit}
+              className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit Profile
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -920,9 +964,9 @@ export function UserDetailPage() {
               <SelectValue placeholder="Choose Staff Member" />
             </SelectTrigger>
             <SelectContent>
-              {officeStaffMembers.map((staff: any) => (
-                <SelectItem key={staff.id} value={staff.id}>
-                  {staff.name} ({staff.designation})
+              {officeStaffMembers.map((staffOption) => (
+                <SelectItem key={staffOption.id} value={staffOption.id}>
+                  {staffOption.name} ({staffOption.designation})
                 </SelectItem>
               ))}
             </SelectContent>
@@ -987,7 +1031,7 @@ export function UserDetailPage() {
             <Input type="date" value={formJoinedDate} onChange={e => setFormJoinedDate(e.target.value)} />
           </Field>
           <Field label="Account Status" required>
-            <Select value={formStatus} onValueChange={(v: any) => setFormStatus(v)}>
+            <Select value={formStatus} onValueChange={(v: UserRecord["status"]) => setFormStatus(v)}>
               <SelectTrigger>
                 <SelectValue placeholder="Select Status" />
               </SelectTrigger>
