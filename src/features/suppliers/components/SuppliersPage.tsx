@@ -1,124 +1,43 @@
 import { useRouter } from "@tanstack/react-router";
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
-import { Field, StatusBadge, type StatusTone } from "@/components/data-primitives";
-import { DataTable, EntityCell, IdCell, ActionCell, FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import {
-  Warehouse,
   Plus,
   Search,
-  Mail,
   Phone,
   MapPin,
   Eye,
   List,
   LayoutGrid,
   Building2,
-  CheckCircle2,
   Clock,
-  TrendingUp,
   FileText,
-  BadgeCheck,
   ChevronLeft,
   ChevronRight,
   Edit3,
+  Loader2,
+  RefreshCw,
+  Mail,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { checkAccess } from "@/lib/permissions";
 import { SupplierFormDrawer } from "./SupplierFormDrawer";
 import { suppliersService } from "../services/suppliers.service";
+import {
+  type SupplierRecord,
+  type SupplierType,
+  SUPPLIER_TYPES,
+} from "@/types/supplier.types";
 
-export interface SupplierRecord {
-  id: string;
-  name: string;
-  contact: string;
-  phone: string;
-  email: string;
-  city: string;
-  gst?: string;
-  address?: string;
-  category?: string;
-  activeOrders: number;
-  rating?: number;
-  paymentTerms?: string;
-  vendorType?: string;
-}
-
-export const initialSuppliers: SupplierRecord[] = [
-  {
-    id: "SPL-001",
-    name: "Kent RO Systems Ltd.",
-    contact: "Anil Kumar",
-    phone: "9845012345",
-    email: "contact@kent.co.in",
-    city: "Noida",
-    gst: "07AAACK1234F1Z5",
-    address: "Plot 3, Sector 59, Noida, UP",
-    category: "Water Purification Systems",
-    activeOrders: 1,
-    rating: 4.8,
-  },
-  {
-    id: "SPL-002",
-    name: "Luminous Power Technologies",
-    contact: "Rajesh Shah",
-    phone: "9876543211",
-    email: "supply@luminous.com",
-    city: "Gurugram",
-    gst: "06AAACL5678G2Z1",
-    address: "C-8, Phase 2, Udyog Vihar, Gurugram, HR",
-    category: "Solar & Electrical Spares",
-    activeOrders: 1,
-    rating: 4.6,
-  },
-  {
-    id: "SPL-003",
-    name: "Daikin Airconditioning India",
-    contact: "Monica Sen",
-    phone: "9876543212",
-    email: "parts@daikin.in",
-    city: "Neemrana",
-    gst: "08AAACD9012H3Z7",
-    address: "Plot 24, Japanese Zone, Neemrana, RJ",
-    category: "HVAC & Air Conditioning",
-    activeOrders: 0,
-    rating: 4.9,
-  },
-  {
-    id: "SPL-004",
-    name: "Hikvision Security India",
-    contact: "Vikram Dev",
-    phone: "9876543213",
-    email: "b2b@hikvision.in",
-    city: "Mumbai",
-    gst: "27AAACH3456J4Z3",
-    address: "Mindspace, Building 4, Thane, MH",
-    category: "CCTV & Security Systems",
-    activeOrders: 0,
-    rating: 4.5,
-  },
-  {
-    id: "SPL-005",
-    name: "Blue Star Ltd.",
-    contact: "Sanjay Dutt",
-    phone: "9876543214",
-    email: "procurement@bluestar.in",
-    city: "Pune",
-    gst: "27AAACB7890K5Z9",
-    address: "Kasturi Tower, SB Road, Pune, MH",
-    category: "HVAC & Commercial Coolers",
-    activeOrders: 1,
-    rating: 4.7,
-  },
-];
+export type { SupplierRecord };
 
 function StatBlock({
   label,
@@ -160,27 +79,21 @@ function StatBlock({
 export function SuppliersPage() {
   const router = useRouter();
 
-  const [suppliers, setSuppliers] = useState<SupplierRecord[]>(() => {
-    if (typeof window === "undefined") return initialSuppliers;
-    const saved = localStorage.getItem("service360_suppliers");
-    return saved ? JSON.parse(saved) : initialSuppliers;
-  });
+  // Live supplier state from GET /api/masters/suppliers
+  const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("service360_suppliers", JSON.stringify(suppliers));
-    }
-  }, [suppliers]);
-
+  // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
-  const [cityFilter, setCityFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [supplierTypeFilter, setSupplierTypeFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<"card" | "table">("card");
 
-  const activeFilterCount = (cityFilter !== "all" ? 1 : 0) + (categoryFilter !== "all" ? 1 : 0);
-
-  // Pagination for Table view
+  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -188,118 +101,112 @@ export function SuppliersPage() {
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [selectedSupplierForEdit, setSelectedSupplierForEdit] = useState<SupplierRecord | null>(null);
 
-  const nextSupplierCode = useMemo(() => {
-    return `SPL-${String(suppliers.length + 1).padStart(3, "0")}`;
-  }, [suppliers.length]);
+  const activeFilterCount =
+    (supplierTypeFilter !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0);
 
-  const handleSaveSupplier = (data: Partial<SupplierRecord>) => {
-    const isEdit = Boolean(data.id && suppliers.some((s) => s.id === data.id));
-    const finalId = data.id || nextSupplierCode;
+  // Fetch live suppliers from GET /api/masters/suppliers
+  const fetchSuppliers = useCallback(async (isRefresh = false) => {
+    try {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-    const record: SupplierRecord = {
-      id: finalId,
-      name: (data.name || "").trim(),
-      contact: (data.contact || "").trim() || "N/A",
-      phone: (data.phone || "").trim(),
-      email: (data.email || "").trim() || "N/A",
-      city: (data.city || "").trim() || "Bengaluru",
-      gst: (data.gst || "").trim().toUpperCase() || "N/A",
-      address: (data.address || "").trim(),
-      category: (data.category || "").trim() || "General",
-      activeOrders: data.activeOrders ?? 0,
-      rating: data.rating ?? 5.0,
-      paymentTerms: data.paymentTerms || "Net 30 Days",
-      vendorType: data.vendorType || "Wholesaler / Distributor",
-    };
+      const res = await suppliersService.list({
+        page: currentPage,
+        limit: pageSize,
+        search: searchQuery.trim() || undefined,
+        isActive: statusFilter === "all" ? undefined : statusFilter === "active",
+      });
 
-    if (isEdit) {
-      setSuppliers((prev) => prev.map((s) => (s.id === finalId ? record : s)));
-      suppliersService.update(finalId, record);
-      toast.success(`Supplier "${record.name}" updated successfully!`);
-    } else {
-      setSuppliers((prev) => [record, ...prev]);
-      suppliersService.create(record);
-      toast.success(`Supplier vendor "${record.name}" registered successfully!`);
+      setSuppliers(res.data);
+      setTotalElements(res.totalElements);
+      setTotalPages(Math.max(1, res.totalPages));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to load suppliers from server";
+      toast.error(msg);
+      console.error("[SuppliersPage] Error fetching suppliers:", err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
+  }, [currentPage, pageSize, searchQuery, statusFilter]);
 
-    setIsAddDrawerOpen(false);
-    setSelectedSupplierForEdit(null);
-  };
+  // Load suppliers on query/filter changes
+  useEffect(() => {
+    fetchSuppliers();
+  }, [fetchSuppliers]);
 
-  // Distinct cities and categories
-  const cities = useMemo(() => Array.from(new Set(suppliers.map((s) => s.city).filter(Boolean))) as string[], [suppliers]);
-  const categories = useMemo(() => Array.from(new Set(suppliers.map((s) => s.category).filter(Boolean))) as string[], [suppliers]);
-
-  // Filtered Suppliers
+  // Client-side supplier type filter if backend doesn't filter by type
   const filteredSuppliers = useMemo(() => {
-    return suppliers.filter((s) => {
-      const matchSearch =
-        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.contact.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.id.toLowerCase().includes(searchQuery.toLowerCase());
+    if (supplierTypeFilter === "all") return suppliers;
+    return suppliers.filter(
+      (s) => (s.supplierType || s.vendorType) === supplierTypeFilter
+    );
+  }, [suppliers, supplierTypeFilter]);
 
-      const matchCity = cityFilter === "all" || s.city === cityFilter;
-      const matchCat = categoryFilter === "all" || s.category === categoryFilter;
-
-      return matchSearch && matchCity && matchCat;
-    });
-  }, [suppliers, searchQuery, cityFilter, categoryFilter]);
-
-  const totalItems = filteredSuppliers.length;
-  const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const activePage = Math.min(currentPage, totalPages);
-  const startIndex = (activePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedSuppliers = filteredSuppliers.slice(startIndex, endIndex);
-
-  // KPIs
+  // KPIs dynamically computed from live list
   const kpis = useMemo(() => {
     return {
-      totalCount: suppliers.length,
-      activeOrdersCount: suppliers.reduce((sum, s) => sum + (s.activeOrders > 0 ? 1 : 0), 0),
-      totalPendingOrders: suppliers.reduce((sum, s) => sum + s.activeOrders, 0),
+      totalCount: totalElements || suppliers.length,
+      activeCount: suppliers.filter((s) => s.isActive).length,
+      defaultCount: suppliers.filter((s) => s.isDefault).length,
     };
-  }, [suppliers]);
+  }, [suppliers, totalElements]);
 
   return (
     <AppShell
       title="Supplier Directory"
-      subtitle="Manage vendor relationships, contacts, procurement accounts, and ledger histories."
+      subtitle="Manage vendor relationships, contacts, procurement accounts, and master supplier records."
       actions={
-        <Button
-          size="sm"
-          className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
-          onClick={() => {
-            setSelectedSupplierForEdit(null);
-            setIsAddDrawerOpen(true);
-          }}
-        >
-          <Plus className="h-4 w-4" />
-          Add New Supplier
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => fetchSuppliers(true)}
+            disabled={refreshing || loading}
+            className="gap-1.5 text-xs cursor-pointer h-9"
+            title="Refresh supplier list from server"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", (refreshing || loading) && "animate-spin text-primary")} />
+            <span>Refresh</span>
+          </Button>
+
+          <Button
+            size="sm"
+            className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs h-9"
+            onClick={() => {
+              setSelectedSupplierForEdit(null);
+              setIsAddDrawerOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Add New Supplier
+          </Button>
+        </div>
       }
     >
       {/* Stat Block Summaries */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatBlock
-          label="Registered Vendors"
+          label="Registered Suppliers"
           value={String(kpis.totalCount)}
-          hint="Active wholesale suppliers"
+          hint="Vendors in master catalog"
           icon={Building2}
           tone="primary"
         />
         <StatBlock
-          label="Vendors with Pending Orders"
-          value={String(kpis.activeOrdersCount)}
-          hint="Vendors awaiting fulfillment"
+          label="Active Suppliers"
+          value={String(kpis.activeCount)}
+          hint="Available for purchase orders"
           icon={Clock}
           tone="warning"
         />
         <StatBlock
-          label="Active Purchase Orders"
-          value={String(kpis.totalPendingOrders)}
-          hint="POs currently in fulfillment"
+          label="Default Vendors"
+          value={String(kpis.defaultCount)}
+          hint="Primary vendors for materials"
           icon={FileText}
           tone="info"
         />
@@ -317,7 +224,7 @@ export function SuppliersPage() {
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                placeholder="Search vendor name, contact person or city..."
+                placeholder="Search supplier name, contact person or phone..."
                 className="h-10 border-border/70 pl-9 text-xs bg-background"
               />
             </div>
@@ -355,100 +262,150 @@ export function SuppliersPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           onReset={() => {
-            setCityFilter("all");
-            setCategoryFilter("all");
+            setSupplierTypeFilter("all");
+            setStatusFilter("all");
             setCurrentPage(1);
           }}
           cols={2}
         >
-          <FilterField label="City">
-            <Select value={cityFilter} onValueChange={(v) => { setCityFilter(v); setCurrentPage(1); }}>
+          <FilterField label="Supplier Type">
+            <Select
+              value={supplierTypeFilter}
+              onValueChange={(v) => {
+                setSupplierTypeFilter(v);
+                setCurrentPage(1);
+              }}
+            >
               <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
-                <SelectValue placeholder="All Cities" />
+                <SelectValue placeholder="All Supplier Types" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Cities</SelectItem>
-                {cities.map((c) => (
-                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                <SelectItem value="all">All Supplier Types</SelectItem>
+                {SUPPLIER_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {type}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </FilterField>
 
-          <FilterField label="Category">
-            <Select value={categoryFilter} onValueChange={(v) => { setCategoryFilter(v); setCurrentPage(1); }}>
+          <FilterField label="Status">
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => {
+                setStatusFilter(v as "all" | "active" | "inactive");
+                setCurrentPage(1);
+              }}
+            >
               <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
-                <SelectValue placeholder="All Categories" />
+                <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Categories</SelectItem>
-                {categories.map((cat) => (
-                  <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                ))}
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="active">Active Only</SelectItem>
+                <SelectItem value="inactive">Inactive Only</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
         </FilterExpandablePanel>
       </div>
 
+      {/* Loading Indicator */}
+      {loading && (
+        <div className="mt-8 flex flex-col items-center justify-center p-12 text-center text-muted-foreground border rounded-xl bg-card">
+          <Loader2 className="h-8 w-8 animate-spin text-primary mb-2" />
+          <p className="text-sm font-medium">Loading suppliers from live API...</p>
+        </div>
+      )}
+
       {/* CARD VIEW */}
-      {viewMode === "card" && (
+      {!loading && viewMode === "card" && (
         <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredSuppliers.map((sup) => (
             <Card
               key={sup.id}
-              className="overflow-hidden border border-border/70 hover:border-primary/40 transition shadow-[var(--shadow-elegant)] hover:shadow-md cursor-pointer bg-card"
+              className="overflow-hidden border border-border/70 hover:border-primary/40 transition shadow-[var(--shadow-elegant)] hover:shadow-md cursor-pointer bg-card flex flex-col justify-between"
               onClick={() => router.navigate({ to: `/suppliers/${sup.id}` })}
             >
-              <CardHeader className="bg-muted/40 p-4 border-b border-border/50">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-10 w-10 border border-primary/20">
-                      <AvatarFallback className="bg-primary/10 text-primary font-bold text-sm">
-                        {sup.name.substring(0, 2).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <CardTitle className="text-sm font-bold text-foreground">{sup.name}</CardTitle>
-                      <CardDescription className="text-[10px] font-bold tracking-wider text-primary uppercase mt-0.5">
-                        {sup.id}
-                      </CardDescription>
+              <div>
+                <CardHeader className="bg-muted/40 p-4 border-b border-border/50">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-10 w-10 border border-primary/20">
+                        <AvatarFallback className="bg-primary/10 text-primary font-bold text-sm">
+                          {sup.name.substring(0, 2).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <CardTitle className="text-sm font-bold text-foreground">{sup.name}</CardTitle>
+                        <CardDescription className="text-[10px] font-bold tracking-wider text-primary uppercase mt-0.5">
+                          {sup.code || sup.id}
+                        </CardDescription>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {sup.isDefault && (
+                        <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/30 font-semibold px-1.5 py-0.5">
+                          Default
+                        </Badge>
+                      )}
+                      <Badge
+                        variant="secondary"
+                        className={cn(
+                          "text-[10px] font-bold px-2 py-0.5 border",
+                          sup.isActive
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                            : "bg-muted text-muted-foreground border-border"
+                        )}
+                      >
+                        {sup.isActive ? "Active" : "Inactive"}
+                      </Badge>
                     </div>
                   </div>
-                  {sup.activeOrders > 0 && (
-                    <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold px-2 py-0.5">
-                      {sup.activeOrders} Active PO
-                    </Badge>
+                </CardHeader>
+                <CardContent className="p-4 space-y-3">
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">
+                        Contact Person
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        {sup.contactPerson || sup.contact || "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">
+                        Type
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        {sup.supplierType || sup.vendorType || "Distributor"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {sup.address && (
+                    <div className="text-xs text-muted-foreground bg-muted/20 p-2 rounded border border-border/40 flex items-start gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                      <span className="truncate">{sup.address}</span>
+                    </div>
                   )}
-                </div>
-              </CardHeader>
-              <CardContent className="p-4 space-y-3">
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Contact Person</span>
-                    <span className="font-semibold text-foreground">{sup.contact}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Location City</span>
-                    <span className="font-semibold text-foreground flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                      {sup.city}
-                    </span>
-                  </div>
-                </div>
 
-                {sup.category && (
-                  <div className="text-xs text-muted-foreground bg-muted/20 p-2 rounded border border-border/40">
-                    <span className="font-semibold text-foreground">Category: </span>
-                    {sup.category}
-                  </div>
-                )}
+                  {sup.gstin && sup.gstin !== "—" && (
+                    <div className="text-[11px] font-mono text-muted-foreground">
+                      <span className="font-medium text-foreground">GSTIN: </span>
+                      {sup.gstin}
+                    </div>
+                  )}
+                </CardContent>
+              </div>
 
+              <div className="p-4 pt-0">
                 <div className="pt-2 border-t border-border/50 space-y-1.5 text-xs text-muted-foreground">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Phone className="h-3.5 w-3.5 text-primary" />
-                      <span>+91 {sup.phone}</span>
+                      <span>{sup.phone ? `+91 ${sup.phone}` : "—"}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Button
@@ -475,19 +432,32 @@ export function SuppliersPage() {
                     </div>
                   </div>
                 </div>
-              </CardContent>
+              </div>
             </Card>
           ))}
+
           {filteredSuppliers.length === 0 && (
-            <div className="col-span-full p-12 text-center text-muted-foreground italic border rounded-xl bg-card">
-              No suppliers found matching your search.
+            <div className="col-span-full p-12 text-center text-muted-foreground border rounded-xl bg-card">
+              <Building2 className="h-10 w-10 text-muted-foreground/50 mx-auto mb-2" />
+              <p className="text-sm font-medium">No suppliers found matching your search.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSelectedSupplierForEdit(null);
+                  setIsAddDrawerOpen(true);
+                }}
+                className="mt-3 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" /> Add New Supplier
+              </Button>
             </div>
           )}
         </div>
       )}
 
       {/* TABLE VIEW */}
-      {viewMode === "table" && (
+      {!loading && viewMode === "table" && (
         <Card className="mt-4 overflow-hidden border border-border/70 rounded-xl bg-card shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -495,15 +465,15 @@ export function SuppliersPage() {
                 <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground font-medium tracking-wide">
                   <th className="px-4 py-3 font-medium">Supplier Name</th>
                   <th className="px-4 py-3 font-medium">Contact Person</th>
-                  <th className="px-4 py-3 font-medium">Location City</th>
-                  <th className="px-4 py-3 font-medium">Category</th>
+                  <th className="px-4 py-3 font-medium">Supplier Type</th>
                   <th className="px-4 py-3 font-medium">Phone</th>
-                  <th className="px-4 py-3 font-medium text-center">Active Orders</th>
+                  <th className="px-4 py-3 font-medium">GSTIN</th>
+                  <th className="px-4 py-3 font-medium text-center">Status</th>
                   <th className="px-4 py-3 font-medium text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedSuppliers.map((sup) => (
+                {filteredSuppliers.map((sup) => (
                   <tr
                     key={sup.id}
                     className="border-b last:border-0 hover:bg-muted/10 transition-colors cursor-pointer"
@@ -516,27 +486,41 @@ export function SuppliersPage() {
                         </AvatarFallback>
                       </Avatar>
                       <div>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-xs">{sup.name}</div>
-                        <div className="text-[10px] text-muted-foreground font-mono uppercase">{sup.id}</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-xs flex items-center gap-1.5">
+                          {sup.name}
+                          {sup.isDefault && (
+                            <Badge variant="outline" className="text-[9px] px-1 py-0 bg-primary/5 text-primary border-primary/20">
+                              Default
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground font-mono uppercase">{sup.code || sup.id}</div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">{sup.contact}</td>
                     <td className="px-4 py-3 text-muted-foreground text-xs">
-                      <div className="flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        {sup.city}
-                      </div>
+                      {sup.contactPerson || sup.contact || "—"}
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{sup.category || "—"}</td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">+91 {sup.phone}</td>
+                    <td className="px-4 py-3 text-muted-foreground text-xs">
+                      {sup.supplierType || sup.vendorType || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground text-xs">
+                      {sup.phone ? `+91 ${sup.phone}` : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground text-xs font-mono">
+                      {sup.gstin && sup.gstin !== "—" ? sup.gstin : "—"}
+                    </td>
                     <td className="px-4 py-3 text-center text-xs">
-                      {sup.activeOrders > 0 ? (
-                        <Badge variant="secondary" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold text-[10px] py-0.5">
-                          {sup.activeOrders} Active
-                        </Badge>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">—</span>
-                      )}
+                      <Badge
+                        variant="secondary"
+                        className={cn(
+                          "font-bold text-[10px] py-0.5 border",
+                          sup.isActive
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                            : "bg-muted text-muted-foreground border-border"
+                        )}
+                      >
+                        {sup.isActive ? "Active" : "Inactive"}
+                      </Badge>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
@@ -569,7 +553,7 @@ export function SuppliersPage() {
                     </td>
                   </tr>
                 ))}
-                {paginatedSuppliers.length === 0 && (
+                {filteredSuppliers.length === 0 && (
                   <tr>
                     <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
                       No suppliers found matching your filters.
@@ -591,75 +575,60 @@ export function SuppliersPage() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-                  <SelectValue placeholder={String(pageSize)} />
+                <SelectTrigger className="h-8 w-16 bg-background text-xs">
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="25">25</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
+                  {[5, 10, 20, 50].map((s) => (
+                    <SelectItem key={s} value={String(s)}>
+                      {s}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              <span>entries</span>
+              <span>per page</span>
+              <span className="ml-2 font-medium">
+                Total: {totalElements} {totalElements === 1 ? "supplier" : "suppliers"}
+              </span>
             </div>
 
-            <span>
-              Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
-            </span>
-
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={activePage === 1}
-                className="h-8 px-2"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Prev
-              </Button>
-
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <div className="flex items-center gap-2">
+              <span>
+                Page {currentPage} of {totalPages}
+              </span>
+              <div className="flex items-center gap-1">
                 <Button
-                  key={p}
-                  variant={p === activePage ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => setCurrentPage(p)}
-                  className={cn(
-                    "h-8 w-8 p-0",
-                    p === activePage && "bg-primary text-primary-foreground"
-                  )}
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage <= 1 || loading}
+                  className="h-8 w-8 cursor-pointer"
                 >
-                  {p}
+                  <ChevronLeft className="h-4 w-4" />
                 </Button>
-              ))}
-
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={activePage === totalPages}
-                className="h-8 px-2"
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage >= totalPages || loading}
+                  className="h-8 w-8 cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
           </div>
         </Card>
       )}
 
-      {/* Polished Master-Aligned Supplier Form Drawer */}
+      {/* Modular Supplier Form Drawer */}
       <SupplierFormDrawer
         open={isAddDrawerOpen}
-        onOpenChange={(open) => {
-          setIsAddDrawerOpen(open);
-          if (!open) setSelectedSupplierForEdit(null);
-        }}
-        onSave={handleSaveSupplier}
+        onOpenChange={setIsAddDrawerOpen}
         initialData={selectedSupplierForEdit}
-        nextSupplierCode={nextSupplierCode}
+        onSuccess={() => {
+          fetchSuppliers(true);
+        }}
       />
     </AppShell>
   );

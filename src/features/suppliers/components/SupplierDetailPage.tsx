@@ -1,7 +1,7 @@
-import { useRouter, useParams } from "@tanstack/react-router";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useRouter, useParams, Link } from "@tanstack/react-router";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
-import { AddDrawer, Field, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { Field, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,6 +12,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
+  ChevronLeft,
+  User,
   ArrowLeft,
   Building2,
   Phone,
@@ -36,89 +38,84 @@ import {
   Truck,
   Download,
   Calendar,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-export interface SupplierRecord {
-  id: string;
+import type { SupplierRecord } from "@/types/supplier.types";
+import { formatDisplayDate, formatDisplayDateTime, formatDateISO, toSafeDate } from "@/lib/date-utils";
+import { suppliersService } from "../services/suppliers.service";
+import { SupplierFormDrawer } from "./SupplierFormDrawer";
+
+export interface PurchaseOrderItem {
+  id?: string;
   name: string;
-  contact: string;
-  phone: string;
-  email: string;
-  city: string;
-  gst?: string;
-  address?: string;
-  category?: string;
-  activeOrders: number;
-  rating?: number;
+  sku?: string;
+  cost: number;
+  quantity?: number;
+  qty?: number;
+  tax?: number;
+  subtotal: number;
 }
 
-const initialSuppliers: SupplierRecord[] = [
-  { id: "SPL-001", name: "Kent RO Systems Ltd.", contact: "Anil Kumar", phone: "9845012345", email: "contact@kent.co.in", city: "Noida", activeOrders: 1 },
-  { id: "SPL-002", name: "Luminous Power Technologies", contact: "Rajesh Shah", phone: "9876543211", email: "supply@luminous.com", city: "Gurugram", activeOrders: 1 },
-  { id: "SPL-003", name: "Daikin Airconditioning India", contact: "Monica Sen", phone: "9876543212", email: "parts@daikin.in", city: "Neemrana", activeOrders: 0 },
-  { id: "SPL-004", name: "Hikvision Security India", contact: "Vikram Dev", phone: "9876543213", email: "b2b@hikvision.in", city: "Mumbai", activeOrders: 0 },
-  { id: "SPL-005", name: "Blue Star Ltd.", contact: "Sanjay Dutt", phone: "9876543214", email: "procurement@bluestar.in", city: "Pune", activeOrders: 1 }
-];
+export interface PurchaseOrderRecord {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  orderDate: string;
+  expectedDate?: string;
+  warehouse?: string;
+  items?: PurchaseOrderItem[];
+  subtotal?: number;
+  taxTotal?: number;
+  freight?: number;
+  grandTotal: number;
+  deliveryStatus: string;
+  paymentStatus: string;
+  totalPaid?: number;
+  notes?: string;
+}
 
+export interface SupplierDocumentItem {
+  name: string;
+  type: string;
+  date: string;
+  size: string;
+}
 
+export interface SupplierInternalNote {
+  id: string;
+  userName: string;
+  role: string;
+  date: string;
+  content: string;
+}
 
-const initialPurchaseOrders = [
-  {
-    id: "PO-2026-001",
-    supplierId: "SPL-001",
-    supplierName: "Kent RO Systems Ltd.",
-    orderDate: "2026-07-20",
-    expectedDate: "2026-07-26",
-    warehouse: "Bengaluru Main Warehouse",
-    items: [
-      { id: "ITM-001", name: "AquaPure RO Membrane 75GPD", sku: "SP-MEM-75", cost: 650, quantity: 50, tax: 18, subtotal: 32500 }
-    ],
-    subtotal: 32500,
-    taxTotal: 5850,
-    freight: 1200,
-    grandTotal: 39550,
-    deliveryStatus: "Received",
-    paymentStatus: "Paid",
-    notes: "Consignment delivered in good condition. All items allocated to stock."
-  },
-  {
-    id: "PO-2026-002",
-    supplierId: "SPL-002",
-    supplierName: "Luminous Power Technologies",
-    orderDate: "2026-07-25",
-    expectedDate: "2026-08-02",
-    warehouse: "Hyderabad Regional Hub",
-    items: [
-      { id: "ITM-002", name: "Solar Inverter 3kVA SineWave", sku: "PR-INV-3K", cost: 24500, quantity: 5, tax: 12, subtotal: 122500 },
-      { id: "ITM-007", name: "Lead Acid Tubular Battery 150Ah", sku: "PR-BAT-150", cost: 9800, quantity: 3, tax: 12, subtotal: 29400 }
-    ],
-    subtotal: 151900,
-    taxTotal: 18228,
-    freight: 4500,
-    grandTotal: 174628,
-    deliveryStatus: "Placed",
-    paymentStatus: "Partially Paid",
-    notes: "Initial advance payment of 40% cleared."
-  },
-  {
-    id: "PO-2026-003",
-    supplierId: "SPL-005",
-    supplierName: "Blue Star Ltd.",
-    orderDate: "2026-07-28",
-    expectedDate: "2026-08-05",
-    warehouse: "Chennai Regional Warehouse",
-    items: [
-      { id: "ITM-004", name: "Daikin Compressor 1.5TR R32", sku: "SP-COMP-15", cost: 8200, quantity: 10, tax: 18, subtotal: 82000 }
-    ],
-    subtotal: 82000,
-    taxTotal: 14760,
-    freight: 2500,
-    grandTotal: 99260,
-    deliveryStatus: "Draft",
-    paymentStatus: "Unpaid",
-    notes: "Awaiting final review before dispatch."
-  }
-];
+export interface SupplierPaymentRecord {
+  date: string;
+  mode: string;
+  ref: string;
+  amount: number;
+  status: string;
+}
+
+export interface SupplierLedgerRow {
+  date: string;
+  ref: string;
+  type: string;
+  debit: number;
+  credit: number;
+  runningBalance: number;
+  remarks: string;
+}
+
+export interface PurchasedProductItem {
+  name: string;
+  lastDate: string;
+  lastPrice: number;
+  totalQty: number;
+  totalPrice: number;
+  avgPrice: number;
+}
 
 function StatBlock({
   label,
@@ -130,7 +127,7 @@ function StatBlock({
   label: string;
   value: string;
   hint: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   tone?: "primary" | "success" | "warning" | "info" | "destructive";
 }) {
   const iconTones = {
@@ -159,113 +156,69 @@ function StatBlock({
 }
 
 export function SupplierDetailPage() {
-  const params = useParams({ strict: false }) as any;
+  const params = useParams({ strict: false }) as Record<string, string | undefined>;
   const id = params?.id || "";
   const router = useRouter();
 
-  // Load suppliers list
-  const [suppliers, setSuppliers] = useState<SupplierRecord[]>(() => {
-    if (typeof window === "undefined") return initialSuppliers;
-    const saved = localStorage.getItem("service360_suppliers");
-    return saved ? JSON.parse(saved) : initialSuppliers;
-  });
+  // Load live supplier by ID
+  const [supplier, setSupplier] = useState<SupplierRecord | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  // Find target supplier
-  const supplier = useMemo(() => {
-    return suppliers.find((s) => s.id === id) || {
-      id: id,
-      name: "Supplier Vendor",
-      contact: "N/A",
-      phone: "N/A",
-      email: "N/A",
-      city: "Bengaluru",
-      gst: "N/A",
-      address: "N/A",
-      category: "General Vendor",
-      activeOrders: 0,
-    };
-  }, [suppliers, id]);
+  const fetchSupplier = useCallback(async () => {
+    if (!id) return;
+    try {
+      setLoading(true);
+      const res = await suppliersService.getByIdAsync(id);
+      setSupplier(res);
+    } catch (err: unknown) {
+      console.warn("[SupplierDetailPage] Failed to fetch supplier from API, checking local storage:", err);
+      const local = suppliersService.getById(id);
+      if (local) {
+        setSupplier(local);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
-  // Purchase Orders
-  const [purchaseOrders] = useState<any[]>(() => {
-    if (typeof window === "undefined") return initialPurchaseOrders;
+  useEffect(() => {
+    fetchSupplier();
+  }, [fetchSupplier]);
+
+  // Purchase Orders - live / local cache with zero fake dummy fallback
+  const [purchaseOrders] = useState<PurchaseOrderRecord[]>(() => {
+    if (typeof window === "undefined") return [];
     const saved = localStorage.getItem("service360_purchase_orders");
-    return saved ? JSON.parse(saved) : initialPurchaseOrders;
+    return saved ? JSON.parse(saved) : [];
   });
 
   // Filter POs for this supplier
   const supplierPOs = useMemo(() => {
+    if (!supplier) return [];
     return purchaseOrders.filter((po) => po.supplierId === id || po.supplierName === supplier.name);
-  }, [purchaseOrders, id, supplier.name]);
+  }, [purchaseOrders, id, supplier]);
 
   // Edit Supplier Drawer state
-  const [isEditing, setIsEditing] = useState(false);
-  const [editName, setEditName] = useState(supplier.name);
-  const [editContact, setEditContact] = useState(supplier.contact);
-  const [editPhone, setEditPhone] = useState(supplier.phone);
-  const [editEmail, setEditEmail] = useState(supplier.email);
-  const [editCity, setEditCity] = useState(supplier.city);
-  const [editGst, setEditGst] = useState(supplier.gst || "");
-  const [editAddress, setEditAddress] = useState(supplier.address || "");
-
-  useEffect(() => {
-    setEditName(supplier.name);
-    setEditContact(supplier.contact);
-    setEditPhone(supplier.phone);
-    setEditEmail(supplier.email);
-    setEditCity(supplier.city);
-    setEditGst(supplier.gst || "");
-    setEditAddress(supplier.address || "");
-  }, [supplier]);
-
-  const handleSaveSupplierProfile = () => {
-    const updated = suppliers.map((s) => {
-      if (s.id === id) {
-        return {
-          ...s,
-          name: editName,
-          contact: editContact,
-          phone: editPhone,
-          email: editEmail,
-          city: editCity,
-          gst: editGst,
-          address: editAddress,
-        };
-      }
-      return s;
-    });
-    setSuppliers(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("service360_suppliers", JSON.stringify(updated));
-    }
-    setIsEditing(false);
-    toast.success("Supplier profile details updated!");
-  };
+  const [isEditDrawerOpen, setIsEditDrawerOpen] = useState(false);
 
   // Selected PO Sheet View
-  const [selectedPO, setSelectedPO] = useState<any | null>(null);
+  const [selectedPO, setSelectedPO] = useState<PurchaseOrderRecord | null>(null);
 
   // Documents
-  const [docs, setDocs] = useState<any[]>(() => {
-    if (typeof window === "undefined") return [];
+  const [docs, setDocs] = useState<SupplierDocumentItem[]>(() => {
+    if (typeof window === "undefined" || !id) return [];
     const saved = localStorage.getItem(`supplier_docs_${id}`);
-    return saved
-      ? JSON.parse(saved)
-      : [
-          { name: "GST_Certificate.pdf", type: "GST Certificate", date: "2025-01-10", size: "1.2 MB" },
-          { name: "PAN_Card.pdf", type: "PAN Card", date: "2025-01-11", size: "640 KB" },
-          { name: "Supplier_Agreement_2026.pdf", type: "Supplier Agreement", date: "2026-01-02", size: "4.8 MB" },
-        ];
+    return saved ? JSON.parse(saved) : [];
   });
 
   const docInputRef = useRef<HTMLInputElement>(null);
   const handleUploadDoc = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      const newDoc = {
+      const newDoc: SupplierDocumentItem = {
         name: file.name,
         type: file.name.endsWith(".pdf") ? "Agreement/Invoice" : "Attachment",
-        date: new Date().toISOString().split("T")[0],
+        date: formatDateISO(new Date()),
         size: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
       };
       const updated = [...docs, newDoc];
@@ -278,30 +231,20 @@ export function SupplierDetailPage() {
   };
 
   // Internal Notes
-  const [internalNotes, setInternalNotes] = useState<any[]>(() => {
-    if (typeof window === "undefined") return [];
+  const [internalNotes, setInternalNotes] = useState<SupplierInternalNote[]>(() => {
+    if (typeof window === "undefined" || !id) return [];
     const saved = localStorage.getItem(`supplier_notes_${id}`);
-    return saved
-      ? JSON.parse(saved)
-      : [
-          {
-            id: "n1",
-            userName: "Anand Krishnan",
-            role: "Administrator",
-            date: "2026-07-20 11:30 AM",
-            content: "Special bulk discount of 5% applies for purchase orders exceeding ₹1,00,000.",
-          },
-        ];
+    return saved ? JSON.parse(saved) : [];
   });
   const [newNoteContent, setNewNoteContent] = useState("");
 
   const handleAddNote = () => {
     if (!newNoteContent.trim()) return;
-    const note = {
+    const note: SupplierInternalNote = {
       id: `note-${Date.now()}`,
-      userName: "Anand Krishnan",
-      role: "Administrator",
-      date: new Date().toLocaleString(),
+      userName: "Administrator",
+      role: "Operations",
+      date: formatDisplayDateTime(new Date()),
       content: newNoteContent.trim(),
     };
     const updated = [...internalNotes, note];
@@ -329,11 +272,11 @@ export function SupplierDetailPage() {
   const dueAmount = Math.max(0, totalValue - totalPaid);
 
   // Products Purchased aggregation
-  const purchasedProducts = useMemo(() => {
+  const purchasedProducts = useMemo<PurchasedProductItem[]>(() => {
     const map: Record<string, { name: string; lastDate: string; lastPrice: number; totalQty: number; totalPrice: number }> = {};
     supplierPOs.forEach((po) => {
       if (po.items) {
-        po.items.forEach((item: any) => {
+        po.items.forEach((item: PurchaseOrderItem) => {
           const key = item.name || "Spare Part";
           const qty = item.quantity || item.qty || 1;
           const cost = item.cost || 0;
@@ -349,7 +292,9 @@ export function SupplierDetailPage() {
             const entry = map[key];
             entry.totalQty += qty;
             entry.totalPrice += cost * qty;
-            if (new Date(po.orderDate).getTime() > new Date(entry.lastDate).getTime()) {
+            const poTime = toSafeDate(po.orderDate)?.getTime() ?? 0;
+            const entryTime = toSafeDate(entry.lastDate)?.getTime() ?? 0;
+            if (poTime > entryTime) {
               entry.lastDate = po.orderDate;
               entry.lastPrice = cost;
             }
@@ -364,8 +309,8 @@ export function SupplierDetailPage() {
   }, [supplierPOs]);
 
   // Payment History
-  const paymentHistory = useMemo(() => {
-    const history: any[] = [];
+  const paymentHistory = useMemo<SupplierPaymentRecord[]>(() => {
+    const history: SupplierPaymentRecord[] = [];
     supplierPOs.forEach((po) => {
       const paidAmt =
         po.totalPaid ||
@@ -384,12 +329,12 @@ export function SupplierDetailPage() {
         });
       }
     });
-    return history.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return history.sort((a, b) => (toSafeDate(b.date)?.getTime() ?? 0) - (toSafeDate(a.date)?.getTime() ?? 0));
   }, [supplierPOs]);
 
   // Ledger calculation
-  const ledgerRows = useMemo(() => {
-    const rows: any[] = [];
+  const ledgerRows = useMemo<SupplierLedgerRow[]>(() => {
+    const rows: SupplierLedgerRow[] = [];
     let running = 0;
     supplierPOs.forEach((po) => {
       running += po.grandTotal || 0;
@@ -400,7 +345,7 @@ export function SupplierDetailPage() {
         debit: 0,
         credit: po.grandTotal || 0,
         runningBalance: running,
-        remarks: `Inventory stock consignment from ${supplier.name}`,
+        remarks: `Inventory stock consignment from ${supplier?.name || "supplier"}`,
       });
 
       const paidAmt =
@@ -420,12 +365,12 @@ export function SupplierDetailPage() {
           debit: paidAmt,
           credit: 0,
           runningBalance: running,
-          remarks: `Payment cleared to ${supplier.name}`,
+          remarks: `Payment cleared to ${supplier?.name || "supplier"}`,
         });
       }
     });
-    return rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [supplierPOs, supplier.name]);
+    return rows.sort((a, b) => (toSafeDate(a.date)?.getTime() ?? 0) - (toSafeDate(b.date)?.getTime() ?? 0));
+  }, [supplierPOs, supplier?.name]);
 
   const deliveryToneMap: Record<string, StatusTone> = {
     Draft: "info",
@@ -434,63 +379,169 @@ export function SupplierDetailPage() {
     Cancelled: "destructive",
   };
 
-  return (
-    <AppShell
-      title={`Supplier Profile — ${supplier.name}`}
-      subtitle={`Vendor ID: ${supplier.id} | Location: ${supplier.city}`}
-      actions={
-        <div className="flex items-center gap-2">
+  if (loading && !supplier) {
+    return (
+      <AppShell>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/suppliers"
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Back to suppliers
+          </Link>
+        </div>
+        <div className="flex flex-col items-center justify-center p-16 text-center border rounded-xl bg-card">
+          <Loader2 className="h-8 w-8 animate-spin text-primary mb-3" />
+          <p className="text-sm font-medium text-muted-foreground">Loading supplier details from live API...</p>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (!supplier) {
+    return (
+      <AppShell>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/suppliers"
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Back to suppliers
+          </Link>
+        </div>
+        <div className="flex flex-col items-center justify-center p-16 text-center border rounded-xl bg-card">
+          <Building2 className="h-10 w-10 text-muted-foreground/50 mb-3" />
+          <h3 className="text-base font-semibold">Supplier Not Found</h3>
+          <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+            The requested supplier record could not be found or has been removed.
+          </p>
           <Button
             variant="outline"
             size="sm"
-            className="gap-1 text-xs font-bold cursor-pointer"
+            className="mt-4"
             onClick={() => router.navigate({ to: "/suppliers" })}
           >
-            <ArrowLeft className="h-4 w-4" /> Back to Directory
-          </Button>
-          <Button
-            size="sm"
-            className="gap-1 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-sm"
-            onClick={() => setIsEditing(true)}
-          >
-            <Edit3 className="h-4 w-4" /> Edit Vendor Info
+            Back to Supplier Directory
           </Button>
         </div>
-      }
-    >
-      {/* Header Overview Card */}
-      <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-gradient-to-r from-card via-card to-muted/20">
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell>
+      {/* Top back navigation matching Customer Profile */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/suppliers"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Back to suppliers
+        </Link>
+      </div>
+
+      {/* Profile header card matching Customer Profile */}
+      <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
         <CardContent className="p-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-              <Avatar className="h-14 w-14 border-2 border-primary/20 shadow-sm">
-                <AvatarFallback className="bg-primary/10 text-primary font-extrabold text-xl">
-                  {supplier.name.substring(0, 2).toUpperCase()}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-4">
+              <Avatar className="h-16 w-16 shrink-0 ring-2 ring-border/50">
+                <AvatarFallback className="bg-primary text-primary-foreground text-lg font-bold">
+                  {supplier.name
+                    .split(" ")
+                    .map((w: string) => w[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase() || supplier.name.substring(0, 2).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              <div>
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                  <h1 className="text-xl font-bold text-foreground">{supplier.name}</h1>
-                  <Badge variant="outline" className="text-xs font-bold bg-primary/10 text-primary border-primary/30">
-                    {supplier.id}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-xl font-bold sm:text-2xl text-foreground">{supplier.name}</h2>
+                  <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 bg-muted/50 border-border/80 text-foreground font-semibold">
+                    {supplier.code || supplier.id}
                   </Badge>
+                  <StatusBadge tone={supplier.isActive ? "success" : "muted"}>
+                    {supplier.isActive ? "Active" : "Inactive"}
+                  </StatusBadge>
+                  {supplier.isDefault && (
+                    <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/30 font-semibold px-2 py-0.5">
+                      Default Supplier
+                    </Badge>
+                  )}
                 </div>
-                <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center justify-center sm:justify-start gap-3">
-                  <span className="flex items-center gap-1">
-                    <Building2 className="h-3.5 w-3.5 text-primary" /> {supplier.contact} (Contact)
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Phone className="h-3.5 w-3.5 text-primary" /> +91 {supplier.phone}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Mail className="h-3.5 w-3.5 text-primary" /> {supplier.email}
-                  </span>
+
+                {/* Master Badges: Type, GSTIN */}
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  {supplier.supplierType && (
+                    <span
+                      className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold border text-xs"
+                      style={
+                        supplier.color
+                          ? {
+                              backgroundColor: `${supplier.color}15`,
+                              color: supplier.color,
+                              borderColor: `${supplier.color}35`,
+                            }
+                          : { backgroundColor: "rgba(59, 130, 246, 0.1)", color: "#2563eb", borderColor: "rgba(59, 130, 246, 0.2)" }
+                      }
+                    >
+                      {supplier.supplierType}
+                    </span>
+                  )}
+                  {supplier.gstin && supplier.gstin !== "—" && (
+                    <Badge variant="outline" className="text-xs bg-muted/40 font-mono font-medium">
+                      GSTIN: {supplier.gstin}
+                    </Badge>
+                  )}
                 </div>
-                <div className="text-xs text-muted-foreground/80 mt-1 flex items-center justify-center sm:justify-start gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                  {supplier.address || `${supplier.city}, India`} | GSTIN: <span className="font-mono font-bold text-foreground/90">{supplier.gst || "N/A"}</span>
+
+                {/* Quick Contact & Details Bar */}
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <User className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                    <span className="text-foreground/90 font-medium">{supplier.contactPerson || supplier.contact || "—"}</span>
+                  </span>
+                  {supplier.phone && (
+                    <a
+                      href={`tel:${supplier.phone}`}
+                      className="inline-flex items-center gap-1 hover:text-primary transition-colors"
+                    >
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                      <span className="font-medium">+91 {supplier.phone}</span>
+                    </a>
+                  )}
+                  {supplier.email && supplier.email !== "—" && (
+                    <a
+                      href={`mailto:${supplier.email}`}
+                      className="inline-flex items-center gap-1 hover:text-primary transition-colors"
+                    >
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                      <span>{supplier.email}</span>
+                    </a>
+                  )}
+                  {(supplier.address || supplier.city) && (
+                    <span className="inline-flex items-center gap-1 text-foreground/90 font-medium">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span>{supplier.address || supplier.city}</span>
+                    </span>
+                  )}
                 </div>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
+                onClick={() => setIsEditDrawerOpen(true)}
+              >
+                <Edit3 className="mr-1.5 h-4 w-4" />
+                Edit Profile
+              </Button>
             </div>
           </div>
         </CardContent>
@@ -578,8 +629,8 @@ export function SupplierDetailPage() {
                   {supplierPOs.map((po) => (
                     <tr key={po.id} className="border-b last:border-0 align-middle hover:bg-muted/30">
                       <td className="px-4 py-3 font-bold text-primary">{po.id}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{po.orderDate}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{po.expectedDate}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(po.orderDate)}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(po.expectedDate)}</td>
                       <td className="px-4 py-3 text-foreground/90">{po.warehouse}</td>
                       <td className="px-4 py-3 font-bold text-foreground">₹{po.grandTotal?.toLocaleString("en-IN")}</td>
                       <td className="px-4 py-3">
@@ -647,7 +698,7 @@ export function SupplierDetailPage() {
                       <td className="px-4 py-3 text-center font-bold text-primary">{p.totalQty} units</td>
                       <td className="px-4 py-3 text-muted-foreground">₹{p.avgPrice.toLocaleString("en-IN")}</td>
                       <td className="px-4 py-3 font-medium text-foreground">₹{p.lastPrice.toLocaleString("en-IN")}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{p.lastDate}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(p.lastDate)}</td>
                       <td className="px-4 py-3 text-right font-bold text-foreground">₹{p.totalPrice.toLocaleString("en-IN")}</td>
                     </tr>
                   ))}
@@ -681,7 +732,7 @@ export function SupplierDetailPage() {
                 <tbody>
                   {paymentHistory.map((p, idx) => (
                     <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/30">
-                      <td className="px-4 py-3 text-muted-foreground">{p.date}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(p.date)}</td>
                       <td className="px-4 py-3 font-mono text-xs font-semibold text-primary">{p.ref}</td>
                       <td className="px-4 py-3 text-foreground/80">{p.mode}</td>
                       <td className="px-4 py-3 font-bold text-emerald-600 dark:text-emerald-400">₹{p.amount.toLocaleString("en-IN")}</td>
@@ -731,7 +782,7 @@ export function SupplierDetailPage() {
                 <tbody>
                   {ledgerRows.map((r, idx) => (
                     <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/30">
-                      <td className="px-4 py-3 text-muted-foreground">{r.date}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(r.date)}</td>
                       <td className="px-4 py-3 font-mono text-xs font-bold text-primary">{r.ref}</td>
                       <td className="px-4 py-3">
                         <Badge
@@ -789,22 +840,28 @@ export function SupplierDetailPage() {
               <input type="file" ref={docInputRef} onChange={handleUploadDoc} className="hidden" />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {docs.map((doc, idx) => (
-                <div key={idx} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Paperclip className="h-5 w-5 text-primary shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-foreground truncate">{doc.name}</div>
-                      <div className="text-[10px] text-muted-foreground">{doc.type} • {doc.size}</div>
+            {docs.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {docs.map((doc, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Paperclip className="h-5 w-5 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-foreground truncate">{doc.name}</div>
+                        <div className="text-[10px] text-muted-foreground">{doc.type} • {doc.size}</div>
+                      </div>
                     </div>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => toast.info(`Downloading ${doc.name}...`)}>
+                      <Download className="h-4 w-4" />
+                    </Button>
                   </div>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => toast.info(`Downloading ${doc.name}...`)}>
-                    <Download className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-8 text-center text-muted-foreground text-xs italic">
+                No compliance or contract documents uploaded for this supplier yet.
+              </div>
+            )}
           </Card>
         </TabsContent>
 
@@ -827,57 +884,37 @@ export function SupplierDetailPage() {
               </div>
             </div>
 
-            <div className="space-y-3 pt-2">
-              {internalNotes.map((note) => (
-                <div key={note.id} className="p-3 rounded-lg border bg-muted/30 space-y-1 text-xs">
-                  <div className="flex items-center justify-between text-muted-foreground text-[11px]">
-                    <span className="font-bold text-foreground">{note.userName} ({note.role})</span>
-                    <span>{note.date}</span>
+            {internalNotes.length > 0 ? (
+              <div className="space-y-3 pt-2">
+                {internalNotes.map((note) => (
+                  <div key={note.id} className="p-3 rounded-lg border bg-muted/30 space-y-1 text-xs">
+                    <div className="flex items-center justify-between text-muted-foreground text-[11px]">
+                      <span className="font-bold text-foreground">{note.userName} ({note.role})</span>
+                      <span>{note.date}</span>
+                    </div>
+                    <p className="text-foreground/90 font-medium">{note.content}</p>
                   </div>
-                  <p className="text-foreground/90 font-medium">{note.content}</p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-6 text-center text-muted-foreground text-xs italic">
+                No internal notes recorded yet.
+              </div>
+            )}
           </Card>
         </TabsContent>
       </Tabs>
 
-      {/* Drawer: Edit Supplier Info */}
-      <AddDrawer
-        title="Edit Supplier Vendor Profile"
-        description="Update contact details, company address, and tax information."
-        open={isEditing}
-        onOpenChange={setIsEditing}
-        onSave={handleSaveSupplierProfile}
-        onCancel={() => setIsEditing(false)}
-        submitLabel="Update Supplier Info"
-      >
-        <Field label="Supplier Company Name" required>
-          <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Contact Person" required>
-            <Input value={editContact} onChange={(e) => setEditContact(e.target.value)} />
-          </Field>
-          <Field label="Phone Number" required>
-            <Input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
-          </Field>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Email Address">
-            <Input value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
-          </Field>
-          <Field label="Location City" required>
-            <Input value={editCity} onChange={(e) => setEditCity(e.target.value)} />
-          </Field>
-        </div>
-        <Field label="GSTIN Number">
-          <Input value={editGst} onChange={(e) => setEditGst(e.target.value)} />
-        </Field>
-        <Field label="Address">
-          <Input value={editAddress} onChange={(e) => setEditAddress(e.target.value)} />
-        </Field>
-      </AddDrawer>
+      {/* Drawer: Edit Supplier Info using unified SupplierFormDrawer & Master Suppliers PUT API */}
+      <SupplierFormDrawer
+        open={isEditDrawerOpen}
+        onOpenChange={setIsEditDrawerOpen}
+        initialData={supplier}
+        onSuccess={(updated) => {
+          setSupplier(updated);
+          fetchSupplier();
+        }}
+      />
 
       {/* PO Detail Sheet */}
       <Sheet open={!!selectedPO} onOpenChange={(open) => !open && setSelectedPO(null)}>
@@ -895,7 +932,7 @@ export function SupplierDetailPage() {
                   </StatusBadge>
                 </div>
                 <SheetDescription className="text-xs text-muted-foreground mt-1">
-                  Issued on {selectedPO.orderDate} to {selectedPO.supplierName}
+                  Issued on {formatDisplayDate(selectedPO.orderDate)} to {selectedPO.supplierName}
                 </SheetDescription>
               </SheetHeader>
 
@@ -906,7 +943,7 @@ export function SupplierDetailPage() {
                 </div>
                 <div>
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold">Expected Date</span>
-                  <span className="font-semibold text-foreground">{selectedPO.expectedDate}</span>
+                  <span className="font-semibold text-foreground">{formatDisplayDate(selectedPO.expectedDate)}</span>
                 </div>
               </div>
 
@@ -923,7 +960,7 @@ export function SupplierDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {selectedPO.items?.map((item: any, idx: number) => (
+                      {selectedPO.items?.map((item: PurchaseOrderItem, idx: number) => (
                         <tr key={idx} className="border-b last:border-0">
                           <td className="p-2 font-medium">{item.name}</td>
                           <td className="p-2 text-center">{item.quantity || item.qty}</td>

@@ -1,8 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { Field } from "@/components/data-primitives";
 import {
   Select,
@@ -11,353 +14,393 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterListResult } from "@/types/masters.types";
+import { suppliersService } from "../services/suppliers.service";
+import {
+  type SupplierRecord,
+  type SupplierType,
+  SUPPLIER_TYPES,
+  type CreateSupplierInput,
+  type UpdateSupplierInput,
+} from "@/types/supplier.types";
 import { toast } from "sonner";
-import { Check, Loader2, RefreshCw } from "lucide-react";
-import { cn } from "@/lib/utils";
-import type { SupplierRecord } from "./SuppliersPage";
+import { Loader2, Palette } from "lucide-react";
 
 export interface SupplierFormDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (supplierData: Partial<SupplierRecord>) => void;
+  onSave?: (supplierData: Partial<SupplierRecord>) => void | Promise<void>;
+  onSuccess?: (supplier: SupplierRecord) => void;
   initialData?: SupplierRecord | null;
   nextSupplierCode?: string;
 }
 
-export interface ProductCategoryOption {
-  id: string;
-  name: string;
-  code?: string;
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <Card className="border-border/70 p-4 shadow-[var(--shadow-elegant)]">
+      <div className="mb-3">
+        <div className="text-sm font-semibold">{title}</div>
+        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
+      </div>
+      <div className="space-y-3">{children}</div>
+    </Card>
+  );
 }
 
-/**
- * Safely parses API response from GET /api/masters/product-categories?page=1&limit=10
- * into typed category options.
- */
-function parseProductCategoryRecords(res: MasterListResult | MasterRecord[]): ProductCategoryOption[] {
-  const records: MasterRecord[] = Array.isArray(res) ? res : res?.data ?? [];
+function MasterCodeField({ code, isEdit }: { code?: string; isEdit?: boolean }) {
+  const hasCode = Boolean(isEdit && code && code !== "Auto-generated");
 
-  const seen = new Set<string>();
-  const parsed: ProductCategoryOption[] = [];
-
-  for (const r of records) {
-    if (r.isActive === false || r.status === "Inactive") continue;
-    const rawName = r.name || r.categoryName;
-    const name = typeof rawName === "string" ? rawName.trim() : "";
-    if (!name) continue;
-
-    const lower = name.toLowerCase();
-    if (seen.has(lower)) continue;
-    seen.add(lower);
-
-    const id = String(r.productCategoryId || r.id || r._id || r.code || name);
-    parsed.push({
-      id,
-      name,
-      code: typeof r.code === "string" ? r.code : undefined,
-    });
-  }
-
-  return parsed;
+  return (
+    <Field label="Code">
+      <div className="relative">
+        <Input
+          value={hasCode ? code : "Auto-generated"}
+          disabled
+          className="bg-muted/50 font-mono cursor-not-allowed text-muted-foreground pr-14"
+        />
+        {!hasCode && (
+          <Badge
+            variant="secondary"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20 pointer-events-none"
+          >
+            Auto
+          </Badge>
+        )}
+      </div>
+    </Field>
+  );
 }
 
 export function SupplierFormDrawer({
   open,
   onOpenChange,
   onSave,
+  onSuccess,
   initialData,
-  nextSupplierCode = "SPL-001",
 }: SupplierFormDrawerProps) {
-  // Exactly 8 fields
+  const isEdit = Boolean(initialData?.id || initialData?.supplierId);
+
+  // Form fields matching Master Supplier page & uploaded design
   const [formName, setFormName] = useState("");
-  const [formContact, setFormContact] = useState("");
+  const [formContactPerson, setFormContactPerson] = useState("");
   const [formPhone, setFormPhone] = useState("");
   const [formEmail, setFormEmail] = useState("");
-  const [formCity, setFormCity] = useState("");
-  const [formGst, setFormGst] = useState("");
-  const [formCategory, setFormCategory] = useState("");
+  const [formSupplierType, setFormSupplierType] = useState<SupplierType>("Distributor");
+  const [formGstin, setFormGstin] = useState("");
   const [formAddress, setFormAddress] = useState("");
+  const [formDescription, setFormDescription] = useState("");
+  const [formDisplayOrder, setFormDisplayOrder] = useState<number>(40);
+  const [formColor, setFormColor] = useState<string>("#3B82F6");
+  const [formIsActive, setFormIsActive] = useState<boolean>(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Product Categories from live API (GET http://localhost:8080/api/masters/product-categories?page=1&limit=10)
-  const [categories, setCategories] = useState<ProductCategoryOption[]>([]);
-  const [loadingCategories, setLoadingCategories] = useState(false);
-  const [categoryLoadError, setCategoryLoadError] = useState<string | null>(null);
-
-  const fetchProductCategories = useCallback(async () => {
-    try {
-      setLoadingCategories(true);
-      setCategoryLoadError(null);
-
-      // GET /api/masters/product-categories?page=1&limit=10
-      const res = await mastersService.list("product-categories", {
-        page: 1,
-        limit: 10,
-      });
-
-      const parsed = parseProductCategoryRecords(res);
-      setCategories(parsed);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("Failed to load product categories:", msg);
-      setCategoryLoadError(msg);
-    } finally {
-      setLoadingCategories(false);
-    }
+  // Reset form helper
+  const resetForm = useCallback(() => {
+    setFormName("");
+    setFormContactPerson("");
+    setFormPhone("");
+    setFormEmail("");
+    setFormSupplierType("Distributor");
+    setFormGstin("");
+    setFormAddress("");
+    setFormDescription("");
+    setFormDisplayOrder(40);
+    setFormColor("#3B82F6");
+    setFormIsActive(true);
   }, []);
 
   // Sync form when drawer opens or initialData changes
   useEffect(() => {
     if (open) {
-      fetchProductCategories();
       if (initialData) {
         setFormName(initialData.name || "");
-        setFormContact(initialData.contact === "N/A" ? "" : initialData.contact || "");
+        setFormContactPerson(
+          initialData.contactPerson ||
+            (initialData.contact && initialData.contact !== "N/A" && initialData.contact !== "—"
+              ? initialData.contact
+              : "")
+        );
         setFormPhone(initialData.phone || "");
-        setFormEmail(initialData.email === "N/A" ? "" : initialData.email || "");
-        setFormCity(initialData.city || "");
-        setFormGst(initialData.gst === "N/A" ? "" : initialData.gst || "");
-        setFormCategory(initialData.category || "");
+        setFormEmail(
+          initialData.email && initialData.email !== "N/A" && initialData.email !== "—"
+            ? initialData.email
+            : ""
+        );
+        const resolvedType =
+          initialData.supplierType ||
+          (initialData.vendorType as SupplierType) ||
+          "Distributor";
+        setFormSupplierType(
+          SUPPLIER_TYPES.includes(resolvedType as SupplierType)
+            ? (resolvedType as SupplierType)
+            : "Distributor"
+        );
+        setFormGstin(
+          initialData.gstin ||
+            (initialData.gst && initialData.gst !== "N/A" && initialData.gst !== "—"
+              ? initialData.gst
+              : "")
+        );
         setFormAddress(initialData.address || "");
+        setFormDescription(initialData.description || initialData.notes || "");
+        setFormDisplayOrder(initialData.displayOrder ?? 40);
+        setFormColor(initialData.color || "#3B82F6");
+        setFormIsActive(initialData.isActive ?? true);
       } else {
-        setFormName("");
-        setFormContact("");
-        setFormPhone("");
-        setFormEmail("");
-        setFormCity("");
-        setFormGst("");
-        setFormCategory("");
-        setFormAddress("");
+        resetForm();
       }
+    } else {
+      resetForm();
     }
-  }, [open, initialData, fetchProductCategories]);
+  }, [open, initialData, resetForm]);
 
-  // Derive active category selection cleanly
-  const activeCategory = useMemo(() => {
-    if (formCategory) return formCategory;
-    if (categories.length > 0) return categories[0].name;
-    return "";
-  }, [formCategory, categories]);
-
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
     const trimmedName = formName.trim();
     if (!trimmedName) {
-      toast.error("Supplier / Vendor Company Name is required.");
+      toast.error("Supplier Name is required.");
       return;
     }
 
-    const trimmedContact = formContact.trim();
-    if (!trimmedContact) {
-      toast.error("Contact Person is required.");
-      return;
+    setIsSubmitting(true);
+    try {
+      const supplierId = initialData?.id || initialData?.supplierId || "";
+
+      let savedRecord: SupplierRecord;
+
+      if (isEdit && supplierId) {
+        const updatePayload: UpdateSupplierInput = {
+          name: trimmedName,
+          contactPerson: formContactPerson.trim() || null,
+          phone: formPhone.trim() || null,
+          email: formEmail.trim() || null,
+          supplierType: formSupplierType,
+          gstin: formGstin.trim().toUpperCase() || null,
+          address: formAddress.trim() || null,
+          description: formDescription.trim() || null,
+          displayOrder: Number(formDisplayOrder) || 10,
+          color: formColor.trim() || null,
+          isActive: formIsActive,
+          isDefault: Boolean(initialData?.isDefault),
+        };
+
+        savedRecord = await suppliersService.updateSupplier(supplierId, updatePayload);
+        toast.success(`Supplier "${savedRecord.name}" updated successfully!`);
+      } else {
+        const createPayload: CreateSupplierInput = {
+          name: trimmedName,
+          contactPerson: formContactPerson.trim() || null,
+          phone: formPhone.trim() || null,
+          email: formEmail.trim() || null,
+          supplierType: formSupplierType,
+          gstin: formGstin.trim().toUpperCase() || null,
+          address: formAddress.trim() || null,
+          description: formDescription.trim() || null,
+          displayOrder: Number(formDisplayOrder) || 10,
+          color: formColor.trim() || null,
+          isActive: formIsActive,
+          isDefault: false,
+        };
+
+        savedRecord = await suppliersService.createSupplier(createPayload);
+        toast.success(`Supplier "${savedRecord.name}" created successfully!`);
+      }
+
+      if (onSuccess) {
+        onSuccess(savedRecord);
+      }
+      if (onSave) {
+        await onSave(savedRecord);
+      }
+
+      onOpenChange(false);
+      resetForm();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save supplier";
+      toast.error(msg);
+      console.error("[SupplierFormDrawer] Error saving supplier:", err);
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const trimmedPhone = formPhone.trim();
-    if (!trimmedPhone) {
-      toast.error("Phone Number is required.");
-      return;
-    }
-
-    const trimmedCity = formCity.trim();
-    if (!trimmedCity) {
-      toast.error("Location (City) is required.");
-      return;
-    }
-
-    const resolvedCategory = formCategory || (categories.length > 0 ? categories[0].name : "General");
-
-    onSave({
-      id: initialData?.id || nextSupplierCode,
-      name: trimmedName,
-      contact: trimmedContact,
-      phone: trimmedPhone,
-      email: formEmail.trim() || "N/A",
-      city: trimmedCity,
-      gst: formGst.trim().toUpperCase() || "N/A",
-      category: resolvedCategory,
-      address: formAddress.trim(),
-      activeOrders: initialData?.activeOrders ?? 0,
-      rating: initialData?.rating ?? 5.0,
-    });
   };
+
+  const codeValue = initialData?.code || initialData?.id;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-lg md:max-w-xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l shadow-2xl">
-        {/* Clean Header with Actions */}
-        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-foreground">
-              {initialData ? `Edit Supplier: ${initialData.name}` : "Add New Supplier"}
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Enter vendor details to register in directory.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              className="cursor-pointer h-8 text-xs font-medium"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => handleSubmit()}
-              className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs h-8 text-xs px-3.5"
-            >
-              <Check className="h-3.5 w-3.5" />
-              {initialData ? "Save Changes" : "Save Supplier"}
-            </Button>
+      <SheetContent className="w-full sm:max-w-2xl md:max-w-3xl overflow-y-auto p-0 z-50 bg-background border-l shadow-2xl">
+        {/* Sticky Header matching Master Supplier */}
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {isEdit ? "EDIT · SUPPLIER MASTER" : "NEW · SUPPLIER MASTER"}
+              </div>
+              <h2 className="mt-1 text-lg font-semibold text-foreground">
+                {isEdit ? initialData?.name || "Edit Supplier" : "Add Supplier"}
+              </h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={isSubmitting}
+                className="cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => handleSubmit()}
+                disabled={isSubmitting}
+                className="gap-1.5 font-semibold bg-[#1e293b] text-white hover:bg-[#0f172a] dark:bg-primary dark:text-primary-foreground cursor-pointer shadow-xs"
+              >
+                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isEdit ? "Save Changes" : "Create Supplier"}
+              </Button>
+            </div>
           </div>
         </div>
 
-        {/* Clean, Uniform Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 flex-1 overflow-y-auto">
-          {/* 1. Supplier / Vendor Company Name */}
-          <Field label="Supplier / Vendor Company Name" required>
-            <Input
-              placeholder="e.g. Havells India Ltd."
-              value={formName}
-              onChange={(e) => setFormName(e.target.value)}
-              className="h-10 bg-background text-sm font-normal"
-              required
-            />
-          </Field>
+        {/* Content matching Master Supplier design */}
+        <div className="px-6 py-5 space-y-6">
+          <Section title="Supplier Information">
+            {/* Row 1: Code (Auto-generated), Supplier Name *, Display Order */}
+            <div className="grid grid-cols-3 gap-3">
+              <MasterCodeField code={codeValue} isEdit={isEdit} />
+              <Field label="Supplier Name" required>
+                <Input
+                  placeholder="e.g. A-1 Purifier Spares"
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  className="bg-background"
+                />
+              </Field>
+              <Field label="Display Order">
+                <Input
+                  type="number"
+                  placeholder="10"
+                  value={formDisplayOrder}
+                  onChange={(e) => setFormDisplayOrder(Number(e.target.value))}
+                  className="bg-background"
+                />
+              </Field>
+            </div>
 
-          {/* 2 & 3. Contact Person & Phone Number */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Contact Person" required>
-              <Input
-                placeholder="e.g. Anil Kumar"
-                value={formContact}
-                onChange={(e) => setFormContact(e.target.value)}
-                className="h-10 bg-background text-sm font-normal"
-                required
-              />
-            </Field>
+            {/* Row 2: Contact Person, Phone */}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Contact Person">
+                <Input
+                  value={formContactPerson}
+                  onChange={(e) => setFormContactPerson(e.target.value)}
+                  placeholder="e.g. Ramesh Sharma"
+                  className="bg-background"
+                />
+              </Field>
+              <Field label="Phone">
+                <Input
+                  value={formPhone}
+                  onChange={(e) => setFormPhone(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                  className="bg-background"
+                />
+              </Field>
+            </div>
 
-            <Field label="Phone Number" required>
-              <Input
-                placeholder="e.g. 9845012345"
-                value={formPhone}
-                onChange={(e) => setFormPhone(e.target.value)}
-                className="h-10 bg-background text-sm font-normal"
-                required
-              />
-            </Field>
-          </div>
-
-          {/* 4 & 5. Email ID & Location (City) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Email ID">
-              <Input
-                type="email"
-                placeholder="e.g. contact@vendor.com"
-                value={formEmail}
-                onChange={(e) => setFormEmail(e.target.value)}
-                className="h-10 bg-background text-sm font-normal"
-              />
-            </Field>
-
-            <Field label="Location (City)" required>
-              <Input
-                placeholder="e.g. Bengaluru"
-                value={formCity}
-                onChange={(e) => setFormCity(e.target.value)}
-                className="h-10 bg-background text-sm font-normal"
-                required
-              />
-            </Field>
-          </div>
-
-          {/* 6 & 7. GST Number & Vendor Category */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="GST Number">
-              <Input
-                placeholder="e.g. 29AAACD1234F1Z5"
-                value={formGst}
-                onChange={(e) => setFormGst(e.target.value.toUpperCase())}
-                className="h-10 bg-background text-sm font-normal uppercase placeholder:normal-case"
-                maxLength={15}
-              />
-            </Field>
-
-            <Field
-              label="Vendor Category"
-              required
-              hint={
-                loadingCategories
-                  ? "Loading categories..."
-                  : categoryLoadError
-                  ? "Error loading"
-                  : undefined
-              }
-            >
-              <div className="flex items-center gap-1.5">
+            {/* Row 3: Email, Supplier Type */}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Email">
+                <Input
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
+                  placeholder="e.g. contact@supplier.com"
+                  className="bg-background"
+                />
+              </Field>
+              <Field label="Supplier Type">
                 <Select
-                  value={activeCategory}
-                  onValueChange={(val) => setFormCategory(val)}
-                  disabled={loadingCategories}
+                  value={formSupplierType}
+                  onValueChange={(val) => setFormSupplierType(val as SupplierType)}
                 >
-                  <SelectTrigger className="h-10 bg-background border-border/70 text-sm font-normal flex-1">
-                    <SelectValue
-                      placeholder={
-                        loadingCategories
-                          ? "Loading categories..."
-                          : categories.length === 0
-                          ? "No categories in masters"
-                          : "Select vendor category..."
-                      }
-                    />
+                  <SelectTrigger className="bg-background">
+                    <SelectValue placeholder="Select supplier type..." />
                   </SelectTrigger>
-                  <SelectContent className="max-h-56">
-                    {categories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.name} className="cursor-pointer text-sm">
-                        {cat.name}
+                  <SelectContent>
+                    {SUPPLIER_TYPES.map((t) => (
+                      <SelectItem key={t} value={t} className="cursor-pointer">
+                        {t}
                       </SelectItem>
                     ))}
-                    {formCategory && !categories.some((c) => c.name === formCategory) && (
-                      <SelectItem value={formCategory} className="cursor-pointer text-sm">
-                        {formCategory}
-                      </SelectItem>
-                    )}
                   </SelectContent>
                 </Select>
+              </Field>
+            </div>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={fetchProductCategories}
-                  disabled={loadingCategories}
-                  className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground"
-                  title="Refresh categories from API"
-                >
-                  <RefreshCw className={cn("h-4 w-4", loadingCategories && "animate-spin")} />
-                </Button>
-              </div>
+            {/* Row 4: GSTIN */}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="GSTIN">
+                <Input
+                  value={formGstin}
+                  onChange={(e) => setFormGstin(e.target.value.toUpperCase())}
+                  placeholder="e.g. 29AAAAA1111A1Z1"
+                  className="bg-background uppercase placeholder:normal-case font-mono"
+                  maxLength={15}
+                />
+              </Field>
+            </div>
+
+            {/* Row 5: Address */}
+            <Field label="Address">
+              <Textarea
+                rows={2}
+                value={formAddress}
+                onChange={(e) => setFormAddress(e.target.value)}
+                placeholder="Supplier office/warehouse address"
+                className="bg-background resize-none"
+              />
             </Field>
-          </div>
 
-          {/* 8. Office / Factory Address */}
-          <Field label="Office / Factory Address">
-            <Textarea
-              rows={3}
-              placeholder="e.g. Door No, Industrial Estate, Area, Landmark, Pincode"
-              value={formAddress}
-              onChange={(e) => setFormAddress(e.target.value)}
-              className="bg-background resize-none text-sm font-normal leading-relaxed"
-            />
-          </Field>
-        </form>
+            {/* Row 6: Description */}
+            <Field label="Description">
+              <Textarea
+                rows={2}
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                placeholder="Supplier notes/remarks"
+                className="bg-background resize-none"
+              />
+            </Field>
+
+            {/* Row 7: Color, Active */}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Color">
+                <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
+                  <Palette className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <input
+                    type="color"
+                    value={formColor || "#3B82F6"}
+                    onChange={(e) => setFormColor(e.target.value)}
+                    className="h-6 w-10 cursor-pointer bg-transparent border-0 p-0"
+                  />
+                  <Input
+                    value={formColor || "#3B82F6"}
+                    onChange={(e) => setFormColor(e.target.value)}
+                    className="h-7 border-0 bg-transparent p-0 text-xs font-mono shadow-none focus-visible:ring-0"
+                  />
+                </div>
+              </Field>
+
+              <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
+                <div className="text-sm font-medium">Active</div>
+                <Switch
+                  checked={formIsActive}
+                  onCheckedChange={setFormIsActive}
+                />
+              </div>
+            </div>
+          </Section>
+        </div>
       </SheetContent>
     </Sheet>
   );
