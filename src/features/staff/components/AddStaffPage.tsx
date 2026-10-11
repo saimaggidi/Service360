@@ -1,11 +1,12 @@
 import React, { useState, useCallback, useEffect } from "react";
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useParams } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -35,11 +36,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import type { StaffRow, UploadedDoc, CreateStaffInput } from "@/types/staff.types";
+import type { UploadedDoc, CreateStaffInput, UpdateStaffInput } from "@/types/staff.types";
 import { Card, CardContent } from "@/components/ui/card";
 import { DOC_TYPES } from "@/types/staff.types";
 import { mastersService } from "@/features/masters/services/masters.service";
 import { staffService } from "@/features/staff/services/staff.service";
+import { findStaff, saveStaff, type StaffRow } from "@/lib/staff-data";
 import { apiClient } from "@/services/api/api-client";
 import type { MasterOptionItem, RoleDto } from "@/types/masters.types";
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
@@ -74,8 +76,19 @@ function SectionCard({
   );
 }
 
-export function AddStaffPage() {
+export interface AddStaffPageProps {
+  mode?: "create" | "edit";
+  staffId?: string;
+}
+
+export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaffPageProps = {}) {
   const router = useRouter();
+  const params = useParams({ strict: false }) as { staffId?: string } | undefined;
+  const effectiveStaffId = propStaffId || params?.staffId;
+  const isEdit = mode === "edit" || Boolean(effectiveStaffId);
+
+  const [loadingStaff, setLoadingStaff] = useState<boolean>(isEdit);
+  const [isActive, setIsActive] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form State - Personal Info
@@ -108,6 +121,10 @@ export function AddStaffPage() {
   const [skillOptions, setSkillOptions] = useState<MasterOptionItem[]>([]);
   const [loadingSkills, setLoadingSkills] = useState(true);
   const [newSkillText, setNewSkillText] = useState("");
+
+  // Documents
+  const [docTypeInput, setDocTypeInput] = useState<string>("Aadhaar Card");
+  const [docs, setDocs] = useState<UploadedDoc[]>([]);
 
   // Resolve currently active selected role
   const selectedRole = roleOptions.find((r) => r.id === selectedRoleId) || null;
@@ -185,9 +202,125 @@ export function AddStaffPage() {
     };
   }, []);
 
-  // Documents
-  const [docTypeInput, setDocTypeInput] = useState<string>("Aadhaar Card");
-  const [docs, setDocs] = useState<UploadedDoc[]>([]);
+  // Fetch existing staff details when in edit mode
+  useEffect(() => {
+    const staffIdToLoad = effectiveStaffId;
+    if (!isEdit || !staffIdToLoad) return;
+
+    let isMounted = true;
+    async function loadStaffToEdit(targetId: string) {
+      try {
+        setLoadingStaff(true);
+        const data = await staffService.getStaffById(targetId);
+        if (!isMounted) return;
+
+        if (data) {
+          setName(data.name || "");
+          setPhone(data.phone || "");
+          setEmail(data.email || "");
+          setEmergencyPhone(data.emergencyContact || "");
+          setAddress(data.residentialAddress || "");
+          setNotes(data.notes || "");
+          setStaffType(data.staffType === "Office / Sales Staff" ? "Office / Sales Staff" : "Field Agent");
+          if (data.roleId) {
+            setSelectedRoleId(data.roleId);
+          } else if (data.role?.id) {
+            setSelectedRoleId(data.role.id);
+          }
+          if (data.joiningDate) {
+            const timeMs = data.joiningDate > 1e11 ? data.joiningDate : data.joiningDate * 1000;
+            setJoinDate(formatDateISO(new Date(timeMs)));
+          }
+          if (data.experienceYears != null) {
+            setExperience(String(data.experienceYears));
+          }
+          if (data.monthlyBaseSalary != null) {
+            setBaseSalary(String(data.monthlyBaseSalary));
+          }
+          if (data.shiftStartTime) setShiftStart(data.shiftStartTime);
+          if (data.shiftEndTime) setShiftEnd(data.shiftEndTime);
+          if (data.dailyWorkingHours != null) setWorkingHours(String(data.dailyWorkingHours));
+          if (data.monthlyWeekOffs != null) setWeekOffs(String(data.monthlyWeekOffs));
+          setIsActive(data.isActive !== false);
+        }
+      } catch (err: unknown) {
+        console.warn("[AddStaffPage] Failed to fetch staff by id, falling back to local records:", err);
+        if (!isMounted) return;
+        const local = findStaff(targetId);
+        if (local) {
+          setName(local.name || "");
+          setPhone(local.phone || "");
+          setEmail(local.email || "");
+          setEmergencyPhone(local.emergency || "");
+          setAddress(local.address || "");
+          setNotes(local.notes || "");
+          setStaffType(local.type === "office" ? "Office / Sales Staff" : "Field Agent");
+          if (local.joinedOn) setJoinDate(local.joinedOn);
+          if (local.experience) setExperience(String(local.experience).replace(/[^0-9.]/g, ""));
+          if (local.salary?.basic != null) setBaseSalary(String(local.salary.basic));
+          if (local.shift && local.shift.includes("-")) {
+            const parts = local.shift.split("-").map((s) => s.trim());
+            if (parts.length === 2) {
+              setShiftStart(parts[0]);
+              setShiftEnd(parts[1]);
+            }
+          }
+          if (local.skills && Array.isArray(local.skills)) {
+            setSkills(local.skills);
+          }
+          setIsActive(local.status === "Active");
+        }
+      } finally {
+        if (isMounted) setLoadingStaff(false);
+      }
+    }
+
+    loadStaffToEdit(staffIdToLoad);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isEdit, effectiveStaffId]);
+
+  // Match selected role by name if roleId was not returned directly from API
+  useEffect(() => {
+    const staffIdToLoad = effectiveStaffId;
+    if (isEdit && roleOptions.length > 0 && !selectedRoleId && staffIdToLoad) {
+      const local = findStaff(staffIdToLoad);
+      const roleName = local?.designation || local?.department;
+      if (roleName) {
+        const found = roleOptions.find((r) => r.name.toLowerCase() === roleName.toLowerCase());
+        if (found) setSelectedRoleId(found.id);
+      }
+    }
+  }, [isEdit, roleOptions, selectedRoleId, effectiveStaffId]);
+
+  // Sync fallback skills and documents if not populated from API
+  useEffect(() => {
+    const staffIdToLoad = effectiveStaffId;
+    if (isEdit && staffIdToLoad && skills.length === 0) {
+      const local = findStaff(staffIdToLoad);
+      if (local?.skills && local.skills.length > 0) {
+        setSkills(local.skills);
+      } else {
+        const saved = localStorage.getItem("staff_list_data");
+        if (saved) {
+          try {
+            const list: StaffRow[] = JSON.parse(saved);
+            const found = list.find((s) => s.id === staffIdToLoad);
+            if (found?.skills && found.skills.length > 0) {
+              setSkills(found.skills);
+            }
+            if (found?.documents && found.documents.length > 0 && docs.length === 0) {
+              setDocs(found.documents);
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+  }, [isEdit, effectiveStaffId, skills.length, docs.length]);
 
   // Skill Handlers
   const handleAddSkill = useCallback(
@@ -274,6 +407,98 @@ export function AddStaffPage() {
       const jDate = toSafeDate(joinDate) || new Date();
       const joiningDateTimestamp = Math.floor(jDate.getTime() / 1000);
 
+      // Handle Edit Mode via PUT /api/staff/{id}
+      if (isEdit && effectiveStaffId) {
+        const updatePayload: UpdateStaffInput = {
+          name: name.trim(),
+          phone: phone.trim(),
+          email: email.trim() || null,
+          emergencyContact: emergencyPhone.trim() || null,
+          residentialAddress: address.trim() || null,
+          staffType: staffType,
+          roleId: selectedRoleId,
+          joiningDate: joiningDateTimestamp,
+          experienceYears: Number(experience) || 0,
+          monthlyBaseSalary: Number(baseSalary) || 0,
+          shiftStartTime: shiftStart.trim() || null,
+          shiftEndTime: shiftEnd.trim() || null,
+          dailyWorkingHours: workingHours ? Number(workingHours) : null,
+          monthlyWeekOffs: weekOffs ? Number(weekOffs) : null,
+          notes: notes.trim() || null,
+          isActive: isActive,
+        };
+
+        try {
+          await staffService.updateStaff(effectiveStaffId, updatePayload);
+
+          // Synchronize local cache
+          if (typeof window !== "undefined") {
+            const saved = localStorage.getItem("staff_list_data");
+            if (saved) {
+              try {
+                const list: StaffRow[] = JSON.parse(saved);
+                const updatedList = list.map((item) => {
+                  if (item.id === effectiveStaffId) {
+                    return {
+                      ...item,
+                      name: name.trim(),
+                      phone: phone.trim(),
+                      email: email.trim() || undefined,
+                      designation: selectedRole?.name || item.designation,
+                      staffType: staffType,
+                      skills: skills,
+                      documents: docs,
+                      baseSalary: Number(baseSalary) || 0,
+                      shiftStart: shiftStart.trim() || undefined,
+                      shiftEnd: shiftEnd.trim() || undefined,
+                      workingHours: workingHours ? Number(workingHours) : undefined,
+                      weekOffs: weekOffs ? Number(weekOffs) : undefined,
+                      emergencyPhone: emergencyPhone.trim() || undefined,
+                      address: address.trim() || undefined,
+                      notes: notes.trim() || undefined,
+                      status: isActive ? ("Available" as const) : ("On Leave" as const),
+                    };
+                  }
+                  return item;
+                });
+                localStorage.setItem("staff_list_data", JSON.stringify(updatedList));
+              } catch {
+                // ignore
+              }
+            }
+
+            const existingLocal = findStaff(effectiveStaffId);
+            if (existingLocal) {
+              saveStaff({
+                ...existingLocal,
+                name: name.trim(),
+                phone: phone.trim(),
+                email: email.trim() || existingLocal.email,
+                designation: selectedRole?.name || existingLocal.designation,
+                type: staffType === "Office / Sales Staff" ? "office" : "field",
+                address: address.trim() || existingLocal.address,
+                emergency: emergencyPhone.trim() || existingLocal.emergency,
+                skills: skills,
+                shift: shiftStart && shiftEnd ? `${shiftStart} - ${shiftEnd}` : existingLocal.shift,
+                joinedOn: joinDate.trim() || existingLocal.joinedOn,
+                status: isActive ? "Active" : "Inactive",
+              });
+            }
+          }
+
+          toast.success(`Staff Member "${name.trim()}" updated successfully!`);
+          router.navigate({ to: `/staff-list/${effectiveStaffId}` });
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error("[AddStaffPage] updateStaff error:", msg);
+          toast.error(`Failed to update staff member: ${msg}`);
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      // Handle Create Mode via POST /api/staff
       const payload: CreateStaffInput = {
         name: name.trim(),
         phone: phone.trim(),
@@ -290,7 +515,7 @@ export function AddStaffPage() {
         dailyWorkingHours: workingHours ? Number(workingHours) : null,
         monthlyWeekOffs: weekOffs ? Number(weekOffs) : null,
         notes: notes.trim() || null,
-        isActive: true,
+        isActive: isActive,
       };
 
       try {
@@ -336,16 +561,6 @@ export function AddStaffPage() {
           emergencyPhone: emergencyPhone.trim() || undefined,
           address: address.trim() || undefined,
           notes: notes.trim() || undefined,
-          cashCollections: staffType === "Field Agent" ? [] : undefined,
-          salesDeals:
-            staffType === "Office / Sales Staff" && selectedRole?.name?.toLowerCase().includes("sales")
-              ? []
-              : undefined,
-          adminTasks:
-            staffType === "Office / Sales Staff" && !selectedRole?.name?.toLowerCase().includes("sales")
-              ? []
-              : undefined,
-          fieldServices: staffType === "Field Agent" ? [] : undefined,
           leaves: [],
           payments: [],
         };
@@ -366,6 +581,8 @@ export function AddStaffPage() {
       }
     },
     [
+      isEdit,
+      effectiveStaffId,
       name,
       phone,
       email,
@@ -385,9 +602,36 @@ export function AddStaffPage() {
       weekOffs,
       skills,
       docs,
+      isActive,
       router,
     ]
   );
+
+  if (loadingStaff && isEdit) {
+    return (
+      <AppShell
+        title={
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+              onClick={() => router.navigate({ to: effectiveStaffId ? `/staff-list/${effectiveStaffId}` : "/staff-list" })}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <span className="font-bold tracking-tight">Edit Staff Member</span>
+          </div>
+        }
+        subtitle="Loading staff profile details..."
+      >
+        <div className="flex h-[45vh] flex-col items-center justify-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm font-medium text-muted-foreground">Loading staff profile...</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -397,14 +641,20 @@ export function AddStaffPage() {
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: "/staff-list" })}
+            onClick={() => router.navigate({ to: isEdit && effectiveStaffId ? `/staff-list/${effectiveStaffId}` : "/staff-list" })}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <span className="font-bold tracking-tight">Add New Staff Member</span>
+          <span className="font-bold tracking-tight">
+            {isEdit ? "Edit Staff Member" : "Add New Staff Member"}
+          </span>
         </div>
       }
-      subtitle="Register a field technician, sales engineer, or office staff with role, roster, compensation, and KYC verification."
+      subtitle={
+        isEdit
+          ? "Update staff profile with role, roster, compensation, shift roster, skills, and identity documents."
+          : "Register a field technician, sales engineer, or office staff with role, roster, compensation, and KYC verification."
+      }
     >
       <div className="space-y-5 pb-28">
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -612,6 +862,29 @@ export function AddStaffPage() {
                     onChange={(e) => setExperience(e.target.value)}
                     className="h-10 text-sm bg-background"
                   />
+                </div>
+              </div>
+
+              {/* Row 3: Account Active Status */}
+              <div className="flex items-center justify-between p-3.5 rounded-lg border border-border/70 bg-muted/20">
+                <div>
+                  <Label className="text-xs font-semibold text-foreground">Staff Account Status</Label>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Toggle whether this staff member is actively available for job assignments
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={cn(
+                      "text-xs font-bold px-2 py-0.5 rounded",
+                      isActive
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {isActive ? "Active" : "Inactive"}
+                  </span>
+                  <Switch checked={isActive} onCheckedChange={setIsActive} />
                 </div>
               </div>
             </div>
@@ -948,7 +1221,7 @@ export function AddStaffPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.navigate({ to: "/staff-list" })}
+              onClick={() => router.navigate({ to: isEdit && effectiveStaffId ? `/staff-list/${effectiveStaffId}` : "/staff-list" })}
               className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -960,11 +1233,17 @@ export function AddStaffPage() {
               className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
             >
               <Save className="h-4 w-4" />
-              {isSubmitting ? "Saving..." : "Save Staff Member"}
+              {isSubmitting
+                ? (isEdit ? "Saving Changes..." : "Saving...")
+                : (isEdit ? "Save Changes" : "Save Staff Member")}
             </Button>
           </div>
         </form>
       </div>
     </AppShell>
   );
+}
+
+export function EditStaffPage(props: { staffId?: string } = {}) {
+  return <AddStaffPage mode="edit" staffId={props.staffId} />;
 }

@@ -154,8 +154,7 @@ export function StaffListPage() {
       const matchesStaffType =
         staffTypeFilter === "all" ||
         (staffTypeFilter === "Field Agent" && s.staffType === "Field Agent") ||
-        (staffTypeFilter === "Office / Sales Staff" &&
-          (s.staffType === "Office / Sales Staff" || s.staffType === "Office Staff"));
+        (staffTypeFilter === "Office / Sales Staff" && s.staffType === "Office / Sales Staff");
 
       const matchesRole =
         roleFilter === "all" ||
@@ -186,9 +185,7 @@ export function StaffListPage() {
   // Compute stat metrics from live data
   const totalCount = staffList.length;
   const fieldAgentsCount = staffList.filter((s) => s.staffType === "Field Agent").length;
-  const officeSalesCount = staffList.filter(
-    (s) => s.staffType === "Office / Sales Staff" || s.staffType === "Office Staff"
-  ).length;
+  const officeSalesCount = staffList.filter((s) => s.staffType === "Office / Sales Staff").length;
   const activeCount = staffList.filter((s) => s.isActive !== false).length;
 
   return (
@@ -243,7 +240,7 @@ export function StaffListPage() {
           label="Office & Sales Staff"
           value={String(
             stats?.byStaffType?.find(
-              (s) => s.staffType === "Office / Sales Staff" || s.staffType === "Office Staff"
+              (s) => s.staffType === "Office / Sales Staff"
             )?.count ?? officeSalesCount
           )}
           hint="Support & Operations"

@@ -66,6 +66,7 @@ import { Route as UsersIdRouteImport } from './routes/users_.$id'
 import { Route as CustomersIdAddProductRouteImport } from './routes/customers.$id_.add-product'
 import { Route as CustomersIdBillingRouteImport } from './routes/customers.$id_.billing'
 import { Route as CustomersIdNewServiceRouteImport } from './routes/customers.$id_.new-service'
+import { Route as StaffListStaffIdEditRouteImport } from './routes/staff-list_.$staffId_.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -352,6 +353,11 @@ const CustomersIdNewServiceRoute = CustomersIdNewServiceRouteImport.update({
   path: '/customers/$id/new-service',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffListStaffIdEditRoute = StaffListStaffIdEditRouteImport.update({
+  id: '/staff-list_/$staffId_/edit',
+  path: '/staff-list/$staffId/edit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -411,6 +417,7 @@ export interface FileRoutesByFullPath {
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
+  '/staff-list/$staffId/edit': typeof StaffListStaffIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -470,6 +477,7 @@ export interface FileRoutesByTo {
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
+  '/staff-list/$staffId/edit': typeof StaffListStaffIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -530,6 +538,7 @@ export interface FileRoutesById {
   '/customers/$id_/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id_/billing': typeof CustomersIdBillingRoute
   '/customers/$id_/new-service': typeof CustomersIdNewServiceRoute
+  '/staff-list_/$staffId_/edit': typeof StaffListStaffIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -591,6 +600,7 @@ export interface FileRouteTypes {
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
+    | '/staff-list/$staffId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -650,6 +660,7 @@ export interface FileRouteTypes {
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
+    | '/staff-list/$staffId/edit'
   id:
     | '__root__'
     | '/'
@@ -709,6 +720,7 @@ export interface FileRouteTypes {
     | '/customers/$id_/add-product'
     | '/customers/$id_/billing'
     | '/customers/$id_/new-service'
+    | '/staff-list_/$staffId_/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -769,6 +781,7 @@ export interface RootRouteChildren {
   CustomersIdAddProductRoute: typeof CustomersIdAddProductRoute
   CustomersIdBillingRoute: typeof CustomersIdBillingRoute
   CustomersIdNewServiceRoute: typeof CustomersIdNewServiceRoute
+  StaffListStaffIdEditRoute: typeof StaffListStaffIdEditRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1172,6 +1185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomersIdNewServiceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-list_/$staffId_/edit': {
+      id: '/staff-list_/$staffId_/edit'
+      path: '/staff-list/$staffId/edit'
+      fullPath: '/staff-list/$staffId/edit'
+      preLoaderRoute: typeof StaffListStaffIdEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1233,6 +1253,7 @@ const rootRouteChildren: RootRouteChildren = {
   CustomersIdAddProductRoute: CustomersIdAddProductRoute,
   CustomersIdBillingRoute: CustomersIdBillingRoute,
   CustomersIdNewServiceRoute: CustomersIdNewServiceRoute,
+  StaffListStaffIdEditRoute: StaffListStaffIdEditRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
