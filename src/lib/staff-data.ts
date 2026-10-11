@@ -1,5 +1,49 @@
-import { type StatusTone } from "@/components/data-primitives";
-import type { StaffRow } from "@/types/staff.types";
+import type { UploadedDoc, StaffType } from "@/types/staff.types";
+
+export type StaffRow = {
+  id: string;
+  name: string;
+  designation: string;
+  staffType?: StaffType;
+  phone: string;
+  email?: string;
+  skills: string[];
+  status: "Available" | "Working" | "On Duty" | "Break" | "On Leave";
+  rating: number;
+  sla: number;
+  jobs: number;
+  zone?: string;
+  joinDate: string;
+  experience?: number | string;
+  documents: UploadedDoc[];
+  emergencyPhone?: string;
+  address?: string;
+  notes?: string;
+  baseSalary: number;
+  taRate?: number;
+  daRate?: number;
+  shiftStart?: string;
+  shiftEnd?: string;
+  workingHours?: number;
+  weekOffs?: number;
+  installationTarget?: number;
+  amcTarget?: number;
+  newLeadsTarget?: number;
+  salesTarget?: number;
+  leaves?: { date: string; type: string; reason: string; status: string }[];
+  payments?: { id: string; date: string; type: string; amount: number; mode: string; notes?: string }[];
+  reportsTo?: string;
+  bloodGroup?: string;
+  salaryCtc?: number;
+  salaryHra?: number;
+  salaryConveyance?: number;
+  salaryIncentive?: number;
+  salaryPf?: number;
+  bankAccount?: string;
+  bankIfsc?: string;
+  pan?: string;
+  uan?: string;
+};
 
 export interface StaffService {
   id: string;
@@ -113,7 +157,47 @@ export interface StaffMember {
 
 export const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 
-export const initialStaffSeed: StaffRow[] = [
+interface SeedStaffItem extends StaffRow {
+  cashCollections?: Array<{
+    id: string;
+    customer: string;
+    purpose: string;
+    amount: number;
+    status: "Submitted" | "Pending";
+    date: string;
+  }>;
+  fieldServices?: Array<{
+    id: string;
+    customerName: string;
+    phone: string;
+    serviceType: string;
+    status: "Completed" | "Assigned" | "Cancelled";
+    date: string;
+    location: string;
+    billingAmount: number;
+    assignedAt?: string;
+    startedAt?: string;
+    reachedAt?: string;
+    completedAt?: string;
+    uploadedImageUrl?: string;
+    sparesInstalled?: { part: string; cost: number }[];
+    cashCollected?: number;
+    submissionDate?: string;
+  }>;
+  adminTasks?: Array<{
+    id: string;
+    title: string;
+    status: "Completed" | "In Progress" | "Pending";
+  }>;
+  salesDeals?: Array<{
+    id: string;
+    client: string;
+    value: number;
+    date: string;
+  }>;
+}
+
+export const initialStaffSeed: SeedStaffItem[] = [
   { 
     id: "S-01", 
     name: "Arjun Reddy",   
@@ -379,7 +463,7 @@ export const initialStaffSeed: StaffRow[] = [
   }
 ];
 
-export const getSavedStaffList = (): any[] => {
+export const getSavedStaffList = (): SeedStaffItem[] => {
   if (typeof window === "undefined") return [];
   let saved = localStorage.getItem("staff_list_data");
   if (!saved) {
@@ -387,8 +471,8 @@ export const getSavedStaffList = (): any[] => {
     saved = JSON.stringify(initialStaffSeed);
   }
   try {
-    return JSON.parse(saved);
-  } catch (e) {
+    return JSON.parse(saved) as SeedStaffItem[];
+  } catch {
     return initialStaffSeed;
   }
 };
@@ -397,7 +481,7 @@ export const findStaff = (staffId: string): StaffMember | null => {
   if (typeof window === "undefined") return null;
   const rows = getSavedStaffList();
   try {
-    const t = rows.find((r: any) => r.id === staffId);
+    const t = rows.find((r) => r.id === staffId);
     if (!t) return null;
 
     const isField = t.designation === "Field Service Agent" || t.staffType === "Field Agent";
@@ -410,9 +494,9 @@ export const findStaff = (staffId: string): StaffMember | null => {
       department: isField ? "Service" : (t.designation.toLowerCase().includes("sales") ? "Sales" : "Operations"),
       status: t.status === "On Leave" ? "On Leave" : "Active",
       phone: t.phone,
-      email: t.email,
-      branch: t.zone.includes("Hyderabad") ? "HYD Branch" : (t.zone.includes("Chennai") ? "CHN Branch" : "BLR-HQ Bengaluru"),
-      zone: t.zone,
+      email: t.email || "",
+      branch: (t.zone && t.zone.includes("Hyderabad")) ? "HYD Branch" : ((t.zone && t.zone.includes("Chennai")) ? "CHN Branch" : "BLR-HQ Bengaluru"),
+      zone: t.zone || "Bengaluru South",
       shift: t.shiftStart && t.shiftEnd ? `${t.shiftStart} – ${t.shiftEnd}` : "09:00 AM – 06:00 PM",
       joinedOn: t.joinDate || "2024-01-15",
       reportsTo: t.reportsTo || (isField ? "Rahul Menon (Branch Manager)" : "Executive Board"),
@@ -436,7 +520,7 @@ export const findStaff = (staffId: string): StaffMember | null => {
         pan: t.pan || "BPAXP8821K",
         uan: t.uan || "100988210344"
       },
-      documents: (t.documents || []).map((doc: any) => ({
+      documents: (t.documents || []).map((doc) => ({
         name: doc.name,
         type: doc.type,
         number: "4882-9012-3344",
@@ -444,7 +528,7 @@ export const findStaff = (staffId: string): StaffMember | null => {
         status: "Verified"
       }))
     };
-  } catch (e) {
+  } catch {
     return null;
   }
 };
@@ -454,7 +538,7 @@ export const saveStaff = (staff: StaffMember): boolean => {
   const rows = getSavedStaffList();
   
   try {
-    const updatedRows = rows.map((r: any) => {
+    const updatedRows = rows.map((r) => {
       if (r.id === staff.id) {
         return {
           ...r,
@@ -462,8 +546,8 @@ export const saveStaff = (staff: StaffMember): boolean => {
           phone: staff.phone,
           email: staff.email,
           designation: staff.designation,
-          staffType: staff.type === "field" ? "Field Agent" : "Office Staff",
-          status: staff.status === "On Leave" ? "On Leave" : (r.status === "On Leave" ? "Available" : r.status),
+          staffType: staff.type === "field" ? "Field Agent" : "Office / Sales Staff",
+          status: (staff.status === "On Leave" ? "On Leave" : (r.status === "On Leave" ? "Available" : r.status)) as StaffRow["status"],
           joinDate: staff.joinedOn,
           reportsTo: staff.reportsTo,
           bloodGroup: staff.bloodGroup,
@@ -488,7 +572,7 @@ export const saveStaff = (staff: StaffMember): boolean => {
     });
     localStorage.setItem("staff_list_data", JSON.stringify(updatedRows));
     return true;
-  } catch (e) {
+  } catch {
     return false;
   }
 };
@@ -498,12 +582,12 @@ export const servicesFor = (staffId: string): StaffService[] => {
   const rows = getSavedStaffList();
   
   try {
-    const t = rows.find((r: any) => r.id === staffId);
+    const t = rows.find((r) => r.id === staffId);
     const servicesSource = (t && t.fieldServices && t.fieldServices.length > 0)
       ? t.fieldServices
-      : (initialStaffSeed[0].fieldServices || []);
+      : (initialStaffSeed[0]?.fieldServices || []);
 
-    return servicesSource.map((s: any) => ({
+    return servicesSource.map((s) => ({
       id: s.id,
       customer: s.customerName,
       product: s.serviceType,
@@ -515,7 +599,7 @@ export const servicesFor = (staffId: string): StaffService[] => {
         collected: s.cashCollected || 0,
         due: s.billingAmount && s.cashCollected ? s.billingAmount - s.cashCollected : 0,
         serviceCharge: 1500,
-        sparesTotal: s.sparesInstalled ? s.sparesInstalled.reduce((acc: number, sp: any) => acc + sp.cost, 0) : 0,
+        sparesTotal: s.sparesInstalled ? s.sparesInstalled.reduce((acc, sp) => acc + sp.cost, 0) : 0,
         gst: 270,
         total: s.billingAmount || 1770,
         mode: "Cash Handover"
@@ -529,13 +613,13 @@ export const servicesFor = (staffId: string): StaffService[] => {
       phone: s.phone || "+91 99000 88776",
       address: s.location || "Koramangala, Bengaluru",
       workDone: s.sparesInstalled && s.sparesInstalled.length > 0 
-        ? `Cleaned filter, replaced: ${s.sparesInstalled.map((p: any) => p.part).join(", ")}`
+        ? `Cleaned filter, replaced: ${s.sparesInstalled.map((p) => p.part).join(", ")}`
         : "General maintenance check, test run ok.",
-      spares: s.sparesInstalled ? s.sparesInstalled.map((p: any) => ({ name: p.part, qty: 1, rate: p.cost })) : [],
+      spares: s.sparesInstalled ? s.sparesInstalled.map((p) => ({ name: p.part, qty: 1, rate: p.cost })) : [],
       remarks: "CSAT review 5 star rating, client highly satisfied.",
       rating: 5
     }));
-  } catch (e) {
+  } catch {
     return [];
   }
 };

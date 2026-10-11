@@ -1,6 +1,6 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
-import type { CreateStaffInput, StaffDto, StaffListParams, StaffListResponse, StaffStatsDto } from "@/types/staff.types";
+import type { CreateStaffInput, UpdateStaffInput, StaffDto, StaffListParams, StaffListResponse, StaffStatsDto } from "@/types/staff.types";
 
 export interface StaffServiceItem {
   id: string;
@@ -71,6 +71,14 @@ class StaffService {
    */
   public async createStaff(input: CreateStaffInput): Promise<StaffDto> {
     return apiClient.post<StaffDto>("/api/staff", input);
+  }
+
+  /**
+   * PUT /api/staff/{id}
+   * Updates an existing staff member on the live backend
+   */
+  public async updateStaff(id: string, input: UpdateStaffInput): Promise<StaffDto> {
+    return apiClient.put<StaffDto>(`/api/staff/${encodeURIComponent(id)}`, input);
   }
 
   public getAll(): StaffServiceItem[] {

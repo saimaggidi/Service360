@@ -1,4 +1,4 @@
-import { Link, useLoaderData, useParams } from "@tanstack/react-router";
+import { Link, useLoaderData, useParams, useRouter } from "@tanstack/react-router";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type Column, DataTable } from "@/components/data-primitives";
@@ -53,6 +53,7 @@ interface StaffTargetItem {
 }
 
 export function StaffDetailPage() {
+  const router = useRouter();
   const loaderData = useLoaderData({ strict: false }) as { staffId?: string } | undefined;
   const params = useParams({ strict: false }) as { staffId?: string } | undefined;
   const staffId = loaderData?.staffId || params?.staffId || "";
@@ -895,7 +896,7 @@ export function StaffDetailPage() {
                 </Badge>
               )}
               <StatusBadge tone={isField ? "info" : "primary"}>
-                {isField ? "Field Agent" : (member.type === "office" ? "Office Staff" : "Staff Member")}
+                {isField ? "Field Agent" : "Office / Sales Staff"}
               </StatusBadge>
               <Select value={member.status} onValueChange={handleUpdateStatus}>
                 <SelectTrigger className="h-7 w-[105px] cursor-pointer text-xs border-slate-200 bg-slate-50 font-semibold px-2">
@@ -937,15 +938,15 @@ export function StaffDetailPage() {
               <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin text-primary")} />
               Sync
             </Button>
-            <Button variant="outline" size="sm" className="cursor-pointer h-8 text-xs font-semibold" onClick={() => {
-              setEditJoinedOn(member.joinedOn);
-              setEditReportsTo(member.reportsTo);
-              setEditBloodGroup(member.bloodGroup);
-              setEditAddress(member.address);
-              setEditEmergency(member.emergency);
-              setEditSkills(member.skills.join(", "));
-              setIsEditStaffInfoOpen(true);
-            }}>Edit Profile</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+              onClick={() => router.navigate({ to: `/staff-list/${member.id}/edit` })}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit Profile
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -971,15 +972,7 @@ export function StaffDetailPage() {
                   <Button 
                     size="icon" 
                     variant="ghost" 
-                    onClick={() => {
-                      setEditJoinedOn(member.joinedOn);
-                      setEditReportsTo(member.reportsTo);
-                      setEditBloodGroup(member.bloodGroup);
-                      setEditAddress(member.address);
-                      setEditEmergency(member.emergency);
-                      setEditSkills(member.skills.join(", "));
-                      setIsEditStaffInfoOpen(true);
-                    }}
+                    onClick={() => router.navigate({ to: `/staff-list/${member.id}/edit` })}
                     className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
                     title="Edit Staff Information"
                   >
@@ -989,7 +982,7 @@ export function StaffDetailPage() {
                 <Row label="Employee ID" value={member.id} />
                 {member.code && <Row label="Staff Code" value={<span className="font-mono font-bold text-slate-800">{member.code}</span>} />}
                 <Row label="Role / Designation" value={member.designation} />
-                <Row label="Staff Type" value={member.type === "field" ? "Field Agent" : "Office Staff"} />
+                <Row label="Staff Type" value={member.type === "field" ? "Field Agent" : "Office / Sales Staff"} />
                 <Row label="Date of Joining" value={member.joinedOn} />
                 <Row label="Experience" value={member.experience || "—"} />
                 <Row label="Reports To" value={member.reportsTo} />
