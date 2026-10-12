@@ -567,22 +567,24 @@ export function UsersPage() {
 
         {/* Tab 1: Staff Users */}
         <TabsContent value="users" className="mt-4 space-y-4">
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative min-w-[240px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder="Search staff by name or email..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 h-10 bg-background"
+                  className="h-10 rounded-full border-border pl-9"
                 />
               </div>
-              <FilterToggleButton
-                isOpen={showFilters}
-                onToggle={() => setShowFilters(!showFilters)}
-                activeCount={activeFilterCount}
-              />
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                <FilterToggleButton
+                  isOpen={showFilters}
+                  onToggle={() => setShowFilters(!showFilters)}
+                  activeCount={activeFilterCount}
+                />
+              </div>
             </div>
 
             <FilterExpandablePanel

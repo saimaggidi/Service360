@@ -335,22 +335,24 @@ export function ComplaintsPage() {
       </div>
 
       {/* Search and Expandable Filter Controls */}
-      <div className="mt-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[280px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search complaints, customer or agent…"
-              className="pl-9 h-10 bg-background"
+              className="h-10 rounded-full border-border pl-9"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
-          <FilterToggleButton
-            isOpen={showFilters}
-            onToggle={() => setShowFilters(!showFilters)}
-            activeCount={activeFilterCount}
-          />
+          <div className="flex items-center gap-2 flex-wrap justify-end">
+            <FilterToggleButton
+              isOpen={showFilters}
+              onToggle={() => setShowFilters(!showFilters)}
+              activeCount={activeFilterCount}
+            />
+          </div>
         </div>
 
         <FilterExpandablePanel
@@ -377,7 +379,7 @@ export function ComplaintsPage() {
         </FilterExpandablePanel>
       </div>
 
-      <div className="mt-3 space-y-2.5 font-sans">
+      <div className="mt-4 space-y-2.5 font-sans">
         {rows.map((c) => (
           <Card
             key={c.id}

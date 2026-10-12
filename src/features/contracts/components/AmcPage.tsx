@@ -347,35 +347,37 @@ export function AmcPage() {
         <TabsContent value="plans" className="mt-3 space-y-3">
           
           {/* Filters and Search Selection Container */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-1 items-center gap-2 min-w-[280px]">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search by ID, customer, product or phone…"
-                    className="pl-9 h-10 bg-background"
-                    value={searchTerm}
-                    onChange={(e) => {
-                      setSearchTerm(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                  />
-                </div>
+          <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative min-w-[240px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search by ID, customer, product or phone…"
+                  className="h-10 rounded-full border-border pl-9"
+                  value={searchTerm}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap justify-end">
                 <FilterToggleButton
                   isOpen={showFilters}
                   onToggle={() => setShowFilters(!showFilters)}
                   activeCount={activeFilterCount}
                 />
+
+                <Button
+                  variant="outline"
+                  onClick={handleExportPDF}
+                  className="h-9 gap-1.5 text-xs font-semibold shrink-0 cursor-pointer"
+                >
+                  <Download className="h-4 w-4 text-primary" />
+                  Export to PDF
+                </Button>
               </div>
-              <Button
-                variant="outline"
-                onClick={handleExportPDF}
-                className="h-10 gap-1.5 font-bold text-xs border-slate-200 hover:bg-slate-50 cursor-pointer w-full sm:w-auto shrink-0 shadow-sm"
-              >
-                <Download className="h-4 w-4 text-primary" />
-                Export to PDF
-              </Button>
             </div>
 
             <FilterExpandablePanel
@@ -463,7 +465,7 @@ export function AmcPage() {
           </div>
 
           {/* Paginated Table grid */}
-          <div className="border border-border/80 rounded-xl overflow-hidden shadow-sm bg-card">
+          <div className="border border-border/70 rounded-xl overflow-hidden shadow-[var(--shadow-elegant)] bg-card">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>

@@ -241,6 +241,7 @@ export function DataTable<T extends { id: string | number }>({
   hideCheckbox = true,
   showSlNo = false,
   minWidth = "md:min-w-full min-w-[800px]",
+  className,
 }: {
   columns: Column<T>[];
   rows?: T[];
@@ -255,6 +256,7 @@ export function DataTable<T extends { id: string | number }>({
   hideCheckbox?: boolean;
   showSlNo?: boolean;
   minWidth?: string;
+  className?: string;
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -291,7 +293,7 @@ export function DataTable<T extends { id: string | number }>({
   const showFallbackAction = !hasActionColumn && Boolean(onView || onRowClick);
 
   return (
-    <Card className="overflow-hidden border border-border/70 rounded-xl bg-card shadow-xs">
+    <Card className={cn("overflow-hidden border-border/70 rounded-xl bg-card shadow-[var(--shadow-elegant)]", className)}>
       <div className="overflow-x-auto">
         <table className={cn("w-full text-sm", minWidth)}>
           <thead>
