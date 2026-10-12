@@ -43,6 +43,8 @@ import {
   Download,
   Check,
   X,
+  LayoutGrid,
+  List,
 } from "lucide-react";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { toast } from "sonner";
@@ -197,6 +199,7 @@ export function ExpensesPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [viewMode, setViewMode] = useState<"table" | "card">("table");
 
   const activeFilterCount = (statusFilter !== "All" ? 1 : 0) + (categoryFilter !== "All" ? 1 : 0);
 
@@ -560,29 +563,64 @@ export function ExpensesPage() {
       </div>
 
       {/* Search & Expandable Filters */}
-      <div className="mt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-2 min-w-[280px]">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search employee, technician, category..."
-                className="h-10 border-border/70 pl-9 text-xs bg-background"
-              />
-            </div>
+      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search employee, technician, category..."
+              className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             <FilterToggleButton
               isOpen={showFilters}
               onToggle={() => setShowFilters(!showFilters)}
               activeCount={activeFilterCount}
             />
-          </div>
 
-          <Button variant="outline" onClick={handleExportPDF} className="h-10 text-xs border-border/70 cursor-pointer flex items-center gap-1.5 px-4 bg-background shrink-0">
-            <Download className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>Export</span>
-          </Button>
+            <Button
+              variant="outline"
+              onClick={handleExportPDF}
+              className="h-9 text-xs border-border/70 cursor-pointer flex items-center gap-1.5 px-3 bg-background shrink-0"
+            >
+              <Download className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>Export</span>
+            </Button>
+
+            {/* View Mode Toggle */}
+            <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  viewMode === "table"
+                    ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("card")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  viewMode === "card"
+                    ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>Cards</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <FilterExpandablePanel
@@ -627,131 +665,287 @@ export function ExpensesPage() {
         </FilterExpandablePanel>
       </div>
 
-      {/* Table Card matching Leads borders, spacing & fonts */}
-      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-3">Claim ID</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Expense For</th>
-                <th className="px-4 py-3">Technician</th>
-                <th className="px-4 py-3 text-right">Amount</th>
-                <th className="px-4 py-3 text-right no-print">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paginatedRows.map((e) => (
-                <tr key={e.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-4 font-mono text-primary font-bold">{e.id}</td>
-                  <td className="px-4 py-4 text-muted-foreground">{e.date}</td>
-                  <td className="px-4 py-4">
-                    <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold border text-[10px]">
-                      {e.category}
-                    </span>
-                  </td>
-                  <td className="px-4 py-4 text-slate-600 font-medium">{e.expenseFor || "Office"}</td>
-                  <td className="px-4 py-4 text-slate-800 font-semibold">{e.technician || "-"}</td>
-                  <td className="px-4 py-4 font-extrabold text-slate-900 text-right">
-                    ₹{e.amount.toLocaleString("en-IN")}
-                  </td>
-                  <td className="px-4 py-4 text-right no-print">
+      {/* Table View */}
+      {viewMode === "table" && (
+        <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3">Claim ID</th>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Expense For</th>
+                  <th className="px-4 py-3">Technician</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3 text-right no-print">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedRows.map((e) => (
+                  <tr key={e.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-4 font-mono text-primary font-bold">{e.id}</td>
+                    <td className="px-4 py-4 text-muted-foreground">{e.date}</td>
+                    <td className="px-4 py-4">
+                      <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold border text-[10px]">
+                        {e.category}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4 text-slate-600 font-medium">{e.expenseFor || "Office"}</td>
+                    <td className="px-4 py-4 text-slate-800 font-semibold">{e.technician || "-"}</td>
+                    <td className="px-4 py-4 font-extrabold text-slate-900 text-right">
+                      ₹{e.amount.toLocaleString("en-IN")}
+                    </td>
+                    <td className="px-4 py-4 text-right no-print">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedExpense(e);
+                          setIsDetailOpen(true);
+                        }}
+                        className="flex items-center gap-1 cursor-pointer ml-auto"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+                {paginatedRows.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
+                      No matching expense claims found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
+            <div className="flex items-center gap-2">
+              <span>Show</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(val) => {
+                  setPageSize(Number(val));
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                  <SelectValue placeholder={String(pageSize)} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+              <span>entries</span>
+            </div>
+
+            <span>
+              Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+            </span>
+
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={activePage === 1}
+                className="h-8 px-2 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Prev
+              </Button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                <Button
+                  key={p}
+                  variant={p === activePage ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setCurrentPage(p)}
+                  className={cn(
+                    "h-8 w-8 p-0 cursor-pointer",
+                    p === activePage && "bg-primary text-primary-foreground",
+                  )}
+                >
+                  {p}
+                </Button>
+              ))}
+
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={activePage === totalPages}
+                className="h-8 px-2 cursor-pointer"
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Card View */}
+      {viewMode === "card" && (
+        <div className="mt-4 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {paginatedRows.map((e) => (
+              <Card
+                key={e.id}
+                className="overflow-hidden border border-border/70 hover:border-primary/40 transition shadow-[var(--shadow-elegant)] hover:shadow-md cursor-pointer bg-card flex flex-col justify-between"
+                onClick={() => {
+                  setSelectedExpense(e);
+                  setIsDetailOpen(true);
+                }}
+              >
+                <div>
+                  <div className="bg-muted/40 p-4 border-b border-border/50 flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono text-xs font-bold text-primary">{e.id}</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{e.date}</div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block px-2 py-0.5 rounded bg-muted text-foreground font-semibold border text-[10px]">
+                        {e.category}
+                      </span>
+                      <StatusBadge tone={e.status === "Approved" ? "success" : e.status === "Pending" ? "warning" : "destructive"}>
+                        {e.status}
+                      </StatusBadge>
+                    </div>
+                  </div>
+
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs text-muted-foreground">Claim Amount</span>
+                      <span className="text-lg font-black text-foreground">₹{e.amount.toLocaleString("en-IN")}</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Expense For</span>
+                        <span className="font-medium text-foreground">{e.expenseFor || "Office"}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Technician</span>
+                        <span className="font-semibold text-foreground truncate block">{e.technician || "—"}</span>
+                      </div>
+                    </div>
+
+                    {e.description && (
+                      <div className="text-xs text-muted-foreground bg-muted/20 p-2 rounded border border-border/40 line-clamp-2">
+                        {e.description}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-4 pt-0">
+                  <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="truncate">{e.paymentMethod || "Bank Transfer"}</span>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
+                      onClick={(evt) => {
+                        evt.stopPropagation();
                         setSelectedExpense(e);
                         setIsDetailOpen(true);
                       }}
-                      className="flex items-center gap-1 cursor-pointer ml-auto"
+                      className="h-7 text-xs font-semibold gap-1 cursor-pointer"
                     >
-                      <Eye className="h-3.5 w-3.5" />
-                      View
+                      <Eye className="h-3 w-3" /> View
                     </Button>
-                  </td>
-                </tr>
-              ))}
-              {paginatedRows.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
-                    No matching expense claims found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination Footer matching Leads exactly */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
-          <div className="flex items-center gap-2">
-            <span>Show</span>
-            <Select
-              value={String(pageSize)}
-              onValueChange={(val) => {
-                setPageSize(Number(val));
-                setCurrentPage(1);
-              }}
-            >
-              <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-                <SelectValue placeholder={String(pageSize)} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="5">5</SelectItem>
-                <SelectItem value="10">10</SelectItem>
-                <SelectItem value="25">25</SelectItem>
-                <SelectItem value="50">50</SelectItem>
-              </SelectContent>
-            </Select>
-            <span>entries</span>
-          </div>
-
-          <span>
-            Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
-          </span>
-
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={activePage === 1}
-              className="h-8 px-2"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Prev
-            </Button>
-
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <Button
-                key={p}
-                variant={p === activePage ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setCurrentPage(p)}
-                className={cn(
-                  "h-8 w-8 p-0",
-                  p === activePage && "bg-primary text-primary-foreground",
-                )}
-              >
-                {p}
-              </Button>
+                  </div>
+                </div>
+              </Card>
             ))}
 
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={activePage === totalPages}
-              className="h-8 px-2"
-            >
-              Next
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+            {paginatedRows.length === 0 && (
+              <div className="col-span-full p-12 text-center text-muted-foreground border rounded-xl bg-card">
+                <Wallet className="h-10 w-10 text-muted-foreground/50 mx-auto mb-2" />
+                <p className="text-sm font-medium">No matching expense claims found.</p>
+              </div>
+            )}
           </div>
+
+          {/* Pagination Footer for Card View */}
+          <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <span>Show</span>
+                <Select
+                  value={String(pageSize)}
+                  onValueChange={(val) => {
+                    setPageSize(Number(val));
+                    setCurrentPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                    <SelectValue placeholder={String(pageSize)} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="5">5</SelectItem>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="25">25</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                  </SelectContent>
+                </Select>
+                <span>entries</span>
+              </div>
+
+              <span>
+                Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+              </span>
+
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={activePage === 1}
+                  className="h-8 px-2 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Prev
+                </Button>
+
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                  <Button
+                    key={p}
+                    variant={p === activePage ? "default" : "ghost"}
+                    size="sm"
+                    onClick={() => setCurrentPage(p)}
+                    className={cn(
+                      "h-8 w-8 p-0 cursor-pointer",
+                      p === activePage && "bg-primary text-primary-foreground",
+                    )}
+                  >
+                    {p}
+                  </Button>
+                ))}
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={activePage === totalPages}
+                  className="h-8 px-2 cursor-pointer"
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </Card>
         </div>
-      </Card>
+      )}
 
       {/* Expense Detail dialog */}
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
