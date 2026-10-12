@@ -36,6 +36,8 @@ import {
   AlertCircle,
   MoreHorizontal,
   Download,
+  LayoutGrid,
+  List,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -158,6 +160,7 @@ const statusTone: Record<string, StatusTone> = {
 
 export function EMIPage() {
   const [agreements, setAgreements] = useState<any[]>([]);
+  const [viewMode, setViewMode] = useState<"table" | "card">("table");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
@@ -449,27 +452,57 @@ export function EMIPage() {
       </div>
 
       {/* Search & Filter section */}
-      <div className="mt-4 space-y-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search customer, agreement ID, or product name…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="pl-9 h-10 bg-background"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             <FilterToggleButton
               isOpen={showFilters}
               onToggle={() => setShowFilters(!showFilters)}
               activeCount={activeFilterCount}
             />
-            <Button variant="outline" size="sm" onClick={() => window.print()} className="h-10 text-xs cursor-pointer flex items-center gap-1.5 px-4">
+            <Button variant="outline" size="sm" onClick={() => window.print()} className="h-9 text-xs border-border/70 cursor-pointer flex items-center gap-1.5 px-3 bg-background">
               <Download className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Export</span>
             </Button>
+
+            {/* View Mode Toggle */}
+            <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  viewMode === "table"
+                    ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("card")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  viewMode === "card"
+                    ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>Cards</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -495,84 +528,206 @@ export function EMIPage() {
         </FilterExpandablePanel>
       </div>
 
-      {/* DataTable */}
-      <div className="mt-4">
-        <DataTable
-          columns={[
-            {
-              accessorKey: "id",
-              header: "EMI #",
-              cell: ({ row }) => <IdCell id={row.original.id} />,
-            },
-            {
-              accessorKey: "customer",
-              header: "Customer",
-              cell: ({ row }) => <EntityCell title={row.original.customer} subtitle={row.original.product} />,
-            },
-            {
-              accessorKey: "principal",
-              header: "Principal",
-              cell: ({ row }) => <AmountCell amount={row.original.principal} />,
-            },
-            {
-              accessorKey: "monthlyEmi",
-              header: "EMI / Month",
-              cell: ({ row }) => <AmountCell amount={row.original.monthlyEmi} />,
-            },
-            {
-              accessorKey: "paidMonths",
-              header: "Progress",
-              cell: ({ row }) => {
-                const percentage = Math.round((row.original.paidMonths / row.original.totalMonths) * 100);
-                return (
-                  <div className="w-48 text-xs">
-                    <div className="flex justify-between items-center text-xs text-slate-600 font-medium mb-1.5">
-                      <span>{row.original.paidMonths}/{row.original.totalMonths} paid</span>
-                      <span className="font-bold text-foreground">{percentage}%</span>
-                    </div>
-                    <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className="bg-primary h-1.5 rounded-full"
-                        style={{ width: `${percentage}%` }}
-                      />
-                    </div>
-                  </div>
-                );
+      {/* Table View / Cards View */}
+      {viewMode === "table" ? (
+        <div className="mt-4">
+          <DataTable
+            columns={[
+              {
+                accessorKey: "id",
+                header: "EMI #",
+                cell: ({ row }) => <IdCell id={row.original.id} />,
               },
-            },
-            {
-              accessorKey: "nextDueDate",
-              header: "Next Due",
-              cell: ({ row }) => <DateCell date={row.original.nextDueDate} />,
-            },
-            {
-              accessorKey: "status",
-              header: "Status",
-              cell: ({ row }) => <StatusBadge tone={statusTone[row.original.status]}>{row.original.status}</StatusBadge>,
-            },
-            {
-              id: "actions",
-              header: () => <div className="text-right">Action</div>,
-              cell: ({ row }) => (
-                <ActionCell
-                  actions={[
-                    {
-                      label: "View",
-                      icon: Eye,
-                      onClick: () => {
-                        setSelectedAgreement(row.original);
-                        setIsScheduleOpen(true);
+              {
+                accessorKey: "customer",
+                header: "Customer",
+                cell: ({ row }) => <EntityCell title={row.original.customer} subtitle={row.original.product} />,
+              },
+              {
+                accessorKey: "principal",
+                header: "Principal",
+                cell: ({ row }) => <AmountCell amount={row.original.principal} />,
+              },
+              {
+                accessorKey: "monthlyEmi",
+                header: "EMI / Month",
+                cell: ({ row }) => <AmountCell amount={row.original.monthlyEmi} />,
+              },
+              {
+                accessorKey: "paidMonths",
+                header: "Progress",
+                cell: ({ row }) => {
+                  const percentage = Math.round((row.original.paidMonths / row.original.totalMonths) * 100);
+                  return (
+                    <div className="w-48 text-xs">
+                      <div className="flex justify-between items-center text-xs text-slate-600 font-medium mb-1.5">
+                        <span>{row.original.paidMonths}/{row.original.totalMonths} paid</span>
+                        <span className="font-bold text-foreground">{percentage}%</span>
+                      </div>
+                      <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className="bg-primary h-1.5 rounded-full"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                },
+              },
+              {
+                accessorKey: "nextDueDate",
+                header: "Next Due",
+                cell: ({ row }) => <DateCell date={row.original.nextDueDate} />,
+              },
+              {
+                accessorKey: "status",
+                header: "Status",
+                cell: ({ row }) => <StatusBadge tone={statusTone[row.original.status]}>{row.original.status}</StatusBadge>,
+              },
+              {
+                id: "actions",
+                header: () => <div className="text-right">Action</div>,
+                cell: ({ row }) => (
+                  <ActionCell
+                    actions={[
+                      {
+                        label: "View",
+                        icon: Eye,
+                        onClick: () => {
+                          setSelectedAgreement(row.original);
+                          setIsScheduleOpen(true);
+                        },
                       },
-                    },
-                  ]}
-                />
-              ),
-            },
-          ]}
-          data={filtered}
-          emptyMessage="No active installation agreements found."
-        />
-      </div>
+                    ]}
+                  />
+                ),
+              },
+            ]}
+            data={filtered}
+            emptyMessage="No active installation agreements found."
+          />
+        </div>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {paginatedRows.length === 0 ? (
+            <Card className="p-12 text-center text-muted-foreground border-border/70">
+              No active installation agreements found.
+            </Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {paginatedRows.map((item) => {
+                const percentage = Math.round((item.paidMonths / item.totalMonths) * 100);
+                return (
+                  <Card
+                    key={item.id}
+                    className="group overflow-hidden border-border/70 transition-all hover:border-primary/50 hover:shadow-md flex flex-col justify-between"
+                  >
+                    <CardContent className="p-5 space-y-4">
+                      {/* Header: ID, Customer name, and Status Badge */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono text-xs font-bold text-primary">{item.id}</span>
+                          <h4 className="mt-1 font-bold text-foreground truncate text-sm" title={item.customer}>
+                            {item.customer}
+                          </h4>
+                          <p className="text-xs text-muted-foreground truncate" title={item.product}>
+                            {item.product}
+                          </p>
+                        </div>
+                        <StatusBadge tone={statusTone[item.status] || "muted"}>{item.status}</StatusBadge>
+                      </div>
+
+                      {/* Key figures */}
+                      <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-3 text-xs">
+                        <div>
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            Principal
+                          </span>
+                          <span className="font-bold text-foreground">₹{item.principal.toLocaleString("en-IN")}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                            EMI / Month
+                          </span>
+                          <span className="font-extrabold text-primary">₹{item.monthlyEmi.toLocaleString("en-IN")}</span>
+                        </div>
+                      </div>
+
+                      {/* Progress bar */}
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-muted-foreground">{item.paidMonths}/{item.totalMonths} paid</span>
+                          <span className="font-bold text-foreground">{percentage}%</span>
+                        </div>
+                        <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className="bg-primary h-1.5 rounded-full transition-all"
+                            style={{ width: `${percentage}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Next Due Date & Schedule Action */}
+                      <div className="flex items-center justify-between border-t pt-3 text-xs">
+                        <div>
+                          <span className="text-[10px] text-muted-foreground block">Next Due Date</span>
+                          <span className="font-medium text-foreground">{item.nextDueDate}</span>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedAgreement(item);
+                            setIsScheduleOpen(true);
+                          }}
+                          className="h-8 gap-1.5 text-xs font-semibold cursor-pointer hover:bg-primary hover:text-primary-foreground transition-colors"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>View Schedule</span>
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Pagination controls for Card View */}
+          {totalPages > 1 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
+              <div>
+                Showing {startIndex + 1} to {endIndex} of {totalItems} agreements
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={activePage <= 1}
+                  className="h-8 gap-1 text-xs cursor-pointer"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Previous
+                </Button>
+                <span className="px-2 font-medium text-foreground">
+                  {activePage} / {totalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={activePage >= totalPages}
+                  className="h-8 gap-1 text-xs cursor-pointer"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Dialog: EMI Instalment Schedule / Payments */}
       <Dialog open={isScheduleOpen} onOpenChange={setIsScheduleOpen}>

@@ -46,7 +46,10 @@ import {
   X,
   Plus,
   FileText,
+  LayoutGrid,
+  List,
 } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 
 
@@ -249,6 +252,7 @@ export function DuePaymentsPage() {
   });
 
   const [q, setQ] = useState("");
+  const [viewMode, setViewMode] = useState<"table" | "card">("table");
   const [filterType, setFilterType] = useState<"all" | "overdue">("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -815,7 +819,7 @@ export function DuePaymentsPage() {
                   className="h-10 rounded-full border-border/70 pl-9 text-xs"
                 />
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap justify-end">
                 <Select
                   value={filterType}
                   onValueChange={(val) => {
@@ -831,10 +835,42 @@ export function DuePaymentsPage() {
                     <SelectItem value="overdue">Overdue Only</SelectItem>
                   </SelectContent>
                 </Select>
+
+                {/* View Mode Toggle */}
+                <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("table")}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                      viewMode === "table"
+                        ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                        : "text-muted-foreground hover:bg-muted"
+                    )}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                    <span>Table</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("card")}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                      viewMode === "card"
+                        ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                        : "text-muted-foreground hover:bg-muted"
+                    )}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>Cards</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-            {/* Customers Table */}
+
+          {/* Customers Table / Cards View */}
+          {viewMode === "table" ? (
             <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -962,6 +998,176 @@ export function DuePaymentsPage() {
                 </div>
               </div>
             </Card>
+          ) : (
+            <div className="space-y-4">
+              {paginatedCustomers.length === 0 ? (
+                <Card className="p-12 text-center text-muted-foreground border-border/70">
+                  No due payment customers found.
+                </Card>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {paginatedCustomers.map((c) => {
+                    const isOverdue = c.earliestExpectedClearanceDate < todayStr;
+                    const initials = c.customerName
+                      .split(" ")
+                      .map((w) => w[0])
+                      .slice(0, 2)
+                      .join("")
+                      .toUpperCase();
+
+                    return (
+                      <Card
+                        key={c.id}
+                        className="group overflow-hidden border-border/70 transition-all hover:border-primary/50 hover:shadow-md flex flex-col justify-between"
+                      >
+                        <CardContent className="p-5 space-y-4">
+                          {/* Header: Avatar, Name, ID, Badges */}
+                          <div className="flex items-start gap-3">
+                            <Avatar className="h-10 w-10 shrink-0 border border-border/60">
+                              <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
+                                {initials}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                                  {c.activeDueInvoicesCount} Due {c.activeDueInvoicesCount === 1 ? "Invoice" : "Invoices"}
+                                </span>
+                              </div>
+                              <h4 className="mt-0.5 font-bold text-foreground text-sm truncate" title={c.customerName}>
+                                {c.customerName}
+                              </h4>
+                              <p className="text-xs text-muted-foreground truncate flex items-center gap-1 mt-0.5">
+                                <MapPin className="h-3 w-3 shrink-0 text-muted-foreground/70" />
+                                <span>{c.city}</span>
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Contact Details */}
+                          <div className="rounded-lg bg-muted/40 p-2.5 text-xs space-y-1">
+                            <div className="flex items-center gap-1.5 text-muted-foreground truncate">
+                              <Phone className="h-3.5 w-3.5 text-primary shrink-0" />
+                              <span className="truncate">{c.phone}</span>
+                            </div>
+                            {c.email && (
+                              <div className="flex items-center gap-1.5 text-muted-foreground truncate">
+                                <Mail className="h-3.5 w-3.5 text-primary shrink-0" />
+                                <span className="truncate">{c.email}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Due Figures & Clearance Date */}
+                          <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 p-3 text-xs">
+                            <div>
+                              <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                                Total Due
+                              </span>
+                              <span className="text-base font-black text-destructive">
+                                ₹{c.totalDueAmount.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
+                                Clearance
+                              </span>
+                              <div className="flex items-center justify-end gap-1 mt-0.5">
+                                <span className="font-semibold text-foreground text-xs">{c.earliestExpectedClearanceDate}</span>
+                                {isOverdue && (
+                                  <span className="px-1.5 py-0.5 rounded bg-destructive/10 text-destructive text-[9px] font-black uppercase">
+                                    Overdue
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Actions */}
+                          <div className="border-t pt-3 flex items-center justify-between">
+                            <span className="text-[11px] text-muted-foreground font-mono">SL #{c.sl}</span>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setSelectedCustId(c.id)}
+                              className="h-8 gap-1.5 text-xs font-bold cursor-pointer hover:bg-primary hover:text-primary-foreground transition-colors"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>View Full Details</span>
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Pagination Footer for Card View */}
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border/70 bg-card px-4 py-3 text-xs text-muted-foreground shadow-[var(--shadow-elegant)]">
+                <div className="flex items-center gap-2">
+                  <span>Show</span>
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(val) => {
+                      setPageSize(Number(val));
+                      setCurrentPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                      <SelectValue placeholder={String(pageSize)} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="5">5</SelectItem>
+                      <SelectItem value="10">10</SelectItem>
+                      <SelectItem value="25">25</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <span>entries</span>
+                </div>
+
+                <span>
+                  Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+                </span>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={activePage === 1}
+                    className="h-8 px-2 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-4 w-4" /> Prev
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                    <Button
+                      key={p}
+                      variant={p === activePage ? "default" : "ghost"}
+                      size="sm"
+                      onClick={() => setCurrentPage(p)}
+                      className={cn(
+                        "h-8 w-8 p-0 cursor-pointer",
+                        p === activePage && "bg-primary text-primary-foreground"
+                      )}
+                    >
+                      {p}
+                    </Button>
+                  ))}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={activePage === totalPages}
+                    className="h-8 px-2 cursor-pointer"
+                  >
+                    Next <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
           </div>
         )}
 

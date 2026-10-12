@@ -213,48 +213,57 @@ export function SuppliersPage() {
       </div>
 
       {/* Search & Filter Controls */}
-      <div className="mt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-2 min-w-[280px]">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="Search supplier name, contact person or phone..."
-                className="h-10 border-border/70 pl-9 text-xs bg-background"
-              />
-            </div>
+      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search supplier name, contact person or phone..."
+              className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             <FilterToggleButton
               isOpen={showFilters}
               onToggle={() => setShowFilters(!showFilters)}
               activeCount={activeFilterCount}
             />
-          </div>
 
-          {/* View Mode Toggle */}
-          <div className="flex items-center rounded-lg border border-border/70 bg-muted/40 p-1 shrink-0">
-            <Button
-              variant={viewMode === "card" ? "default" : "ghost"}
-              size="sm"
-              onClick={() => setViewMode("card")}
-              className="h-8 px-2.5 text-xs font-semibold gap-1 cursor-pointer"
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Cards
-            </Button>
-            <Button
-              variant={viewMode === "table" ? "default" : "ghost"}
-              size="sm"
-              onClick={() => setViewMode("table")}
-              className="h-8 px-2.5 text-xs font-semibold gap-1 cursor-pointer"
-            >
-              <List className="h-3.5 w-3.5" />
-              Table
-            </Button>
+            {/* View Mode Toggle */}
+            <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  viewMode === "table"
+                    ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("card")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                  viewMode === "card"
+                    ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted"
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>Cards</span>
+              </button>
+            </div>
           </div>
         </div>
 
