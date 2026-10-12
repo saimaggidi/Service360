@@ -556,10 +556,6 @@ export function NewBillingPage() {
   };
 
   const handleAddItemRow = () => {
-    if (!canAddRow) {
-      toast.warning("Please select a product first before adding another row.");
-      return;
-    }
     setItems((prev) => [...prev, createEmptyLineItem()]);
   };
 
@@ -1100,7 +1096,31 @@ export function NewBillingPage() {
                         />
                       </div>
 
-                      {/* 2. Quantity with Stepper (- 4 +) (lg: 2 cols) */}
+                      {/* 2. Unit MRP (₹) (lg: 2 cols) */}
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
+                        <label className="text-[11px] font-bold text-muted-foreground block text-right">
+                          Unit MRP (₹)
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-medium">₹</span>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="any"
+                            disabled={!hasProduct}
+                            placeholder="0"
+                            value={hasProduct ? (row.mrp || 0) : ""}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, {
+                                mrp: Math.max(0, parseFloat(e.target.value) || 0),
+                              })
+                            }
+                            className="h-9 pl-6 text-right text-xs bg-background shadow-2xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                          />
+                        </div>
+                      </div>
+
+                      {/* 3. Quantity with Stepper (- 4 +) (lg: 2 cols) */}
                       <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
                         <label className="text-[11px] font-bold text-muted-foreground block text-center">
                           Qty
@@ -1154,69 +1174,72 @@ export function NewBillingPage() {
                         </div>
                       </div>
 
-                      {/* 3. Unit MRP (lg: 3 cols) */}
-                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
-                        <label className="text-[11px] font-bold text-muted-foreground block text-right">
-                          Unit MRP (₹)
-                        </label>
-                        <Input
-                          type="number"
-                          min="0"
-                          disabled={!hasProduct}
-                          placeholder="0"
-                          value={hasProduct ? (row.mrp || 0) : ""}
-                          onChange={(e) =>
-                            handleUpdateItem(idx, {
-                              mrp: Math.max(0, parseFloat(e.target.value) || 0),
-                            })
-                          }
-                          className="h-9 text-right text-xs bg-background shadow-2xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
-                        />
-                      </div>
-
-                      {/* 4. Discount (lg: 2 cols) */}
-                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
+                      {/* 4. Discount (lg: 3 cols) */}
+                      <div className="col-span-2 sm:col-span-2 md:col-span-2 lg:col-span-3 space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-bold text-muted-foreground">Discount</span>
+                          <label className="font-bold text-muted-foreground block">Discount</label>
                           {hasProduct && discountSaved > 0 && (
                             <span className="text-emerald-600 font-bold text-[10px]">
                               -₹{discountSaved.toLocaleString("en-IN")}
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1">
-                          <Input
-                            type="number"
-                            min="0"
-                            max={row.discountType === "percent" ? 100 : row.mrp}
-                            disabled={!hasProduct}
-                            placeholder="0"
-                            value={hasProduct ? (row.discountValue || "") : ""}
-                            onChange={(e) =>
-                              handleUpdateItem(idx, {
-                                discountValue: Math.max(0, parseFloat(e.target.value) || 0),
-                              })
-                            }
-                            className="h-9 text-right text-xs font-semibold flex-1 bg-background shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
-                          />
-                          <button
-                            type="button"
-                            disabled={!hasProduct}
-                            onClick={() =>
-                              handleUpdateItem(idx, {
-                                discountType: row.discountType === "percent" ? "amount" : "percent",
-                              })
-                            }
-                            className="h-9 px-2 rounded-md border bg-muted text-xs font-bold text-foreground hover:bg-muted/80 transition-colors cursor-pointer shrink-0 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
-                            title="Toggle Percentage (%) or Flat Rupee (₹)"
-                          >
-                            {row.discountType === "percent" ? "%" : "₹"}
-                          </button>
+                        <div className="flex items-center gap-1.5">
+                          <div className="relative flex-1">
+                            <Input
+                              type="number"
+                              min="0"
+                              max={row.discountType === "percent" ? 100 : row.mrp}
+                              step="any"
+                              disabled={!hasProduct}
+                              placeholder="0"
+                              value={hasProduct ? (row.discountValue === 0 ? "" : row.discountValue) : ""}
+                              onChange={(e) =>
+                                handleUpdateItem(idx, {
+                                  discountValue: Math.max(0, parseFloat(e.target.value) || 0),
+                                })
+                              }
+                              className="h-9 pr-6 text-xs bg-background shadow-2xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                            />
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
+                              {row.discountType === "percent" ? "%" : "₹"}
+                            </span>
+                          </div>
+                          <div className="inline-flex rounded-md border border-input p-0.5 bg-muted/40 shadow-2xs shrink-0">
+                            <button
+                              type="button"
+                              disabled={!hasProduct}
+                              onClick={() => handleUpdateItem(idx, { discountType: "percent" })}
+                              className={cn(
+                                "px-2 py-1 text-xs font-extrabold rounded cursor-pointer transition-colors",
+                                row.discountType === "percent"
+                                  ? "bg-[#1a2744] text-white shadow-2xs"
+                                  : "text-muted-foreground hover:text-foreground"
+                              )}
+                              title="Discount in Percentage (%)"
+                            >
+                              %
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!hasProduct}
+                              onClick={() => handleUpdateItem(idx, { discountType: "amount" })}
+                              className={cn(
+                                "px-2 py-1 text-xs font-extrabold rounded cursor-pointer transition-colors",
+                                row.discountType === "amount"
+                                  ? "bg-[#1a2744] text-white shadow-2xs"
+                                  : "text-muted-foreground hover:text-foreground"
+                              )}
+                              title="Discount in Rupees (₹)"
+                            >
+                              ₹
+                            </button>
+                          </div>
                         </div>
                       </div>
 
                       {/* 5. GST Slab & Live Tax (lg: 2 cols) */}
-                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
+                      <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-bold text-muted-foreground">GST Slab</span>
                           {hasProduct && row.taxAmount > 0 && (
@@ -1276,25 +1299,17 @@ export function NewBillingPage() {
               })}
             </div>
 
-            {/* Add Row Button & Summary */}
-            <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!canAddRow}
-                onClick={handleAddItemRow}
-                className="gap-1.5 font-bold text-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                title={!canAddRow ? "Please select a product first before adding another row" : "Add Product / Spare Row"}
-              >
-                <Plus className="h-4 w-4" />
-                Add Product / Spare Row
-              </Button>
-
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span>{items.length} {items.length === 1 ? "item" : "items"} in invoice</span>
-              </div>
-            </div>
+            {/* Add Item Button */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleAddItemRow}
+              className="w-full h-10 border-dashed border-2 gap-2 text-xs font-bold hover:bg-muted/60 cursor-pointer shadow-2xs"
+            >
+              <Plus className="h-4 w-4" />
+              Add Another Product Item
+            </Button>
 
           </div>
         </SectionCard>
