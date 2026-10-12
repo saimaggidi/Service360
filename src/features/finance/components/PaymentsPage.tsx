@@ -353,45 +353,46 @@ export function PaymentsPage() {
           <TabsContent value="transactions" className="pt-4 space-y-4">
             
             {/* Filter Section */}
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-1 items-center gap-2 min-w-[280px]">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={q}
-                      onChange={(e) => setQ(e.target.value)}
-                      placeholder="Search payment #, customer, invoice, ref…"
-                      className="h-10 border-border/70 pl-9 text-xs bg-background"
-                    />
-                  </div>
+            <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative min-w-[240px] flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Search payment #, customer, invoice, ref…"
+                    className="h-10 rounded-full border-border pl-9"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap justify-end">
                   <FilterToggleButton
                     isOpen={showFilters}
                     onToggle={() => setShowFilters(!showFilters)}
                     activeCount={activeFilterCount}
                   />
-                </div>
 
-                {/* View Mode Switcher */}
-                <div className="flex items-center rounded-lg border border-border/70 bg-muted/40 p-1 shrink-0">
-                  <Button
-                    variant={viewMode === "table" ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => setViewMode("table")}
-                    className="h-8 px-2.5 text-xs font-semibold gap-1 cursor-pointer"
-                  >
-                    <List className="h-3.5 w-3.5" />
-                    Table
-                  </Button>
-                  <Button
-                    variant={viewMode === "card" ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => setViewMode("card")}
-                    className="h-8 px-2.5 text-xs font-semibold gap-1 cursor-pointer"
-                  >
-                    <LayoutGrid className="h-3.5 w-3.5" />
-                    Cards
-                  </Button>
+                  {/* View Mode Switcher */}
+                  <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
+                    <Button
+                      variant={viewMode === "table" ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setViewMode("table")}
+                      className={cn("h-7 gap-1 px-2.5 text-xs font-semibold cursor-pointer", viewMode === "table" && "bg-muted shadow-xs")}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      Table
+                    </Button>
+                    <Button
+                      variant={viewMode === "card" ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setViewMode("card")}
+                      className={cn("h-7 gap-1 px-2.5 text-xs font-semibold cursor-pointer", viewMode === "card" && "bg-muted shadow-xs")}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      Cards
+                    </Button>
+                  </div>
                 </div>
               </div>
 
@@ -498,7 +499,7 @@ export function PaymentsPage() {
 
             {/* TABLE VIEW */}
             {viewMode === "table" && (
-              <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+              <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
@@ -681,7 +682,7 @@ export function PaymentsPage() {
           <TabsContent value="ledger" className="pt-4 space-y-4">
             
             {/* Ledger Filters Bar */}
-            <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] space-y-3">
+            <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                   <Filter className="h-3.5 w-3.5" /> Ledger Period & Transaction Type Filters
@@ -756,7 +757,7 @@ export function PaymentsPage() {
             </div>
 
             {/* Day-Wise Accumulated Ledger Card */}
-            <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+            <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
               <div className="p-4 bg-muted/30 border-b flex items-center justify-between">
                 <div>
                   <div className="text-sm font-bold text-foreground">Day-Wise Statement & Closing Balance Breakdown</div>

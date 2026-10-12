@@ -601,21 +601,25 @@ export function CreditNotesPage() {
           <TabsTrigger value="invoiced">Invoiced</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="all" className="mt-3 space-y-3">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search credit notes, customer or phone…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                className="pl-9 h-10 bg-background"
-              />
+        <TabsContent value="all" className="mt-4 space-y-4">
+          <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative min-w-[240px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search credit notes, customer or phone…"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  className="h-10 rounded-full border-border pl-9"
+                />
+              </div>
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                <Button size="sm" onClick={() => setOpen(true)} className="h-9 gap-1 font-semibold">
+                  <Plus className="h-4 w-4" />
+                  Generate Note
+                </Button>
+              </div>
             </div>
-            <Button size="sm" onClick={() => setOpen(true)} className="h-10 gap-1 font-semibold">
-              <Plus className="h-4 w-4" />
-              Generate Note
-            </Button>
           </div>
           <DataTable
             rows={rows}

@@ -347,22 +347,24 @@ export function AuditPage() {
       </div>
 
       {/* Search & Filter Section */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search actor, entity, IP, action…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="pl-9 h-10 bg-background"
+              className="h-10 rounded-full border-border pl-9"
             />
           </div>
-          <FilterToggleButton
-            isOpen={showFilters}
-            onToggle={() => setShowFilters(!showFilters)}
-            activeCount={activeFilterCount}
-          />
+          <div className="flex items-center gap-2 flex-wrap justify-end">
+            <FilterToggleButton
+              isOpen={showFilters}
+              onToggle={() => setShowFilters(!showFilters)}
+              activeCount={activeFilterCount}
+            />
+          </div>
         </div>
 
         <FilterExpandablePanel
@@ -454,7 +456,7 @@ export function AuditPage() {
         </FilterExpandablePanel>
       </div>
 
-      <Card className="mt-4 border-border/70 shadow-[var(--shadow-elegant)]">
+      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
         <CardContent className="p-0">
           <div className="divide-y">
             {filteredEvents.map((e, i) => (
