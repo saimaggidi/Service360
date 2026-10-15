@@ -55,6 +55,7 @@ import {
   type CatalogProductItem,
   extractSafeProductString as extractSafeString,
 } from "@/components/shared/catalog";
+import { DiscountInput } from "@/components/shared";
 
 export interface QuotationLeadSource {
   id: string;
@@ -213,13 +214,13 @@ export function calculateRowFromProduct(
       ? Number(prod.gstRate)
       : defaultGst;
 
-  let discountType: "percent" | "amount" = "percent";
+  let discountType: "percent" | "amount" = "amount";
   let discountValue = 0;
   let offerPrice = salePrice > 0 ? salePrice : mrp;
 
   if (mrp > 0 && offerPrice < mrp) {
-    discountType = "percent";
-    discountValue = Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
+    discountType = "amount";
+    discountValue = mrp - offerPrice;
   } else {
     discountValue = 0;
     offerPrice = mrp;
@@ -278,7 +279,7 @@ export function calculateRowWithUpdates(
 
   const quantity = Math.max(1, updates.quantity ?? target.quantity ?? 1);
   let mrp = Math.max(0, updates.mrp ?? target.mrp ?? 0);
-  let discountType = updates.discountType ?? target.discountType ?? "percent";
+  let discountType = updates.discountType ?? target.discountType ?? "amount";
   let discountValue = target.discountValue ?? 0;
   let offerPrice = target.offerPrice ?? mrp;
   const gstRate = updates.gstRate !== undefined ? updates.gstRate : target.gstRate;
@@ -506,7 +507,7 @@ export function NewQuotationPage() {
               hsn: "8421",
               quantity: qty,
               mrp: 0,
-              discountType: "percent",
+              discountType: "amount",
               discountValue: 0,
               gstRate: 18,
             },
@@ -515,7 +516,7 @@ export function NewQuotationPage() {
         });
       }
     }
-    return [calculateRow({ product: "", hsn: "", discountType: "percent", discountValue: 0 }, "Excluded")];
+    return [calculateRow({ product: "", hsn: "", discountType: "amount", discountValue: 0 }, "Excluded")];
   });
 
   const searchProductParam = search.product;
@@ -998,7 +999,7 @@ export function NewQuotationPage() {
   const handleAddItemRow = useCallback(() => {
     setItems((prev) => [
       ...prev,
-      calculateRow({ product: "", hsn: "", discountType: "percent", discountValue: 0 }, gstOption),
+      calculateRow({ product: "", hsn: "", discountType: "amount", discountValue: 0 }, gstOption),
     ]);
   }, [gstOption]);
 
@@ -1685,8 +1686,25 @@ export function NewQuotationPage() {
                             valueName={row.product}
                             products={products}
                             loading={loadingMasters}
-                            placeholder="Select or search product / service from catalog (Full Width)..."
+                            placeholder="Select or search product / service from catalog..."
+                            searchPlaceholder="Search product by name, SKU, or category..."
+                            allowClear={true}
+                            showPrice={true}
+                            showCode={true}
+                            showCategory={true}
                             className="w-full text-xs font-semibold bg-background shadow-2xs"
+                            onClear={() => {
+                              handleUpdateItem(idx, {
+                                productId: "",
+                                product: "",
+                                mrp: 0,
+                                offerPrice: 0,
+                                discountValue: 0,
+                                taxableAmount: 0,
+                                taxAmount: 0,
+                                total: 0,
+                              });
+                            }}
                             onSelect={async (selectedProd) => {
                               const initialGst = selectedProd.gstRate;
                               const newRow = calculateRowFromProduct(
@@ -1821,8 +1839,8 @@ export function NewQuotationPage() {
                           </div>
                         </div>
 
-                        {/* 3. Unit MRP (lg: 3 cols) */}
-                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
+                        {/* 3. Unit MRP (lg: 2 cols) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
                           <label className="text-[11px] font-bold text-muted-foreground block text-right">
                             Unit MRP (₹)
                           </label>
@@ -1841,45 +1859,20 @@ export function NewQuotationPage() {
                           />
                         </div>
 
-                        {/* 4. Discount (lg: 2 cols) */}
-                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-muted-foreground">Discount</span>
-                            {hasProduct && discountSaved > 0 && (
-                              <span className="text-emerald-600 font-bold text-[10px]">
-                                -₹{discountSaved.toLocaleString("en-IN")}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Input
-                              type="number"
-                              min="0"
-                              max={row.discountType === "percent" ? 100 : row.mrp}
-                              disabled={!hasProduct}
-                              placeholder="0"
-                              value={hasProduct ? (row.discountValue || "") : ""}
-                              onChange={(e) =>
-                                handleUpdateItem(idx, {
-                                  discountValue: Math.max(0, parseFloat(e.target.value) || 0),
-                                })
-                              }
-                              className="h-9 text-right text-xs font-semibold flex-1 bg-background shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
-                            />
-                            <button
-                              type="button"
-                              disabled={!hasProduct}
-                              onClick={() =>
-                                handleUpdateItem(idx, {
-                                  discountType: row.discountType === "percent" ? "amount" : "percent",
-                                })
-                              }
-                              className="h-9 px-2 rounded-md border bg-muted text-xs font-bold text-foreground hover:bg-muted/80 transition-colors cursor-pointer shrink-0 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
-                              title="Toggle Percentage (%) or Flat Rupee (₹)"
-                            >
-                              {row.discountType === "percent" ? "%" : "₹"}
-                            </button>
-                          </div>
+                        {/* 4. Discount (lg: 3 cols) */}
+                        <div className="col-span-2 sm:col-span-2 md:col-span-2 lg:col-span-3">
+                          <DiscountInput
+                            variant="compact"
+                            size="md"
+                            label="Discount"
+                            disabled={!hasProduct}
+                            type={row.discountType}
+                            value={row.discountValue || 0}
+                            onTypeChange={(t) => handleUpdateItem(idx, { discountType: t })}
+                            onValueChange={(v) => handleUpdateItem(idx, { discountValue: v })}
+                            savedAmount={hasProduct ? discountSaved : 0}
+                            maxAmount={row.mrp}
+                          />
                         </div>
 
                         {/* 5. GST Slab & Live Tax (lg: 2 cols) */}
@@ -1974,60 +1967,19 @@ export function NewQuotationPage() {
                 {/* Left (7 cols): Controls & Configuration */}
                 <div className="lg:col-span-7 space-y-5">
                   {/* Additional Quote-Level Discount */}
-                  <div className="p-4 rounded-xl border bg-muted/20 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <BadgePercent className="h-4 w-4 text-emerald-600" />
-                        <span>Additional Overall Quotation Discount (Optional)</span>
-                      </label>
-                      <div className="flex items-center rounded-md border bg-background p-0.5 text-[11px] shadow-2xs">
-                        <button
-                          type="button"
-                          onClick={() => setExtraDiscountType("amount")}
-                          className={cn(
-                            "px-2.5 py-0.5 rounded font-bold transition-colors cursor-pointer",
-                            extraDiscountType === "amount"
-                              ? "bg-primary text-primary-foreground"
-                              : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          ₹ Flat Amount
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setExtraDiscountType("percent")}
-                          className={cn(
-                            "px-2.5 py-0.5 rounded font-bold transition-colors cursor-pointer",
-                            extraDiscountType === "percent"
-                              ? "bg-primary text-primary-foreground"
-                              : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          % Percentage
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <Input
-                        type="number"
-                        min="0"
-                        placeholder="0"
-                        value={extraDiscountValue || ""}
-                        onChange={(e) =>
-                          setExtraDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))
-                        }
-                        className="h-9 text-xs font-semibold bg-background"
-                      />
-                      {calculations.extraDiscountAmount > 0 && (
-                        <div className="text-xs text-emerald-600 font-bold shrink-0 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-md border border-emerald-200">
-                          - ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")} discount
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-muted-foreground">
-                      Quotation discount is distributed proportionally across item taxable bases before GST calculation.
-                    </p>
+                  <div className="p-4 rounded-xl border bg-muted/20">
+                    <DiscountInput
+                      variant="breakdown"
+                      size="md"
+                      label="Additional Quotation Discount"
+                      type={extraDiscountType}
+                      value={extraDiscountValue || 0}
+                      onTypeChange={setExtraDiscountType}
+                      onValueChange={setExtraDiscountValue}
+                      savedAmount={calculations.extraDiscountAmount}
+                      hint="Quotation discount is distributed proportionally across item taxable bases before GST calculation."
+                      className="border-0 pt-0"
+                    />
                   </div>
 
                   {/* Notes / Terms */}

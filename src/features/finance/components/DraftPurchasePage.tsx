@@ -276,7 +276,9 @@ export function DraftPurchasePage() {
                   {[
                     { label: "MRP", value: `₹${(po.mrp || 0).toLocaleString("en-IN")}`, bold: false },
                     {
-                      label: `Total Discount (${po.discountPct || 0}%)`,
+                      label: po.discountType === "amount"
+                        ? `Total Discount (₹${(po.discountValue ?? po.discountAmt ?? 0).toLocaleString("en-IN")})`
+                        : `Total Discount (${po.discountPct || 0}%)`,
                       value: po.discountAmt > 0 ? `-₹${po.discountAmt.toLocaleString("en-IN")}` : "—",
                       bold: false,
                       red: po.discountAmt > 0,

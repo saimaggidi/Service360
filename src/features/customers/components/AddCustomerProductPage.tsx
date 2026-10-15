@@ -32,13 +32,22 @@ import {
   FileText,
   Printer,
   Save,
+  MessageSquare,
+  CreditCard,
+  RotateCcw,
+  X,
+  Upload,
+  Image as ImageIcon,
+  Trash2,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { StatusBadge } from "@/components/data-primitives";
 import {
   type CatalogProductItem,
+  ProductSelectCombobox,
   extractSafeProductString as extractSafeString,
 } from "@/components/shared/catalog";
+import { DiscountInput } from "@/components/shared";
 import {
   type ItemRow,
   type TaxSlabSummary,
@@ -48,6 +57,7 @@ import {
   calculateRow,
   type StringOrRecord,
 } from "@/features/quotations/components/NewQuotationPage";
+import type { AppliedPayment, BillingPaymentMode } from "@/features/billing/components/NewBillingPage";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { MasterRecord, MasterListResult } from "@/types/masters.types";
 import { formatDateISO } from "@/lib/date-utils";
@@ -58,6 +68,17 @@ function extractMasterRecords(res: MasterListResult | MasterRecord[] | null | un
   if (Array.isArray(res)) return res;
   if (Array.isArray(res.data)) return res.data;
   return [];
+}
+
+function FL({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-xs font-semibold text-foreground/70 block">
+        {label} {required && <span className="text-destructive">*</span>}
+      </label>
+      {children}
+    </div>
+  );
 }
 
 function SectionCard({
@@ -140,6 +161,7 @@ export function AddCustomerProductPage() {
   );
 
   interface RegisteredProduct {
+    productId?: string;
     productName: string;
     serialNo: string;
     purchaseDate: string;
@@ -168,6 +190,7 @@ export function AddCustomerProductPage() {
     threeMonthsLater.setMonth(threeMonthsLater.getMonth() + 3);
 
     return {
+      productId: "",
       productName: "",
       serialNo: "",
       purchaseDate: formatDateISO(today),
@@ -315,15 +338,16 @@ export function AddCustomerProductPage() {
   const [loadingMasters, setLoadingMasters] = useState(false);
   const taxRateMapRef = useRef<Record<string, number>>({});
 
-  // Load Products & Taxes from Live Masters API
+  // Load Products, Taxes & Payment Modes from Live Masters API
   useEffect(() => {
     let isMounted = true;
     async function loadMasters() {
       try {
         setLoadingMasters(true);
-        const [productsRes, taxesRes] = await Promise.allSettled([
+        const [productsRes, taxesRes, paymentModesRes] = await Promise.allSettled([
           mastersService.list("products", { limit: 100, isActive: true }),
           mastersService.list("taxes", { page: 1, limit: 20 }),
+          mastersService.list("payment-modes", { page: 1, limit: 50 }),
         ]);
 
         if (!isMounted) return;
@@ -359,6 +383,22 @@ export function AddCustomerProductPage() {
           }
         }
         taxRateMapRef.current = taxRateMap;
+
+        if (paymentModesRes.status === "fulfilled") {
+          const rawModes = extractMasterRecords(paymentModesRes.value);
+          const mappedModes: BillingPaymentMode[] = rawModes
+            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+            .map((r) => ({
+              id: String(r.id || r._id || r.code || r.name),
+              name: extractSafeString((r.name || r.code) as StringOrRecord, "Payment Mode"),
+              code: extractSafeString(r.code as StringOrRecord, "") || undefined,
+              isDefault: Boolean(r.isDefault),
+            }));
+
+          if (mappedModes.length > 0) {
+            setPaymentModes(mappedModes);
+          }
+        }
 
         if (productsRes.status === "fulfilled") {
           const rawRecords = extractMasterRecords(productsRes.value);
@@ -413,9 +453,102 @@ export function AddCustomerProductPage() {
   const [supplyType] = useState<"intra" | "inter">("intra");
   const [extraDiscountType, setExtraDiscountType] = useState<"amount" | "percent">("amount");
   const [extraDiscountValue, setExtraDiscountValue] = useState<number>(0);
+  // Final Bill Breakdown financial states (with % / ₹ segmented toggle switch)
+  const [billDiscountType, setBillDiscountType] = useState<"percent" | "amount">(() =>
+    getDraftValue<"percent" | "amount">("billDiscountType", "amount")
+  );
+  const [billDiscountValue, setBillDiscountValue] = useState<number>(() =>
+    getDraftValue("billDiscountValue", getDraftValue("discountPct", 0))
+  );
+  const [otherCharges, setOtherCharges] = useState<number | "">(() =>
+    getDraftValue("otherCharges", 0)
+  );
   const [terms, setTerms] = useState(
     "1. Tax Invoice will be generated upon delivery/completion of services.\n2. Interest at 18% per annum will be charged on delayed payments.\n3. Manufacturer warranties apply directly as per standard terms."
   );
+
+  // Payment Processing states (aligned with Create Sales Invoice page)
+  const [paymentModes, setPaymentModes] = useState<BillingPaymentMode[]>([]);
+  const [payMethod, setPayMethod] = useState("");
+  const activePayMethod =
+    payMethod ||
+    paymentModes.find((m) => m.isDefault)?.name ||
+    paymentModes[0]?.name ||
+    "";
+  const [payAmount, setPayAmount] = useState<number | "">("");
+  const [appliedPayments, setAppliedPayments] = useState<AppliedPayment[]>(() => {
+    return getDraftValue<AppliedPayment[]>("appliedPayments", []);
+  });
+
+  // Remarks & Notes state
+  const [notes, setNotes] = useState(
+    getDraftValue("notes", "")
+  );
+
+  // Attachment upload states
+  const [invoiceFile, setInvoiceFile] = useState<{ name: string; url: string; type: string } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const addPayment = () => {
+    const amt = Number(payAmount);
+    if (!amt || amt <= 0) {
+      toast.error("Enter a valid amount.");
+      return;
+    }
+    const methodToApply = activePayMethod || "Cash Payment";
+    setAppliedPayments((prev) => [...prev, { method: methodToApply, amount: amt }]);
+    setPayAmount("");
+    toast.success(`₹${amt.toLocaleString("en-IN")} (${methodToApply}) added.`);
+  };
+
+  const removePayment = (idx: number) => {
+    setAppliedPayments((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(true);
+  };
+
+  const handleDragLeave = () => {
+    setDragOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleFileChange(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleFileChange = (file: File) => {
+    const allowedTypes = ["image/jpeg", "image/png", "application/pdf"];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error("Unsupported file format. Please upload JPG, PNG, or PDF.");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setInvoiceFile({
+      name: file.name,
+      url: url,
+      type: file.type,
+    });
+    toast.success(`File "${file.name}" uploaded successfully.`);
+  };
+
+  const handleRemoveFile = () => {
+    if (invoiceFile) {
+      URL.revokeObjectURL(invoiceFile.url);
+      setInvoiceFile(null);
+      toast.info("Invoice attachment file removed.");
+    }
+  };
+
+  const handleReplaceFile = () => {
+    fileInputRef.current?.click();
+  };
 
   const [items, setItems] = useState<ItemRow[]>([]);
 
@@ -482,8 +615,25 @@ export function AddCustomerProductPage() {
           : Math.min(rawTotalTaxable, extraDiscountValue);
     }
 
+    const availableTaxable = Math.max(0, rawTotalTaxable - extraDiscountAmount);
+    let billDiscountAmount = 0;
+    let effectiveDiscountPct = 0;
+
+    if (billDiscountType === "percent") {
+      const safePct = Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
+      effectiveDiscountPct = safePct;
+      billDiscountAmount = safePct > 0 ? Math.round((availableTaxable * safePct) / 100) : 0;
+    } else {
+      const safeAmt = Math.max(0, Number(billDiscountValue) || 0);
+      billDiscountAmount = Math.min(availableTaxable, safeAmt);
+      effectiveDiscountPct =
+        availableTaxable > 0 ? Math.round((billDiscountAmount / availableTaxable) * 100) : 0;
+    }
+
+    const totalDiscounts = extraDiscountAmount + billDiscountAmount;
+
     const discountRatio =
-      rawTotalTaxable > 0 ? Math.max(0, rawTotalTaxable - extraDiscountAmount) / rawTotalTaxable : 1;
+      rawTotalTaxable > 0 ? Math.max(0, rawTotalTaxable - totalDiscounts) / rawTotalTaxable : 1;
 
     const slabMap: Record<number, { taxableValue: number; taxAmount: number }> = {};
     items.forEach((item) => {
@@ -522,7 +672,8 @@ export function AddCustomerProductPage() {
     const totalSgst = slabBreakdown.reduce((sum, s) => sum + s.sgst, 0);
     const totalIgst = slabBreakdown.reduce((sum, s) => sum + s.igst, 0);
 
-    const rawGrandTotal = netTaxableSubtotal + totalTax;
+    const otherAmt = Number(otherCharges) || 0;
+    const rawGrandTotal = netTaxableSubtotal + totalTax + otherAmt;
     const finalRoundedGrandTotal = Math.round(rawGrandTotal);
     const roundOff = Math.round((finalRoundedGrandTotal - rawGrandTotal) * 100) / 100;
 
@@ -531,6 +682,11 @@ export function AddCustomerProductPage() {
       totalItemsOfferSubtotal,
       totalItemDiscounts,
       extraDiscountAmount,
+      billDiscountAmount,
+      billDiscountType,
+      billDiscountValue,
+      discountPct: effectiveDiscountPct,
+      otherAmt,
       netTaxableSubtotal,
       slabBreakdown,
       totalTax,
@@ -540,11 +696,14 @@ export function AddCustomerProductPage() {
       roundOff,
       grandTotal: finalRoundedGrandTotal,
     };
-  }, [items, extraDiscountValue, extraDiscountType, supplyType]);
+  }, [items, extraDiscountValue, extraDiscountType, billDiscountType, billDiscountValue, otherCharges, supplyType]);
 
   const grandTotal = calculations.grandTotal;
-  const totalPaid = calculations.grandTotal;
-  const duePayment = 0;
+  const totalPaid = useMemo(
+    () => appliedPayments.reduce((s, p) => s + p.amount, 0),
+    [appliedPayments]
+  );
+  const duePayment = Math.max(0, calculations.grandTotal - totalPaid);
 
   // Handle step transitions
   const handleMoveToBilling = (e: React.FormEvent) => {
@@ -563,17 +722,19 @@ export function AddCustomerProductPage() {
 
     // Populate billing items from registeredProducts
     const mappedItems: ItemRow[] = registeredProducts.map((p) => {
-      const found = products.find((pr) => pr.name.toLowerCase() === p.productName.toLowerCase());
+      const found = products.find(
+        (pr) => (p.productId && pr.id === p.productId) || pr.name.toLowerCase() === p.productName.toLowerCase()
+      );
       const mrp = found?.mrp || found?.price || 0;
       return calculateRow(
         {
-          productId: found?.id,
+          productId: found?.id || p.productId,
           product: p.productName,
           hsn: found?.hsn || "8421",
           quantity: 1,
           mrp,
           offerPrice: mrp,
-          discountType: "percent",
+          discountType: "amount",
           discountValue: 0,
           gstRate: found?.gstRate ?? 18,
         },
@@ -668,6 +829,12 @@ export function AddCustomerProductPage() {
       purchaseYear,
       existingSerialNo,
       existingRemark,
+      notes,
+      appliedPayments,
+      billDiscountType,
+      billDiscountValue,
+      discountPct: calculations.discountPct,
+      otherCharges,
     };
     localStorage.setItem(`draft_product_${customer.id}`, JSON.stringify(draft));
     toast.success("Draft saved successfully!");
@@ -744,6 +911,13 @@ export function AddCustomerProductPage() {
       paid: totalPaid,
       status: duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partial" : "Unpaid",
       due: duePayment > 0 ? formatDateISO(new Date(Date.now() + 15 * 86400000)) : "—",
+      notes: notes,
+      payments: appliedPayments,
+      attachment: invoiceFile?.name,
+      billDiscountType,
+      billDiscountValue,
+      discountPct: calculations.discountPct,
+      otherCharges: calculations.otherAmt,
     };
     invoicesList.unshift(newInvoice);
     localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(invoicesList));
@@ -757,7 +931,7 @@ export function AddCustomerProductPage() {
       iconName: "Package",
       tone: "success",
       title: `${registeredProducts.length} Products Registered & Billed`,
-      desc: `Registered: ${prodNames}. Created ${newInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")}.`,
+      desc: `Registered: ${prodNames}. Created ${newInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")}. Paid: ₹${totalPaid.toLocaleString("en-IN")}, Due: ₹${duePayment.toLocaleString("en-IN")}.`,
       time: "Just now",
     };
     timelineList.unshift(newTimelineItem);
@@ -943,34 +1117,37 @@ export function AddCustomerProductPage() {
                       <CardContent className="p-6 grid gap-6 sm:grid-cols-2">
                         <div className="space-y-2">
                           <label className="text-sm font-semibold text-foreground">Select Product</label>
-                          <Select 
-                            value={prod.productName} 
-                            onValueChange={(val) => {
+                          <ProductSelectCombobox
+                            value={prod.productId || products.find((p) => p.name === prod.productName)?.id}
+                            valueName={prod.productName}
+                            products={products}
+                            loading={loadingMasters}
+                            placeholder="Select product from catalog..."
+                            searchPlaceholder="Search product by name, SKU, or category..."
+                            allowClear={true}
+                            showPrice={true}
+                            showCode={true}
+                            showCategory={true}
+                            className="w-full text-xs font-semibold bg-background h-10 shadow-2xs"
+                            onClear={() => {
                               const updated = [...registeredProducts];
-                              updated[index] = { ...updated[index], productName: val };
+                              updated[index] = {
+                                ...updated[index],
+                                productId: "",
+                                productName: "",
+                              };
                               setRegisteredProducts(updated);
                             }}
-                          >
-                            <SelectTrigger className="bg-background">
-                              <SelectValue placeholder={loadingMasters ? "Loading catalog..." : "Select product"} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {products.length > 0 ? (
-                                products.map((p) => (
-                                  <SelectItem key={p.id} value={p.name}>
-                                    {p.name}
-                                  </SelectItem>
-                                ))
-                              ) : (
-                                <SelectItem value={prod.productName || "__none__"} disabled>
-                                  {loadingMasters ? "Loading products..." : "No products available"}
-                                </SelectItem>
-                              )}
-                              {prod.productName && !products.some((p) => p.name === prod.productName) && (
-                                <SelectItem value={prod.productName}>{prod.productName}</SelectItem>
-                              )}
-                            </SelectContent>
-                          </Select>
+                            onSelect={(selectedProd) => {
+                              const updated = [...registeredProducts];
+                              updated[index] = {
+                                ...updated[index],
+                                productId: selectedProd.id,
+                                productName: selectedProd.name,
+                              };
+                              setRegisteredProducts(updated);
+                            }}
+                          />
                         </div>
 
                         <div className="space-y-2">
@@ -1503,7 +1680,34 @@ export function AddCustomerProductPage() {
                           />
                         </div>
 
-                        {/* 2. Quantity (Frozen) */}
+                        {/* 2. Unit MRP (Editable Input) */}
+                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground block text-right">
+                            Unit MRP (₹)
+                          </label>
+                          <div className="relative">
+                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-medium">
+                              ₹
+                            </span>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="any"
+                              disabled={!hasProduct}
+                              placeholder="0"
+                              value={row.mrp || ""}
+                              onChange={(e) => {
+                                const val = e.target.value === "" ? 0 : parseFloat(e.target.value);
+                                handleUpdateItem(idx, {
+                                  mrp: isNaN(val) ? 0 : Math.max(0, val),
+                                });
+                              }}
+                              className="h-9 pl-6 text-right text-xs bg-background shadow-2xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
+                            />
+                          </div>
+                        </div>
+
+                        {/* 3. Quantity (Frozen) */}
                         <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1">
                           <label className="text-[11px] font-bold text-muted-foreground block text-center">
                             Qty
@@ -1513,57 +1717,20 @@ export function AddCustomerProductPage() {
                           </div>
                         </div>
 
-                        {/* 3. Unit MRP (Frozen) */}
-                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-3 space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground block text-right">
-                            Unit MRP (₹)
-                          </label>
-                          <Input
-                            type="text"
-                            disabled
-                            readOnly
-                            value={row.mrp ? `₹ ${row.mrp.toLocaleString("en-IN")}` : "₹ 0"}
-                            className="h-9 text-right text-xs bg-muted/40 font-semibold cursor-not-allowed text-foreground shadow-none"
-                          />
-                        </div>
-
                         {/* 4. Discount (Editable / Accessible) */}
-                        <div className="col-span-1 sm:col-span-1 md:col-span-1 lg:col-span-2 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-muted-foreground">Discount</span>
-                            {discountSaved > 0 && (
-                              <span className="text-emerald-600 font-bold text-[10px]">
-                                -₹{discountSaved.toLocaleString("en-IN")}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Input
-                              type="number"
-                              min="0"
-                              max={row.discountType === "percent" ? 100 : row.mrp}
-                              placeholder="0"
-                              value={row.discountValue || ""}
-                              onChange={(e) =>
-                                handleUpdateItem(idx, {
-                                  discountValue: Math.max(0, parseFloat(e.target.value) || 0),
-                                })
-                              }
-                              className="h-9 text-right text-xs font-semibold flex-1 bg-background shadow-2xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateItem(idx, {
-                                  discountType: row.discountType === "percent" ? "amount" : "percent",
-                                })
-                              }
-                              className="h-9 px-2 rounded-md border bg-muted text-xs font-bold text-foreground hover:bg-muted/80 transition-colors cursor-pointer shrink-0 shadow-2xs"
-                              title="Toggle Percentage (%) or Flat Rupee (₹)"
-                            >
-                              {row.discountType === "percent" ? "%" : "₹"}
-                            </button>
-                          </div>
+                        <div className="col-span-2 sm:col-span-2 md:col-span-2 lg:col-span-3">
+                          <DiscountInput
+                            variant="compact"
+                            size="md"
+                            label="Discount"
+                            disabled={!hasProduct}
+                            type={row.discountType}
+                            value={row.discountValue || 0}
+                            onTypeChange={(t) => handleUpdateItem(idx, { discountType: t })}
+                            onValueChange={(v) => handleUpdateItem(idx, { discountValue: v })}
+                            savedAmount={hasProduct ? discountSaved : 0}
+                            maxAmount={row.mrp}
+                          />
                         </div>
 
                         {/* 5. GST Slab (Editable / Accessible) */}
@@ -1632,204 +1799,345 @@ export function AddCustomerProductPage() {
               </div>
             </SectionCard>
 
-            {/* Section 3: Discounts & Financial Summary */}
-            <SectionCard
-              icon={Percent}
-              title="3. DISCOUNTS, TERMS & FINANCIAL SUMMARY"
-              accentClass="bg-amber-500/5 text-amber-700"
-            >
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Left (7 cols): Controls & Configuration */}
-                <div className="lg:col-span-7 space-y-5">
-                  {/* Additional Quote-Level Discount */}
-                  <div className="p-4 rounded-xl border bg-muted/20 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <BadgePercent className="h-4 w-4 text-emerald-600" />
-                        <span>Additional Overall Quotation Discount (Optional)</span>
-                      </label>
-                      <div className="flex items-center rounded-md border bg-background p-0.5 text-[11px] shadow-2xs">
-                        <button
-                          type="button"
-                          onClick={() => setExtraDiscountType("amount")}
-                          className={cn(
-                            "px-2.5 py-0.5 rounded font-bold transition-colors cursor-pointer",
-                            extraDiscountType === "amount"
-                              ? "bg-primary text-primary-foreground"
-                              : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          ₹ Flat Amount
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setExtraDiscountType("percent")}
-                          className={cn(
-                            "px-2.5 py-0.5 rounded font-bold transition-colors cursor-pointer",
-                            extraDiscountType === "percent"
-                              ? "bg-primary text-primary-foreground"
-                              : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          % Percentage
-                        </button>
-                      </div>
+            {/* SECTION 3: Remarks & Notes */}
+            <SectionCard icon={MessageSquare} title="3. Remarks & Notes" accentClass="bg-amber-500/5 text-amber-700">
+              <Textarea
+                placeholder="Enter customer special instructions, delivery conditions, billing notes, remarks..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={3}
+                className="resize-none text-xs leading-relaxed"
+              />
+            </SectionCard>
+
+            {/* SECTION 4: Payment Processing & Final Bill Breakdown */}
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+              
+              {/* Payment Processing */}
+              <div className="lg:col-span-3">
+                <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <FL label="Select Method">
+                        <Select value={activePayMethod} onValueChange={setPayMethod}>
+                          <SelectTrigger className="h-10 text-xs font-medium">
+                            <SelectValue placeholder={loadingMasters ? "Loading payment modes..." : "Select payment mode..."} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {paymentModes.map((m) => (
+                              <SelectItem key={m.id} value={m.name}>
+                                {m.name}
+                              </SelectItem>
+                            ))}
+                            {activePayMethod && !paymentModes.some((m) => m.name === activePayMethod) && (
+                              <SelectItem value={activePayMethod}>{activePayMethod}</SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      </FL>
+
+                      <FL label="Amount to Apply">
+                        <div className="relative">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-medium">₹</span>
+                          <Input
+                            type="number"
+                            min={0}
+                            placeholder="0.00"
+                            value={payAmount}
+                            onChange={(e) => setPayAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                            className="pl-6 h-10 text-xs font-semibold"
+                          />
+                        </div>
+                      </FL>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                      <Input
-                        type="number"
-                        min="0"
-                        placeholder="0"
-                        value={extraDiscountValue || ""}
-                        onChange={(e) =>
-                          setExtraDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))
-                        }
-                        className="h-9 text-xs font-semibold bg-background"
+                    <div className="flex gap-3">
+                      <Button
+                        type="button"
+                        className="gap-2 bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-semibold px-6 cursor-pointer"
+                        onClick={addPayment}
+                      >
+                        <Plus className="h-4 w-4" />
+                        Add Payment
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="gap-2 cursor-pointer border-border/70"
+                        onClick={() => setAppliedPayments([])}
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        Reset Payment
+                      </Button>
+                    </div>
+
+                    {appliedPayments.length > 0 && (
+                      <div className="space-y-2">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                          Applied Payments:
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {appliedPayments.map((p, i) => (
+                            <div key={i} className="flex items-center gap-1.5 bg-muted/60 border border-border/60 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                              <span>₹{p.amount.toLocaleString("en-IN")}</span>
+                              <span className="text-muted-foreground">· {p.method}</span>
+                              <button
+                                type="button"
+                                onClick={() => removePayment(i)}
+                                className="ml-1 text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Upload Invoice Attachment */}
+                    <div className="pt-4 border-t border-border/40 space-y-3">
+                      <span className="text-xs font-semibold text-foreground/70 block">
+                        Upload Dispatch / Challan Attachment
+                      </span>
+
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        className="hidden"
+                        accept="image/jpeg,image/png,application/pdf"
+                        onChange={(e) => {
+                          if (e.target.files && e.target.files[0]) {
+                            handleFileChange(e.target.files[0]);
+                          }
+                        }}
                       />
-                      {calculations.extraDiscountAmount > 0 && (
-                        <div className="text-xs text-emerald-600 font-bold shrink-0 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-md border border-emerald-200">
-                          - ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")} discount
+
+                      {invoiceFile ? (
+                        <div className="rounded-lg border border-border/60 p-3 bg-muted/40 space-y-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {invoiceFile.type.startsWith("image/") ? (
+                                <ImageIcon className="h-5 w-5 text-primary shrink-0" />
+                              ) : (
+                                <FileText className="h-5 w-5 text-primary shrink-0" />
+                              )}
+                              <span className="text-xs font-medium truncate text-foreground/80">{invoiceFile.name}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={handleReplaceFile}
+                                className="h-7 text-[10px] px-2.5 font-bold cursor-pointer"
+                              >
+                                Replace
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={handleRemoveFile}
+                                className="h-7 w-7 text-destructive hover:bg-destructive/10 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                          {invoiceFile.type.startsWith("image/") && (
+                            <div className="relative aspect-video w-full rounded-md border overflow-hidden bg-muted/30 max-h-36">
+                              <img src={invoiceFile.url} alt="Attachment Preview" className="h-full w-full object-cover" />
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div
+                          onDragOver={handleDragOver}
+                          onDragLeave={handleDragLeave}
+                          onDrop={handleDrop}
+                          onClick={() => fileInputRef.current?.click()}
+                          className={cn(
+                            "border-2 border-dashed border-border/80 rounded-lg p-5 flex flex-col items-center justify-center gap-1.5 bg-muted/20 cursor-pointer hover:bg-muted/40 transition-colors",
+                            dragOver && "border-primary bg-primary/5"
+                          )}
+                        >
+                          <Upload className="h-5 w-5 text-muted-foreground" />
+                          <span className="text-xs font-semibold">
+                            Drag & drop receipt/document here or <span className="text-primary underline">browse</span>
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">Supported: JPG, PNG, PDF up to 10MB</span>
                         </div>
                       )}
                     </div>
-                    <p className="text-[10px] text-muted-foreground">
-                      Quotation discount is distributed proportionally across item taxable bases before GST calculation.
-                    </p>
-                  </div>
 
-                  {/* Notes / Terms */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-foreground block">
-                      Quotation Notes / Terms & Conditions
-                    </label>
-                    <Textarea
-                      placeholder="Terms of payment, dispatch, warranty rules..."
-                      value={terms}
-                      onChange={(e) => setTerms(e.target.value)}
-                      rows={3}
-                      className="text-xs leading-relaxed font-sans bg-background"
-                    />
                   </div>
-                </div>
+                </SectionCard>
+              </div>
 
-                {/* Right (5 cols): Modern High-Contrast Financial Summary Box */}
-                <div className="lg:col-span-5 border rounded-2xl p-5 bg-card space-y-4 shadow-md sticky top-4">
-                  <div className="flex items-center justify-between border-b pb-3">
-                    <span className="text-xs uppercase font-extrabold text-foreground tracking-wider flex items-center gap-1.5">
+              {/* Right: Modern Final Bill Breakdown Box */}
+              <div className="lg:col-span-2 space-y-4">
+                <Card className="border-border/70 shadow-sm overflow-hidden sticky top-4">
+                  <div className="flex items-center justify-between px-5 py-3.5 bg-primary/5 text-primary border-b border-border/60">
+                    <span className="text-xs font-black uppercase tracking-widest flex items-center gap-1.5">
                       <Calculator className="h-4 w-4 text-primary" />
-                      Financial Summary
+                      Final Bill Breakdown
                     </span>
                     <Badge variant="outline" className="font-mono text-[10px] bg-primary/10 text-primary border-primary/20">
                       GST Breakdown
                     </Badge>
                   </div>
-
-                  {/* Gross MRP */}
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-muted-foreground">List Price / Gross Total</span>
-                    <span className="font-medium text-foreground">
-                      ₹ {calculations.totalGrossMrp.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-
-                  {/* Item Discounts */}
-                  {calculations.totalItemDiscounts > 0 && (
-                    <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2.5 border-l-2 border-emerald-500">
-                      <span>Item-Level Discounts</span>
-                      <span>- ₹ {calculations.totalItemDiscounts.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-
-                  {/* Extra Quote Discount */}
-                  {calculations.extraDiscountAmount > 0 && (
-                    <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2.5 border-l-2 border-emerald-500">
-                      <span>Quotation Discount</span>
-                      <span>- ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-
-                  {/* Net Taxable Subtotal */}
-                  <div className="flex justify-between items-center text-xs pt-2 border-t">
-                    <span className="text-muted-foreground font-semibold">Net Taxable Subtotal</span>
-                    <span className="font-bold text-foreground">
-                      ₹ {calculations.netTaxableSubtotal.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-
-                  {/* GST Tax Slabs Breakdown Box */}
-                  <div className="rounded-xl border bg-muted/30 p-3 space-y-2 text-xs">
-                    <div className="flex items-center justify-between font-bold text-[11px] text-muted-foreground uppercase tracking-wider">
-                      <span>GST Tax Breakdown</span>
-                      <span className="font-mono">
-                        {supplyType === "intra" ? "CGST + SGST" : "IGST"}
+                  <CardContent className="p-5 space-y-3.5">
+                    
+                    {/* Gross MRP */}
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-muted-foreground">Subtotal Gross Value</span>
+                      <span className="font-medium text-foreground">
+                        ₹ {calculations.totalGrossMrp.toLocaleString("en-IN")}
                       </span>
                     </div>
 
-                    {calculations.slabBreakdown.map((slab) => {
-                      if (slab.taxableValue <= 0) return null;
-                      return (
-                        <div
-                          key={slab.rate}
-                          className="flex justify-between items-center text-[11px] py-1 border-b border-border/40 last:border-0"
-                        >
-                          <div className="space-y-0.5">
-                            <span className="font-bold text-foreground">
-                              GST @ {slab.rate}%
-                            </span>
-                            <span className="text-[10px] text-muted-foreground block font-mono">
-                              on ₹{slab.taxableValue.toLocaleString("en-IN")}
-                            </span>
+                    {/* Item Discounts */}
+                    {calculations.totalItemDiscounts > 0 && (
+                      <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2.5 border-l-2 border-emerald-500">
+                        <span>Item-Level Discounts</span>
+                        <span>- ₹ {calculations.totalItemDiscounts.toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
+
+                    {/* Extra Quote Discount */}
+                    {calculations.extraDiscountAmount > 0 && (
+                      <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2.5 border-l-2 border-emerald-500">
+                        <span>Exchange / Special Discount</span>
+                        <span>- ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
+
+                    {/* Apply Discount */}
+                    <DiscountInput
+                      type={billDiscountType}
+                      value={billDiscountValue}
+                      onTypeChange={setBillDiscountType}
+                      onValueChange={setBillDiscountValue}
+                      savedAmount={calculations.billDiscountAmount}
+                    />
+
+                    {/* Net Taxable Subtotal */}
+                    <div className="flex justify-between items-center text-xs pt-2 border-t">
+                      <span className="text-muted-foreground font-semibold">Net Taxable Subtotal</span>
+                      <span className="font-bold text-foreground">
+                        ₹ {calculations.netTaxableSubtotal.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+
+                    {/* GST Tax Slabs Breakdown Box */}
+                    <div className="rounded-xl border bg-muted/30 p-3 space-y-2 text-xs">
+                      <div className="flex items-center justify-between font-bold text-[11px] text-muted-foreground uppercase tracking-wider">
+                        <span>GST Tax Breakdown</span>
+                        <span className="font-mono">
+                          {supplyType === "intra" ? "CGST + SGST" : "IGST"}
+                        </span>
+                      </div>
+
+                      {calculations.slabBreakdown.map((slab) => {
+                        if (slab.taxableValue <= 0) return null;
+                        return (
+                          <div
+                            key={slab.rate}
+                            className="flex justify-between items-center text-[11px] py-1 border-b border-border/40 last:border-0"
+                          >
+                            <div className="space-y-0.5">
+                              <span className="font-bold text-foreground">
+                                GST @ {slab.rate}%
+                              </span>
+                              <span className="text-[10px] text-muted-foreground block font-mono">
+                                on ₹{slab.taxableValue.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+
+                            <div className="text-right">
+                              <span className="font-bold text-foreground">
+                                ₹ {slab.taxAmount.toLocaleString("en-IN")}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground block font-mono">
+                                {supplyType === "intra"
+                                  ? `₹${slab.cgst} + ₹${slab.sgst}`
+                                  : `₹${slab.igst} IGST`}
+                              </span>
+                            </div>
                           </div>
+                        );
+                      })}
 
-                          <div className="text-right">
-                            <span className="font-bold text-foreground">
-                              ₹ {slab.taxAmount.toLocaleString("en-IN")}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground block font-mono">
-                              {supplyType === "intra"
-                                ? `₹${slab.cgst} + ₹${slab.sgst}`
-                                : `₹${slab.igst} IGST`}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                      <div className="pt-1.5 border-t border-border flex justify-between items-center font-bold text-xs">
+                        <span className="text-foreground">Total Taxes</span>
+                        <span className="text-primary font-black">
+                          ₹ {calculations.totalTax.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
 
-                    <div className="pt-1.5 border-t border-border flex justify-between items-center font-bold text-xs">
-                      <span className="text-foreground">Total Taxes</span>
-                      <span className="text-primary font-black">
-                        ₹ {calculations.totalTax.toLocaleString("en-IN")}
+                    {/* Round Off if applicable */}
+                    {calculations.roundOff !== 0 && (
+                      <div className="flex justify-between items-center text-[11px] text-muted-foreground">
+                        <span>Round Off</span>
+                        <span className="font-mono">
+                          {calculations.roundOff > 0 ? `+₹${calculations.roundOff}` : `-₹${Math.abs(calculations.roundOff)}`}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Other / Delivery Charges (₹) */}
+                    <div className="space-y-1.5 pt-2 border-t border-border/40">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="text-muted-foreground">Other / Delivery Charges (₹)</span>
+                        <span className="font-bold text-foreground/80">₹{calculations.otherAmt.toLocaleString("en-IN")}</span>
+                      </div>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={otherCharges === 0 ? "" : otherCharges}
+                        onChange={(e) =>
+                          setOtherCharges(e.target.value === "" ? "" : Number(e.target.value) || 0)
+                        }
+                        placeholder="0.00"
+                        className="h-8 text-xs"
+                      />
+                    </div>
+
+                    {/* Grand Total */}
+                    <div className="flex justify-between items-center pt-2.5 border-t-2 font-black text-foreground">
+                      <div className="space-y-0.5">
+                        <span className="text-sm block">Grand Total</span>
+                        <span className="text-[10px] font-normal text-muted-foreground">
+                          (Net + GST Included)
+                        </span>
+                      </div>
+                      <span className="text-2xl font-black text-primary tracking-tight">
+                        ₹ {calculations.grandTotal.toLocaleString("en-IN")}
                       </span>
                     </div>
-                  </div>
 
-                  {/* Round Off if applicable */}
-                  {calculations.roundOff !== 0 && (
-                    <div className="flex justify-between items-center text-[11px] text-muted-foreground">
-                      <span>Round Off</span>
-                      <span className="font-mono">
-                        {calculations.roundOff > 0 ? `+₹${calculations.roundOff}` : `-₹${Math.abs(calculations.roundOff)}`}
+                    {/* Amount Paid */}
+                    <div className="flex justify-between items-center text-xs font-semibold text-muted-foreground pt-2 border-t">
+                      <span>Amount Paid</span>
+                      <span className="text-emerald-600 font-bold">
+                        ₹ {totalPaid.toLocaleString("en-IN")}
                       </span>
                     </div>
-                  )}
 
-                  {/* Grand Total */}
-                  <div className="flex justify-between items-center pt-2 border-t-2 font-black text-foreground">
-                    <div className="space-y-0.5">
-                      <span className="text-sm block">Grand Total</span>
-                      <span className="text-[10px] font-normal text-muted-foreground">
-                        (Net + GST Included)
+                    {/* Balance Due */}
+                    <div className="flex justify-between items-center text-xs font-semibold text-muted-foreground pt-1">
+                      <span>Balance Due</span>
+                      <span className={duePayment > 0 ? "text-destructive font-black" : "text-emerald-600 font-bold"}>
+                        ₹ {duePayment.toLocaleString("en-IN")}
                       </span>
                     </div>
-                    <span className="text-2xl font-black text-primary tracking-tight">
-                      ₹ {calculations.grandTotal.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                </div>
 
+                  </CardContent>
+                </Card>
               </div>
-            </SectionCard>
+
+            </div>
 
             {/* Actions Footer */}
             <div className="flex items-center justify-end gap-3 pt-4 border-t">
@@ -1839,15 +2147,15 @@ export function AddCustomerProductPage() {
                 onClick={() => setActiveStep(1)}
                 className="min-w-[100px] h-10 text-xs font-semibold"
               >
-                Cancel
+                Back to Registration
               </Button>
               <Button
                 type="button"
                 onClick={handleMoveToInvoice}
-                className="bg-primary hover:bg-primary/95 text-primary-foreground gap-2 font-semibold h-10 px-6 shadow-sm"
+                className="bg-primary hover:bg-primary/95 text-primary-foreground gap-2 font-semibold h-10 px-6 shadow-sm cursor-pointer"
               >
                 <Save className="h-4 w-4" />
-                Save Quotation
+                Save & Generate Invoice
               </Button>
             </div>
 
@@ -1898,9 +2206,61 @@ export function AddCustomerProductPage() {
                   <div className="flex items-center justify-between text-sm border-t pt-3">
                     <span className="text-muted-foreground font-semibold">Payment Status</span>
                     <StatusBadge tone={duePayment <= 0 ? "success" : "warning"}>
-                      {duePayment <= 0 ? "Fully Paid" : `Partial (Due: ₹${duePayment.toLocaleString("en-IN")})`}
+                      {duePayment <= 0 ? "Fully Paid" : totalPaid > 0 ? `Partial (Due: ₹${duePayment.toLocaleString("en-IN")})` : `Unpaid (Due: ₹${duePayment.toLocaleString("en-IN")})`}
                     </StatusBadge>
                   </div>
+
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Total Amount Paid</span>
+                    <span className="font-semibold text-emerald-600">₹ {totalPaid.toLocaleString("en-IN")}</span>
+                  </div>
+
+                  {duePayment > 0 && (
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>Remaining Balance Due</span>
+                      <span className="font-semibold text-destructive">₹ {duePayment.toLocaleString("en-IN")}</span>
+                    </div>
+                  )}
+
+                  {appliedPayments.length > 0 && (
+                    <div className="border-t pt-2 space-y-1">
+                      <span className="text-[11px] font-bold text-muted-foreground block">Payment Methods:</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {appliedPayments.map((p, idx) => (
+                          <span key={idx} className="text-[10px] bg-muted/60 px-2 py-0.5 rounded border font-mono">
+                            {p.method}: ₹{p.amount.toLocaleString("en-IN")}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {notes && (
+                    <div className="border-t pt-2 text-xs">
+                      <span className="font-semibold text-muted-foreground block text-[11px]">Remarks:</span>
+                      <p className="text-foreground italic mt-0.5">{notes}</p>
+                    </div>
+                  )}
+
+                  {calculations.billDiscountAmount > 0 && (
+                    <div className="flex items-center justify-between text-xs text-emerald-600 font-semibold border-t pt-2">
+                      <span>
+                        Bill Discount (
+                        {calculations.billDiscountType === "percent"
+                          ? `${calculations.billDiscountValue}%`
+                          : `₹${calculations.billDiscountValue.toLocaleString("en-IN")}`}
+                        )
+                      </span>
+                      <span>- ₹ {calculations.billDiscountAmount.toLocaleString("en-IN")}</span>
+                    </div>
+                  )}
+
+                  {calculations.otherAmt > 0 && (
+                    <div className="flex items-center justify-between text-xs text-muted-foreground border-t pt-2">
+                      <span>Other / Delivery Charges</span>
+                      <span className="font-semibold text-foreground">₹ {calculations.otherAmt.toLocaleString("en-IN")}</span>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between border-t border-dashed pt-4">
                     <span className="text-base font-bold text-foreground">Grand Total Billed</span>
