@@ -46,6 +46,7 @@ import {
   type CatalogProductItem,
   extractSafeProductString as extractSafeString,
 } from "@/components/shared/catalog";
+import { DiscountInput } from "@/components/shared";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { MasterRecord, MasterListResult } from "@/types/masters.types";
 
@@ -114,7 +115,7 @@ export function createEmptyLineItem(): LineItem {
     cost: 0,
     mrp: 0,
     qty: 1,
-    discountType: "percent",
+    discountType: "amount",
     discountValue: 0,
     offerPrice: 0,
     tax: undefined,
@@ -131,7 +132,7 @@ export function calculateLineItem(target: LineItem, updates: Partial<LineItem>):
   const hsn = updates.hsn !== undefined ? updates.hsn : target.hsn;
   const qty = Math.max(1, updates.qty ?? target.qty ?? 1);
   let mrp = Math.max(0, updates.mrp ?? target.mrp ?? 0);
-  let discountType = updates.discountType ?? target.discountType ?? "percent";
+  let discountType = updates.discountType ?? target.discountType ?? "amount";
   let discountValue = target.discountValue ?? 0;
   let offerPrice = target.offerPrice ?? target.cost ?? mrp;
   const tax = updates.tax !== undefined ? updates.tax : target.tax;
@@ -227,13 +228,13 @@ export function populateItemFromCatalog(
     mrp = salePrice;
   }
 
-  let discountType: "percent" | "amount" = "percent";
+  let discountType: "percent" | "amount" = "amount";
   let discountValue = 0;
   let offerPrice = salePrice > 0 ? salePrice : mrp;
 
   if (mrp > 0 && offerPrice < mrp) {
-    discountType = "percent";
-    discountValue = Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
+    discountType = "amount";
+    discountValue = mrp - offerPrice;
   } else {
     discountValue = 0;
     offerPrice = mrp;
@@ -711,19 +712,38 @@ export function NewBillingPage() {
     setAppliedPayments(appliedPayments.filter((_, i) => i !== idx));
 
   /* ── Breakdown calculations ── */
-  const [discountPct, setDiscountPct] = useState<number>(0);
+  const [billDiscountType, setBillDiscountType] = useState<"percent" | "amount">("amount");
+  const [billDiscountValue, setBillDiscountValue] = useState<number>(0);
   const [otherCharges, setOtherCharges] = useState<number | "">(0);
 
   const mrp = useMemo(() => items.reduce((s, i) => s + (i.subtotal || 0), 0), [items]);
-  const discountAmt = useMemo(() => Math.round(mrp * discountPct / 100), [mrp, discountPct]);
+
+  const discountAmt = useMemo(() => {
+    if (billDiscountType === "percent") {
+      const safePct = Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
+      return Math.round((mrp * safePct) / 100);
+    } else {
+      const safeAmt = Math.max(0, Number(billDiscountValue) || 0);
+      return Math.min(mrp, safeAmt);
+    }
+  }, [mrp, billDiscountType, billDiscountValue]);
+
+  const discountPct = useMemo(() => {
+    if (billDiscountType === "percent") {
+      return Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
+    }
+    return mrp > 0 ? Math.round((discountAmt / mrp) * 100) : 0;
+  }, [mrp, discountAmt, billDiscountType, billDiscountValue]);
+
   const taxableAmt = mrp - discountAmt;
   
   const gstAmt = useMemo(() => {
+    const discountRatio = mrp > 0 ? Math.max(0, mrp - discountAmt) / mrp : 1;
     return items.reduce((sum, item) => {
-      const itemTaxable = (item.subtotal || 0) * (1 - discountPct / 100);
+      const itemTaxable = (item.subtotal || 0) * discountRatio;
       return sum + Math.round(itemTaxable * (item.tax || 0) / 100);
     }, 0);
-  }, [items, discountPct]);
+  }, [items, mrp, discountAmt]);
 
   const otherAmt = Number(otherCharges) || 0;
   const grandTotal = taxableAmt + gstAmt + otherAmt;
@@ -782,6 +802,8 @@ export function NewBillingPage() {
       mrp,
       discountPct,
       discountAmt,
+      discountType: billDiscountType,
+      discountValue: billDiscountValue,
       taxableAmt,
       gstAmt,
       otherCharges: otherAmt,
@@ -1175,67 +1197,19 @@ export function NewBillingPage() {
                       </div>
 
                       {/* 4. Discount (lg: 3 cols) */}
-                      <div className="col-span-2 sm:col-span-2 md:col-span-2 lg:col-span-3 space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <label className="font-bold text-muted-foreground block">Discount</label>
-                          {hasProduct && discountSaved > 0 && (
-                            <span className="text-emerald-600 font-bold text-[10px]">
-                              -₹{discountSaved.toLocaleString("en-IN")}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <div className="relative flex-1">
-                            <Input
-                              type="number"
-                              min="0"
-                              max={row.discountType === "percent" ? 100 : row.mrp}
-                              step="any"
-                              disabled={!hasProduct}
-                              placeholder="0"
-                              value={hasProduct ? (row.discountValue === 0 ? "" : row.discountValue) : ""}
-                              onChange={(e) =>
-                                handleUpdateItem(idx, {
-                                  discountValue: Math.max(0, parseFloat(e.target.value) || 0),
-                                })
-                              }
-                              className="h-9 pr-6 text-xs bg-background shadow-2xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
-                            />
-                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
-                              {row.discountType === "percent" ? "%" : "₹"}
-                            </span>
-                          </div>
-                          <div className="inline-flex rounded-md border border-input p-0.5 bg-muted/40 shadow-2xs shrink-0">
-                            <button
-                              type="button"
-                              disabled={!hasProduct}
-                              onClick={() => handleUpdateItem(idx, { discountType: "percent" })}
-                              className={cn(
-                                "px-2 py-1 text-xs font-extrabold rounded cursor-pointer transition-colors",
-                                row.discountType === "percent"
-                                  ? "bg-[#1a2744] text-white shadow-2xs"
-                                  : "text-muted-foreground hover:text-foreground"
-                              )}
-                              title="Discount in Percentage (%)"
-                            >
-                              %
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!hasProduct}
-                              onClick={() => handleUpdateItem(idx, { discountType: "amount" })}
-                              className={cn(
-                                "px-2 py-1 text-xs font-extrabold rounded cursor-pointer transition-colors",
-                                row.discountType === "amount"
-                                  ? "bg-[#1a2744] text-white shadow-2xs"
-                                  : "text-muted-foreground hover:text-foreground"
-                              )}
-                              title="Discount in Rupees (₹)"
-                            >
-                              ₹
-                            </button>
-                          </div>
-                        </div>
+                      <div className="col-span-2 sm:col-span-2 md:col-span-2 lg:col-span-3">
+                        <DiscountInput
+                          variant="compact"
+                          size="md"
+                          label="Discount"
+                          disabled={!hasProduct}
+                          type={row.discountType}
+                          value={row.discountValue || 0}
+                          onTypeChange={(t) => handleUpdateItem(idx, { discountType: t })}
+                          onValueChange={(v) => handleUpdateItem(idx, { discountValue: v })}
+                          savedAmount={hasProduct ? discountSaved : 0}
+                          maxAmount={row.mrp}
+                        />
                       </div>
 
                       {/* 5. GST Slab & Live Tax (lg: 2 cols) */}
@@ -1482,27 +1456,14 @@ export function NewBillingPage() {
                 </div>
 
                 {/* Discount */}
-                <div className="space-y-1.5 pt-2 border-t border-border/40">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-muted-foreground">Apply Discount (%)</span>
-                    <span className="font-bold text-foreground/80">{discountPct}%</span>
-                  </div>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={discountPct === 0 ? "" : discountPct}
-                    onChange={(e) => setDiscountPct(Math.min(100, Math.max(0, Number(e.target.value)) || 0))}
-                    placeholder="0"
-                    className="h-8 text-xs"
-                  />
-                  {discountAmt > 0 && (
-                    <div className="flex justify-between items-center text-xs text-emerald-600 font-bold">
-                      <span>Discount Saved Amount</span>
-                      <span>- ₹{discountAmt.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-                </div>
+                <DiscountInput
+                  type={billDiscountType}
+                  value={billDiscountValue}
+                  onTypeChange={setBillDiscountType}
+                  onValueChange={setBillDiscountValue}
+                  savedAmount={discountAmt}
+                />
+
 
                 {/* Taxable */}
                 <div className="flex justify-between items-center text-xs pt-2 border-t border-border/40 font-semibold">

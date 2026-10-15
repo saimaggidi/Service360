@@ -26,4 +26,4 @@ export {
 } from "./FilterExpandablePanel";
 
 export * from "./catalog";
-
+export { DiscountInput, type DiscountInputProps, type DiscountType } from "./DiscountInput";
