@@ -191,7 +191,7 @@ export function calculateRowFromProduct(
   },
   quantity = 1,
   currentHsn?: string,
-  gstOption: "Included" | "Excluded" = "Excluded",
+  gstOption: "Included" | "Excluded" = "Included",
   defaultGst?: number
 ): ItemRow {
   const rawMrp = Number(prod.mrp ?? 0);
@@ -264,7 +264,7 @@ export function calculateRowFromProduct(
 export function calculateRowWithUpdates(
   target: ItemRow,
   updates: Partial<ItemRow>,
-  gstOption: "Included" | "Excluded" = "Excluded"
+  gstOption: "Included" | "Excluded" = "Included"
 ): ItemRow {
   const product =
     updates.product !== undefined
@@ -374,7 +374,7 @@ export function calculateRowWithUpdates(
 /** Recalculates single line item row pricing (backward-compatible) */
 export function calculateRow(
   row: Partial<ItemRow>,
-  gstOption: "Included" | "Excluded" = "Excluded"
+  gstOption: "Included" | "Excluded" = "Included"
 ): ItemRow {
   const dummyTarget: ItemRow = {
     productId: row.productId,
@@ -476,7 +476,7 @@ export function NewQuotationPage() {
   });
 
   // GST & Tax Configuration State
-  const [gstOption, setGstOption] = useState<"Included" | "Excluded">("Excluded");
+  const [gstOption, setGstOption] = useState<"Included" | "Excluded">("Included");
   const [supplyType, setSupplyType] = useState<"intra" | "inter">("intra");
   const [extraDiscountType, setExtraDiscountType] = useState<"amount" | "percent">("amount");
   const [extraDiscountValue, setExtraDiscountValue] = useState<number>(0);
@@ -511,12 +511,12 @@ export function NewQuotationPage() {
               discountValue: 0,
               gstRate: 18,
             },
-            "Excluded"
+            "Included"
           );
         });
       }
     }
-    return [calculateRow({ product: "", hsn: "", discountType: "amount", discountValue: 0 }, "Excluded")];
+    return [calculateRow({ product: "", hsn: "", discountType: "amount", discountValue: 0 }, "Included")];
   });
 
   const searchProductParam = search.product;
@@ -691,7 +691,7 @@ export function NewQuotationPage() {
                       (p) => p.name.toLowerCase() === name.toLowerCase()
                     );
                     if (found) {
-                      return calculateRowFromProduct(found, qty, found.hsn, "Excluded", found.gstRate ?? 18);
+                      return calculateRowFromProduct(found, qty, found.hsn, gstOption, found.gstRate ?? 18);
                     }
                     return calculateRow({
                       product: name,
@@ -701,7 +701,7 @@ export function NewQuotationPage() {
                       discountType: "percent",
                       discountValue: 0,
                       gstRate: 18,
-                    }, "Excluded");
+                    }, gstOption);
                   });
                 }
               }
@@ -713,7 +713,7 @@ export function NewQuotationPage() {
                     (p) => p.name.toLowerCase() === row.product.toLowerCase()
                   );
                   if (found) {
-                    return calculateRowFromProduct(found, row.quantity, row.hsn || found.hsn, "Excluded", found.gstRate ?? 18);
+                    return calculateRowFromProduct(found, row.quantity, row.hsn || found.hsn, gstOption, found.gstRate ?? 18);
                   }
                 }
                 return row;
@@ -1064,40 +1064,51 @@ export function NewQuotationPage() {
       0
     );
 
-    // Sum of base taxable values across all items before quotation-level extra discount
-    const rawTotalTaxable = items.reduce((sum, item) => sum + item.taxableAmount, 0);
+    const grossProductTotal = items.reduce((sum, item) => sum + (item.total || 0), 0);
+    const grossSubtotalExcl = items.reduce((sum, item) => sum + (item.taxableAmount || 0), 0);
+    const discountBase = gstOption === "Included" ? grossProductTotal : grossSubtotalExcl;
 
     // Calculate quotation-level additional discount
     let extraDiscountAmount = 0;
     if (extraDiscountValue > 0) {
       extraDiscountAmount =
         extraDiscountType === "percent"
-          ? Math.round((rawTotalTaxable * Math.min(100, extraDiscountValue)) / 100)
-          : Math.min(rawTotalTaxable, extraDiscountValue);
+          ? Math.round((discountBase * Math.min(100, extraDiscountValue)) / 100)
+          : Math.min(discountBase, extraDiscountValue);
     }
 
-    // Ratio to proportionately discount taxable base and tax per slab
-    const discountRatio =
-      rawTotalTaxable > 0 ? Math.max(0, rawTotalTaxable - extraDiscountAmount) / rawTotalTaxable : 1;
+    const netProductValue = Math.max(0, discountBase - extraDiscountAmount);
+    const discountRatio = discountBase > 0 ? netProductValue / discountBase : 1;
 
     // Group by GST rate to generate clean multi-slab breakdown
+    const isIntraState = supplyType === "intra";
     const slabMap: Record<number, { taxableValue: number; taxAmount: number }> = {};
+
     items.forEach((item) => {
-      const rate = item.gstRate !== undefined ? item.gstRate : 0;
+      const rate = item.gstRate !== undefined ? Math.max(0, item.gstRate) : 0;
       if (!slabMap[rate]) {
         slabMap[rate] = { taxableValue: 0, taxAmount: 0 };
       }
-      slabMap[rate].taxableValue += item.taxableAmount;
+      if (gstOption === "Included") {
+        const itemNetTotal = (item.total || 0) * discountRatio;
+        const itemTaxable = rate > 0 ? itemNetTotal / (1 + rate / 100) : itemNetTotal;
+        const itemTax = itemNetTotal - itemTaxable;
+        slabMap[rate].taxableValue += itemTaxable;
+        slabMap[rate].taxAmount += itemTax;
+      } else {
+        const itemTaxable = (item.taxableAmount || 0) * discountRatio;
+        const itemTax = (itemTaxable * rate) / 100;
+        slabMap[rate].taxableValue += itemTaxable;
+        slabMap[rate].taxAmount += itemTax;
+      }
     });
 
-    const isIntraState = supplyType === "intra";
     const slabBreakdown: TaxSlabSummary[] = Object.keys(slabMap)
       .map(Number)
       .sort((a, b) => b - a) // 28%, 18%, 12%, 5%, 0%
       .map((rate) => {
-        const rawBase = slabMap[rate].taxableValue;
-        const adjustedBase = Math.round(rawBase * discountRatio);
-        const slabTax = Math.round((adjustedBase * rate) / 100);
+        const adjustedBase = Math.round(slabMap[rate].taxableValue);
+        const slabTax = Math.round(slabMap[rate].taxAmount);
         const cgst = isIntraState ? Math.floor(slabTax / 2) : 0;
         const sgst = isIntraState ? slabTax - cgst : 0;
         const igst = isIntraState ? 0 : slabTax;
@@ -1118,7 +1129,7 @@ export function NewQuotationPage() {
     const totalSgst = slabBreakdown.reduce((sum, s) => sum + s.sgst, 0);
     const totalIgst = slabBreakdown.reduce((sum, s) => sum + s.igst, 0);
 
-    const rawGrandTotal = netTaxableSubtotal + totalTax;
+    const rawGrandTotal = gstOption === "Included" ? netProductValue : netTaxableSubtotal + totalTax;
     const finalRoundedGrandTotal = Math.round(rawGrandTotal);
     const roundOff = Math.round((finalRoundedGrandTotal - rawGrandTotal) * 100) / 100;
 
@@ -1132,9 +1143,11 @@ export function NewQuotationPage() {
 
     return {
       totalGrossMrp,
+      discountBase,
       totalItemsOfferSubtotal,
       totalItemDiscounts,
       extraDiscountAmount,
+      netProductValue,
       netTaxableSubtotal,
       totalTax,
       totalCgst,
@@ -1148,7 +1161,7 @@ export function NewQuotationPage() {
       totalOverallSavings,
       savingsPercent,
     };
-  }, [items, extraDiscountType, extraDiscountValue, supplyType]);
+  }, [items, extraDiscountType, extraDiscountValue, supplyType, gstOption]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1658,9 +1671,41 @@ export function NewQuotationPage() {
             title="2. Product / Service Line Items & Pricing"
             accentClass="bg-emerald-500/5 text-emerald-700"
             rightAction={
-              <span className="text-[11px] font-semibold text-muted-foreground">
-                {items.length} {items.length === 1 ? "item" : "items"}
-              </span>
+              <div className="flex items-center gap-2.5">
+                {/* Segmented GST Mode Toggle */}
+                <div className="inline-flex rounded-lg border border-input p-0.5 bg-muted/50 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => handleGstOptionChange("Included")}
+                    className={cn(
+                      "px-2.5 py-1 text-xs font-bold rounded cursor-pointer transition-all",
+                      gstOption === "Included"
+                        ? "bg-[#1a2744] text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                    title="Unit prices & MRP already include GST"
+                  >
+                    GST Included (MRP)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGstOptionChange("Excluded")}
+                    className={cn(
+                      "px-2.5 py-1 text-xs font-bold rounded cursor-pointer transition-all",
+                      gstOption === "Excluded"
+                        ? "bg-[#1a2744] text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                    title="GST is added on top of item price"
+                  >
+                    GST Excluded (+Tax)
+                  </button>
+                </div>
+
+                <span className="text-[11px] font-semibold text-muted-foreground">
+                  {items.length} {items.length === 1 ? "item" : "items"}
+                </span>
+              </div>
             }
           >
               {/* Modern 2-Tier Modular Line Item Cards */}
@@ -1880,9 +1925,15 @@ export function NewQuotationPage() {
                           <div className="flex items-center justify-between text-[11px]">
                             <span className="font-bold text-muted-foreground">GST Slab</span>
                             {hasProduct && row.taxAmount > 0 && (
-                              <span className="text-primary font-bold text-[10px]">
-                                +₹{row.taxAmount.toLocaleString("en-IN")} tax
-                              </span>
+                              gstOption === "Included" ? (
+                                <span className="text-emerald-700 dark:text-emerald-400 font-bold text-[10px] bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                                  ₹{row.taxAmount.toLocaleString("en-IN")} (Incl.)
+                                </span>
+                              ) : (
+                                <span className="text-primary font-bold text-[10px]">
+                                  +₹{row.taxAmount.toLocaleString("en-IN")} tax
+                                </span>
+                              )
                             )}
                           </div>
                           <Select
@@ -1928,6 +1979,7 @@ export function NewQuotationPage() {
                           </span>
                           <span className="text-[10px] text-muted-foreground font-mono block">
                             Base: ₹{Math.round(row.taxableAmount).toLocaleString("en-IN")}
+                            {gstOption === "Included" && row.gstRate !== undefined && row.gstRate > 0 ? " (GST Incl.)" : ""}
                           </span>
                         </div>
                       </div>
@@ -2001,16 +2053,26 @@ export function NewQuotationPage() {
                       <Calculator className="h-4 w-4 text-primary" />
                       Financial Summary
                     </span>
-                    <Badge variant="outline" className="font-mono text-[10px] bg-primary/10 text-primary border-primary/20">
-                      GST Breakdown
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "text-[10px] font-bold",
+                        gstOption === "Included"
+                          ? "text-emerald-700 bg-emerald-50 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                          : "text-blue-700 bg-blue-50 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                      )}
+                    >
+                      {gstOption === "Included" ? "GST Included (MRP)" : "GST Excluded (+Tax)"}
                     </Badge>
                   </div>
 
                   {/* Gross MRP */}
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-muted-foreground">List Price / Gross Total</span>
+                    <span className="text-muted-foreground">
+                      {gstOption === "Included" ? "Subtotal Gross Value (MRP)" : "List Price / Gross Total"}
+                    </span>
                     <span className="font-medium text-foreground">
-                      ₹ {calculations.totalGrossMrp.toLocaleString("en-IN")}
+                      ₹ {(gstOption === "Included" ? calculations.discountBase : calculations.totalGrossMrp).toLocaleString("en-IN")}
                     </span>
                   </div>
 
@@ -2032,7 +2094,9 @@ export function NewQuotationPage() {
 
                   {/* Net Taxable Subtotal */}
                   <div className="flex justify-between items-center text-xs pt-2 border-t">
-                    <span className="text-muted-foreground font-semibold">Net Taxable Subtotal</span>
+                    <span className="text-muted-foreground font-semibold">
+                      {gstOption === "Included" ? "Taxable Base (Excl. GST)" : "Net Taxable Subtotal"}
+                    </span>
                     <span className="font-bold text-foreground">
                       ₹ {calculations.netTaxableSubtotal.toLocaleString("en-IN")}
                     </span>
@@ -2078,9 +2142,16 @@ export function NewQuotationPage() {
                     })}
 
                     <div className="pt-1.5 border-t border-border flex justify-between items-center font-bold text-xs">
-                      <span className="text-foreground">Total Taxes</span>
-                      <span className="text-primary font-black">
-                        ₹ {calculations.totalTax.toLocaleString("en-IN")}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-foreground">Total Taxes</span>
+                        {gstOption === "Included" && (
+                          <Badge variant="outline" className="text-[9px] font-bold text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800">
+                            Included in Price
+                          </Badge>
+                        )}
+                      </div>
+                      <span className={cn("font-black", gstOption === "Included" ? "text-foreground" : "text-primary")}>
+                        {gstOption === "Excluded" ? "+" : ""}₹ {calculations.totalTax.toLocaleString("en-IN")}
                       </span>
                     </div>
                   </div>
@@ -2099,9 +2170,11 @@ export function NewQuotationPage() {
                   <div className="flex justify-between items-center pt-2 border-t-2 font-black text-foreground">
                     <div className="space-y-0.5">
                       <span className="text-sm block">Grand Total</span>
-                      <span className="text-[10px] font-normal text-muted-foreground">
-                        (Net + GST Included)
-                      </span>
+                      {gstOption === "Included" && (
+                        <span className="text-[10px] font-normal text-muted-foreground block">
+                          (Net Value with GST Included)
+                        </span>
+                      )}
                     </div>
                     <span className="text-2xl font-black text-primary tracking-tight">
                       ₹ {calculations.grandTotal.toLocaleString("en-IN")}
