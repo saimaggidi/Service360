@@ -242,6 +242,8 @@ export function DataTable<T extends { id: string | number }>({
   showSlNo = false,
   minWidth = "md:min-w-full min-w-[800px]",
   className,
+  defaultPageSize = 25,
+  pageSize: controlledPageSize,
 }: {
   columns: Column<T>[];
   rows?: T[];
@@ -257,9 +259,17 @@ export function DataTable<T extends { id: string | number }>({
   showSlNo?: boolean;
   minWidth?: string;
   className?: string;
+  defaultPageSize?: number;
+  pageSize?: number;
 }) {
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(controlledPageSize || defaultPageSize);
+
+  useEffect(() => {
+    if (controlledPageSize !== undefined) {
+      setPageSize(controlledPageSize);
+    }
+  }, [controlledPageSize]);
 
   const listData = rows ?? data ?? [];
   const emptyContent = empty ?? emptyMessage ?? "No results";
@@ -388,71 +398,108 @@ export function DataTable<T extends { id: string | number }>({
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <span>Show</span>
-          <Select
-            value={String(pageSize)}
-            onValueChange={(val) => {
-              setPageSize(Number(val));
-              setCurrentPage(1);
-            }}
-          >
-            <SelectTrigger className="h-7 w-[70px] bg-background">
-              <SelectValue placeholder={String(pageSize)} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="5">5</SelectItem>
-              <SelectItem value="10">10</SelectItem>
-              <SelectItem value="25">25</SelectItem>
-              <SelectItem value="50">50</SelectItem>
-            </SelectContent>
-          </Select>
-          <span>entries</span>
-        </div>
-
-        <span>
-          Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
-        </span>
-
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={activePage === 1}
-            className="h-8 px-2"
-          >
-            Prev
-          </Button>
-
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <Button
-              key={p}
-              variant={p === activePage ? "default" : "ghost"}
-              size="sm"
-              onClick={() => setCurrentPage(p)}
-              className={cn(
-                "h-8 w-8 p-0",
-                p === activePage && "bg-primary text-primary-foreground",
-              )}
-            >
-              {p}
-            </Button>
-          ))}
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={activePage === totalPages}
-            className="h-8 px-2"
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      <PaginationBar
+        currentPage={activePage}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={setPageSize}
+        pageSizeOptions={[5, 10, 25, 50, 100]}
+      />
     </Card>
+  );
+}
+
+export interface PaginationBarProps {
+  currentPage: number;
+  pageSize: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+  pageSizeOptions?: number[];
+  className?: string;
+}
+
+export function PaginationBar({
+  currentPage,
+  pageSize,
+  totalItems,
+  onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [10, 25, 50, 100],
+  className,
+}: PaginationBarProps) {
+  const totalPages = Math.ceil(totalItems / pageSize) || 1;
+  const activePage = Math.min(currentPage, totalPages);
+  const startIndex = (activePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalItems);
+
+  return (
+    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground", className)}>
+      <div className="flex items-center gap-2">
+        <span>Show</span>
+        <Select
+          value={String(pageSize)}
+          onValueChange={(val) => {
+            onPageSizeChange(Number(val));
+            onPageChange(1);
+          }}
+        >
+          <SelectTrigger className="h-7 w-[70px] bg-background">
+            <SelectValue placeholder={String(pageSize)} />
+          </SelectTrigger>
+          <SelectContent>
+            {pageSizeOptions.map((opt) => (
+              <SelectItem key={opt} value={String(opt)}>
+                {opt}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span>entries</span>
+      </div>
+
+      <span>
+        Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+      </span>
+
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onPageChange(Math.max(1, activePage - 1))}
+          disabled={activePage === 1}
+          className="h-8 px-2"
+        >
+          Prev
+        </Button>
+
+        {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+          <Button
+            key={p}
+            variant={p === activePage ? "default" : "ghost"}
+            size="sm"
+            onClick={() => onPageChange(p)}
+            className={cn(
+              "h-8 w-8 p-0",
+              p === activePage && "bg-primary text-primary-foreground font-bold",
+            )}
+          >
+            {p}
+          </Button>
+        ))}
+
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onPageChange(Math.min(totalPages, activePage + 1))}
+          disabled={activePage === totalPages}
+          className="h-8 px-2"
+        >
+          Next
+        </Button>
+      </div>
+    </div>
   );
 }
 

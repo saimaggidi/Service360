@@ -101,6 +101,10 @@ export interface MasterRecord {
   updatedDate: number;
   createdBy?: string | null;
   updatedBy?: string | null;
+  createdAt?: string | number | null;
+  updatedAt?: string | number | null;
+  created_at?: string | number | null;
+  updated_at?: string | number | null;
 
   // Resource-specific primary keys
   productCategoryId?: string;

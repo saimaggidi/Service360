@@ -374,12 +374,23 @@ export function CatalogFormDrawer({
       return;
     }
 
+    const reorderVal =
+      formData.reorder !== "" && formData.reorder !== undefined
+        ? Number(formData.reorder)
+        : formData.reorderLevel !== "" && formData.reorderLevel !== undefined
+        ? Number(formData.reorderLevel)
+        : undefined;
+
     const payload = {
       ...formData,
       barcode: currentBarcode,
       barcodeOption,
       price: sellPrice !== "" ? Number(sellPrice) : 0,
       sell: sellPrice !== "" ? Number(sellPrice) : 0,
+      reorder: reorderVal,
+      reorderLevel: reorderVal,
+      allowNegative: Boolean(formData.allowNegative ?? formData.negativeStockAllowed),
+      negativeStockAllowed: Boolean(formData.allowNegative ?? formData.negativeStockAllowed),
     };
     onSave(payload);
   };
@@ -568,25 +579,38 @@ export function CatalogFormDrawer({
                         />
                       </Field>
 
-                      <Field label="Color">
+                      <Field label="Color (Optional)">
                         <Select
                           value={
-                            colors.find(
-                              (c) =>
-                                c.name?.toLowerCase() === (formData.color || "").toLowerCase() ||
-                                c.color?.toLowerCase() === (formData.color || "").toLowerCase() ||
-                                c.id === formData.colorId ||
-                                c.id === formData.color
-                            )?.name || formData.color || ""
+                            (() => {
+                              const raw = formData.color;
+                              const rawId = formData.colorId;
+                              if (!raw && !rawId) return "";
+                              const matched = colors.find(
+                                (c) =>
+                                  (rawId && c.id === rawId) ||
+                                  (raw && (c.name?.toLowerCase() === String(raw).toLowerCase() || c.id === raw))
+                              );
+                              return matched?.name || (raw ? String(raw) : "");
+                            })()
                           }
                           onValueChange={(val) => {
-                            const matched = colors.find((c) => c.name === val);
-                            setFormData({
-                              ...formData,
-                              color: val,
-                              colorId: matched?.id,
-                              colorHex: matched?.color,
-                            });
+                            if (val === "__NONE__" || !val) {
+                              setFormData({
+                                ...formData,
+                                color: "",
+                                colorId: undefined,
+                                colorHex: undefined,
+                              });
+                            } else {
+                              const matched = colors.find((c) => c.name === val || c.id === val);
+                              setFormData({
+                                ...formData,
+                                color: val,
+                                colorId: matched?.id,
+                                colorHex: matched?.color,
+                              });
+                            }
                           }}
                         >
                           <SelectTrigger>
@@ -597,6 +621,7 @@ export function CatalogFormDrawer({
                             />
                           </SelectTrigger>
                           <SelectContent>
+                            <SelectItem value="__NONE__">— None —</SelectItem>
                             {colors.map((c) => (
                               <SelectItem key={c.id || c.name} value={c.name}>
                                 <div className="flex items-center gap-2">
@@ -610,19 +635,6 @@ export function CatalogFormDrawer({
                                 </div>
                               </SelectItem>
                             ))}
-                            {formData.color && !colors.some((c) => c.name === formData.color || c.name?.toLowerCase() === formData.color.toLowerCase()) && (
-                              <SelectItem value={formData.color}>
-                                <div className="flex items-center gap-2">
-                                  {formData.colorHex && (
-                                    <span
-                                      className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
-                                      style={{ backgroundColor: formData.colorHex }}
-                                    />
-                                  )}
-                                  <span>{formData.color}</span>
-                                </div>
-                              </SelectItem>
-                            )}
                           </SelectContent>
                         </Select>
                       </Field>
@@ -753,26 +765,34 @@ export function CatalogFormDrawer({
                         <Select
                           value={
                             (() => {
-                              if (!formData.color || formData.color === "—") return "—";
+                              const raw = formData.color;
+                              const rawId = formData.colorId;
+                              if (!raw && !rawId) return "";
                               const matched = colors.find(
                                 (c) =>
-                                  c.name?.toLowerCase() === (formData.color || "").toLowerCase() ||
-                                  c.color?.toLowerCase() === (formData.color || "").toLowerCase() ||
-                                  c.id === formData.colorId ||
-                                  c.id === formData.color
+                                  (rawId && c.id === rawId) ||
+                                  (raw && (c.name?.toLowerCase() === String(raw).toLowerCase() || c.id === raw))
                               );
-                              return matched?.name || formData.color || "—";
+                              return matched?.name || (raw ? String(raw) : "");
                             })()
                           }
                           onValueChange={(val) => {
-                            const finalVal = val === "—" ? "" : val;
-                            const matched = colors.find((c) => c.name === finalVal);
-                            setFormData({
-                              ...formData,
-                              color: finalVal,
-                              colorId: matched?.id,
-                              colorHex: matched?.color,
-                            });
+                            if (val === "__NONE__" || !val) {
+                              setFormData({
+                                ...formData,
+                                color: "",
+                                colorId: undefined,
+                                colorHex: undefined,
+                              });
+                            } else {
+                              const matched = colors.find((c) => c.name === val || c.id === val);
+                              setFormData({
+                                ...formData,
+                                color: val,
+                                colorId: matched?.id,
+                                colorHex: matched?.color,
+                              });
+                            }
                           }}
                         >
                           <SelectTrigger>
@@ -785,7 +805,7 @@ export function CatalogFormDrawer({
                             />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="—">— None —</SelectItem>
+                            <SelectItem value="__NONE__">— None —</SelectItem>
                             {colors.map((c) => (
                               <SelectItem key={c.id || c.name} value={c.name}>
                                 <div className="flex items-center gap-2">
@@ -799,19 +819,6 @@ export function CatalogFormDrawer({
                                 </div>
                               </SelectItem>
                             ))}
-                            {formData.color && formData.color !== "—" && !colors.some((c) => c.name === formData.color || c.name?.toLowerCase() === formData.color.toLowerCase()) && (
-                              <SelectItem value={formData.color}>
-                                <div className="flex items-center gap-2">
-                                  {formData.colorHex && (
-                                    <span
-                                      className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
-                                      style={{ backgroundColor: formData.colorHex }}
-                                    />
-                                  )}
-                                  <span>{formData.color}</span>
-                                </div>
-                              </SelectItem>
-                            )}
                           </SelectContent>
                         </Select>
                       </Field>
@@ -1069,24 +1076,27 @@ export function CatalogFormDrawer({
                       <Input
                         type="number"
                         placeholder="e.g. 5"
-                        value={formData.reorder ?? ""}
-                        onChange={(e) =>
+                        value={formData.reorderLevel ?? formData.reorder ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value === "" ? "" : Number(e.target.value);
                           setFormData({
                             ...formData,
-                            reorder:
-                              e.target.value === ""
-                                ? ""
-                                : Number(e.target.value),
-                          })
-                        }
+                            reorder: val,
+                            reorderLevel: val,
+                          });
+                        }}
                       />
                     </Field>
                   </div>
                   <ToggleRow
                     label="Allow negative stock"
-                    checked={Boolean(formData.allowNegative)}
+                    checked={Boolean(formData.allowNegative ?? formData.negativeStockAllowed)}
                     onChange={(checked) =>
-                      setFormData({ ...formData, allowNegative: checked })
+                      setFormData({
+                        ...formData,
+                        allowNegative: checked,
+                        negativeStockAllowed: checked,
+                      })
                     }
                   />
                 </FormSection>

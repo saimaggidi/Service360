@@ -315,8 +315,8 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
           color: data.color,
           isDefault: Boolean(data.isDefault),
           status: data.status || "Active",
-          createdAt: new Date().toISOString().split("T")[0],
-          updatedAt: new Date().toISOString().split("T")[0],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
           meta: data.meta ? { ...data.meta } : {},
         };
         if (data.mainAreas) newRow.meta = { ...newRow.meta, mainAreas: data.mainAreas };
@@ -398,7 +398,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
                 ...(data.referencePerson ? { referencePerson: data.referencePerson } : {}),
                 ...(data.referencePhone ? { referencePhone: data.referencePhone } : {}),
               },
-              updatedAt: new Date().toISOString().split("T")[0],
+              updatedAt: new Date().toISOString(),
             };
             return updatedRow;
           }

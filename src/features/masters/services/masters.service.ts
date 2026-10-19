@@ -1,6 +1,6 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
-import { formatDateISO as formatDate } from "@/lib/date-utils";
+import { toSafeDate } from "@/lib/date-utils";
 import type {
   MasterResourceKey,
   MasterRecord,
@@ -328,8 +328,16 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   const rawColor = record.color || record.colorName;
   if (rawColor) {
     meta.colorName = extractStringValue(rawColor) || "";
-    if (typeof rawColor === "object" && rawColor.id) {
-      meta.colorId = meta.colorId || rawColor.id;
+    if (typeof rawColor === "object" && rawColor !== null) {
+      const cObj = rawColor as Record<string, unknown>;
+      if (cObj.id) meta.colorId = meta.colorId || cObj.id;
+      const cHex = cObj.hex || cObj.color;
+      if (typeof cHex === "string") meta.colorHex = cHex;
+    } else if (typeof rawColor === "string") {
+      meta.color = rawColor;
+      if (rawColor.startsWith("#") || rawColor.startsWith("rgb")) {
+        meta.colorHex = rawColor;
+      }
     }
   }
 
@@ -486,6 +494,29 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
     meta.isSystem = isSystem;
   }
 
+  const rawCreated =
+    record.createdDate ??
+    record.createdAt ??
+    record.created_at ??
+    meta.createdDate ??
+    meta.createdAt;
+  const rawUpdated =
+    record.updatedDate ??
+    record.updatedAt ??
+    record.updated_at ??
+    meta.updatedDate ??
+    meta.updatedAt ??
+    rawCreated;
+
+  const toSafeIsoString = (val: unknown): string => {
+    if (val === undefined || val === null || val === "") return "";
+    const d = toSafeDate(val as number | string | Date);
+    return d ? d.toISOString() : String(val);
+  };
+
+  if (rawCreated !== undefined && rawCreated !== null) meta.createdDate = rawCreated;
+  if (rawUpdated !== undefined && rawUpdated !== null) meta.updatedDate = rawUpdated;
+
   return {
     id: id || rawCode || String(Date.now()),
     code: rawCode,
@@ -495,8 +526,8 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
     color: typeof rawColorVal === "string" ? rawColorVal : undefined,
     isDefault: Boolean(record.isDefault),
     status: record.isActive ? "Active" : "Inactive",
-    createdAt: formatDate(record.createdDate),
-    updatedAt: formatDate(record.updatedDate),
+    createdAt: toSafeIsoString(rawCreated),
+    updatedAt: toSafeIsoString(rawUpdated),
     meta,
   };
 }
@@ -630,18 +661,22 @@ export function masterRowToApiInput(
         ...(meta.colorId ? { colorId: meta.colorId } : {}),
         ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
         ...(numSellingPrice !== undefined
-          ? { sellPrice: numSellingPrice, price: numSellingPrice }
+          ? { sellPrice: numSellingPrice }
           : {}),
         ...(meta.cost !== undefined && meta.cost !== null ? { cost: Number(meta.cost) } : {}),
         ...(meta.taxId ? { taxId: meta.taxId } : {}),
         ...(meta.hsn ? { hsn: String(meta.hsn).trim() } : {}),
-        ...(meta.stock !== undefined && meta.stock !== null ? { stock: Number(meta.stock) } : {}),
-        ...(meta.reorderLevel !== undefined && meta.reorderLevel !== null
+        ...(meta.stock !== undefined && meta.stock !== null && meta.stock !== "" ? { stock: Number(meta.stock) } : {}),
+        ...(meta.reorderLevel !== undefined && meta.reorderLevel !== null && meta.reorderLevel !== ""
           ? { reorderLevel: Number(meta.reorderLevel) }
-          : meta.reorder !== undefined && meta.reorder !== null
+          : meta.reorder !== undefined && meta.reorder !== null && meta.reorder !== ""
           ? { reorderLevel: Number(meta.reorder) }
           : {}),
-        ...(meta.negativeStockAllowed !== undefined ? { negativeStockAllowed: Boolean(meta.negativeStockAllowed) } : {}),
+        ...(meta.negativeStockAllowed !== undefined
+          ? { negativeStockAllowed: Boolean(meta.negativeStockAllowed) }
+          : meta.allowNegative !== undefined
+          ? { negativeStockAllowed: Boolean(meta.allowNegative) }
+          : {}),
         ...(meta.specs ? { specs: meta.specs } : {}),
         ...(meta.warrantyMonths !== undefined && meta.warrantyMonths !== null ? { warrantyMonths: Number(meta.warrantyMonths) } : {}),
         ...(meta.warrantyTypeId ? { warrantyTypeId: meta.warrantyTypeId } : {}),
@@ -685,14 +720,20 @@ export function masterRowToApiInput(
         ...(meta.colorId ? { colorId: meta.colorId } : {}),
         ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
         ...(numSellingPrice !== undefined
-          ? { sellPrice: numSellingPrice, price: numSellingPrice }
+          ? { sellPrice: numSellingPrice }
           : {}),
-        ...(meta.cost !== undefined && meta.cost !== null ? { cost: Number(meta.cost) } : {}),
-        ...(meta.stock !== undefined && meta.stock !== null ? { stock: Number(meta.stock) } : {}),
-        ...(meta.reorderLevel !== undefined && meta.reorderLevel !== null
+        ...(meta.cost !== undefined && meta.cost !== null && meta.cost !== "" ? { cost: Number(meta.cost) } : {}),
+        ...(meta.stock !== undefined && meta.stock !== null && meta.stock !== "" ? { stock: Number(meta.stock) } : {}),
+        ...(meta.reorderLevel !== undefined && meta.reorderLevel !== null && meta.reorderLevel !== ""
           ? { reorderLevel: Number(meta.reorderLevel) }
+          : meta.reorder !== undefined && meta.reorder !== null && meta.reorder !== ""
+          ? { reorderLevel: Number(meta.reorder) }
           : {}),
-        ...(meta.negativeStockAllowed !== undefined ? { negativeStockAllowed: Boolean(meta.negativeStockAllowed) } : {}),
+        ...(meta.negativeStockAllowed !== undefined
+          ? { negativeStockAllowed: Boolean(meta.negativeStockAllowed) }
+          : meta.allowNegative !== undefined
+          ? { negativeStockAllowed: Boolean(meta.allowNegative) }
+          : {}),
         ...(meta.taxId ? { taxId: meta.taxId } : {}),
         ...(meta.hsn ? { hsn: String(meta.hsn).trim() } : {}),
         ...(meta.barcodeOption ? { barcodeOption: meta.barcodeOption } : {}),

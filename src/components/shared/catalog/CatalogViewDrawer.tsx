@@ -192,7 +192,15 @@ export function CatalogViewDrawer({
                     ["SKU", item.sku || "—"],
                     ["Brand", item.brand || "—"],
                     ["Category", item.category || "—"],
-                    ["Color", item.color || "—"],
+                    ["Color", item.color && item.color !== "—" ? (
+                      <div className="inline-flex items-center gap-2">
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-black/20 dark:border-white/20 shrink-0 shadow-xs"
+                          style={{ backgroundColor: item.colorHex || item.color }}
+                        />
+                        <span>{item.color}</span>
+                      </div>
+                    ) : "—"],
                     [
                       "Barcode Option",
                       item.barcodeOption === "manual"
@@ -240,7 +248,7 @@ export function CatalogViewDrawer({
                         {k}
                       </span>
                       <span className="font-medium text-foreground">
-                        {String(v)}
+                        {typeof v === "object" && React.isValidElement(v) ? v : String(v ?? "—")}
                       </span>
                     </div>
                   ))}
@@ -255,7 +263,15 @@ export function CatalogViewDrawer({
                     ],
                     ["Brand", item.brand || "—"],
                     ["Category", item.category || "—"],
-                    ["Color", item.color || "—"],
+                    ["Color", item.color && item.color !== "—" ? (
+                      <div className="inline-flex items-center gap-2">
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-black/20 dark:border-white/20 shrink-0 shadow-xs"
+                          style={{ backgroundColor: item.colorHex || item.color }}
+                        />
+                        <span>{item.color}</span>
+                      </div>
+                    ) : "—"],
                     [
                       "Barcode Option",
                       item.barcodeOption === "manual"
@@ -302,7 +318,7 @@ export function CatalogViewDrawer({
                         {k}
                       </span>
                       <span className="font-medium text-foreground">
-                        {String(v)}
+                        {typeof v === "object" && React.isValidElement(v) ? v : String(v ?? "—")}
                       </span>
                     </div>
                   ))}
@@ -327,7 +343,7 @@ export function CatalogViewDrawer({
                         {k}
                       </span>
                       <span className="font-medium text-foreground">
-                        {String(v)}
+                        {typeof v === "object" && React.isValidElement(v) ? v : String(v ?? "—")}
                       </span>
                     </div>
                   ))}
@@ -387,26 +403,37 @@ export function CatalogViewDrawer({
                 </div>
 
                 <Card className="border border-border/70 p-4 mt-3">
-                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Stock by warehouse
+                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
+                    Inventory Policy & Status
                   </div>
-                  <div className="mt-3 divide-y text-xs">
-                    {["BLR-Main", "HYD-Regional", "CHN-Regional", "Van-01"].map(
-                      (wh, i) => (
-                        <div
-                          key={wh}
-                          className="flex justify-between items-center py-2"
-                        >
-                          <span className="font-medium text-foreground">{wh}</span>
-                          <span className="tabular-nums font-bold text-muted-foreground">
-                            {Math.max(
-                              0,
-                              Math.floor((Number(item.stock) || 0) / (i + 2))
-                            )}{" "}
-                            {item.uom || ""}
-                          </span>
-                        </div>
-                      )
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between border-b pb-2">
+                      <span className="text-muted-foreground font-medium">Stock Status</span>
+                      <span>
+                        {Number(item.stock || 0) <= 0 ? (
+                          <Badge variant="destructive" className="h-5 text-xs">Out of Stock</Badge>
+                        ) : Number(item.stock || 0) <= Number(item.reorder ?? 5) ? (
+                          <Badge variant="outline" className="h-5 text-xs border-amber-500 text-amber-600 bg-amber-500/10">Low Stock</Badge>
+                        ) : (
+                          <Badge variant="outline" className="h-5 text-xs border-emerald-500 text-emerald-600 bg-emerald-500/10">In Stock</Badge>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between border-b pb-2">
+                      <span className="text-muted-foreground font-medium">Allow Negative Stock</span>
+                      <span className="font-medium text-foreground">{item.allowNegative ? "Yes" : "No"}</span>
+                    </div>
+                    {item.renewalMonths ? (
+                      <div className="flex items-center justify-between border-b pb-2">
+                        <span className="text-muted-foreground font-medium">Renewal Period</span>
+                        <span className="font-medium text-foreground">{item.renewalMonths} months ({item.renewalType || "Recurring"})</span>
+                      </div>
+                    ) : null}
+                    {item.cost !== undefined && item.cost !== null && !isNaN(Number(item.cost)) && (
+                      <div className="flex items-center justify-between last:border-0 pb-1">
+                        <span className="text-muted-foreground font-medium">Total Inventory Valuation</span>
+                        <span className="font-bold tabular-nums text-foreground">{formatMoney(Number(item.stock || 0) * Number(item.cost))}</span>
+                      </div>
                     )}
                   </div>
                 </Card>

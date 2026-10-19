@@ -11,8 +11,12 @@ import {
   CatalogFormDrawer,
   CatalogViewDrawer,
   ProductThumb,
+  MetaTile,
+  formatMoney,
   formatCatalogCode,
   stockTone,
+  PaginationBar,
+  type Column,
 } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,10 +31,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useMasterOptions } from "@/features/masters";
 import { useMasters } from "@/features/masters/hooks/useMasters";
 import type { MasterRow } from "@/features/masters/services/masters.service";
+import { formatDisplayDate } from "@/lib/date-utils";
 import { 
   Package, 
   AlertTriangle, 
@@ -43,7 +48,152 @@ import {
   Search,
   Loader2,
   RefreshCw,
+  Eye,
+  Pencil,
+  Trash2,
+  Star,
 } from "lucide-react";
+
+export interface WarehouseStockRef {
+  warehouseId?: string;
+  name?: string;
+  stock?: number;
+}
+
+export interface CatalogProductItem {
+  id: string;
+  code: string;
+  name: string;
+  brand: string;
+  brandId?: string;
+  category: string;
+  categoryId?: string;
+  sku: string;
+  mrp: number;
+  price: number;
+  cost: number;
+  tax: string;
+  taxId?: string;
+  uom: string;
+  unitId?: string;
+  hsn: string;
+  warrantyMonths: number;
+  warrantyType: string;
+  warrantyTypeId?: string;
+  stock: number;
+  reorder: number;
+  status: string;
+  image: string;
+  specs: Array<[string, string]>;
+  spares: Array<[string, number, number]>;
+  description: string;
+  warehouses: Array<WarehouseStockRef | string>;
+  referralRewardType: string;
+  referralRewardValue: number;
+  color?: string;
+  colorId?: string;
+  isDefault?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CatalogSpareItem {
+  id: string;
+  code: string;
+  name: string;
+  parentProduct: string;
+  productId?: string;
+  sku: string;
+  price: number;
+  cost: number;
+  mrp: number;
+  stock: number;
+  reorder: number;
+  uom: string;
+  unitId?: string;
+  tax: string;
+  taxId?: string;
+  hsn: string;
+  category: string;
+  categoryId?: string;
+  brand: string;
+  brandId?: string;
+  image: string;
+  description: string;
+  warehouses: Array<WarehouseStockRef | string>;
+  specs: Array<[string, string]>;
+  renewalMonths: string | number;
+  renewalType: string;
+  status: string;
+  color?: string;
+  colorId?: string;
+  isDefault?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CatalogPricingItem {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  labor: number;
+  visit: number;
+  gst: number;
+  color: string;
+  description: string;
+  status: string;
+  order: number;
+  isDefault?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type CatalogItem = CatalogProductItem | CatalogSpareItem | CatalogPricingItem;
+
+export interface CatalogFormData {
+  id?: string;
+  name: string;
+  sku?: string;
+  code?: string;
+  description?: string;
+  status?: string;
+  color?: string;
+  brandId?: string;
+  brand?: string;
+  categoryId?: string;
+  category?: string;
+  mrp?: number | string;
+  price?: number | string;
+  sellPrice?: number | string;
+  cost?: number | string;
+  taxId?: string;
+  tax?: string;
+  unitId?: string;
+  uom?: string;
+  hsn?: string;
+  warrantyMonths?: number | string;
+  warrantyTypeId?: string;
+  warrantyType?: string;
+  stock?: number | string;
+  reorder?: number | string;
+  reorderLevel?: number | string;
+  specs?: Array<[string, string]>;
+  spares?: Array<[string, number, number]>;
+  image?: string;
+  images?: string[];
+  warehouses?: Array<WarehouseStockRef | string>;
+  referralRewardType?: string;
+  referralRewardValue?: number | string;
+  productId?: string;
+  parentProduct?: string;
+  renewalMonths?: string | number;
+  renewalType?: string;
+  labor?: number | string;
+  visit?: number | string;
+  gst?: number | string;
+  order?: number;
+}
 
 export function InventoryPage() {
   const [activeTab, setActiveTab] = useState("products");
@@ -59,6 +209,7 @@ export function InventoryPage() {
     getAuditHistory: getProductAudit,
   } = useMasters("products", {
     fetchCounts: false,
+    limit: 100,
   });
 
   // 2. Spare Parts Master Hook (GET, POST, PUT, DELETE, Audit) without redundant count API calls
@@ -72,6 +223,7 @@ export function InventoryPage() {
     getAuditHistory: getSpareAudit,
   } = useMasters("spare-parts", {
     fetchCounts: false,
+    limit: 100,
   });
 
   // 3. Service Pricing Master Hook (service-types) without redundant count API calls
@@ -85,6 +237,7 @@ export function InventoryPage() {
     getAuditHistory: getPricingAudit,
   } = useMasters("service-types", {
     fetchCounts: false,
+    limit: 100,
   });
 
   const isTabLoading =
@@ -144,17 +297,17 @@ export function InventoryPage() {
       const m = r.meta || {};
       const stock = m.stock !== undefined && m.stock !== null ? Number(m.stock) : 0;
       const reorder = m.reorder !== undefined && m.reorder !== null ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null ? Number(m.reorderLevel) : 5);
-      const status = m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
+      const status = r.status || m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
       const code = formatCatalogCode("spare", r.code || m.code, r.id);
 
       return {
         id: r.id,
         code,
         name: r.name,
-        parentProduct: m.parentProduct || m.productName || "—",
+        parentProduct: m.parentProduct || m.productName || m.compatibleProduct || "—",
         productId: m.productId,
         sku: m.sku || (r.code && !r.code.startsWith("SPR-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "—",
-        price: Number(m.price ?? m.sellPrice ?? 0),
+        price: Number(m.price ?? m.sellPrice ?? m.sell ?? 0),
         cost: Number(m.cost ?? 0),
         mrp: Number(m.mrp ?? 0),
         stock,
@@ -164,11 +317,11 @@ export function InventoryPage() {
         tax: m.tax || "GST 18%",
         taxId: m.taxId,
         hsn: m.hsn || "",
-        category: m.category || "General",
+        category: m.category || m.categoryName || "General",
         categoryId: m.categoryId,
-        brand: m.brand || "—",
+        brand: m.brand || m.brandName || "—",
         brandId: m.brandId,
-        image: m.image || r.images?.[0] || "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80",
+        image: m.image || r.images?.[0] || "",
         description: r.description || m.description || "",
         warehouses: m.warehouses || [],
         specs: m.specs || [],
@@ -241,12 +394,12 @@ export function InventoryPage() {
   // Unified Form Sheet states (matching Masters UI)
   const [formOpen, setFormOpen] = useState(false);
   const [formType, setFormType] = useState<"product" | "spare" | "pricing">("product");
-  const [formItem, setFormItem] = useState<any | null>(null);
+  const [formItem, setFormItem] = useState<CatalogItem | null>(null);
 
   // Unified View Sheet states (matching Masters UI)
   const [viewOpen, setViewOpen] = useState(false);
   const [viewType, setViewType] = useState<"product" | "spare" | "pricing">("product");
-  const [viewItem, setViewItem] = useState<any | null>(null);
+  const [viewItem, setViewItem] = useState<CatalogItem | null>(null);
 
   const [productView, setProductView] = useState<"table" | "card">("table");
   const [spareView, setSpareView] = useState<"table" | "card">("table");
@@ -299,7 +452,9 @@ export function InventoryPage() {
           s.name.toLowerCase().includes(q) ||
           s.sku.toLowerCase().includes(q) ||
           s.category.toLowerCase().includes(q) ||
-          s.parentProduct.toLowerCase().includes(q)
+          s.parentProduct.toLowerCase().includes(q) ||
+          s.code.toLowerCase().includes(q) ||
+          s.brand.toLowerCase().includes(q)
       );
     }
     if (selectedCategory !== "All") {
@@ -310,12 +465,30 @@ export function InventoryPage() {
     }
     if (selectedStatus !== "All") {
       result = result.filter((s) => {
+        if (selectedStatus === "Active" || selectedStatus === "Inactive") {
+          return s.status === selectedStatus;
+        }
         const status = s.stock === 0 ? "Out of Stock" : s.stock < s.reorder ? "Low Stock" : "In Stock";
         return status === selectedStatus;
       });
     }
     return result;
   }, [spareParts, spareQuery, selectedCategory, selectedBrand, selectedStatus]);
+
+  const [sparePage, setSparePage] = useState(1);
+  const [sparePageSize, setSparePageSize] = useState(25);
+
+  useEffect(() => {
+    setSparePage(1);
+  }, [filteredSpares.length]);
+
+  const totalSparePages = Math.ceil(filteredSpares.length / sparePageSize) || 1;
+  const spareActivePage = Math.min(sparePage, totalSparePages);
+  const spareStartIndex = (spareActivePage - 1) * sparePageSize;
+  const spareEndIndex = Math.min(spareStartIndex + sparePageSize, filteredSpares.length);
+  const paginatedSpares = useMemo(() => {
+    return filteredSpares.slice(spareStartIndex, spareEndIndex);
+  }, [filteredSpares, spareStartIndex, spareEndIndex]);
 
   const filteredServices = useMemo(() => {
     let result = pricingList;
@@ -330,8 +503,81 @@ export function InventoryPage() {
     return result;
   }, [pricingList, serviceQuery]);
 
+  // Spare parts columns matching Masters view
+  const spareColumns: Column<CatalogSpareItem>[] = useMemo(
+    () => [
+      {
+        key: "code",
+        header: "Code",
+        cell: (r) => <span className="font-mono text-xs font-semibold text-foreground">{r.code}</span>,
+      },
+      {
+        key: "name",
+        header: "Product",
+        cell: (r) => (
+          <div className="flex items-center gap-2.5">
+            <ProductThumb color={r.color} name={r.name} image={r.image} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-medium truncate text-foreground group-hover:text-primary transition-colors">{r.name}</span>
+                {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
+              </div>
+              {r.sku && r.sku !== "—" && (
+                <div className="text-[11px] text-muted-foreground font-mono">{r.sku}</div>
+              )}
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "brand",
+        header: "Brand",
+        cell: (r) => <span className="font-medium text-foreground">{r.brand || "—"}</span>,
+      },
+      {
+        key: "price",
+        header: "MRP / Sell",
+        align: "right",
+        cell: (r) => (
+          <div className="text-right tabular-nums text-sm">
+            <div>
+              {r.price > 0 ? `₹${Number(r.price).toLocaleString("en-IN")}` : "—"}
+            </div>
+            {r.mrp > 0 && r.mrp > r.price ? (
+              <div className="text-xs text-muted-foreground line-through">
+                ₹{Number(r.mrp).toLocaleString("en-IN")}
+              </div>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        key: "stock",
+        header: "Stock",
+        align: "right",
+        cell: (r) => (
+          <div className="text-right tabular-nums">
+            <span className={cn("font-medium", Number(r.stock) <= Number(r.reorder) ? "text-warning" : "text-foreground")}>
+              {r.stock ?? "—"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        cell: (r) => (
+          <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>
+            {r.status || "Active"}
+          </StatusBadge>
+        ),
+      },
+    ],
+    []
+  );
+
   // Save handler for all types (Add and Edit via live API)
-  const handleSaveItem = async (type: "product" | "spare" | "pricing", updated: any) => {
+  const handleSaveItem = async (type: "product" | "spare" | "pricing", updated: CatalogFormData) => {
     if (type === "product") {
       let newStatus = "In Stock";
       if (Number(updated.stock) === 0) {
@@ -454,59 +700,62 @@ export function InventoryPage() {
       }
     }
 
-    if (viewItem && viewItem.id === updated.id) {
-      setViewItem(updated);
+    if (viewItem && updated.id && viewItem.id === updated.id) {
+      setViewItem({ ...viewItem, ...updated } as CatalogItem);
     }
     setFormOpen(false);
     setFormItem(null);
   };
 
   // Duplicate handler via live API
-  const handleDuplicateItem = async (type: "product" | "spare" | "pricing", item: any) => {
+  const handleDuplicateItem = async (type: "product" | "spare" | "pricing", item: CatalogItem) => {
     if (type === "product") {
-      const duplicatedName = `${item.name} (Copy)`;
-      const duplicatedSku = item.sku ? `${item.sku}-copy` : undefined;
+      const prod = item as CatalogProductItem;
+      const duplicatedName = `${prod.name} (Copy)`;
+      const duplicatedSku = prod.sku ? `${prod.sku}-copy` : undefined;
       await createProduct({
         name: duplicatedName,
         code: duplicatedSku,
-        description: item.description,
-        status: item.status === "Inactive" ? "Inactive" : "Active",
-        color: item.color,
+        description: prod.description,
+        status: prod.status === "Inactive" ? "Inactive" : "Active",
+        color: prod.color,
         meta: {
-          ...item,
+          ...prod,
           name: duplicatedName,
           sku: duplicatedSku,
         },
       });
     } else if (type === "spare") {
-      const duplicatedName = `${item.name} (Copy)`;
-      const duplicatedSku = item.sku ? `${item.sku}-copy` : undefined;
+      const spare = item as CatalogSpareItem;
+      const duplicatedName = `${spare.name} (Copy)`;
+      const duplicatedSku = spare.sku ? `${spare.sku}-copy` : undefined;
       await createSpare({
         name: duplicatedName,
         code: duplicatedSku,
-        description: item.description,
-        status: item.status === "Inactive" ? "Inactive" : "Active",
-        color: item.color,
+        description: spare.description,
+        status: spare.status === "Inactive" ? "Inactive" : "Active",
+        color: spare.color,
         meta: {
-          ...item,
+          ...spare,
           name: duplicatedName,
           sku: duplicatedSku,
         },
       });
     } else if (type === "pricing") {
-      const duplicatedName = `${item.name} (Copy)`;
+      const pricing = item as CatalogPricingItem;
+      const duplicatedName = `${pricing.name} (Copy)`;
       await createPricing({
         name: duplicatedName,
-        description: item.description,
-        status: item.status === "Inactive" ? "Inactive" : "Active",
-        color: item.color,
+        description: pricing.description,
+        status: pricing.status === "Inactive" ? "Inactive" : "Active",
+        color: pricing.color,
         meta: {
-          ...item,
+          ...pricing,
           name: duplicatedName,
-          labor: item.labor,
-          visit: item.visit,
-          gst: item.gst,
-          price: Number(item.labor) || 0,
+          labor: pricing.labor,
+          visit: pricing.visit,
+          gst: pricing.gst,
+          price: Number(pricing.labor) || 0,
         },
       });
     }
@@ -528,10 +777,16 @@ export function InventoryPage() {
     return (prodLow + spareLow).toString();
   }, [products, spareParts]);
 
+  const inStockCount = useMemo(() => {
+    const prodIn = products.filter(p => Number(p.stock || 0) > 0).length;
+    const spareIn = spareParts.filter(s => Number(s.stock || 0) > 0).length;
+    return (prodIn + spareIn).toString();
+  }, [products, spareParts]);
+
   return (
     <AppShell
       title="Inventory"
-      subtitle="Products, spare parts and service pricing across 12 warehouses"
+      subtitle="Products, spare parts and service pricing catalog"
       actions={
         <div className="flex items-center gap-2">
           <Button
@@ -592,7 +847,7 @@ export function InventoryPage() {
           icon={AlertTriangle}
           tone="warning"
         />
-        <StatCard label="Warehouses" value="12" hint="Multi-branch" icon={Layers} tone="info" />
+        <StatCard label="In Stock" value={inStockCount} hint="Available items" icon={Layers} tone="info" />
       </div>
 
       <div className="mt-4">
@@ -950,18 +1205,17 @@ export function InventoryPage() {
             {spareView === "table" ? (
               <DataTable
                 rows={filteredSpares}
+                columns={spareColumns}
+                defaultPageSize={25}
+                hideCheckbox={true}
+                showSlNo={false}
                 onRowClick={(s) => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
                 onView={(s) => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
-                onEdit={(s) => { setFormType("spare"); setFormItem(s); setFormOpen(true); }}
-                onDuplicate={(s) => handleDuplicateItem("spare", s)}
-                onDelete={(s) => deleteSpare(s.id, s.name)}
-                hideCheckbox={true}
-                showSlNo={true}
                 empty={
                   sparesLoading ? (
                     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
                       <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                      <span className="text-xs">Loading spare parts...</span>
+                      <span className="text-xs font-medium">Loading spare parts...</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
@@ -970,84 +1224,11 @@ export function InventoryPage() {
                     </div>
                   )
                 }
-                columns={[
-                  {
-                    key: "code",
-                    header: "Code",
-                    cell: (r) => <span className="font-mono text-xs font-semibold text-foreground">{r.code}</span>,
-                  },
-                  {
-                    key: "name",
-                    header: "Part",
-                    cell: (r) => (
-                      <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md border bg-muted">
-                          <ProductThumb color={r.color} name={r.name} image={r.image} />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5 font-semibold text-foreground group-hover:text-primary transition-colors">
-                            <span>{r.name}</span>
-                            {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
-                          </div>
-                          <div className="text-xs text-muted-foreground font-mono">
-                            {r.sku && r.sku !== "—" ? `SKU: ${r.sku}` : ""}
-                            {r.brand && r.brand !== "—" ? `${r.sku && r.sku !== "—" ? " · " : ""}${r.brand}` : ""}
-                          </div>
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "brand",
-                    header: "Brand",
-                    cell: (r) => <span className="text-muted-foreground">{r.brand || "—"}</span>,
-                  },
-                  {
-                    key: "price",
-                    header: "MRP / Sell",
-                    align: "right",
-                    cell: (r) => (
-                      <div className="text-right">
-                        <div className="font-bold text-primary">
-                          {r.price !== undefined && r.price !== null && r.price > 0
-                            ? `₹${Number(r.price).toLocaleString("en-IN")}`
-                            : "—"}
-                        </div>
-                        {r.mrp !== undefined && r.mrp !== null && r.mrp > 0 && r.mrp !== r.price ? (
-                          <div className="text-xs text-muted-foreground line-through">
-                            ₹{Number(r.mrp).toLocaleString("en-IN")}
-                          </div>
-                        ) : null}
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "stock",
-                    header: "Stock",
-                    align: "right",
-                    cell: (r) => {
-                      const isLow = r.stock < r.reorder;
-                      return (
-                        <span className={`font-semibold ${isLow ? "text-destructive" : ""}`}>
-                          {r.stock} {r.uom}
-                        </span>
-                      );
-                    },
-                  },
-                  {
-                    key: "status",
-                    header: "Status",
-                    cell: (r) => {
-                      const tone = r.stock === 0 ? "destructive" : r.stock < r.reorder ? "warning" : "success";
-                      return <StatusBadge tone={tone}>{r.status}</StatusBadge>;
-                    },
-                  },
-                ]}
               />
             ) : sparesLoading && filteredSpares.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2 rounded-xl border border-dashed bg-card">
                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <span className="text-xs">Loading spare parts...</span>
+                <span className="text-xs font-medium">Loading spare parts...</span>
               </div>
             ) : filteredSpares.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2 rounded-xl border border-dashed bg-card">
@@ -1055,53 +1236,75 @@ export function InventoryPage() {
                 <span className="text-xs font-medium">No spare parts found</span>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredSpares.map((s) => {
-                  const status = s.stock === 0 ? "Out of Stock" : s.stock < s.reorder ? "Low Stock" : "In Stock";
-                  return (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {paginatedSpares.map((s) => (
                     <Card 
                       key={s.id} 
-                      className="overflow-hidden border-border/70 hover:border-primary/50 transition-all duration-300 hover:shadow-lg cursor-pointer flex flex-col group bg-card"
+                      className="group relative overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] transition hover:shadow-[var(--shadow-glow)] cursor-pointer bg-card"
                       onClick={() => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
                     >
-                      <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                        <img 
-                          src={s.image} 
-                          alt={s.name} 
-                          className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-                        />
-                        <div className="absolute top-2 right-2">
-                          <StatusBadge tone={s.stock === 0 ? "destructive" : s.stock < s.reorder ? "warning" : "success"}>
-                            {status}
+                      <div className="relative h-32 overflow-hidden bg-gradient-to-br from-muted to-muted/40">
+                        <ProductThumb color={s.color} name={s.name} image={s.image} large />
+                        <div className="absolute right-2 top-2">
+                          <StatusBadge tone={s.status === "Active" ? "success" : "muted"}>
+                            {s.status || "Active"}
                           </StatusBadge>
                         </div>
                       </div>
-                      <CardContent className="p-4 flex-1 flex flex-col justify-between">
-                        <div className="space-y-1">
-                          <div className="text-[10px] font-bold text-primary uppercase tracking-wider">{s.category}</div>
-                          <h3 className="font-bold text-sm leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">{s.name}</h3>
-                          <div className="text-xs text-muted-foreground font-mono">
-                            <span className="font-semibold text-foreground/80">{s.code}</span>
-                            {s.parentProduct && s.parentProduct !== "—" ? ` · For: ${s.parentProduct}` : ""}
+                      <div className="space-y-3 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              {s.color && (
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full border border-black/20 dark:border-white/20 shrink-0"
+                                  style={{ backgroundColor: s.color }}
+                                />
+                              )}
+                              <div className="font-semibold truncate text-foreground">{s.name}</div>
+                              {s.isDefault && <Star className="h-3.5 w-3.5 fill-warning text-warning shrink-0" />}
+                            </div>
+                            {s.code && (
+                              <div className="font-mono text-[11px] text-muted-foreground">{s.code}</div>
+                            )}
                           </div>
                         </div>
-                        <div className="mt-4 pt-3 border-t flex items-end justify-between">
-                          <div>
-                            <div className="text-[10px] uppercase text-muted-foreground tracking-wider font-semibold">Stock</div>
-                            <div className="text-sm font-bold text-foreground">{s.stock} {s.uom}</div>
-                          </div>
-                          <div className="text-right">
-                            <div className="text-[10px] uppercase text-muted-foreground tracking-wider font-semibold">MRP / Sell</div>
-                            <div className="text-sm font-bold text-primary">₹{s.price.toLocaleString("en-IN")}</div>
-                            {s.mrp && s.mrp > s.price ? (
-                              <div className="text-[10px] text-muted-foreground line-through">₹{s.mrp.toLocaleString("en-IN")}</div>
-                            ) : null}
-                          </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs">
+                          <MetaTile label="Parent" value={s.parentProduct || s.brand || "—"} />
+                          <MetaTile label="MRP / Sell" value={formatMoney(s.price)} tone="primary" />
+                          <MetaTile label="Stock" value={s.stock ?? "—"} tone={Number(s.stock) <= Number(s.reorder) ? "warning" : "muted"} />
                         </div>
-                      </CardContent>
+                        <div className="flex items-center justify-between border-t pt-3" onClick={(e) => e.stopPropagation()}>
+                          <div className="text-[11px] text-muted-foreground">Updated {s.updatedAt ? formatDisplayDate(s.updatedAt) : "Recently"}</div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20"
+                            onClick={() => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Button>
+                        </div>
+                      </div>
                     </Card>
-                  );
-                })}
+                  ))}
+                </div>
+
+                {filteredSpares.length > sparePageSize && (
+                  <PaginationBar
+                    totalItems={filteredSpares.length}
+                    currentPage={spareActivePage}
+                    pageSize={sparePageSize}
+                    onPageChange={setSparePage}
+                    onPageSizeChange={(val) => {
+                      setSparePageSize(val);
+                      setSparePage(1);
+                    }}
+                    className="rounded-xl border border-border/70 bg-card p-3 shadow-xs"
+                  />
+                )}
               </div>
             )}
           </TabsContent>

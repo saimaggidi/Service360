@@ -1936,14 +1936,36 @@ function MasterViewSheet({
                   <MetaTile label="HSN" value={m.hsn || "—"} />
                 </div>
                 <Card className="border-border/70 p-4">
-                  <div className="text-sm font-semibold">Stock by warehouse</div>
-                  <div className="mt-3 space-y-2 text-sm">
-                    {["BLR-Main", "HYD-Regional", "CHN-Regional", "Van-01"].map((wh, i) => (
-                      <div key={wh} className="flex items-center justify-between border-b pb-1.5 last:border-0">
-                        <span>{wh}</span>
-                        <span className="tabular-nums font-medium">{Math.max(0, Math.floor((Number(m.stock) || 0) / (i + 2)))}</span>
+                  <div className="text-sm font-semibold mb-3">Inventory Policy & Status</div>
+                  <div className="space-y-2.5 text-sm">
+                    <div className="flex items-center justify-between border-b pb-2">
+                      <span className="text-muted-foreground">Stock Status</span>
+                      <span>
+                        {Number(m.stock || 0) <= 0 ? (
+                          <Badge variant="destructive" className="h-5 text-xs">Out of Stock</Badge>
+                        ) : Number(m.stock || 0) <= Number(m.reorderLevel ?? m.reorder ?? 0) ? (
+                          <Badge variant="outline" className="h-5 text-xs border-amber-500 text-amber-600 bg-amber-500/10">Low Stock</Badge>
+                        ) : (
+                          <Badge variant="outline" className="h-5 text-xs border-emerald-500 text-emerald-600 bg-emerald-500/10">In Stock</Badge>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between border-b pb-2">
+                      <span className="text-muted-foreground">Allow Negative Stock</span>
+                      <span className="font-medium">{m.negativeStockAllowed || m.allowNegative || m.allowNegativeStock ? "Yes" : "No"}</span>
+                    </div>
+                    {m.renewalMonths ? (
+                      <div className="flex items-center justify-between border-b pb-2">
+                        <span className="text-muted-foreground">Renewal Period</span>
+                        <span className="font-medium">{m.renewalMonths} months ({m.renewalType || "Time-based"})</span>
                       </div>
-                    ))}
+                    ) : null}
+                    {m.cost !== undefined && m.cost !== null && m.cost !== "" && !isNaN(Number(m.cost)) && (
+                      <div className="flex items-center justify-between last:border-0 pb-1">
+                        <span className="text-muted-foreground">Total Inventory Valuation</span>
+                        <span className="font-semibold tabular-nums text-foreground">{formatMoney(Number(m.stock || 0) * Number(m.cost))}</span>
+                      </div>
+                    )}
                   </div>
                 </Card>
               </TabsContent>
@@ -2094,6 +2116,31 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       ["Default", r.isDefault ? "Yes" : "No"],
     ];
     const m = r.meta ?? {};
+    const colorVal = m.colorName || m.color || r.color;
+    const colorBg =
+      (typeof r.color === "string" && r.color) ||
+      (typeof m.colorHex === "string" && m.colorHex) ||
+      (typeof m.color === "string" ? m.color : undefined) ||
+      (typeof m.colorName === "string" ? m.colorName : undefined);
+
+    const renderColorBadge = () => {
+      if (!colorVal || colorVal === "—") return "—";
+      const name = typeof colorVal === "object" && colorVal !== null
+        ? String((colorVal as Record<string, unknown>).name || (colorVal as Record<string, unknown>).label || "—")
+        : String(colorVal);
+      return (
+        <div className="inline-flex items-center gap-2">
+          {colorBg && (
+            <span
+              className="h-3.5 w-3.5 rounded-full border border-black/20 dark:border-white/20 shrink-0 shadow-xs"
+              style={{ backgroundColor: colorBg }}
+            />
+          )}
+          <span>{name}</span>
+        </div>
+      );
+    };
+
     switch (master.kind) {
       case "product":
         return [
@@ -2101,7 +2148,7 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ["SKU", m.sku || r.code || "—"],
           ["Brand", m.brand || m.brandName || "—"],
           ["Category", m.category || m.categoryName || "—"],
-          ["Color", m.colorName || m.color || "—"],
+          ["Color", renderColorBadge()],
           ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
           ["Barcode", m.barcode || "—"],
           ["MRP", formatMoney(m.mrp)],
@@ -2123,7 +2170,7 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ["Parent / Compatible Product", m.parentProduct || m.productName || m.compatibleProduct || m.brand || "—"],
           ["Brand", m.brand || m.brandName || "—"],
           ["Category", m.category || m.categoryName || "—"],
-          ["Color", m.colorName || m.color || "—"],
+          ["Color", renderColorBadge()],
           ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
           ["Barcode", m.barcode || "—"],
           ["MRP", formatMoney(m.mrp)],
@@ -2246,8 +2293,21 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       case "warrantyType":
       case "stockAdjustmentReason":
       case "expenseCategory":
-      case "color":
         return base;
+      case "color":
+        return [
+          ...base.filter(([k]) => k !== "Name"),
+          [
+            "Color",
+            <div className="inline-flex items-center gap-2">
+              <span
+                className="h-3.5 w-3.5 rounded-full border border-black/20 dark:border-white/20 shrink-0 shadow-xs"
+                style={{ backgroundColor: r.color || r.name }}
+              />
+              <span>{r.name}</span>
+            </div>,
+          ],
+        ];
       case "employeeRole":
         return [
           ["Role Name", r.name || "—"],
@@ -2280,8 +2340,40 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
   const rows = getSpecificRows();
   const rObj = r as unknown as Record<string, unknown>;
   const rMeta = (r.meta || {}) as Record<string, unknown>;
-  const rawCreated = r.createdAt || rObj.createdDate || rObj.created_at || rMeta.createdAt || rMeta.createdDate;
-  const rawUpdated = r.updatedAt || rObj.updatedDate || rObj.updated_at || rMeta.updatedAt || rMeta.updatedDate || rawCreated;
+
+  // Prioritize candidates that contain real time info (epoch milliseconds, ISO with 'T' or ':')
+  const pickBestTimestamp = (...candidates: unknown[]): unknown => {
+    for (const c of candidates) {
+      if (typeof c === "number" && !isNaN(c) && c > 0) return c;
+      if (typeof c === "string" && c.trim() && (c.includes("T") || c.includes(":"))) return c.trim();
+    }
+    for (const c of candidates) {
+      if (c instanceof Date && !isNaN(c.getTime())) return c;
+    }
+    for (const c of candidates) {
+      if (typeof c === "string" && c.trim()) return c.trim();
+    }
+    return null;
+  };
+
+  const rawCreated = pickBestTimestamp(
+    rMeta.createdDate,
+    rObj.createdDate,
+    r.createdAt,
+    rMeta.createdAt,
+    rObj.created_at,
+    rObj.createdAt
+  );
+  const rawUpdated = pickBestTimestamp(
+    rMeta.updatedDate,
+    rObj.updatedDate,
+    r.updatedAt,
+    rMeta.updatedAt,
+    rObj.updated_at,
+    rObj.updatedAt,
+    rawCreated
+  );
+
   const createdVal = formatDisplayDateTime(rawCreated as string | number | null, "—");
   const updatedVal = formatDisplayDateTime(rawUpdated as string | number | null, createdVal);
 
@@ -2372,6 +2464,18 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
       initialMeta.parentProductId = initialMeta.parentProductId || initialMeta.parentProduct.id;
       initialMeta.parentProduct = initialMeta.parentProduct.name || initialMeta.parentProduct.label || initialMeta.parentProduct.code || "";
     }
+    if (initialMeta.reorderLevel !== undefined && initialMeta.reorder === undefined) {
+      initialMeta.reorder = initialMeta.reorderLevel;
+    }
+    if (initialMeta.reorder !== undefined && initialMeta.reorderLevel === undefined) {
+      initialMeta.reorderLevel = initialMeta.reorder;
+    }
+    if (initialMeta.negativeStockAllowed !== undefined && initialMeta.allowNegative === undefined) {
+      initialMeta.allowNegative = initialMeta.negativeStockAllowed;
+    }
+    if (initialMeta.allowNegative !== undefined && initialMeta.negativeStockAllowed === undefined) {
+      initialMeta.negativeStockAllowed = initialMeta.allowNegative;
+    }
 
     let initialName = typeof row?.name === "object" && row?.name !== null ? ((row.name as any).name || (row.name as any).title || "") : (row?.name || "");
     if (master.kind === "paymentMode") {
@@ -2391,7 +2495,7 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
       name: initialName,
       description: row?.description && row.description !== "—" ? row.description : "",
       order: row?.order ?? (master.rows.length + 1) * 10,
-      color: row?.color || "#3B82F6",
+      color: row?.color || (master.kind === "product" || master.kind === "sparePart" ? "" : "#3B82F6"),
       icon: (row?.meta?.icon as string) || "",
       isDefault: Boolean(row?.isDefault),
       status: row?.status || "Active",
@@ -2422,6 +2526,14 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
         nextMeta.sellPrice = value;
         nextMeta.price = value;
         nextMeta.sell = value;
+      }
+      if (key === "reorder" || key === "reorderLevel") {
+        nextMeta.reorder = value;
+        nextMeta.reorderLevel = value;
+      }
+      if (key === "allowNegative" || key === "negativeStockAllowed") {
+        nextMeta.allowNegative = value;
+        nextMeta.negativeStockAllowed = value;
       }
       return {
         ...prev,
@@ -2463,6 +2575,18 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
                 sellPrice: formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell,
                 price: formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell,
                 sell: formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell,
+              }
+            : {}),
+          ...(formData.meta?.reorder !== undefined || formData.meta?.reorderLevel !== undefined
+            ? {
+                reorder: formData.meta?.reorderLevel ?? formData.meta?.reorder,
+                reorderLevel: formData.meta?.reorderLevel ?? formData.meta?.reorder,
+              }
+            : {}),
+          ...(formData.meta?.allowNegative !== undefined || formData.meta?.negativeStockAllowed !== undefined
+            ? {
+                allowNegative: formData.meta?.negativeStockAllowed ?? formData.meta?.allowNegative,
+                negativeStockAllowed: formData.meta?.negativeStockAllowed ?? formData.meta?.allowNegative,
               }
             : {}),
           ...(master.kind === "paymentMode" ? {
@@ -3136,31 +3260,47 @@ function ProductBasicsForm({
                   }}
                 />
               </Field>
-              <Field label="Color">
+              <Field label="Color (Optional)">
                 <Select
                   value={
-                    colors.find(
-                      (c) =>
-                        c.name?.toLowerCase() === (formData.meta?.color || formData.color || "").toLowerCase() ||
-                        c.color?.toLowerCase() === (formData.meta?.color || formData.color || "").toLowerCase() ||
-                        c.id === formData.meta?.colorId ||
-                        c.id === (formData.meta?.color || formData.color)
-                    )?.name || formData.meta?.color || formData.color || ""
+                    (() => {
+                      const metaColor = formData.meta?.color || formData.meta?.colorName;
+                      const metaColorId = formData.meta?.colorId;
+                      if (!metaColor && !metaColorId) return "";
+                      const matched = colors.find(
+                        (c) =>
+                          (metaColorId && c.id === metaColorId) ||
+                          (metaColor && (c.name?.toLowerCase() === String(metaColor).toLowerCase() || c.id === metaColor))
+                      );
+                      return matched?.name || (metaColor ? String(metaColor) : "");
+                    })()
                   }
                   onValueChange={(val) => {
-                    updateMeta("color", val);
-                    const matched = colors.find((c) => c.name === val);
-                    if (matched) {
-                      updateMeta("colorId", matched.id);
-                      if (matched.color) updateMeta("colorHex", matched.color);
-                      updateField("color", matched.color || val);
+                    if (val === "__NONE__" || !val) {
+                      updateMeta("color", undefined);
+                      updateMeta("colorName", undefined);
+                      updateMeta("colorId", undefined);
+                      updateMeta("colorHex", undefined);
+                      updateField("color", "");
                     } else {
-                      updateField("color", val);
+                      updateMeta("color", val);
+                      const matched = colors.find((c) => c.name === val || c.id === val);
+                      if (matched) {
+                        updateMeta("colorName", matched.name);
+                        updateMeta("colorId", matched.id);
+                        if (matched.color) updateMeta("colorHex", matched.color);
+                        updateField("color", matched.color || val);
+                      } else {
+                        updateField("color", val);
+                      }
                     }
                   }}
                 >
-                  <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} />
+                  </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="__NONE__">— None —</SelectItem>
                     {colors.map((c) => (
                       <SelectItem key={c.id || c.name} value={c.name}>
                         <div className="flex items-center gap-2">
@@ -3391,15 +3531,22 @@ function ProductInventoryForm({
           <Input
             type="number"
             placeholder="e.g. 5"
-            value={formData.meta?.reorder ?? ""}
-            onChange={(e) => updateMeta("reorder", e.target.value === "" ? "" : Number(e.target.value))}
+            value={formData.meta?.reorderLevel ?? formData.meta?.reorder ?? ""}
+            onChange={(e) => {
+              const val = e.target.value === "" ? "" : Number(e.target.value);
+              updateMeta("reorder", val);
+              updateMeta("reorderLevel", val);
+            }}
           />
         </Field>
       </div>
       <ToggleRow
         label="Allow negative stock"
-        checked={Boolean(formData.meta?.allowNegative)}
-        onCheckedChange={(checked) => updateMeta("allowNegative", checked)}
+        checked={Boolean(formData.meta?.allowNegative ?? formData.meta?.negativeStockAllowed)}
+        onCheckedChange={(checked) => {
+          updateMeta("allowNegative", checked);
+          updateMeta("negativeStockAllowed", checked);
+        }}
       />
     </Section>
   );
@@ -5241,30 +5388,43 @@ function SparePartBasicsForm({
             <Select
               value={
                 (() => {
-                  const raw = formData.meta?.color || formData.color || "";
-                  if (!raw || raw === "—") return "—";
+                  const metaColor = formData.meta?.color || formData.meta?.colorName;
+                  const metaColorId = formData.meta?.colorId;
+                  if (!metaColor && !metaColorId) return "";
                   const matched = colors.find(
                     (c) =>
-                      c.name?.toLowerCase() === raw.toLowerCase() ||
-                      c.color?.toLowerCase() === raw.toLowerCase() ||
-                      c.id === formData.meta?.colorId ||
-                      c.id === raw
+                      (metaColorId && c.id === metaColorId) ||
+                      (metaColor && (c.name?.toLowerCase() === String(metaColor).toLowerCase() || c.id === metaColor))
                   );
-                  return matched?.name || raw || "—";
+                  return matched?.name || (metaColor ? String(metaColor) : "");
                 })()
               }
               onValueChange={(val) => {
-                const finalVal = val === "—" ? "" : val;
-                updateMeta("color", finalVal);
-                const matched = colors.find((c) => c.name === finalVal);
-                updateMeta("colorId", matched ? matched.id : undefined);
-                updateMeta("colorHex", matched?.color || undefined);
-                updateField("color", matched?.color || finalVal || "#3B82F6");
+                if (val === "__NONE__" || !val) {
+                  updateMeta("color", undefined);
+                  updateMeta("colorName", undefined);
+                  updateMeta("colorId", undefined);
+                  updateMeta("colorHex", undefined);
+                  updateField("color", "");
+                } else {
+                  updateMeta("color", val);
+                  const matched = colors.find((c) => c.name === val || c.id === val);
+                  if (matched) {
+                    updateMeta("colorName", matched.name);
+                    updateMeta("colorId", matched.id);
+                    if (matched.color) updateMeta("colorHex", matched.color);
+                    updateField("color", matched.color || val);
+                  } else {
+                    updateField("color", val);
+                  }
+                }
               }}
             >
-              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} />
+              </SelectTrigger>
               <SelectContent>
-                <SelectItem value="—">— None —</SelectItem>
+                <SelectItem value="__NONE__">— None —</SelectItem>
                 {colors.map((c) => (
                   <SelectItem key={c.id || c.name} value={c.name}>
                     <div className="flex items-center gap-2">
