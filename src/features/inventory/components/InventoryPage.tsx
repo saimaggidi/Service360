@@ -35,6 +35,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useMasterOptions } from "@/features/masters";
 import { useMasters } from "@/features/masters/hooks/useMasters";
 import type { MasterRow } from "@/features/masters/services/masters.service";
+import { parseColorData } from "@/types/masters.types";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { 
   Package, 
@@ -91,7 +92,10 @@ export interface CatalogProductItem {
   referralRewardType: string;
   referralRewardValue: number;
   color?: string;
+  colorName?: string;
+  colorHex?: string;
   colorId?: string;
+  colorCode?: string;
   isDefault?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -126,7 +130,10 @@ export interface CatalogSpareItem {
   renewalType: string;
   status: string;
   color?: string;
+  colorName?: string;
+  colorHex?: string;
   colorId?: string;
+  colorCode?: string;
   isDefault?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -159,6 +166,10 @@ export interface CatalogFormData {
   description?: string;
   status?: string;
   color?: string;
+  colorName?: string;
+  colorHex?: string;
+  colorId?: string;
+  colorCode?: string;
   brandId?: string;
   brand?: string;
   categoryId?: string;
@@ -251,6 +262,7 @@ export function InventoryPage() {
       const reorder = m.reorder !== undefined && m.reorder !== null ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null ? Number(m.reorderLevel) : 5);
       const status = m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
       const code = formatCatalogCode("product", r.code || m.code, r.id);
+      const { id: colorId, code: colorCode, name: colorName, hex: colorHex } = parseColorData(r.color || m.color, m);
 
       return {
         id: r.id,
@@ -282,8 +294,11 @@ export function InventoryPage() {
         warehouses: m.warehouses || [],
         referralRewardType: m.referralRewardType || "Fixed Amount",
         referralRewardValue: Number(m.referralRewardValue ?? 0),
-        color: r.color || m.color,
-        colorId: m.colorId,
+        color: colorName || colorHex || "—",
+        colorName: colorName || "—",
+        colorHex: colorHex || (colorName.startsWith("#") ? colorName : ""),
+        colorId,
+        colorCode,
         isDefault: r.isDefault,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
@@ -299,6 +314,8 @@ export function InventoryPage() {
       const reorder = m.reorder !== undefined && m.reorder !== null ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null ? Number(m.reorderLevel) : 5);
       const status = r.status || m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
       const code = formatCatalogCode("spare", r.code || m.code, r.id);
+
+      const { id: colorId, code: colorCode, name: colorName, hex: colorHex } = parseColorData(r.color || m.color, m);
 
       return {
         id: r.id,
@@ -328,8 +345,11 @@ export function InventoryPage() {
         renewalMonths: m.renewalMonths || "",
         renewalType: m.renewalType || "",
         status,
-        color: r.color || m.color,
-        colorId: m.colorId,
+        color: colorName || colorHex || "—",
+        colorName: colorName || "—",
+        colorHex: colorHex || (colorName.startsWith("#") ? colorName : ""),
+        colorId,
+        colorCode,
         isDefault: r.isDefault,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
@@ -591,10 +611,15 @@ export function InventoryPage() {
         code: updated.sku || updated.code || updated.id,
         description: updated.description,
         status: updated.status === "Inactive" ? "Inactive" : "Active",
-        color: updated.color,
+        color: updated.colorHex || updated.color,
         meta: {
           ...updated,
           status: newStatus,
+          color: updated.color,
+          colorName: updated.colorName || updated.color,
+          colorHex: updated.colorHex,
+          colorId: updated.colorId,
+          colorCode: updated.colorCode,
           sku: updated.sku,
           brandId: updated.brandId,
           brand: updated.brand,
@@ -641,10 +666,15 @@ export function InventoryPage() {
         code: updated.sku || updated.code || updated.id,
         description: updated.description,
         status: updated.status === "Inactive" ? "Inactive" : "Active",
-        color: updated.color,
+        color: updated.colorHex || updated.color,
         meta: {
           ...updated,
           status: newStatus,
+          color: updated.color,
+          colorName: updated.colorName || updated.color,
+          colorHex: updated.colorHex,
+          colorId: updated.colorId,
+          colorCode: updated.colorCode,
           sku: updated.sku,
           brandId: updated.brandId,
           brand: updated.brand,
@@ -718,11 +748,16 @@ export function InventoryPage() {
         code: duplicatedSku,
         description: prod.description,
         status: prod.status === "Inactive" ? "Inactive" : "Active",
-        color: prod.color,
+        color: prod.colorHex || prod.color,
         meta: {
           ...prod,
           name: duplicatedName,
           sku: duplicatedSku,
+          color: prod.color,
+          colorName: prod.colorName || prod.color,
+          colorHex: prod.colorHex,
+          colorId: prod.colorId,
+          colorCode: prod.colorCode,
         },
       });
     } else if (type === "spare") {
@@ -734,11 +769,16 @@ export function InventoryPage() {
         code: duplicatedSku,
         description: spare.description,
         status: spare.status === "Inactive" ? "Inactive" : "Active",
-        color: spare.color,
+        color: spare.colorHex || spare.color,
         meta: {
           ...spare,
           name: duplicatedName,
           sku: duplicatedSku,
+          color: spare.color,
+          colorName: spare.colorName || spare.color,
+          colorHex: spare.colorHex,
+          colorId: spare.colorId,
+          colorCode: spare.colorCode,
         },
       });
     } else if (type === "pricing") {
@@ -1245,7 +1285,7 @@ export function InventoryPage() {
                       onClick={() => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
                     >
                       <div className="relative h-32 overflow-hidden bg-gradient-to-br from-muted to-muted/40">
-                        <ProductThumb color={s.color} name={s.name} image={s.image} large />
+                        <ProductThumb color={s.colorHex || s.color} name={s.name} image={s.image} large />
                         <div className="absolute right-2 top-2">
                           <StatusBadge tone={s.status === "Active" ? "success" : "muted"}>
                             {s.status || "Active"}
@@ -1256,10 +1296,10 @@ export function InventoryPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              {s.color && (
+                              {(s.colorHex || s.color) && (
                                 <span
                                   className="h-2.5 w-2.5 rounded-full border border-black/20 dark:border-white/20 shrink-0"
-                                  style={{ backgroundColor: s.color }}
+                                  style={{ backgroundColor: s.colorHex || s.color }}
                                 />
                               )}
                               <div className="font-semibold truncate text-foreground">{s.name}</div>
@@ -1408,11 +1448,11 @@ export function InventoryPage() {
         onEdit={(itemToEdit) => {
           setViewOpen(false);
           setFormType(viewType);
-          setFormItem(itemToEdit);
+          setFormItem(itemToEdit as CatalogItem);
           setFormOpen(true);
         }}
         onDuplicate={(itemToDup) => {
-          handleDuplicateItem(viewType, itemToDup);
+          handleDuplicateItem(viewType, itemToDup as CatalogItem);
           setViewOpen(false);
         }}
       />

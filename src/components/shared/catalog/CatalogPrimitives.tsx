@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/shared";
 import { SearchableSelect, type SearchableOption } from "./SearchableSelect";
-import type { MasterAuditRecord } from "@/types/masters.types";
+import type { MasterAuditRecord, MasterColorRef } from "@/types/masters.types";
+import { parseColorData } from "@/types/masters.types";
 import { getActiveUser } from "@/lib/permissions";
 import { usersService } from "@/features/users/services/users.service";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,7 @@ export function stockTone(s: string): "success" | "warning" | "destructive" | "m
   return "muted";
 }
 
-export function formatMoney(val: any): string {
+export function formatMoney(val: number | string | null | undefined): string {
   if (val === undefined || val === null || val === "" || isNaN(Number(val))) return "—";
   return `₹${Number(val).toLocaleString("en-IN")}`;
 }
@@ -84,7 +85,7 @@ export function ProductThumb({
   className,
 }: {
   color?: string;
-  name?: any;
+  name?: string;
   image?: string;
   large?: boolean;
   className?: string;
@@ -387,7 +388,7 @@ export function SparesManager({
   onChange: (val: Array<[string, number, number]>) => void;
 }) {
   const spares = value && value.length > 0 ? value : [["", 1, 12]];
-  const updateSpare = (idx: number, colIdx: number, val: any) => {
+  const updateSpare = (idx: number, colIdx: number, val: string | number) => {
     const next = spares.map((s, i) => {
       if (i === idx) {
         const item = [...s];
@@ -451,4 +452,70 @@ export function SparesManager({
       </Button>
     </div>
   );
+}
+
+export interface ResolvedColorInfo {
+  name: string;
+  hex?: string;
+  code?: string;
+  id?: string;
+}
+
+export interface CatalogColorInput {
+  color?: string | MasterColorRef | null;
+  colorName?: string | null;
+  colorHex?: string | null;
+  colorId?: string | null;
+  colorCode?: string | null;
+  meta?: Record<string, unknown> | null;
+}
+
+export function resolveColorDisplay(
+  item?: CatalogColorInput | null,
+  colorsMaster?: MasterColorRef[]
+): ResolvedColorInfo | null {
+  if (!item) return null;
+
+  const parsed = parseColorData(item.color, (item.meta as Record<string, unknown>) || {});
+  const rawId = item.colorId || parsed.id;
+  const rawCode = item.colorCode || parsed.code;
+  const rawName = item.colorName || parsed.name;
+  const rawHex = item.colorHex || parsed.hex;
+
+  if (!rawId && !rawCode && !rawName && !rawHex && (!item.color || item.color === "—")) {
+    return null;
+  }
+
+  const matched = colorsMaster?.find((c) => {
+    if (rawId && c.id === rawId) return true;
+    if (rawCode && c.code && c.code.toLowerCase() === rawCode.toLowerCase()) return true;
+    if (rawName && c.name && c.name.toLowerCase() === rawName.toLowerCase()) return true;
+    if (rawHex && c.color && c.color.toLowerCase() === rawHex.toLowerCase()) return true;
+    if (
+      typeof item.color === "string" &&
+      (c.id === item.color ||
+        (c.name && c.name.toLowerCase() === item.color.toLowerCase()) ||
+        (c.code && c.code.toLowerCase() === item.color.toLowerCase()) ||
+        (c.color && c.color.toLowerCase() === item.color.toLowerCase()))
+    ) {
+      return true;
+    }
+    return false;
+  });
+
+  const finalName = rawName || matched?.name || (rawHex && !rawHex.startsWith("#") ? rawHex : "");
+  const finalHex = rawHex || matched?.color || (rawName && (rawName.startsWith("#") || rawName.startsWith("rgb")) ? rawName : "");
+  const finalCode = rawCode || matched?.code || "";
+  const finalId = rawId || matched?.id || "";
+
+  if (!finalName && !finalHex) {
+    return null;
+  }
+
+  return {
+    name: finalName || finalHex || "—",
+    hex: finalHex,
+    code: finalCode,
+    id: finalId,
+  };
 }

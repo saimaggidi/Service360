@@ -22,6 +22,7 @@ import {
   SparesManager,
 } from "./CatalogPrimitives";
 import { useMasterOptions } from "@/features/masters/hooks/useMasterOptions";
+import { parseColorData } from "@/types/masters.types";
 import { toast } from "sonner";
 import { Palette } from "lucide-react";
 
@@ -105,16 +106,19 @@ export function CatalogFormDrawer({
         }
 
         // Color resolution
-        const rawColor = item.color || item.colorHex || "";
+        const { id: cId, code: cCode, name: cName, hex: cHex } = parseColorData(item.color, item);
         const matchedColor = colors.find(
           (c) =>
-            c.name?.toLowerCase() === String(rawColor).toLowerCase() ||
-            c.color?.toLowerCase() === String(rawColor).toLowerCase() ||
-            c.id === item.colorId ||
-            c.id === rawColor
+            (cId && c.id === cId) ||
+            (cCode && c.code && c.code.toLowerCase() === cCode.toLowerCase()) ||
+            (cName && c.name && c.name.toLowerCase() === cName.toLowerCase()) ||
+            (cHex && c.color && c.color.toLowerCase() === cHex.toLowerCase()) ||
+            (item.color && (c.id === item.color || c.name?.toLowerCase() === String(item.color).toLowerCase()))
         );
-        const resolvedColor = matchedColor?.name || (typeof rawColor === "string" ? rawColor : "");
-        const resolvedColorHex = matchedColor?.color || (typeof item.colorHex === "string" ? item.colorHex : (typeof rawColor === "string" && rawColor.startsWith("#") ? rawColor : undefined));
+        const resolvedColor = matchedColor?.name || cName || (cHex && !cHex.startsWith("#") ? cHex : "");
+        const resolvedColorHex = matchedColor?.color || cHex || "";
+        const resolvedColorCode = matchedColor?.code || cCode || "";
+        const resolvedColorId = matchedColor?.id || cId || "";
 
         // Warranty resolution
         const rawWrt = item.warranty || (item.warrantyMonths ? `${item.warrantyMonths} Months` : "");
@@ -213,8 +217,10 @@ export function CatalogFormDrawer({
           category: resolvedCat,
           categoryId: resolvedCatId,
           color: resolvedColor,
-          colorId: matchedColor?.id || item.colorId,
+          colorName: resolvedColor,
+          colorId: resolvedColorId,
           colorHex: resolvedColorHex,
+          colorCode: resolvedColorCode,
           tax: resolvedTax,
           taxId: resolvedTaxId,
           taxRate: resolvedTaxRate,
@@ -599,16 +605,20 @@ export function CatalogFormDrawer({
                               setFormData({
                                 ...formData,
                                 color: "",
-                                colorId: undefined,
-                                colorHex: undefined,
+                                colorName: "",
+                                colorId: "",
+                                colorHex: "",
+                                colorCode: "",
                               });
                             } else {
                               const matched = colors.find((c) => c.name === val || c.id === val);
                               setFormData({
                                 ...formData,
                                 color: val,
-                                colorId: matched?.id,
-                                colorHex: matched?.color,
+                                colorName: matched?.name || val,
+                                colorId: matched?.id || "",
+                                colorHex: matched?.color || "",
+                                colorCode: matched?.code || "",
                               });
                             }
                           }}
@@ -781,16 +791,20 @@ export function CatalogFormDrawer({
                               setFormData({
                                 ...formData,
                                 color: "",
-                                colorId: undefined,
-                                colorHex: undefined,
+                                colorName: "",
+                                colorId: "",
+                                colorHex: "",
+                                colorCode: "",
                               });
                             } else {
                               const matched = colors.find((c) => c.name === val || c.id === val);
                               setFormData({
                                 ...formData,
                                 color: val,
-                                colorId: matched?.id,
-                                colorHex: matched?.color,
+                                colorName: matched?.name || val,
+                                colorId: matched?.id || "",
+                                colorHex: matched?.color || "",
+                                colorCode: matched?.code || "",
                               });
                             }
                           }}

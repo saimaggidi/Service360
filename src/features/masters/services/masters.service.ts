@@ -1,6 +1,7 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import { toSafeDate } from "@/lib/date-utils";
+import { parseColorData } from "@/types/masters.types";
 import type {
   MasterResourceKey,
   MasterRecord,
@@ -271,16 +272,16 @@ export function getMasterRecordId(record: MasterRecord, resourceOrKey?: string):
 
 
 
-export function extractStringValue(val: unknown): string | undefined {
-  if (val === undefined || val === null) return undefined;
+export function extractStringValue(val: unknown): string {
+  if (val === undefined || val === null) return "";
   if (typeof val === "string") return val;
   if (typeof val === "number" || typeof val === "boolean") return String(val);
   if (typeof val === "object") {
     const obj = val as Record<string, unknown>;
     const resolved = obj.name || obj.label || obj.title || obj.code;
-    return typeof resolved === "string" ? resolved : undefined;
+    return typeof resolved === "string" ? resolved : "";
   }
-  return undefined;
+  return "";
 }
 
 /**
@@ -327,18 +328,12 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
 
   const rawColor = record.color || record.colorName;
   if (rawColor) {
-    meta.colorName = extractStringValue(rawColor) || "";
-    if (typeof rawColor === "object" && rawColor !== null) {
-      const cObj = rawColor as Record<string, unknown>;
-      if (cObj.id) meta.colorId = meta.colorId || cObj.id;
-      const cHex = cObj.hex || cObj.color;
-      if (typeof cHex === "string") meta.colorHex = cHex;
-    } else if (typeof rawColor === "string") {
-      meta.color = rawColor;
-      if (rawColor.startsWith("#") || rawColor.startsWith("rgb")) {
-        meta.colorHex = rawColor;
-      }
-    }
+    const { id: cId, code: cCode, name: cName, hex: cHex } = parseColorData(rawColor, meta);
+    if (cId) meta.colorId = cId;
+    if (cCode) meta.colorCode = cCode;
+    if (cName) meta.colorName = cName;
+    if (cHex) meta.colorHex = cHex;
+    meta.color = cName || cHex || (typeof rawColor === "string" ? rawColor : "");
   }
 
   const rawParent = record.parentProduct || record.productName || record.product || record.compatibleProduct;
