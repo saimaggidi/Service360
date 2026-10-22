@@ -42,7 +42,7 @@ import {
 
 type MasterKind =
   | "generic" | "productCategory"
-  | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "supplier" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
+  | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
 
 type MasterDef = {
   key: string;
@@ -294,13 +294,6 @@ const groups: MasterGroup[] = [
   },
   {
     label: "Inventory", items: [
-      {
-        key: "supplier", name: "Supplier Master", description: "Vendors and manufacturers supplying products & spares", icon: Truck, kind: "supplier", rows: mk("SPL", [
-          ["A-1 Purifier Spares", "OEM spare parts manufacturer", "#3B82F6", true, { contactPerson: "Ramesh Sharma", phone: "9876543210", email: "sales@a1purifiers.com", address: "Peenya Industrial Area, Bengaluru", gstin: "29AAAAA1111A1Z1", supplierType: "Manufacturer" }],
-          ["Supreme Solar Systems", "Solar water heaters & panels supplier", "#F59E0B", false, { contactPerson: "Anil K.", phone: "9900112233", email: "info@supremesolar.in", address: "Electronic City, Bengaluru", gstin: "29BBBBB2222B2Z2", supplierType: "Distributor" }],
-          ["Daikin India Pvt Ltd", "AC Units & compressors", "#10B981", false, { contactPerson: "Vikram Malhotra", phone: "9811223344", email: "support@daikinindia.com", address: "Gurugram, Haryana", gstin: "06CCCCC3333C3Z3", supplierType: "Manufacturer" }],
-        ])
-      },
       {
         key: "warehouse", name: "Warehouse Master", description: "Physical storage locations", icon: Warehouse, kind: "warehouse", rows: mk("WHS", [
           ["BLR-Main", "Bengaluru main godown", "#3B82F6", true, { address: "Peenya Industrial, Bengaluru 560058", incharge: "Ravi K.", capacity: "12,000 sqft" }],
@@ -560,8 +553,6 @@ export function MastersPage() {
       headers = ["Code", "Name", "Type", "Value", "Min Qty", "Max Amount", "Applies To", "Valid From", "Valid To"];
     } else if (active.kind === "paymentMode") {
       headers = ["Code", "Name", "Gateway", "Charge %", "Account", "Instant Settlement"];
-    } else if (active.kind === "supplier") {
-      headers = ["Code", "Name", "Contact Person", "Phone", "Email", "Address", "GSTIN", "Supplier Type"];
     } else if (active.kind === "warranty") {
       headers = ["Code", "Name", "Duration", "Coverage", "Visits"];
     } else if (active.kind === "amcPlan") {
@@ -1195,12 +1186,6 @@ function MasterTable({
                   <th className="px-3 py-2.5 font-medium">Validity</th>
                 </>
               )}
-              {master.kind === "supplier" && (
-                <>
-                  <th className="px-3 py-2.5 font-medium">GSTIN</th>
-                  <th className="px-3 py-2.5 font-medium">Type</th>
-                </>
-              )}
               {master.kind === "warranty" && (
                 <>
                   <th className="px-3 py-2.5 font-medium">Duration</th>
@@ -1208,7 +1193,7 @@ function MasterTable({
                   <th className="px-3 py-2.5 font-medium text-center">Service Visits</th>
                 </>
               )}
-              {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "barcode" && (
+              {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "warranty" && master.kind !== "barcode" && (
                 <th className="px-3 py-2.5 font-medium">
                   {master.key === "location" ? "Main Area" : "Description"}
                 </th>
@@ -1299,12 +1284,6 @@ function MasterTable({
                     </td>
                   </>
                 )}
-                {master.kind === "supplier" && (
-                  <>
-                    <td className="px-3 py-3 font-mono text-xs">{renderSafe(r.meta?.gstin)}</td>
-                    <td className="px-3 py-3 text-sm">{renderSafe(r.meta?.supplierType)}</td>
-                  </>
-                )}
                 {master.kind === "warranty" && (
                   <>
                     <td className="px-3 py-3 text-sm">{renderSafe(r.meta?.duration)}</td>
@@ -1318,7 +1297,7 @@ function MasterTable({
                     </td>
                   </>
                 )}
-                {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "barcode" && (
+                {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "warranty" && master.kind !== "barcode" && (
                   <td className="px-3 py-3 text-sm">
                     {master.key === "location" ? (
                       <div className="flex flex-wrap gap-1 max-w-[400px]">
@@ -1479,14 +1458,6 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                 <MetaTile label="Validity" value={`${r.meta?.validityMonths ?? 12} mo`} />
               </div>
             )}
-            {master.kind === "supplier" && (
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Contact" value={r.meta?.contactPerson || "—"} />
-                <MetaTile label="Phone" value={r.meta?.phone || "—"} />
-                <MetaTile label="GSTIN" value={r.meta?.gstin || "—"} />
-                <MetaTile label="Type" value={r.meta?.supplierType || "—"} />
-              </div>
-            )}
             {master.kind === "warranty" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <MetaTile label="Duration" value={r.meta?.duration || "—"} />
@@ -1494,7 +1465,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                 <MetaTile label="Visits" value={r.meta?.visits ? `${r.meta.visits} visits` : "None"} />
               </div>
             )}
-            {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "barcode" && (
+            {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "warranty" && master.kind !== "barcode" && (
               <div className="mt-1">
                 {master.key === "location" ? (
                   <div className="flex flex-wrap gap-1">
@@ -1886,16 +1857,6 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
         ];
       case "template":
         return [...base, ["Channel", m.channel || "—"], ["Subject", m.subject || "—"], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body || "—"}</pre>]];
-      case "supplier":
-        return [
-          ...base,
-          ["Contact Person", m.contactPerson || "—"],
-          ["Phone", m.phone || "—"],
-          ["Email", m.email || "—"],
-          ["Address", m.address || "—"],
-          ["GSTIN", m.gstin || "—"],
-          ["Supplier Type", m.supplierType || "—"],
-        ];
       case "warranty":
         return [
           ...base,
@@ -2284,8 +2245,6 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
               <TemplateForm row={row} formData={formData} updateMeta={updateMeta} />
             ) : master.kind === "productCategory" ? (
               <CategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-            ) : master.kind === "supplier" ? (
-              <SupplierForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
             ) : master.kind === "warranty" ? (
               <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
             ) : master.kind === "leadSource" ? (
@@ -3601,136 +3560,6 @@ function CategoryForm({
           checked={formData.status === "Active"}
           onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
         />
-      </div>
-    </Section>
-  );
-}
-
-function SupplierForm({
-  row,
-  master,
-  formData,
-  updateField,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  return (
-    <Section title="Supplier Information">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Supplier Name" required>
-          <Input
-            placeholder="e.g. A-1 Purifier Spares"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Contact Person">
-          <Input
-            value={formData.meta?.contactPerson || ""}
-            onChange={(e) => updateMeta("contactPerson", e.target.value)}
-            placeholder="e.g. Ramesh Sharma"
-          />
-        </Field>
-        <Field label="Phone">
-          <Input
-            value={formData.meta?.phone || ""}
-            onChange={(e) => updateMeta("phone", e.target.value)}
-            placeholder="e.g. 9876543210"
-          />
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Email">
-          <Input
-            value={formData.meta?.email || ""}
-            onChange={(e) => updateMeta("email", e.target.value)}
-            placeholder="e.g. contact@supplier.com"
-          />
-        </Field>
-        <Field label="Supplier Type">
-          <Select
-            value={formData.meta?.supplierType || "Distributor"}
-            onValueChange={(val) => updateMeta("supplierType", val)}
-          >
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {["Manufacturer", "Distributor", "Wholesaler", "Importer", "Sub-contractor"].map(t => (
-                <SelectItem key={t} value={t}>{t}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="GSTIN">
-          <Input
-            value={formData.meta?.gstin || ""}
-            onChange={(e) => updateMeta("gstin", e.target.value)}
-            placeholder="e.g. 29AAAAA1111A1Z1"
-          />
-        </Field>
-      </div>
-
-      <Field label="Address">
-        <Textarea
-          rows={2}
-          value={formData.meta?.address || ""}
-          onChange={(e) => updateMeta("address", e.target.value)}
-          placeholder="Supplier office/warehouse address"
-        />
-      </Field>
-      <Field label="Description">
-        <Textarea
-          rows={2}
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-          placeholder="Supplier notes/remarks"
-        />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-        <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 self-end h-[46px]">
-          <div className="text-sm font-medium">Active</div>
-          <Switch
-            checked={formData.status === "Active"}
-            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-          />
-        </div>
       </div>
     </Section>
   );
