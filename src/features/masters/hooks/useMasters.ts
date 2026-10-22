@@ -4,6 +4,7 @@ import {
   masterRecordToRow,
   masterRowToApiInput,
   MASTER_KEY_TO_RESOURCE,
+  saveCatalogMetaOverride,
   type MasterRow,
 } from "../services/masters.service";
 import type { MasterAuditRecord, MasterCounts, MasterRecord, MasterResourceKey } from "@/types/masters.types";
@@ -315,8 +316,8 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
           color: data.color,
           isDefault: Boolean(data.isDefault),
           status: data.status || "Active",
-          createdAt: new Date().toISOString().split("T")[0],
-          updatedAt: new Date().toISOString().split("T")[0],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
           meta: data.meta ? { ...data.meta } : {},
         };
         if (data.mainAreas) newRow.meta = { ...newRow.meta, mainAreas: data.mainAreas };
@@ -344,6 +345,28 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
 
         const createdRecord = await mastersService.create(resourceKey, payload);
         const newRow = masterRecordToRow(createdRecord, resourceKey);
+
+        if (data.meta) {
+          newRow.meta = {
+            ...data.meta,
+            ...newRow.meta,
+            ...(data.meta.image ? { image: data.meta.image } : {}),
+            ...(data.meta.images ? { images: data.meta.images } : {}),
+            ...(data.meta.spares ? { spares: data.meta.spares } : {}),
+          };
+        }
+        const metaImages = Array.isArray(data.meta?.images) ? (data.meta.images as string[]) : undefined;
+        if (data.images || metaImages) {
+          newRow.images = data.images || metaImages;
+        }
+        if (newRow.id) {
+          saveCatalogMetaOverride(newRow.id, {
+            ...(data.meta || {}),
+            image: newRow.meta?.image,
+            images: newRow.images || newRow.meta?.images,
+            spares: newRow.meta?.spares,
+          });
+        }
 
         // Update cache & state
         const currentList = cacheRef.current[currentMaster] || [];
@@ -398,7 +421,7 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
                 ...(data.referencePerson ? { referencePerson: data.referencePerson } : {}),
                 ...(data.referencePhone ? { referencePhone: data.referencePhone } : {}),
               },
-              updatedAt: new Date().toISOString().split("T")[0],
+              updatedAt: new Date().toISOString(),
             };
             return updatedRow;
           }
@@ -448,6 +471,29 @@ export function useMasters(activeMasterKey: string, options: UseMastersOptions =
         }
 
         const updatedRow = masterRecordToRow(updatedRecord, resourceKey);
+
+        if (data.meta) {
+          updatedRow.meta = {
+            ...data.meta,
+            ...updatedRow.meta,
+            ...(data.meta.image ? { image: data.meta.image } : {}),
+            ...(data.meta.images ? { images: data.meta.images } : {}),
+            ...(data.meta.spares ? { spares: data.meta.spares } : {}),
+          };
+        }
+        const metaImages = Array.isArray(data.meta?.images) ? (data.meta.images as string[]) : undefined;
+        if (data.images || metaImages) {
+          updatedRow.images = data.images || metaImages;
+        }
+        if (id) {
+          saveCatalogMetaOverride(id, {
+            ...(data.meta || {}),
+            image: updatedRow.meta?.image,
+            images: updatedRow.images || updatedRow.meta?.images,
+            spares: updatedRow.meta?.spares,
+          });
+        }
+
         toast.success(`Updated "${updatedRow.name}" successfully`);
         invalidateMasterOptionCache(resourceKey);
 

@@ -76,6 +76,58 @@ export interface MasterObjectRef {
   [key: string]: MasterPrimitive;
 }
 
+export interface MasterColorRef {
+  id?: string;
+  name?: string;
+  code?: string;
+  color?: string;
+  hex?: string;
+}
+
+export interface ParsedColorData {
+  id: string;
+  code: string;
+  name: string;
+  hex: string;
+}
+
+export function parseColorData(
+  colorInput?: unknown,
+  meta?: Record<string, unknown>
+): ParsedColorData {
+  const cObj =
+    typeof colorInput === "object" && colorInput !== null
+      ? (colorInput as MasterColorRef)
+      : typeof meta?.color === "object" && meta.color !== null
+      ? (meta.color as MasterColorRef)
+      : null;
+
+  const id =
+    (typeof meta?.colorId === "string" ? meta.colorId : "") ||
+    cObj?.id ||
+    "";
+
+  const code =
+    (typeof meta?.colorCode === "string" ? meta.colorCode : "") ||
+    cObj?.code ||
+    "";
+
+  const name =
+    (typeof meta?.colorName === "string" ? meta.colorName : "") ||
+    cObj?.name ||
+    (typeof colorInput === "string" && !colorInput.startsWith("#") && !colorInput.startsWith("rgb") ? colorInput : "") ||
+    (typeof meta?.color === "string" && !meta.color.startsWith("#") && !meta.color.startsWith("rgb") ? meta.color : "");
+
+  const hex =
+    (typeof meta?.colorHex === "string" ? meta.colorHex : "") ||
+    cObj?.color ||
+    cObj?.hex ||
+    (typeof colorInput === "string" && (colorInput.startsWith("#") || colorInput.startsWith("rgb")) ? colorInput : "") ||
+    (typeof meta?.color === "string" && (meta.color.startsWith("#") || meta.color.startsWith("rgb")) ? meta.color : "");
+
+  return { id, code, name, hex };
+}
+
 export type MasterFieldValue =
   | MasterPrimitive
   | MasterPrimitive[]
@@ -83,9 +135,11 @@ export type MasterFieldValue =
   | MasterSpecItem[]
   | MasterSpareTuple[]
   | MasterSpareItem[]
+  | (string | number)[][]
   | MasterObjectRef
   | Record<string, MasterPrimitive>
-  | Record<string, unknown>;
+  | Record<string, unknown>
+  | Record<string, unknown>[];
 
 export interface MasterRecord {
   organizationId: string;
@@ -101,6 +155,10 @@ export interface MasterRecord {
   updatedDate: number;
   createdBy?: string | null;
   updatedBy?: string | null;
+  createdAt?: string | number | null;
+  updatedAt?: string | number | null;
+  created_at?: string | number | null;
+  updated_at?: string | number | null;
 
   // Resource-specific primary keys
   productCategoryId?: string;
@@ -190,6 +248,10 @@ export interface MasterRecord {
   referralRewardValue?: number | null;
   renewalMonths?: number | null;
   renewalType?: "Time-based" | "Usage-based" | "None" | string | null;
+  image?: string | null;
+  images?: string[] | null;
+  spareParts?: MasterSpares | null;
+  taxRate?: number | null;
 
   // AMC Plans & Warranties
   visits?: number | null;

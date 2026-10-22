@@ -12,12 +12,12 @@ export interface SearchableOption {
   color?: string;
   sku?: string;
   rate?: number;
-  meta?: Record<string, any>;
-  [key: string]: any;
+  label?: string;
+  meta?: Record<string, unknown>;
 }
 
 export interface SearchableSelectProps {
-  value?: any;
+  value?: string | number | boolean | SearchableOption | null;
   onChange: (val: string, option?: SearchableOption) => void;
   options: SearchableOption[];
   placeholder?: string;
@@ -47,7 +47,8 @@ export function SearchableSelect({
     if (typeof value === "string") return value;
     if (typeof value === "number" || typeof value === "boolean") return String(value);
     if (typeof value === "object") {
-      return value.name || value.label || value.title || value.code || value.id || "";
+      const vObj = value as unknown as Record<string, unknown>;
+      return String(vObj.name || vObj.label || vObj.title || vObj.code || vObj.id || "");
     }
     return String(value || "");
   }, [value]);
@@ -55,8 +56,8 @@ export function SearchableSelect({
   const filtered = useMemo(() => {
     if (!search.trim()) return options;
     const q = search.toLowerCase().trim();
-    return options.filter((opt: any) => {
-      const optName = typeof opt?.name === "string" ? opt.name : (typeof opt?.name === "object" && opt?.name !== null ? (opt.name.name || opt.name.code || "") : String(opt?.name || ""));
+    return options.filter((opt: SearchableOption) => {
+      const optName = typeof opt?.name === "string" ? opt.name : String(opt?.name || "");
       const optCode = typeof opt?.code === "string" ? opt.code : String(opt?.code || "");
       const optSku = typeof opt?.sku === "string" ? opt.sku : String(opt?.sku || "");
       return (
@@ -68,16 +69,17 @@ export function SearchableSelect({
   }, [options, search]);
 
   const selectedOption = useMemo(
-    () =>
-      options.find((opt) => {
+    () => {
+      if (!rawValStr || !rawValStr.trim()) return undefined;
+      return options.find((opt) => {
         if (!opt) return false;
         const optName = String(opt.name || "");
         const optCode = String(opt.code || "");
         const optId = String(opt.id || "");
         const optSku = String(opt.sku || "");
 
-        if (optName === rawValStr || optId === rawValStr || optCode === rawValStr || optSku === rawValStr) return true;
-        if (rawValStr && (optName.toLowerCase() === rawValStr.toLowerCase() || optCode.toLowerCase() === rawValStr.toLowerCase())) return true;
+        if (optName === rawValStr || optId === rawValStr || (optCode && optCode === rawValStr) || (optSku && optSku === rawValStr)) return true;
+        if (optName.toLowerCase() === rawValStr.toLowerCase() || (optCode && optCode.toLowerCase() === rawValStr.toLowerCase())) return true;
 
         if (typeof value === "object" && value !== null) {
           if (opt.id && value.id && opt.id === value.id) return true;
@@ -93,7 +95,8 @@ export function SearchableSelect({
           }
         }
         return false;
-      }),
+      });
+    },
     [options, rawValStr, value]
   );
 

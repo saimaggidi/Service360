@@ -12,18 +12,84 @@ import {
   formatMoney,
   formatCatalogCode,
   resolvePerformerName,
+  resolveColorDisplay,
 } from "./CatalogPrimitives";
-import type { MasterAuditRecord } from "@/types/masters.types";
+import { useMasterOptions } from "@/features/masters/hooks/useMasterOptions";
+import type { MasterAuditRecord, MasterColorRef } from "@/types/masters.types";
 import { cn } from "@/lib/utils";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import { ArrowLeft, Pencil, History, Wrench, RefreshCw, Loader2 } from "lucide-react";
+
+export interface CatalogViewItem {
+  id: string;
+  code?: string;
+  name?: string;
+  sku?: string;
+  brand?: string;
+  brandId?: string;
+  category?: string;
+  categoryId?: string;
+  color?: string | MasterColorRef | null;
+  colorName?: string | null;
+  colorHex?: string | null;
+  colorId?: string | null;
+  colorCode?: string | null;
+  barcode?: string;
+  barcodeOption?: string;
+  mrp?: number | string;
+  price?: number | string;
+  sellPrice?: number | string;
+  sell?: number | string;
+  cost?: number | string;
+  tax?: string;
+  taxId?: string;
+  taxRate?: number | string;
+  hsn?: string;
+  uom?: string;
+  unit?: string;
+  unitId?: string;
+  warranty?: string;
+  warrantyMonths?: number | string;
+  warrantyType?: string;
+  warrantyTypeId?: string;
+  stock?: number | string;
+  reorder?: number | string;
+  reorderLevel?: number | string;
+  allowNegative?: boolean;
+  referralRewardType?: string;
+  referralRewardValue?: number | string;
+  status?: string;
+  parentProduct?: string;
+  productId?: string;
+  renewalMonths?: number | string;
+  renewalType?: string;
+  labor?: number | string;
+  visit?: number | string;
+  gst?: number | string;
+  image?: string;
+  images?: string[];
+  specs?: Array<[string, string]> | Array<{ key?: string; label?: string; value?: string }> | Record<string, string>;
+  spares?: Array<[string, number, number]> | Array<{ id?: string; name?: string; sparePartName?: string; label?: string; code?: string; quantity?: number; qty?: number; warrantyMonths?: number; warranty?: number }> | string[];
+  spareParts?: Array<[string, number, number]> | Array<{ id?: string; name?: string; sparePartName?: string; label?: string; code?: string; quantity?: number; qty?: number; warrantyMonths?: number; warranty?: number }> | string[];
+  description?: string;
+  order?: number;
+  isDefault?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  createdDate?: number | string;
+  updatedDate?: number | string;
+  created_at?: string;
+  updated_at?: string;
+  meta?: Record<string, unknown>;
+}
 
 export interface CatalogViewDrawerProps {
   open: boolean;
   type: "product" | "spare" | "pricing";
-  item: any;
+  item: CatalogViewItem | null;
   onClose: () => void;
-  onEdit: (item: any) => void;
-  onDuplicate?: (item: any) => void;
+  onEdit: (item: CatalogViewItem) => void;
+  onDuplicate?: (item: CatalogViewItem) => void;
   getAuditHistory?: (id: string) => Promise<MasterAuditRecord[]>;
 }
 
@@ -36,6 +102,7 @@ export function CatalogViewDrawer({
   onDuplicate,
   getAuditHistory,
 }: CatalogViewDrawerProps) {
+  const { colors } = useMasterOptions(["colors"], open);
   const [auditLogs, setAuditLogs] = useState<MasterAuditRecord[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
 
@@ -70,18 +137,48 @@ export function CatalogViewDrawer({
   const rawSpecs = item.specs;
   let specEntries: Array<[string, string]> = [];
   if (Array.isArray(rawSpecs)) {
-    specEntries = rawSpecs.map((s: any) => {
+    specEntries = rawSpecs.map((s: unknown) => {
       if (Array.isArray(s)) return [String(s[0] ?? ""), String(s[1] ?? "")];
       if (s && typeof s === "object") {
+        const sObj = s as Record<string, unknown>;
         return [
-          String(s.key || s.label || s.name || "Spec"),
-          String(s.value ?? s.val ?? ""),
+          String(sObj.key || sObj.label || sObj.name || "Spec"),
+          String(sObj.value ?? sObj.val ?? ""),
         ];
       }
-      return ["Spec", String(s)];
+      return ["Spec", String(s ?? "")];
     });
   } else if (rawSpecs && typeof rawSpecs === "object") {
     specEntries = Object.entries(rawSpecs).map(([k, v]) => [String(k), String(v)]);
+  }
+
+  const rawSpares =
+    item.spares ||
+    item.spareParts ||
+    item.meta?.spares ||
+    item.meta?.spareParts;
+  let spareEntries: Array<{ name: string; qty: number; warranty: number }> = [];
+  if (Array.isArray(rawSpares)) {
+    spareEntries = (rawSpares as unknown[])
+      .map((sp: unknown) => {
+        if (Array.isArray(sp)) {
+          return {
+            name: String(sp[0] ?? ""),
+            qty: Number(sp[1]) || 1,
+            warranty: Number(sp[2]) || 12,
+          };
+        }
+        if (sp && typeof sp === "object") {
+          const spObj = sp as Record<string, unknown>;
+          return {
+            name: String(spObj.name || spObj.sparePartName || spObj.label || spObj.code || ""),
+            qty: Number(spObj.quantity || spObj.qty || 1),
+            warranty: Number(spObj.warrantyMonths || spObj.warranty || 12),
+          };
+        }
+        return { name: String(sp ?? ""), qty: 1, warranty: 12 };
+      })
+      .filter((s) => s.name.trim() !== "");
   }
 
   return (
@@ -114,13 +211,31 @@ export function CatalogViewDrawer({
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <ProductThumb color={item.color} name={item.name} large />
+                  <ProductThumb
+                    color={
+                      typeof item.colorHex === "string" && item.colorHex
+                        ? item.colorHex
+                        : typeof item.color === "string"
+                        ? item.color
+                        : ""
+                    }
+                    name={item.name}
+                    large
+                  />
                 )}
               </div>
             ) : (
               <div
                 className="grid h-14 w-14 place-items-center rounded-xl border text-white font-bold"
-                style={{ backgroundColor: item.color || "#3B82F6" }}
+                style={{
+                  backgroundColor:
+                    typeof item.colorHex === "string"
+                      ? item.colorHex
+                      : typeof item.color === "string" &&
+                        (item.color.startsWith("#") || item.color.startsWith("rgb"))
+                      ? item.color
+                      : "#3B82F6",
+                }}
               >
                 <Wrench className="h-6 w-6" />
               </div>
@@ -130,27 +245,42 @@ export function CatalogViewDrawer({
                 <h2 className="text-xl font-bold text-foreground leading-tight">
                   {item.name}
                 </h2>
-                <StatusBadge
-                  tone={
-                    type === "pricing"
-                      ? item.status === "Active"
-                        ? "success"
-                        : "muted"
-                      : item.stock === 0
-                      ? "destructive"
-                      : item.stock < (item.reorder ?? 5)
-                      ? "warning"
-                      : "success"
-                  }
-                >
-                  {type === "pricing"
-                    ? item.status || "Active"
-                    : item.stock === 0
-                    ? "Out of Stock"
-                    : item.stock < (item.reorder ?? 5)
-                    ? "Low Stock"
-                    : "In Stock"}
-                </StatusBadge>
+                {(() => {
+                  const stockNum =
+                    item.stock !== undefined && item.stock !== null
+                      ? Number(item.stock)
+                      : 0;
+                  const reorderNum =
+                    item.reorder !== undefined && item.reorder !== null
+                      ? Number(item.reorder)
+                      : 5;
+                  const isOutOfStock = stockNum === 0;
+                  const isLowStock = stockNum < reorderNum;
+
+                  return (
+                    <StatusBadge
+                      tone={
+                        type === "pricing"
+                          ? item.status === "Active"
+                            ? "success"
+                            : "muted"
+                          : isOutOfStock
+                          ? "destructive"
+                          : isLowStock
+                          ? "warning"
+                          : "success"
+                      }
+                    >
+                      {type === "pricing"
+                        ? item.status || "Active"
+                        : isOutOfStock
+                        ? "Out of Stock"
+                        : isLowStock
+                        ? "Low Stock"
+                        : "In Stock"}
+                    </StatusBadge>
+                  );
+                })()}
               </div>
               <div className="mt-1 font-mono text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground/90">{displayCode}</span>
@@ -173,7 +303,9 @@ export function CatalogViewDrawer({
               <TabsTrigger value="details">Details</TabsTrigger>
               {isProductish && <TabsTrigger value="media">Media Gallery</TabsTrigger>}
               {isProductish && (
-                <TabsTrigger value="specs">Specifications</TabsTrigger>
+                <TabsTrigger value="specs">
+                  {type === "product" ? "Specs & Spares" : "Specifications"}
+                </TabsTrigger>
               )}
               {isProductish && (
                 <TabsTrigger value="inventory">Inventory Stock</TabsTrigger>
@@ -185,153 +317,211 @@ export function CatalogViewDrawer({
 
             {/* ────────── DETAILS TAB ────────── */}
             <TabsContent value="details" className="mt-4">
-              <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
-                {type === "product" &&
-                  [
-                    ["Code", displayCode],
-                    ["SKU", item.sku || "—"],
-                    ["Brand", item.brand || "—"],
-                    ["Category", item.category || "—"],
-                    ["Color", item.color || "—"],
-                    [
-                      "Barcode Option",
-                      item.barcodeOption === "manual"
-                        ? "Enter Manually"
-                        : "Auto Generate",
-                    ],
-                    ["Barcode", item.barcode || "—"],
-                    ["MRP", formatMoney(item.mrp)],
-                    ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
-                    ["Cost", formatMoney(item.cost)],
-                    [
-                      "Tax",
-                      item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
-                    ],
-                    ["HSN", item.hsn || "—"],
-                    ["UoM", item.uom || "—"],
-                    [
-                      "Warranty",
-                      item.warrantyMonths
-                        ? `${item.warrantyMonths} months (${
-                            item.warrantyType || "Manufacturer"
-                          })`
-                        : "—",
-                    ],
-                    ["Stock", item.stock ?? "—"],
-                    ["Reorder Level", item.reorder ?? "—"],
-                    ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
-                    [
-                      "Referral Reward Type",
-                      item.referralRewardType || "Fixed Amount",
-                    ],
-                    [
-                      "Referral Reward Value",
-                      item.referralRewardType === "Percentage"
-                        ? `${item.referralRewardValue || 0}%`
-                        : formatMoney(item.referralRewardValue || 0),
-                    ],
-                    ["Status", item.status || "Active"],
-                  ].map(([k, v], i) => (
-                    <div
-                      key={i}
-                      className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
-                    >
-                      <span className="text-muted-foreground font-semibold uppercase tracking-wider">
-                        {k}
-                      </span>
-                      <span className="font-medium text-foreground">
-                        {String(v)}
-                      </span>
-                    </div>
-                  ))}
+              {(() => {
+                const colorInfo = resolveColorDisplay(item, colors);
 
-                {type === "spare" &&
-                  [
-                    ["Code", displayCode],
-                    ["SKU", item.sku || "—"],
-                    [
-                      "Parent / Compatible Product",
-                      item.parentProduct || "—",
-                    ],
-                    ["Brand", item.brand || "—"],
-                    ["Category", item.category || "—"],
-                    ["Color", item.color || "—"],
-                    [
-                      "Barcode Option",
-                      item.barcodeOption === "manual"
-                        ? "Enter Manually"
-                        : "Auto Generate",
-                    ],
-                    ["Barcode", item.barcode || "—"],
-                    ["MRP", formatMoney(item.mrp)],
-                    ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
-                    ["Cost Price", formatMoney(item.cost)],
-                    [
-                      "Estimated Margin",
-                      item.price !== undefined &&
-                      item.cost !== undefined &&
-                      !isNaN(Number(item.price)) &&
-                      !isNaN(Number(item.cost))
-                        ? formatMoney(Number(item.price) - Number(item.cost))
-                        : "—",
-                    ],
-                    [
-                      "Tax Slab",
-                      item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
-                    ],
-                    ["HSN Code", item.hsn || "—"],
-                    ["Unit of Measurement (UoM)", item.uom || "—"],
-                    ["Stock on Hand", item.stock ?? "—"],
-                    ["Reorder Alert Level", item.reorder ?? "—"],
-                    ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
-                    [
-                      "Renewal Period",
-                      item.renewalMonths
-                        ? `${item.renewalMonths} months (${
-                            item.renewalType || "Recurring"
-                          })`
-                        : "—",
-                    ],
-                    ["Status", item.status || "Active"],
-                  ].map(([k, v], i) => (
-                    <div
-                      key={i}
-                      className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
-                    >
-                      <span className="text-muted-foreground font-semibold uppercase tracking-wider">
-                        {k}
-                      </span>
-                      <span className="font-medium text-foreground">
-                        {String(v)}
-                      </span>
-                    </div>
-                  ))}
+                const rawCreated =
+                  item.createdAt ||
+                  item.createdDate ||
+                  item.created_at ||
+                  item.meta?.createdDate ||
+                  item.meta?.createdAt;
+                const rawUpdated =
+                  item.updatedAt ||
+                  item.updatedDate ||
+                  item.updated_at ||
+                  item.meta?.updatedDate ||
+                  item.meta?.updatedAt ||
+                  rawCreated;
 
-                {type === "pricing" &&
-                  [
-                    ["Code", item.code || item.id || "—"],
-                    ["Service Name", item.name || "—"],
-                    ["Display Order", item.order ?? 10],
-                    [
-                      "Service Price",
-                      formatMoney(item.labor ?? item.price),
-                    ],
-                    ["Status", item.status || "Active"],
-                    ["Description", item.description || "—"],
-                  ].map(([k, v], i) => (
-                    <div
-                      key={i}
-                      className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
-                    >
-                      <span className="text-muted-foreground font-semibold uppercase tracking-wider">
-                        {k}
-                      </span>
-                      <span className="font-medium text-foreground">
-                        {String(v)}
-                      </span>
-                    </div>
-                  ))}
-              </Card>
+                const createdDisplay = formatDisplayDateTime(rawCreated as string | number | null, "—");
+                const updatedDisplay = formatDisplayDateTime(
+                  rawUpdated as string | number | null,
+                  createdDisplay !== "—" ? createdDisplay : "—"
+                );
+
+                return (
+                  <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
+                    {type === "product" &&
+                      [
+                        ["Code", displayCode],
+                        ["SKU", item.sku || "—"],
+                        ["Brand", item.brand || "—"],
+                        ["Category", item.category || "—"],
+                        ["Color", colorInfo ? (
+                          <div className="inline-flex items-center gap-2">
+                            {colorInfo.hex && (
+                              <span
+                                className="h-3.5 w-3.5 rounded-full border border-black/20 dark:border-white/20 shrink-0 shadow-xs"
+                                style={{ backgroundColor: colorInfo.hex }}
+                              />
+                            )}
+                            <span>{colorInfo.name}</span>
+                          </div>
+                        ) : "—"],
+                        [
+                          "Barcode Option",
+                          item.barcodeOption === "manual"
+                            ? "Enter Manually"
+                            : "Auto Generate",
+                        ],
+                        ["Barcode", item.barcode || "—"],
+                        ["MRP", formatMoney(item.mrp)],
+                        ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
+                        ["Cost", formatMoney(item.cost)],
+                        [
+                          "Tax",
+                          item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
+                        ],
+                        ["HSN", item.hsn || "—"],
+                        ["UoM", item.uom || "—"],
+                        [
+                          "Warranty",
+                          item.warrantyMonths
+                            ? `${item.warrantyMonths} months${
+                                item.warrantyType ? ` (${item.warrantyType})` : ""
+                              }`
+                            : item.warranty || "—",
+                        ],
+                        [
+                          "Spare Parts",
+                          spareEntries.length > 0
+                            ? `${spareEntries.length} part${spareEntries.length > 1 ? "s" : ""} linked`
+                            : "—",
+                        ],
+                        ["Stock", item.stock ?? "—"],
+                        ["Reorder Level", item.reorder ?? "—"],
+                        ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
+                        [
+                          "Referral Reward Type",
+                          item.referralRewardType || "Fixed Amount",
+                        ],
+                        [
+                          "Referral Reward Value",
+                          item.referralRewardType === "Percentage"
+                            ? `${item.referralRewardValue || 0}%`
+                            : formatMoney(item.referralRewardValue || 0),
+                        ],
+                        ["Status", item.status || "Active"],
+                        ["Created Date", createdDisplay],
+                        ["Last Updated Date", updatedDisplay],
+                      ].map(([k, v], i) => (
+                        <div
+                          key={i}
+                          className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm"
+                        >
+                          <span className="text-muted-foreground">
+                            {k}
+                          </span>
+                          <span className="font-medium text-foreground">
+                            {typeof v === "object" && React.isValidElement(v) ? v : String(v ?? "—")}
+                          </span>
+                        </div>
+                      ))}
+
+                    {type === "spare" &&
+                      [
+                        ["Code", displayCode],
+                        ["SKU", item.sku || "—"],
+                        [
+                          "Parent / Compatible Product",
+                          item.parentProduct || "—",
+                        ],
+                        ["Brand", item.brand || "—"],
+                        ["Category", item.category || "—"],
+                        ["Color", colorInfo ? (
+                          <div className="inline-flex items-center gap-2">
+                            {colorInfo.hex && (
+                              <span
+                                className="h-3.5 w-3.5 rounded-full border border-black/20 dark:border-white/20 shrink-0 shadow-xs"
+                                style={{ backgroundColor: colorInfo.hex }}
+                              />
+                            )}
+                            <span>{colorInfo.name}</span>
+                          </div>
+                        ) : "—"],
+                        [
+                          "Barcode Option",
+                          item.barcodeOption === "manual"
+                            ? "Enter Manually"
+                            : "Auto Generate",
+                        ],
+                        ["Barcode", item.barcode || "—"],
+                        ["MRP", formatMoney(item.mrp)],
+                        ["Selling Price", formatMoney(item.price ?? item.sellPrice)],
+                        ["Cost Price", formatMoney(item.cost)],
+                        [
+                          "Estimated Margin",
+                          item.price !== undefined &&
+                          item.cost !== undefined &&
+                          !isNaN(Number(item.price)) &&
+                          !isNaN(Number(item.cost))
+                            ? formatMoney(Number(item.price) - Number(item.cost))
+                            : "—",
+                        ],
+                        [
+                          "Tax Slab",
+                          item.tax || (item.taxRate ? `${item.taxRate}%` : "—"),
+                        ],
+                        ["HSN Code", item.hsn || "—"],
+                        ["Unit of Measurement (UoM)", item.uom || "—"],
+                        ["Stock on Hand", item.stock ?? "—"],
+                        ["Reorder Alert Level", item.reorder ?? "—"],
+                        ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
+                        [
+                          "Renewal Period",
+                          item.renewalMonths
+                            ? `${item.renewalMonths} months (${
+                                item.renewalType || "Recurring"
+                              })`
+                            : "—",
+                        ],
+                        ["Status", item.status || "Active"],
+                        ["Created Date", createdDisplay],
+                        ["Last Updated Date", updatedDisplay],
+                      ].map(([k, v], i) => (
+                        <div
+                          key={i}
+                          className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm"
+                        >
+                          <span className="text-muted-foreground">
+                            {k}
+                          </span>
+                          <span className="font-medium text-foreground">
+                            {typeof v === "object" && React.isValidElement(v) ? v : String(v ?? "—")}
+                          </span>
+                        </div>
+                      ))}
+
+                    {type === "pricing" &&
+                      [
+                        ["Code", item.code || item.id || "—"],
+                        ["Service Name", item.name || "—"],
+                        ["Display Order", item.order ?? 10],
+                        [
+                          "Service Price",
+                          formatMoney(item.labor ?? item.price),
+                        ],
+                        ["Status", item.status || "Active"],
+                        ["Created Date", createdDisplay],
+                        ["Last Updated Date", updatedDisplay],
+                        ["Description", item.description || "—"],
+                      ].map(([k, v], i) => (
+                        <div
+                          key={i}
+                          className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm"
+                        >
+                          <span className="text-muted-foreground">
+                            {k}
+                          </span>
+                          <span className="font-medium text-foreground">
+                            {typeof v === "object" && React.isValidElement(v) ? v : String(v ?? "—")}
+                          </span>
+                        </div>
+                      ))}
+                  </Card>
+                );
+              })()}
             </TabsContent>
 
             {/* ────────── MEDIA GALLERY TAB ────────── */}
@@ -341,29 +531,71 @@ export function CatalogViewDrawer({
               </TabsContent>
             )}
 
-            {/* ────────── SPECIFICATIONS TAB ────────── */}
+            {/* ────────── SPECIFICATIONS & SPARES TAB ────────── */}
             {isProductish && (
               <TabsContent value="specs" className="mt-4 space-y-4">
-                {specEntries.length > 0 ? (
-                  <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
-                    {specEntries.map(([k, v], i) => (
-                      <div
-                        key={i}
-                        className="grid grid-cols-[180px_1fr] px-4 py-2.5 text-xs"
-                      >
-                        <span className="text-muted-foreground font-semibold uppercase tracking-wider">
-                          {k || "Spec"}
-                        </span>
-                        <span className="font-medium text-foreground">
-                          {v || "—"}
-                        </span>
-                      </div>
-                    ))}
-                  </Card>
-                ) : (
-                  <Card className="p-8 text-center border-dashed border-border/70 text-muted-foreground text-xs">
-                    No specifications recorded for this item.
-                  </Card>
+                <div className="space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Technical Specifications
+                  </div>
+                  {specEntries.length > 0 ? (
+                    <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
+                      {specEntries.map(([k, v], i) => (
+                        <div
+                          key={i}
+                          className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm"
+                        >
+                          <span className="text-muted-foreground">
+                            {k || "Spec"}
+                          </span>
+                          <span className="font-medium text-foreground">
+                            {v || "—"}
+                          </span>
+                        </div>
+                      ))}
+                    </Card>
+                  ) : (
+                    <Card className="p-6 text-center border-dashed border-border/70 text-muted-foreground text-xs">
+                      No technical specifications recorded for this item.
+                    </Card>
+                  )}
+                </div>
+
+                {type === "product" && (
+                  <div className="space-y-2 mt-4">
+                    <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Compatible Spare Parts ({spareEntries.length})
+                    </div>
+                    {spareEntries.length > 0 ? (
+                      <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
+                        <div className="grid grid-cols-[2fr_1fr_1fr] gap-3 px-4 py-2.5 text-xs font-semibold text-muted-foreground bg-muted/30">
+                          <span>Spare Part</span>
+                          <span className="text-center">Quantity</span>
+                          <span className="text-right">Warranty</span>
+                        </div>
+                        {spareEntries.map((sp, i) => (
+                          <div
+                            key={i}
+                            className="grid grid-cols-[2fr_1fr_1fr] gap-3 px-4 py-3 text-sm items-center"
+                          >
+                            <span className="font-medium text-foreground">
+                              {sp.name}
+                            </span>
+                            <span className="text-center tabular-nums text-muted-foreground font-mono">
+                              {sp.qty}
+                            </span>
+                            <span className="text-right text-muted-foreground">
+                              {sp.warranty} months
+                            </span>
+                          </div>
+                        ))}
+                      </Card>
+                    ) : (
+                      <Card className="p-6 text-center border-dashed border-border/70 text-muted-foreground text-xs">
+                        No spare parts linked to this product.
+                      </Card>
+                    )}
+                  </div>
                 )}
               </TabsContent>
             )}
@@ -379,7 +611,11 @@ export function CatalogViewDrawer({
                   />
                   <MetaTile
                     label="Reorder Lvl"
-                    value={`${item.reorder ?? 5} ${item.uom || ""}`}
+                    value={
+                      item.reorder !== undefined && item.reorder !== null && item.reorder !== ""
+                        ? `${item.reorder} ${item.uom || ""}`.trim()
+                        : "—"
+                    }
                     tone="warning"
                   />
                   <MetaTile label="UoM" value={item.uom || "—"} />
@@ -387,26 +623,40 @@ export function CatalogViewDrawer({
                 </div>
 
                 <Card className="border border-border/70 p-4 mt-3">
-                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Stock by warehouse
+                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
+                    Inventory Policy & Status
                   </div>
-                  <div className="mt-3 divide-y text-xs">
-                    {["BLR-Main", "HYD-Regional", "CHN-Regional", "Van-01"].map(
-                      (wh, i) => (
-                        <div
-                          key={wh}
-                          className="flex justify-between items-center py-2"
-                        >
-                          <span className="font-medium text-foreground">{wh}</span>
-                          <span className="tabular-nums font-bold text-muted-foreground">
-                            {Math.max(
-                              0,
-                              Math.floor((Number(item.stock) || 0) / (i + 2))
-                            )}{" "}
-                            {item.uom || ""}
-                          </span>
-                        </div>
-                      )
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between border-b pb-2">
+                      <span className="text-muted-foreground font-medium">Stock Status</span>
+                      <span>
+                        {Number(item.stock || 0) <= 0 ? (
+                          <Badge variant="destructive" className="h-5 text-xs">Out of Stock</Badge>
+                        ) : item.reorder !== undefined &&
+                          item.reorder !== null &&
+                          item.reorder !== "" &&
+                          Number(item.stock || 0) <= Number(item.reorder) ? (
+                          <Badge variant="outline" className="h-5 text-xs border-amber-500 text-amber-600 bg-amber-500/10">Low Stock</Badge>
+                        ) : (
+                          <Badge variant="outline" className="h-5 text-xs border-emerald-500 text-emerald-600 bg-emerald-500/10">In Stock</Badge>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between border-b pb-2">
+                      <span className="text-muted-foreground font-medium">Allow Negative Stock</span>
+                      <span className="font-medium text-foreground">{item.allowNegative ? "Yes" : "No"}</span>
+                    </div>
+                    {item.renewalMonths ? (
+                      <div className="flex items-center justify-between border-b pb-2">
+                        <span className="text-muted-foreground font-medium">Renewal Period</span>
+                        <span className="font-medium text-foreground">{item.renewalMonths} months ({item.renewalType || "Recurring"})</span>
+                      </div>
+                    ) : null}
+                    {item.cost !== undefined && item.cost !== null && !isNaN(Number(item.cost)) && (
+                      <div className="flex items-center justify-between last:border-0 pb-1">
+                        <span className="text-muted-foreground font-medium">Total Inventory Valuation</span>
+                        <span className="font-bold tabular-nums text-foreground">{formatMoney(Number(item.stock || 0) * Number(item.cost))}</span>
+                      </div>
                     )}
                   </div>
                 </Card>

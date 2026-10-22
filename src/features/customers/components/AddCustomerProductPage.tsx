@@ -449,7 +449,13 @@ export function AddCustomerProductPage() {
   }, []);
 
   // Form Fields - Step 2: Line Items & Financial Configuration
-  const [gstOption] = useState<"Included" | "Excluded">("Excluded");
+  const [gstOption, setGstOption] = useState<"Included" | "Excluded">("Included");
+
+  const handleToggleGstOption = (newOption: "Included" | "Excluded") => {
+    setGstOption(newOption);
+    setItems((prev) => prev.map((row) => calculateRowWithUpdates(row, {}, newOption)));
+  };
+
   const [supplyType] = useState<"intra" | "inter">("intra");
   const [extraDiscountType, setExtraDiscountType] = useState<"amount" | "percent">("amount");
   const [extraDiscountValue, setExtraDiscountValue] = useState<number>(0);
@@ -605,43 +611,55 @@ export function AddCustomerProductPage() {
       0
     );
 
-    const rawTotalTaxable = items.reduce((sum, item) => sum + item.taxableAmount, 0);
+    const grossProductTotal = items.reduce((sum, item) => sum + (item.total || 0), 0);
+    const grossSubtotalExcl = items.reduce((sum, item) => sum + (item.taxableAmount || 0), 0);
+    const discountBase = gstOption === "Included" ? grossProductTotal : grossSubtotalExcl;
 
     let extraDiscountAmount = 0;
     if (extraDiscountValue > 0) {
       extraDiscountAmount =
         extraDiscountType === "percent"
-          ? Math.round((rawTotalTaxable * Math.min(100, extraDiscountValue)) / 100)
-          : Math.min(rawTotalTaxable, extraDiscountValue);
+          ? Math.round((discountBase * Math.min(100, extraDiscountValue)) / 100)
+          : Math.min(discountBase, extraDiscountValue);
     }
 
-    const availableTaxable = Math.max(0, rawTotalTaxable - extraDiscountAmount);
+    const availableBase = Math.max(0, discountBase - extraDiscountAmount);
     let billDiscountAmount = 0;
     let effectiveDiscountPct = 0;
 
     if (billDiscountType === "percent") {
       const safePct = Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
       effectiveDiscountPct = safePct;
-      billDiscountAmount = safePct > 0 ? Math.round((availableTaxable * safePct) / 100) : 0;
+      billDiscountAmount = safePct > 0 ? Math.round((availableBase * safePct) / 100) : 0;
     } else {
       const safeAmt = Math.max(0, Number(billDiscountValue) || 0);
-      billDiscountAmount = Math.min(availableTaxable, safeAmt);
+      billDiscountAmount = Math.min(availableBase, safeAmt);
       effectiveDiscountPct =
-        availableTaxable > 0 ? Math.round((billDiscountAmount / availableTaxable) * 100) : 0;
+        availableBase > 0 ? Math.round((billDiscountAmount / availableBase) * 100) : 0;
     }
 
     const totalDiscounts = extraDiscountAmount + billDiscountAmount;
-
-    const discountRatio =
-      rawTotalTaxable > 0 ? Math.max(0, rawTotalTaxable - totalDiscounts) / rawTotalTaxable : 1;
+    const netProductValue = Math.max(0, discountBase - totalDiscounts);
+    const discountRatio = discountBase > 0 ? netProductValue / discountBase : 1;
 
     const slabMap: Record<number, { taxableValue: number; taxAmount: number }> = {};
     items.forEach((item) => {
-      const rate = item.gstRate !== undefined ? item.gstRate : 0;
+      const rate = item.gstRate !== undefined ? Math.max(0, item.gstRate) : 0;
       if (!slabMap[rate]) {
         slabMap[rate] = { taxableValue: 0, taxAmount: 0 };
       }
-      slabMap[rate].taxableValue += item.taxableAmount;
+      if (gstOption === "Included") {
+        const itemNetTotal = (item.total || 0) * discountRatio;
+        const itemTaxable = rate > 0 ? itemNetTotal / (1 + rate / 100) : itemNetTotal;
+        const itemTax = itemNetTotal - itemTaxable;
+        slabMap[rate].taxableValue += itemTaxable;
+        slabMap[rate].taxAmount += itemTax;
+      } else {
+        const itemTaxable = (item.taxableAmount || 0) * discountRatio;
+        const itemTax = (itemTaxable * rate) / 100;
+        slabMap[rate].taxableValue += itemTaxable;
+        slabMap[rate].taxAmount += itemTax;
+      }
     });
 
     const isIntraState = supplyType === "intra";
@@ -649,9 +667,8 @@ export function AddCustomerProductPage() {
       .map(Number)
       .sort((a, b) => b - a)
       .map((rate) => {
-        const rawBase = slabMap[rate].taxableValue;
-        const adjustedBase = Math.round(rawBase * discountRatio);
-        const slabTax = Math.round((adjustedBase * rate) / 100);
+        const adjustedBase = Math.round(slabMap[rate].taxableValue);
+        const slabTax = Math.round(slabMap[rate].taxAmount);
         const cgst = isIntraState ? Math.floor(slabTax / 2) : 0;
         const sgst = isIntraState ? slabTax - cgst : 0;
         const igst = isIntraState ? 0 : slabTax;
@@ -673,12 +690,16 @@ export function AddCustomerProductPage() {
     const totalIgst = slabBreakdown.reduce((sum, s) => sum + s.igst, 0);
 
     const otherAmt = Number(otherCharges) || 0;
-    const rawGrandTotal = netTaxableSubtotal + totalTax + otherAmt;
+    const rawGrandTotal = gstOption === "Included"
+      ? netProductValue + otherAmt
+      : netTaxableSubtotal + totalTax + otherAmt;
     const finalRoundedGrandTotal = Math.round(rawGrandTotal);
     const roundOff = Math.round((finalRoundedGrandTotal - rawGrandTotal) * 100) / 100;
 
     return {
       totalGrossMrp,
+      discountBase,
+      netProductValue,
       totalItemsOfferSubtotal,
       totalItemDiscounts,
       extraDiscountAmount,
@@ -696,7 +717,7 @@ export function AddCustomerProductPage() {
       roundOff,
       grandTotal: finalRoundedGrandTotal,
     };
-  }, [items, extraDiscountValue, extraDiscountType, billDiscountType, billDiscountValue, otherCharges, supplyType]);
+  }, [items, extraDiscountValue, extraDiscountType, billDiscountType, billDiscountValue, otherCharges, supplyType, gstOption]);
 
   const grandTotal = calculations.grandTotal;
   const totalPaid = useMemo(
@@ -1620,9 +1641,41 @@ export function AddCustomerProductPage() {
               title="2. PRODUCT / SERVICE LINE ITEMS & PRICING"
               accentClass="bg-emerald-500/5 text-emerald-700"
               rightAction={
-                <span className="text-[11px] font-semibold text-muted-foreground">
-                  {items.length} {items.length === 1 ? "item" : "items"}
-                </span>
+                <div className="flex items-center gap-2.5">
+                  {/* Segmented GST Mode Toggle */}
+                  <div className="inline-flex rounded-lg border border-input p-0.5 bg-muted/50 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleGstOption("Included")}
+                      className={cn(
+                        "px-2.5 py-1 text-xs font-bold rounded cursor-pointer transition-all",
+                        gstOption === "Included"
+                          ? "bg-[#1a2744] text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                      title="Unit prices & MRP already include GST"
+                    >
+                      GST Included (MRP)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleGstOption("Excluded")}
+                      className={cn(
+                        "px-2.5 py-1 text-xs font-bold rounded cursor-pointer transition-all",
+                        gstOption === "Excluded"
+                          ? "bg-[#1a2744] text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                      title="GST is added on top of item price"
+                    >
+                      GST Excluded (+Tax)
+                    </button>
+                  </div>
+
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {items.length} {items.length === 1 ? "item" : "items"}
+                  </span>
+                </div>
               }
             >
               {/* Modern 2-Tier Modular Line Item Cards */}
@@ -1738,9 +1791,15 @@ export function AddCustomerProductPage() {
                           <div className="flex items-center justify-between text-[11px]">
                             <span className="font-bold text-muted-foreground">GST Slab</span>
                             {row.taxAmount > 0 && (
-                              <span className="text-primary font-bold text-[10px]">
-                                +₹{row.taxAmount.toLocaleString("en-IN")} tax
-                              </span>
+                              gstOption === "Included" ? (
+                                <span className="text-emerald-700 dark:text-emerald-400 font-bold text-[10px] bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                                  ₹{row.taxAmount.toLocaleString("en-IN")} (Incl.)
+                                </span>
+                              ) : (
+                                <span className="text-primary font-bold text-[10px]">
+                                  +₹{row.taxAmount.toLocaleString("en-IN")} tax
+                                </span>
+                              )
                             )}
                           </div>
                           <Select
@@ -1785,6 +1844,7 @@ export function AddCustomerProductPage() {
                           </span>
                           <span className="text-[10px] text-muted-foreground font-mono block">
                             Base: ₹{Math.round(row.taxableAmount).toLocaleString("en-IN")}
+                            {gstOption === "Included" && row.gstRate !== undefined && row.gstRate > 0 ? " (GST Incl.)" : ""}
                           </span>
                         </div>
                       </div>
@@ -1982,17 +2042,27 @@ export function AddCustomerProductPage() {
                       <Calculator className="h-4 w-4 text-primary" />
                       Final Bill Breakdown
                     </span>
-                    <Badge variant="outline" className="font-mono text-[10px] bg-primary/10 text-primary border-primary/20">
-                      GST Breakdown
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "text-[10px] font-bold",
+                        gstOption === "Included"
+                          ? "text-emerald-700 bg-emerald-50 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                          : "text-blue-700 bg-blue-50 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                      )}
+                    >
+                      {gstOption === "Included" ? "GST Included (MRP)" : "GST Excluded (+Tax)"}
                     </Badge>
                   </div>
                   <CardContent className="p-5 space-y-3.5">
                     
                     {/* Gross MRP */}
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-muted-foreground">Subtotal Gross Value</span>
+                      <span className="text-muted-foreground">
+                        {gstOption === "Included" ? "Subtotal Gross Value (MRP)" : "Subtotal Gross Value"}
+                      </span>
                       <span className="font-medium text-foreground">
-                        ₹ {calculations.totalGrossMrp.toLocaleString("en-IN")}
+                        ₹ {(gstOption === "Included" ? calculations.discountBase : calculations.totalGrossMrp).toLocaleString("en-IN")}
                       </span>
                     </div>
 
@@ -2019,11 +2089,14 @@ export function AddCustomerProductPage() {
                       onTypeChange={setBillDiscountType}
                       onValueChange={setBillDiscountValue}
                       savedAmount={calculations.billDiscountAmount}
+                      maxAmount={calculations.discountBase}
                     />
 
                     {/* Net Taxable Subtotal */}
                     <div className="flex justify-between items-center text-xs pt-2 border-t">
-                      <span className="text-muted-foreground font-semibold">Net Taxable Subtotal</span>
+                      <span className="text-muted-foreground font-semibold">
+                        {gstOption === "Included" ? "Taxable Base (Excl. GST)" : "Net Taxable Subtotal"}
+                      </span>
                       <span className="font-bold text-foreground">
                         ₹ {calculations.netTaxableSubtotal.toLocaleString("en-IN")}
                       </span>
@@ -2069,9 +2142,16 @@ export function AddCustomerProductPage() {
                       })}
 
                       <div className="pt-1.5 border-t border-border flex justify-between items-center font-bold text-xs">
-                        <span className="text-foreground">Total Taxes</span>
-                        <span className="text-primary font-black">
-                          ₹ {calculations.totalTax.toLocaleString("en-IN")}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-foreground">Total Taxes</span>
+                          {gstOption === "Included" && (
+                            <Badge variant="outline" className="text-[9px] font-bold text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800">
+                              Included in Price
+                            </Badge>
+                          )}
+                        </div>
+                        <span className={cn("font-black", gstOption === "Included" ? "text-foreground" : "text-primary")}>
+                          {gstOption === "Excluded" ? "+" : ""}₹ {calculations.totalTax.toLocaleString("en-IN")}
                         </span>
                       </div>
                     </div>
@@ -2108,9 +2188,11 @@ export function AddCustomerProductPage() {
                     <div className="flex justify-between items-center pt-2.5 border-t-2 font-black text-foreground">
                       <div className="space-y-0.5">
                         <span className="text-sm block">Grand Total</span>
-                        <span className="text-[10px] font-normal text-muted-foreground">
-                          (Net + GST Included)
-                        </span>
+                        {gstOption === "Included" && (
+                          <span className="text-[10px] font-normal text-muted-foreground block">
+                            (Net Price + Delivery (GST Included))
+                          </span>
+                        )}
                       </div>
                       <span className="text-2xl font-black text-primary tracking-tight">
                         ₹ {calculations.grandTotal.toLocaleString("en-IN")}

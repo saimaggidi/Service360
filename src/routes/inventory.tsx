@@ -7,7 +7,7 @@ export const Route = createFileRoute("/inventory")({
       { title: "Parts & Inventory — Service360" },
       {
         name: "description",
-        content: "Warehouse stock management, spare parts tracking and low-stock alerts.",
+        content: "Inventory stock management, spare parts tracking and low-stock alerts.",
       },
     ],
   }),

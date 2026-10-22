@@ -13,6 +13,14 @@ export function toSafeDate(value?: number | string | Date | null): Date | null {
     const d = new Date(ms);
     return isNaN(d.getTime()) ? null : d;
   }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const [year, month, day] = trimmed.split("-").map(Number);
+      const d = new Date(year, month - 1, day, 12, 0, 0);
+      return isNaN(d.getTime()) ? null : d;
+    }
+  }
   const d = new Date(String(value));
   return isNaN(d.getTime()) ? null : d;
 }
@@ -43,6 +51,11 @@ export function formatDisplayDateTime(
   value?: number | string | Date | null,
   fallback = "—"
 ): string {
+  if (value === undefined || value === null || value === "") return fallback;
+  // If string is strictly a date-only format (e.g. "2026-10-19"), avoid timezone offset showing artificial 05:30 am
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return formatDisplayDate(value, undefined, fallback);
+  }
   const d = toSafeDate(value);
   if (!d) return fallback;
   return d.toLocaleString("en-IN", {

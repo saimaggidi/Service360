@@ -11,6 +11,8 @@ export {
   DateCell,
   AmountCell,
   ActionCell,
+  PaginationBar,
+  type PaginationBarProps,
   type StatusTone,
   type Column,
 } from "@/components/data-primitives";
