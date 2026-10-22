@@ -22,7 +22,15 @@ import {
   SparesManager,
 } from "./CatalogPrimitives";
 import { useMasterOptions } from "@/features/masters/hooks/useMasterOptions";
-import { parseColorData } from "@/types/masters.types";
+import {
+  parseColorData,
+  type MasterObjectRef,
+  type MasterPrimitive,
+  type MasterSpecItem,
+  type MasterSpareItem,
+  type MasterSpecTuple,
+  type MasterSpareTuple,
+} from "@/types/masters.types";
 import type { CatalogFormData, CatalogItemInput } from "@/types/inventory.types";
 import { toast } from "sonner";
 import { Palette } from "lucide-react";
@@ -35,12 +43,12 @@ export interface CatalogFormDrawerProps {
   onSave: (savedItem: CatalogFormData) => void;
 }
 
-function extractName(val: unknown): string {
-  if (val === undefined || val === null) return "";
+function extractName(val?: string | number | boolean | MasterObjectRef | Record<string, MasterPrimitive> | null): string {
+  if (!val) return "";
   if (typeof val === "string") return val;
   if (typeof val === "object") {
-    const o = val as Record<string, unknown>;
-    return String(o.name || o.label || o.title || o.code || "");
+    const o = val as MasterObjectRef;
+    return String(o.name || o.title || o.code || "");
   }
   return String(val);
 }
@@ -92,13 +100,13 @@ export function CatalogFormDrawer({
         const rawSpecs = item.specs;
         let formattedSpecs: Array<[string, string]> = [["", ""]];
         if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
-          formattedSpecs = rawSpecs.map((sp: unknown) => {
+          formattedSpecs = (rawSpecs as Array<MasterSpecTuple | MasterSpecItem>).map((sp) => {
             if (Array.isArray(sp)) return [String(sp[0] ?? ""), String(sp[1] ?? "")];
             if (sp && typeof sp === "object") {
-              const spObj = sp as Record<string, unknown>;
+              const spObj = sp as MasterSpecItem;
               return [
                 String(spObj.key || spObj.label || spObj.name || ""),
-                String(spObj.value || spObj.val || ""),
+                String(spObj.value ?? spObj.val ?? ""),
               ];
             }
             return ["", String(sp ?? "")];
@@ -108,12 +116,12 @@ export function CatalogFormDrawer({
         const rawSpares = item.spares;
         let formattedSpares: Array<[string, number, number]> = [["", 1, 12]];
         if (Array.isArray(rawSpares) && rawSpares.length > 0) {
-          formattedSpares = rawSpares.map((sp: unknown) => {
+          formattedSpares = (rawSpares as Array<MasterSpareTuple | MasterSpareItem | string>).map((sp) => {
             if (Array.isArray(sp)) {
               return [String(sp[0] || ""), Number(sp[1]) || 1, Number(sp[2]) || 12];
             }
             if (sp && typeof sp === "object") {
-              const spObj = sp as Record<string, unknown>;
+              const spObj = sp as MasterSpareItem;
               return [
                 String(spObj.name || spObj.sparePartName || spObj.label || ""),
                 Number(spObj.quantity || spObj.qty || 1),
@@ -125,7 +133,7 @@ export function CatalogFormDrawer({
         }
 
         // Color resolution
-        const { id: cId, code: cCode, name: cName, hex: cHex } = parseColorData(item.color, item as unknown as Record<string, unknown>);
+        const { id: cId, code: cCode, name: cName, hex: cHex } = parseColorData(item.color, item as Record<string, string | number | boolean | null>);
         const matchedColor = colors.find(
           (c) =>
             (cId && c.id === cId) ||
@@ -147,16 +155,14 @@ export function CatalogFormDrawer({
             w.id === item.warranty ||
             w.id === item.warrantyId ||
             w.code === item.warranty ||
-            (item.warrantyMonths !== undefined && item.warrantyMonths !== null && item.warrantyMonths !== "" && w.meta?.warrantyMonths !== undefined && Number(w.meta.warrantyMonths) === Number(item.warrantyMonths))
-        ) : undefined;
+            (item.warrantyMonths && w.meta?.warrantyMonths && Number(w.meta.warrantyMonths) === Number(item.warrantyMonths))
+        ) : null;
         const resolvedWarranty = matchedWrt?.name || (typeof item.warranty === "string" && item.warranty ? item.warranty : (item.warrantyMonths ? `${item.warrantyMonths} Months` : ""));
-        const resolvedWarrantyId = matchedWrt?.id || item.warrantyId;
+        const resolvedWarrantyId = matchedWrt?.id || item.warrantyId || "";
         const resolvedWarrantyMonths: string | number =
-          matchedWrt?.meta?.warrantyMonths !== undefined && matchedWrt?.meta?.warrantyMonths !== null
+          matchedWrt?.meta?.warrantyMonths
             ? Number(matchedWrt.meta.warrantyMonths)
-            : item.warrantyMonths !== undefined && item.warrantyMonths !== null && item.warrantyMonths !== ""
-            ? Number(item.warrantyMonths)
-            : "";
+            : (item.warrantyMonths ? Number(item.warrantyMonths) : "");
 
         // Warranty type resolution
         const rawWty = extractName(item.warrantyType);
@@ -166,9 +172,9 @@ export function CatalogFormDrawer({
             wt.id === item.warrantyType ||
             wt.id === item.warrantyTypeId ||
             wt.code === item.warrantyType
-        ) : undefined;
+        ) : null;
         const resolvedWarrantyType = matchedWty?.name || (typeof item.warrantyType === "string" && item.warrantyType ? item.warrantyType : "");
-        const resolvedWarrantyTypeId = matchedWty?.id || item.warrantyTypeId;
+        const resolvedWarrantyTypeId = matchedWty?.id || item.warrantyTypeId || "";
 
         // Brand resolution
         const rawBrand = extractName(item.brand);
@@ -180,7 +186,7 @@ export function CatalogFormDrawer({
             b.code === rawBrand
         );
         const resolvedBrand = matchedBrand?.name || (rawBrand !== "—" ? rawBrand : "");
-        const resolvedBrandId = matchedBrand?.id || item.brandId;
+        const resolvedBrandId = matchedBrand?.id || item.brandId || "";
 
         // Category resolution
         const rawCat = extractName(item.category);
@@ -190,9 +196,9 @@ export function CatalogFormDrawer({
             c.id === rawCat ||
             c.id === item.categoryId ||
             c.code === rawCat
-        ) : undefined;
+        ) : null;
         const resolvedCat = matchedCat?.name || (rawCat !== "—" ? rawCat : (item.categoryName && item.categoryName !== "—" ? item.categoryName : ""));
-        const resolvedCatId = matchedCat?.id || item.categoryId;
+        const resolvedCatId = matchedCat?.id || item.categoryId || "";
 
         // Tax resolution
         const rawTax = extractName(item.tax);
@@ -204,8 +210,8 @@ export function CatalogFormDrawer({
             (item.taxRate && t.rate === Number(item.taxRate))
         );
         const resolvedTax = matchedTax?.name || (rawTax !== "—" ? rawTax : "");
-        const resolvedTaxId = matchedTax?.id || item.taxId;
-        const resolvedTaxRate = matchedTax?.rate ?? item.taxRate;
+        const resolvedTaxId = matchedTax?.id || item.taxId || "";
+        const resolvedTaxRate = Number(matchedTax?.rate ?? item.taxRate ?? 0);
 
         // UoM resolution
         const rawUom = extractName(item.uom || item.unit);
@@ -216,63 +222,63 @@ export function CatalogFormDrawer({
             u.id === item.unitId
         );
         const resolvedUom = matchedUom?.name || (rawUom !== "—" ? rawUom : "");
-        const resolvedUnitId = matchedUom?.id || item.unitId;
+        const resolvedUnitId = matchedUom?.id || item.unitId || "";
 
         // Parent product resolution
         const rawParent = extractName(item.parentProduct);
         const resolvedParent = (rawParent !== "—" ? rawParent : "") || (item.productName && item.productName !== "—" ? item.productName : "");
-        const resolvedParentId = item.productId || item.parentProductId;
+        const resolvedParentId = item.productId || item.parentProductId || "";
 
         setFormData({
           ...item,
           name: item.name || "",
-          code: item.code || item.id,
+          code: item.code || item.id || "",
           sku: item.sku && item.sku !== "—" ? item.sku : "",
           barcodeOption: item.barcodeOption || "auto",
           barcode: item.barcode || "",
           image: item.image || "",
-          images: Array.isArray(item.images) ? item.images : undefined,
+          images: Array.isArray(item.images) ? item.images : [],
           brand: resolvedBrand,
-          brandId: resolvedBrandId || undefined,
+          brandId: resolvedBrandId,
           category: resolvedCat,
-          categoryId: resolvedCatId || undefined,
+          categoryId: resolvedCatId,
           color: resolvedColor,
           colorName: resolvedColor,
           colorId: resolvedColorId,
           colorHex: resolvedColorHex,
           colorCode: resolvedColorCode,
           tax: resolvedTax,
-          taxId: resolvedTaxId || undefined,
-          taxRate: resolvedTaxRate !== null && resolvedTaxRate !== undefined ? resolvedTaxRate : undefined,
+          taxId: resolvedTaxId,
+          taxRate: resolvedTaxRate,
           uom: resolvedUom,
-          unitId: resolvedUnitId || undefined,
+          unitId: resolvedUnitId,
           parentProduct: resolvedParent,
           productName: resolvedParent,
-          productId: resolvedParentId || undefined,
+          productId: resolvedParentId,
           warranty: resolvedWarranty,
-          warrantyId: resolvedWarrantyId || undefined,
+          warrantyId: resolvedWarrantyId,
           warrantyMonths: resolvedWarrantyMonths,
           warrantyType: resolvedWarrantyType,
-          warrantyTypeId: resolvedWarrantyTypeId || undefined,
-          mrp: item.mrp !== undefined && item.mrp !== null ? item.mrp : "",
-          price: item.price !== undefined && item.price !== null ? item.price : (item.sell !== undefined && item.sell !== null ? item.sell : ""),
-          sell: item.price !== undefined && item.price !== null ? item.price : (item.sell !== undefined && item.sell !== null ? item.sell : ""),
-          cost: item.cost !== undefined && item.cost !== null ? item.cost : "",
-          stock: item.stock !== undefined && item.stock !== null ? item.stock : "",
-          reorder: item.reorder !== undefined && item.reorder !== null ? item.reorder : (item.reorderLevel !== undefined && item.reorderLevel !== null ? item.reorderLevel : ""),
+          warrantyTypeId: resolvedWarrantyTypeId,
+          mrp: item.mrp ?? "",
+          price: item.price ?? item.sell ?? "",
+          sell: item.price ?? item.sell ?? "",
+          cost: item.cost ?? "",
+          stock: item.stock ?? "",
+          reorder: item.reorder ?? item.reorderLevel ?? "",
           allowNegative: Boolean(item.allowNegative),
           specs: formattedSpecs,
           spares: formattedSpares,
           referralRewardType: item.referralRewardType || "Fixed Amount",
-          referralRewardValue: item.referralRewardValue ?? 0,
+          referralRewardValue: Number(item.referralRewardValue || 0),
           renewalMonths: item.renewalMonths ?? "",
           renewalType: item.renewalType || "",
           status: item.status || "Active",
-          labor: item.labor !== undefined && item.labor !== null ? item.labor : (item.price ?? 0),
+          labor: item.labor ?? item.price ?? 0,
           visit: item.visit ?? 0,
           gst: item.gst ?? 18,
-          order: item.order !== undefined && item.order !== null ? item.order : (item.displayOrder ?? 10),
-          displayOrder: item.displayOrder !== undefined && item.displayOrder !== null ? item.displayOrder : (item.order ?? 10),
+          order: item.order ?? item.displayOrder ?? 10,
+          displayOrder: item.displayOrder ?? item.order ?? 10,
         });
       } else {
         // Initial values for ADD mode
@@ -286,26 +292,25 @@ export function CatalogFormDrawer({
             barcodeOption: "auto",
             barcode: "",
             brand: "",
-            brandId: undefined,
+            brandId: "",
             category: "",
-            categoryId: undefined,
+            categoryId: "",
             color: "",
-            colorId: undefined,
-            colorHex: undefined,
+            colorId: "",
+            colorHex: "",
             description: "",
             status: "Active",
-            image:
-              "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80",
+            image: "",
             mrp: "",
             price: "",
             sell: "",
             cost: "",
             tax: "",
-            taxId: undefined,
-            taxRate: undefined,
+            taxId: "",
+            taxRate: 0,
             hsn: "",
             uom: "",
-            unitId: undefined,
+            unitId: "",
             stock: "",
             reorder: "",
             reorderLevel: "",
@@ -313,10 +318,10 @@ export function CatalogFormDrawer({
             specs: [["", ""]],
             spares: [["", 1, 12]],
             warranty: "",
-            warrantyId: undefined,
+            warrantyId: "",
             warrantyMonths: "",
             warrantyType: "",
-            warrantyTypeId: undefined,
+            warrantyTypeId: "",
             referralRewardType: "Fixed Amount",
             referralRewardValue: 0,
           });
@@ -330,30 +335,29 @@ export function CatalogFormDrawer({
             barcodeOption: "auto",
             barcode: "",
             brand: "",
-            brandId: undefined,
+            brandId: "",
             color: "",
-            colorId: undefined,
-            colorHex: undefined,
+            colorId: "",
+            colorHex: "",
             parentProduct: "",
             productName: "",
-            productId: undefined,
+            productId: "",
             category: "",
             categoryName: "",
-            categoryId: undefined,
+            categoryId: "",
             description: "",
             status: "Active",
-            image:
-              "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80",
+            image: "",
             mrp: "",
             price: "",
             sell: "",
             cost: "",
             tax: "",
-            taxId: undefined,
-            taxRate: undefined,
+            taxId: "",
+            taxRate: 0,
             hsn: "",
             uom: "",
-            unitId: undefined,
+            unitId: "",
             stock: "",
             reorder: "",
             reorderLevel: "",
@@ -409,55 +413,50 @@ export function CatalogFormDrawer({
       return;
     }
 
-    const reorderVal =
-      formData.reorder !== "" && formData.reorder !== undefined
-        ? Number(formData.reorder)
-        : formData.reorderLevel !== "" && formData.reorderLevel !== undefined
-        ? Number(formData.reorderLevel)
-        : undefined;
+    const reorderVal = Number(formData.reorder || formData.reorderLevel || 0);
 
-    const cleanSpares = Array.isArray(formData.spares)
-      ? formData.spares.filter((sp: unknown) => {
-          if (Array.isArray(sp)) return sp[0] && String(sp[0]).trim() !== "";
-          if (sp && typeof sp === "object") {
-            const spObj = sp as Record<string, unknown>;
-            return Boolean(spObj.name || spObj.sparePartName || spObj.id);
-          }
-          return Boolean(sp);
-        })
+    const cleanSpares: Array<[string, number, number]> = Array.isArray(formData.spares)
+      ? (formData.spares as Array<MasterSpareTuple | MasterSpareItem>)
+          .map((sp): [string, number, number] => {
+            if (Array.isArray(sp)) {
+              return [String(sp[0] || ""), Number(sp[1]) || 1, Number(sp[2]) || 12];
+            }
+            const spObj = sp as MasterSpareItem;
+            return [
+              String(spObj.name || spObj.sparePartName || spObj.label || ""),
+              Number(spObj.quantity || spObj.qty || 1),
+              Number(spObj.warrantyMonths || spObj.warranty || 12),
+            ];
+          })
+          .filter((sp) => sp[0].trim() !== "")
       : [];
 
-    const cleanSpecs = Array.isArray(formData.specs)
-      ? formData.specs.filter((s: unknown) => {
-          if (Array.isArray(s)) return s[0] && String(s[0]).trim() !== "";
-          if (s && typeof s === "object") {
-            const sObj = s as Record<string, unknown>;
-            return Boolean(sObj.key || sObj.name || sObj.label);
-          }
-          return Boolean(s);
-        })
+    const cleanSpecs: Array<[string, string]> = Array.isArray(formData.specs)
+      ? (formData.specs as Array<MasterSpecTuple | MasterSpecItem>)
+          .map((s): [string, string] => {
+            if (Array.isArray(s)) {
+              return [String(s[0] || ""), String(s[1] || "")];
+            }
+            const sObj = s as MasterSpecItem;
+            return [
+              String(sObj.key || sObj.name || sObj.label || ""),
+              String(sObj.value ?? sObj.val ?? ""),
+            ];
+          })
+          .filter((s) => s[0].trim() !== "")
       : [];
 
     const resolvedUnitId =
       formData.unitId ||
       units.find((u) => u.name?.toUpperCase() === String(formData.uom || "").toUpperCase())?.id ||
-      (isProductish && units.length > 0 ? units[0]?.id : undefined);
+      (isProductish && units.length > 0 ? (units[0]?.id || "") : "");
 
     const effectivePrice =
       type === "pricing"
-        ? (formData.price !== "" && formData.price !== undefined && formData.price !== null
-            ? Number(formData.price)
-            : formData.labor !== "" && formData.labor !== undefined && formData.labor !== null
-            ? Number(formData.labor)
-            : 0)
+        ? Number(formData.price || formData.labor || 0)
         : (sellPrice !== "" ? Number(sellPrice) : 0);
 
-    const effectiveOrder =
-      formData.order !== "" && formData.order !== undefined && formData.order !== null
-        ? Number(formData.order)
-        : formData.displayOrder !== "" && formData.displayOrder !== undefined && formData.displayOrder !== null
-        ? Number(formData.displayOrder)
-        : 10;
+    const effectiveOrder = Number(formData.order || formData.displayOrder || 10);
 
     const payload = {
       ...formData,
@@ -466,23 +465,20 @@ export function CatalogFormDrawer({
       barcodeOption,
       price: effectivePrice,
       sell: effectivePrice,
-      labor: type === "pricing" ? effectivePrice : formData.labor,
+      labor: type === "pricing" ? effectivePrice : Number(formData.labor || 0),
       order: effectiveOrder,
       displayOrder: effectiveOrder,
-      mrp: formData.mrp !== "" && formData.mrp !== undefined && formData.mrp !== null ? Number(formData.mrp) : undefined,
-      cost: formData.cost !== "" && formData.cost !== undefined && formData.cost !== null ? Number(formData.cost) : undefined,
-      stock: formData.stock !== "" && formData.stock !== undefined && formData.stock !== null ? Number(formData.stock) : undefined,
+      mrp: Number(formData.mrp || 0),
+      cost: Number(formData.cost || 0),
+      stock: Number(formData.stock || 0),
       reorder: reorderVal,
       reorderLevel: reorderVal,
       allowNegative: Boolean(formData.allowNegative ?? formData.negativeStockAllowed),
       negativeStockAllowed: Boolean(formData.allowNegative ?? formData.negativeStockAllowed),
       spares: cleanSpares,
       specs: cleanSpecs,
-      renewalMonths:
-        formData.renewalMonths !== "" && formData.renewalMonths !== undefined && formData.renewalMonths !== null
-          ? Number(formData.renewalMonths)
-          : undefined,
-      renewalType: formData.renewalType || undefined,
+      renewalMonths: Number(formData.renewalMonths || 0),
+      renewalType: formData.renewalType || "",
     };
     onSave(payload);
   };
@@ -1249,8 +1245,8 @@ export function CatalogFormDrawer({
                             allowClear
                             onChange={(val, opt) => {
                               const months = opt?.meta?.warrantyMonths;
-                              let numMonths: number | undefined = undefined;
-                              if (months !== undefined && months !== null && months !== "") {
+                              let numMonths = 0;
+                              if (months) {
                                 numMonths = Number(months);
                               } else if (val) {
                                 const match = val.match(
@@ -1268,7 +1264,7 @@ export function CatalogFormDrawer({
                               setFormData({
                                 ...formData,
                                 warranty: val,
-                                warrantyId: opt?.id,
+                                warrantyId: opt?.id || "",
                                 warrantyMonths: numMonths,
                               });
                             }}
@@ -1291,7 +1287,7 @@ export function CatalogFormDrawer({
                               setFormData({
                                 ...formData,
                                 warrantyType: val,
-                                warrantyTypeId: opt?.id,
+                                warrantyTypeId: opt?.id || "",
                               });
                             }}
                           />
@@ -1405,11 +1401,7 @@ export function CatalogFormDrawer({
                                 ? "pl-7"
                                 : "pr-7"
                             }
-                            value={
-                              formData.referralRewardValue !== undefined
-                                ? formData.referralRewardValue
-                                : ""
-                            }
+                            value={formData.referralRewardValue ?? ""}
                             onChange={(e) =>
                               setFormData({
                                 ...formData,

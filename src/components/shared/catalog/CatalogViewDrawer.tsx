@@ -80,7 +80,7 @@ export interface CatalogViewItem {
   updatedDate?: number | string;
   created_at?: string;
   updated_at?: string;
-  meta?: Record<string, unknown>;
+  meta?: Record<string, string | number | boolean | null>;
 }
 
 export interface CatalogViewDrawerProps {
@@ -137,10 +137,10 @@ export function CatalogViewDrawer({
   const rawSpecs = item.specs;
   let specEntries: Array<[string, string]> = [];
   if (Array.isArray(rawSpecs)) {
-    specEntries = rawSpecs.map((s: unknown) => {
+    specEntries = rawSpecs.map((s: [string, string] | Record<string, string>) => {
       if (Array.isArray(s)) return [String(s[0] ?? ""), String(s[1] ?? "")];
       if (s && typeof s === "object") {
-        const sObj = s as Record<string, unknown>;
+        const sObj = s as Record<string, string>;
         return [
           String(sObj.key || sObj.label || sObj.name || "Spec"),
           String(sObj.value ?? sObj.val ?? ""),
@@ -159,8 +159,8 @@ export function CatalogViewDrawer({
     item.meta?.spareParts;
   let spareEntries: Array<{ name: string; qty: number; warranty: number }> = [];
   if (Array.isArray(rawSpares)) {
-    spareEntries = (rawSpares as unknown[])
-      .map((sp: unknown) => {
+    spareEntries = (rawSpares as Array<[string, number, number] | Record<string, string | number>>)
+      .map((sp: [string, number, number] | Record<string, string | number>) => {
         if (Array.isArray(sp)) {
           return {
             name: String(sp[0] ?? ""),
@@ -169,7 +169,7 @@ export function CatalogViewDrawer({
           };
         }
         if (sp && typeof sp === "object") {
-          const spObj = sp as Record<string, unknown>;
+          const spObj = sp as Record<string, string | number>;
           return {
             name: String(spObj.name || spObj.sparePartName || spObj.label || spObj.code || ""),
             qty: Number(spObj.quantity || spObj.qty || 1),
@@ -221,6 +221,7 @@ export function CatalogViewDrawer({
                     }
                     name={item.name}
                     large
+                    className="h-full w-full border-0 rounded-none bg-transparent"
                   />
                 )}
               </div>
@@ -246,14 +247,8 @@ export function CatalogViewDrawer({
                   {item.name}
                 </h2>
                 {(() => {
-                  const stockNum =
-                    item.stock !== undefined && item.stock !== null
-                      ? Number(item.stock)
-                      : 0;
-                  const reorderNum =
-                    item.reorder !== undefined && item.reorder !== null
-                      ? Number(item.reorder)
-                      : 5;
+                  const stockNum = Number(item.stock || 0);
+                  const reorderNum = Number(item.reorder || 5);
                   const isOutOfStock = stockNum === 0;
                   const isLowStock = stockNum < reorderNum;
 
@@ -286,9 +281,7 @@ export function CatalogViewDrawer({
                 <span className="font-semibold text-foreground/90">{displayCode}</span>
                 {item.sku && item.sku !== displayCode && item.sku !== "—" ? ` · SKU: ${item.sku}` : ""}
                 {item.brand && item.brand !== "—" ? ` · Brand: ${item.brand}` : ""}
-                {item.order !== undefined && type === "pricing"
-                  ? ` · Order ${item.order}`
-                  : ""}
+                {type === "pricing" && item.order ? ` · Order ${item.order}` : ""}
               </div>
               {item.description && (
                 <p className="mt-1.5 text-sm text-muted-foreground">
@@ -452,10 +445,7 @@ export function CatalogViewDrawer({
                         ["Cost Price", formatMoney(item.cost)],
                         [
                           "Estimated Margin",
-                          item.price !== undefined &&
-                          item.cost !== undefined &&
-                          !isNaN(Number(item.price)) &&
-                          !isNaN(Number(item.cost))
+                          Number(item.price || 0) > 0 && Number(item.cost || 0) > 0
                             ? formatMoney(Number(item.price) - Number(item.cost))
                             : "—",
                         ],
@@ -612,7 +602,7 @@ export function CatalogViewDrawer({
                   <MetaTile
                     label="Reorder Lvl"
                     value={
-                      item.reorder !== undefined && item.reorder !== null && item.reorder !== ""
+                      Number(item.reorder || 0) > 0
                         ? `${item.reorder} ${item.uom || ""}`.trim()
                         : "—"
                     }
@@ -632,9 +622,7 @@ export function CatalogViewDrawer({
                       <span>
                         {Number(item.stock || 0) <= 0 ? (
                           <Badge variant="destructive" className="h-5 text-xs">Out of Stock</Badge>
-                        ) : item.reorder !== undefined &&
-                          item.reorder !== null &&
-                          item.reorder !== "" &&
+                        ) : Number(item.reorder || 0) > 0 &&
                           Number(item.stock || 0) <= Number(item.reorder) ? (
                           <Badge variant="outline" className="h-5 text-xs border-amber-500 text-amber-600 bg-amber-500/10">Low Stock</Badge>
                         ) : (
@@ -652,7 +640,7 @@ export function CatalogViewDrawer({
                         <span className="font-medium text-foreground">{item.renewalMonths} months ({item.renewalType || "Recurring"})</span>
                       </div>
                     ) : null}
-                    {item.cost !== undefined && item.cost !== null && !isNaN(Number(item.cost)) && (
+                    {Number(item.cost || 0) > 0 && (
                       <div className="flex items-center justify-between last:border-0 pb-1">
                         <span className="text-muted-foreground font-medium">Total Inventory Valuation</span>
                         <span className="font-bold tabular-nums text-foreground">{formatMoney(Number(item.stock || 0) * Number(item.cost))}</span>
@@ -756,13 +744,11 @@ export function CatalogViewDrawer({
                                   {field}:
                                 </span>
                                 <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
-                                  {diff?.old !== null &&
-                                    diff?.old !== undefined &&
-                                    diff?.old !== "" && (
-                                      <span className="line-through text-red-500 mr-2 break-words">
-                                        {String(diff.old)}
-                                      </span>
-                                    )}
+                                  {Boolean(diff?.old) && (
+                                    <span className="line-through text-red-500 mr-2 break-words">
+                                      {String(diff.old)}
+                                    </span>
+                                  )}
                                   <span className="text-emerald-600 font-semibold break-words">
                                     {String(diff?.new ?? diff)}
                                   </span>

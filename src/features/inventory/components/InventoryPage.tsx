@@ -124,13 +124,21 @@ export function InventoryPage() {
   const isTabLoading =
     activeTab === "products" ? productsLoading : activeTab === "spare" ? sparesLoading : pricingLoading;
 
+  // Master Options for dropdowns & UoM resolution
+  const { categories, brands, units } = useMasterOptions([
+    "product-categories",
+    "brands",
+    "units",
+  ]);
+
   const products = useMemo(() => {
     if (!productRows || productRows.length === 0) return [];
     return productRows.map((r) => {
       const m = r.meta || {};
-      const stock = m.stock !== undefined && m.stock !== null && m.stock !== "" ? Number(m.stock) : 0;
-      const reorder = m.reorder !== undefined && m.reorder !== null && m.reorder !== "" ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null && m.reorderLevel !== "" ? Number(m.reorderLevel) : 0);
-      const status = m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
+      const stock = Number(m.stock || 0);
+      const reorder = Number(m.reorder || m.reorderLevel || 0);
+      const computedStockStatus = stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock";
+      const status = stock === 0 ? "Out of Stock" : (m.status === "In Stock" || m.status === "Low Stock" || m.status === "Out of Stock") ? m.status : computedStockStatus;
       const code = formatCatalogCode("product", r.code || m.code, r.id);
       const { id: colorId, code: colorCode, name: colorName, hex: colorHex } = parseColorData(r.color || m.color, m);
 
@@ -139,24 +147,24 @@ export function InventoryPage() {
         code,
         name: r.name,
         brand: m.brand || m.brandName || "—",
-        brandId: m.brandId,
+        brandId: m.brandId || "",
         category: m.category || m.categoryName || "—",
-        categoryId: m.categoryId,
+        categoryId: m.categoryId || "",
         sku: m.sku || (r.code && !r.code.startsWith("PRD-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "—",
-        mrp: Number(m.mrp ?? 0),
-        price: Number(m.price ?? m.sellPrice ?? 0),
-        cost: Number(m.cost ?? 0),
+        mrp: Number(m.mrp || 0),
+        price: Number(m.price || m.sellPrice || 0),
+        cost: Number(m.cost || 0),
         tax: m.tax || "—",
-        taxId: m.taxId,
-        taxRate: m.taxRate !== undefined && m.taxRate !== null && m.taxRate !== "" ? Number(m.taxRate) : undefined,
-        uom: m.uom || m.unit || "—",
-        unitId: m.unitId,
+        taxId: m.taxId || "",
+        taxRate: Number(m.taxRate || 0),
+        uom: m.uom && m.uom !== "—" ? m.uom : m.unit && m.unit !== "—" ? m.unit : (units?.find((u) => u.id === m.unitId)?.name || "PCS"),
+        unitId: m.unitId || "",
         hsn: m.hsn || "",
         warranty: m.warranty || "",
-        warrantyId: m.warrantyId,
-        warrantyMonths: m.warrantyMonths !== undefined && m.warrantyMonths !== null && m.warrantyMonths !== "" ? Number(m.warrantyMonths) : 0,
+        warrantyId: m.warrantyId || "",
+        warrantyMonths: Number(m.warrantyMonths || 0),
         warrantyType: m.warrantyType || "—",
-        warrantyTypeId: m.warrantyTypeId,
+        warrantyTypeId: m.warrantyTypeId || "",
         stock,
         reorder,
         allowNegative: Boolean(m.negativeStockAllowed ?? m.allowNegative),
@@ -169,26 +177,27 @@ export function InventoryPage() {
         spares: m.spares || m.spareParts || [],
         description: r.description || m.description || "",
         referralRewardType: m.referralRewardType || "Fixed Amount",
-        referralRewardValue: Number(m.referralRewardValue ?? 0),
+        referralRewardValue: Number(m.referralRewardValue || 0),
         color: colorName || colorHex || "—",
         colorName: colorName || "—",
         colorHex: colorHex || (colorName.startsWith("#") ? colorName : ""),
-        colorId,
-        colorCode,
-        isDefault: r.isDefault,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
+        colorId: colorId || "",
+        colorCode: colorCode || "",
+        isDefault: Boolean(r.isDefault),
+        createdAt: r.createdAt || "",
+        updatedAt: r.updatedAt || "",
       };
     });
-  }, [productRows]);
+  }, [productRows, units]);
 
   const spareParts = useMemo(() => {
     if (!spareRows || spareRows.length === 0) return [];
     return spareRows.map((r) => {
       const m = r.meta || {};
-      const stock = m.stock !== undefined && m.stock !== null && m.stock !== "" ? Number(m.stock) : 0;
-      const reorder = m.reorder !== undefined && m.reorder !== null && m.reorder !== "" ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null && m.reorderLevel !== "" ? Number(m.reorderLevel) : 0);
-      const status = r.status || m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
+      const stock = Number(m.stock || 0);
+      const reorder = Number(m.reorder || m.reorderLevel || 0);
+      const computedStockStatus = stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock";
+      const status = stock === 0 ? "Out of Stock" : (m.status === "In Stock" || m.status === "Low Stock" || m.status === "Out of Stock") ? m.status : computedStockStatus;
       const code = formatCatalogCode("spare", r.code || m.code, r.id);
 
       const { id: colorId, code: colorCode, name: colorName, hex: colorHex } = parseColorData(r.color || m.color, m);
@@ -198,27 +207,27 @@ export function InventoryPage() {
         code,
         name: r.name,
         parentProduct: m.parentProduct || m.productName || m.compatibleProduct || "—",
-        productId: m.productId,
+        productId: m.productId || "",
         sku: m.sku || (r.code && !r.code.startsWith("SPR-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "—",
-        price: Number(m.price ?? m.sellPrice ?? m.sell ?? 0),
-        cost: Number(m.cost ?? 0),
-        mrp: Number(m.mrp ?? 0),
+        price: Number(m.price || m.sellPrice || m.sell || 0),
+        cost: Number(m.cost || 0),
+        mrp: Number(m.mrp || 0),
         stock,
         reorder,
         allowNegative: Boolean(m.negativeStockAllowed ?? m.allowNegative),
         negativeStockAllowed: Boolean(m.negativeStockAllowed ?? m.allowNegative),
         barcode: m.barcode || "",
         barcodeOption: m.barcodeOption || "auto",
-        uom: m.uom || m.unit || "—",
-        unitId: m.unitId,
+        uom: m.uom && m.uom !== "—" ? m.uom : m.unit && m.unit !== "—" ? m.unit : (units?.find((u) => u.id === m.unitId)?.name || "PCS"),
+        unitId: m.unitId || "",
         tax: m.tax || "—",
-        taxId: m.taxId,
-        taxRate: m.taxRate !== undefined && m.taxRate !== null && m.taxRate !== "" ? Number(m.taxRate) : undefined,
+        taxId: m.taxId || "",
+        taxRate: Number(m.taxRate || 0),
         hsn: m.hsn || "",
         category: m.category || m.categoryName || "—",
-        categoryId: m.categoryId,
+        categoryId: m.categoryId || "",
         brand: m.brand || m.brandName || "—",
-        brandId: m.brandId,
+        brandId: m.brandId || "",
         image: m.image || r.images?.[0] || "",
         description: r.description || m.description || "",
         specs: m.specs || [],
@@ -228,21 +237,21 @@ export function InventoryPage() {
         color: colorName || colorHex || "—",
         colorName: colorName || "—",
         colorHex: colorHex || (colorName.startsWith("#") ? colorName : ""),
-        colorId,
-        colorCode,
-        isDefault: r.isDefault,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
+        colorId: colorId || "",
+        colorCode: colorCode || "",
+        isDefault: Boolean(r.isDefault),
+        createdAt: r.createdAt || "",
+        updatedAt: r.updatedAt || "",
       };
     });
-  }, [spareRows]);
+  }, [spareRows, units]);
 
   const pricingList = useMemo(() => {
     if (!pricingRows || pricingRows.length === 0) return [];
     return pricingRows.map((r) => {
       const m = r.meta || {};
       const code = formatCatalogCode("pricing", r.code || m.code, r.id);
-      const effectivePrice = Number(m.price ?? m.labor ?? 0);
+      const effectivePrice = Number(m.price || m.labor || 0);
       return {
         id: r.id,
         code,
@@ -250,25 +259,19 @@ export function InventoryPage() {
         category: m.category || "General",
         labor: effectivePrice,
         price: effectivePrice,
-        visit: Number(m.visit ?? 0),
-        gst: Number(m.gst ?? m.taxRate ?? 18),
+        visit: Number(m.visit || 0),
+        gst: Number(m.gst || m.taxRate || 18),
         color: r.color || m.color || "#3B82F6",
         description: r.description || m.description || "",
         status: r.status || "Active",
-        order: r.order ?? 10,
-        displayOrder: r.order ?? 10,
-        isDefault: r.isDefault,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
+        order: Number(r.order || 10),
+        displayOrder: Number(r.order || 10),
+        isDefault: Boolean(r.isDefault),
+        createdAt: r.createdAt || "",
+        updatedAt: r.updatedAt || "",
       };
     });
   }, [pricingRows]);
-
-  // Dynamic Filter Options
-  const { categories, brands } = useMasterOptions([
-    "product-categories",
-    "brands",
-  ]);
 
   const categoryOptions = useMemo(() => {
     const list = categories && categories.length > 0 ? categories.map((c) => c.name) : [];
@@ -306,6 +309,7 @@ export function InventoryPage() {
 
   const [productView, setProductView] = useState<"table" | "card">("table");
   const [spareView, setSpareView] = useState<"table" | "card">("table");
+  const [pricingView, setPricingView] = useState<"table" | "card">("table");
   
   const [productQuery, setProductQuery] = useState("");
   const [spareQuery, setSpareQuery] = useState("");
@@ -367,13 +371,7 @@ export function InventoryPage() {
       result = result.filter((s) => s.brand === selectedBrand);
     }
     if (selectedStatus !== "All") {
-      result = result.filter((s) => {
-        if (selectedStatus === "Active" || selectedStatus === "Inactive") {
-          return s.status === selectedStatus;
-        }
-        const status = s.stock === 0 ? "Out of Stock" : s.stock < s.reorder ? "Low Stock" : "In Stock";
-        return status === selectedStatus;
-      });
+      result = result.filter((s) => s.status === selectedStatus);
     }
     return result;
   }, [spareParts, spareQuery, selectedCategory, selectedBrand, selectedStatus]);
@@ -416,7 +414,7 @@ export function InventoryPage() {
       },
       {
         key: "name",
-        header: "Product",
+        header: "Spare Part",
         cell: (r) => (
           <div className="flex items-center gap-2.5">
             <ProductThumb color={r.color} name={r.name} image={r.image} />
@@ -438,6 +436,27 @@ export function InventoryPage() {
         cell: (r) => <span className="font-medium text-foreground">{r.brand || "—"}</span>,
       },
       {
+        key: "stock",
+        header: "Stock",
+        align: "right",
+        cell: (r) => (
+          <div className="text-right tabular-nums">
+            <span
+              className={cn(
+                "font-semibold",
+                Number(r.stock) === 0 || r.status === "Out of Stock"
+                  ? "text-destructive"
+                  : Number(r.stock) <= Number(r.reorder) || r.status === "Low Stock"
+                  ? "text-warning"
+                  : "text-foreground"
+              )}
+            >
+              {r.stock ?? "—"} {r.uom && r.uom !== "—" ? r.uom : ""}
+            </span>
+          </div>
+        ),
+      },
+      {
         key: "price",
         header: "MRP / Sell",
         align: "right",
@@ -455,25 +474,9 @@ export function InventoryPage() {
         ),
       },
       {
-        key: "stock",
-        header: "Stock",
-        align: "right",
-        cell: (r) => (
-          <div className="text-right tabular-nums">
-            <span className={cn("font-medium", Number(r.stock) <= Number(r.reorder) ? "text-warning" : "text-foreground")}>
-              {r.stock ?? "—"}
-            </span>
-          </div>
-        ),
-      },
-      {
         key: "status",
         header: "Status",
-        cell: (r) => (
-          <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>
-            {r.status || "Active"}
-          </StatusBadge>
-        ),
+        cell: (r) => <StatusBadge tone={stockTone(r.status)}>{r.status}</StatusBadge>,
       },
     ],
     []
@@ -483,69 +486,61 @@ export function InventoryPage() {
   const handleSaveItem = async (type: "product" | "spare" | "pricing", updated: CatalogFormData) => {
     if (type === "product") {
       let newStatus = "In Stock";
-      const stockVal = updated.stock !== "" && updated.stock !== undefined ? Number(updated.stock) : 0;
-      const reorderVal =
-        updated.reorder !== "" && updated.reorder !== undefined
-          ? Number(updated.reorder)
-          : updated.reorderLevel !== "" && updated.reorderLevel !== undefined
-          ? Number(updated.reorderLevel)
-          : undefined;
+      const stockVal = Number(updated.stock || 0);
+      const reorderVal = Number(updated.reorder || updated.reorderLevel || 0);
 
       if (stockVal === 0) {
         newStatus = "Out of Stock";
-      } else if (reorderVal !== undefined && stockVal < reorderVal) {
+      } else if (reorderVal > 0 && stockVal < reorderVal) {
         newStatus = "Low Stock";
       }
 
       const rowPayload: Partial<MasterRow> = {
         name: updated.name,
-        code: updated.sku || updated.code || updated.id,
-        description: updated.description,
+        code: updated.sku || updated.code || updated.id || "",
+        description: updated.description || "",
         status: updated.status === "Inactive" ? "Inactive" : "Active",
-        color: updated.colorHex || updated.color,
+        color: updated.colorHex || updated.color || "",
         meta: {
           ...updated,
           status: newStatus,
-          color: updated.color,
-          colorName: updated.colorName || updated.color,
-          colorHex: updated.colorHex,
-          colorId: updated.colorId,
-          colorCode: updated.colorCode,
-          sku: updated.sku,
-          brandId: updated.brandId,
-          brand: updated.brand,
-          categoryId: updated.categoryId,
-          category: updated.category,
-          mrp: updated.mrp !== "" && updated.mrp !== undefined ? Number(updated.mrp) : 0,
-          price: updated.price !== "" && updated.price !== undefined ? Number(updated.price) : 0,
-          sellPrice: updated.price !== "" && updated.price !== undefined ? Number(updated.price) : 0,
-          cost: updated.cost !== "" && updated.cost !== undefined ? Number(updated.cost) : 0,
-          taxId: updated.taxId,
-          tax: updated.tax,
-          taxRate: updated.taxRate !== "" && updated.taxRate !== undefined ? Number(updated.taxRate) : undefined,
-          unitId: updated.unitId,
-          uom: updated.uom,
-          hsn: updated.hsn,
-          warranty: updated.warranty,
-          warrantyId: updated.warrantyId,
-          warrantyMonths:
-            updated.warrantyMonths !== "" && updated.warrantyMonths !== undefined
-              ? Number(updated.warrantyMonths)
-              : undefined,
-          warrantyTypeId: updated.warrantyTypeId,
-          warrantyType: updated.warrantyType,
+          color: updated.color || "",
+          colorName: updated.colorName || updated.color || "",
+          colorHex: updated.colorHex || "",
+          colorId: updated.colorId || "",
+          colorCode: updated.colorCode || "",
+          sku: updated.sku || "",
+          brandId: updated.brandId || "",
+          brand: updated.brand || "",
+          categoryId: updated.categoryId || "",
+          category: updated.category || "",
+          mrp: Number(updated.mrp || 0),
+          price: Number(updated.price || 0),
+          sellPrice: Number(updated.price || 0),
+          cost: Number(updated.cost || 0),
+          taxId: updated.taxId || "",
+          tax: updated.tax || "",
+          taxRate: Number(updated.taxRate || 0),
+          unitId: updated.unitId || "",
+          uom: updated.uom || "",
+          hsn: updated.hsn || "",
+          warranty: updated.warranty || "",
+          warrantyId: updated.warrantyId || "",
+          warrantyMonths: Number(updated.warrantyMonths || 0),
+          warrantyTypeId: updated.warrantyTypeId || "",
+          warrantyType: updated.warrantyType || "",
           stock: stockVal,
           reorderLevel: reorderVal,
           reorder: reorderVal,
           allowNegative: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
           negativeStockAllowed: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
-          barcode: updated.barcode,
-          barcodeOption: updated.barcodeOption,
-          specs: updated.specs,
-          spares: updated.spares,
-          image: updated.image,
-          referralRewardType: updated.referralRewardType,
-          referralRewardValue: updated.referralRewardValue !== "" && updated.referralRewardValue !== undefined ? Number(updated.referralRewardValue) : 0,
+          barcode: updated.barcode || "",
+          barcodeOption: updated.barcodeOption || "auto",
+          specs: updated.specs || [],
+          spares: updated.spares || [],
+          image: updated.image || "",
+          referralRewardType: updated.referralRewardType || "",
+          referralRewardValue: Number(updated.referralRewardValue || 0),
         },
       };
 
@@ -556,69 +551,59 @@ export function InventoryPage() {
       }
     } else if (type === "spare") {
       let newStatus = "In Stock";
-      if (Number(updated.stock) === 0) {
+      const stockVal = Number(updated.stock || 0);
+      const reorderVal = Number(updated.reorder || updated.reorderLevel || 0);
+
+      if (stockVal === 0) {
         newStatus = "Out of Stock";
-      } else if (Number(updated.stock) < Number(updated.reorder)) {
+      } else if (reorderVal > 0 && stockVal < reorderVal) {
         newStatus = "Low Stock";
       }
 
       const rowPayload: Partial<MasterRow> = {
         name: updated.name,
-        code: updated.sku || updated.code || updated.id,
-        description: updated.description,
+        code: updated.sku || updated.code || updated.id || "",
+        description: updated.description || "",
         status: updated.status === "Inactive" ? "Inactive" : "Active",
-        color: updated.colorHex || updated.color,
+        color: updated.colorHex || updated.color || "",
         meta: {
           ...updated,
           status: newStatus,
-          color: updated.color,
-          colorName: updated.colorName || updated.color,
-          colorHex: updated.colorHex,
-          colorId: updated.colorId,
-          colorCode: updated.colorCode,
-          sku: updated.sku,
-          brandId: updated.brandId,
-          brand: updated.brand,
-          categoryId: updated.categoryId,
-          category: updated.category,
-          categoryName: updated.category,
-          parentProduct: updated.parentProduct,
-          productName: updated.parentProduct,
-          productId: updated.productId,
-          mrp: updated.mrp !== "" && updated.mrp !== undefined ? Number(updated.mrp) : 0,
-          price: updated.price !== "" && updated.price !== undefined ? Number(updated.price) : 0,
-          sellPrice: updated.price !== "" && updated.price !== undefined ? Number(updated.price) : 0,
-          cost: updated.cost !== "" && updated.cost !== undefined ? Number(updated.cost) : 0,
-          taxId: updated.taxId,
-          tax: updated.tax,
-          taxRate: updated.taxRate !== "" && updated.taxRate !== undefined ? Number(updated.taxRate) : undefined,
-          unitId: updated.unitId,
-          uom: updated.uom,
-          hsn: updated.hsn,
-          stock: updated.stock !== "" && updated.stock !== undefined ? Number(updated.stock) : 0,
-          reorderLevel:
-            updated.reorder !== "" && updated.reorder !== undefined && updated.reorder !== null
-              ? Number(updated.reorder)
-              : updated.reorderLevel !== "" && updated.reorderLevel !== undefined && updated.reorderLevel !== null
-              ? Number(updated.reorderLevel)
-              : 0,
-          reorder:
-            updated.reorder !== "" && updated.reorder !== undefined && updated.reorder !== null
-              ? Number(updated.reorder)
-              : updated.reorderLevel !== "" && updated.reorderLevel !== undefined && updated.reorderLevel !== null
-              ? Number(updated.reorderLevel)
-              : 0,
+          color: updated.color || "",
+          colorName: updated.colorName || updated.color || "",
+          colorHex: updated.colorHex || "",
+          colorId: updated.colorId || "",
+          colorCode: updated.colorCode || "",
+          sku: updated.sku || "",
+          brandId: updated.brandId || "",
+          brand: updated.brand || "",
+          categoryId: updated.categoryId || "",
+          category: updated.category || "",
+          categoryName: updated.category || "",
+          parentProduct: updated.parentProduct || "",
+          productName: updated.parentProduct || "",
+          productId: updated.productId || "",
+          mrp: Number(updated.mrp || 0),
+          price: Number(updated.price || 0),
+          sellPrice: Number(updated.price || 0),
+          cost: Number(updated.cost || 0),
+          taxId: updated.taxId || "",
+          tax: updated.tax || "",
+          taxRate: Number(updated.taxRate || 0),
+          unitId: updated.unitId || "",
+          uom: updated.uom || "",
+          hsn: updated.hsn || "",
+          stock: stockVal,
+          reorderLevel: reorderVal,
+          reorder: reorderVal,
           allowNegative: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
           negativeStockAllowed: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
-          barcode: updated.barcode,
-          barcodeOption: updated.barcodeOption,
-          specs: updated.specs,
-          image: updated.image,
-          renewalMonths:
-            updated.renewalMonths !== "" && updated.renewalMonths !== undefined && updated.renewalMonths !== null
-              ? Number(updated.renewalMonths)
-              : undefined,
-          renewalType: updated.renewalType || undefined,
+          barcode: updated.barcode || "",
+          barcodeOption: updated.barcodeOption || "auto",
+          specs: updated.specs || [],
+          image: updated.image || "",
+          renewalMonths: Number(updated.renewalMonths || 0),
+          renewalType: updated.renewalType || "",
         },
       };
 
@@ -628,23 +613,13 @@ export function InventoryPage() {
         await createSpare(rowPayload);
       }
     } else if (type === "pricing") {
-      const displayOrder =
-        updated.order !== undefined && updated.order !== null && updated.order !== ""
-          ? Number(updated.order)
-          : updated.displayOrder !== undefined && updated.displayOrder !== null && updated.displayOrder !== ""
-          ? Number(updated.displayOrder)
-          : 10;
-      const effectivePrice =
-        updated.price !== undefined && updated.price !== null && updated.price !== ""
-          ? Number(updated.price)
-          : updated.labor !== undefined && updated.labor !== null && updated.labor !== ""
-          ? Number(updated.labor)
-          : 0;
+      const displayOrder = Number(updated.order || updated.displayOrder || 10);
+      const effectivePrice = Number(updated.price || updated.labor || 0);
 
       const rowPayload: Partial<MasterRow> = {
         name: updated.name,
-        code: updated.code || updated.id,
-        description: updated.description,
+        code: updated.code || updated.id || "",
+        description: updated.description || "",
         order: displayOrder,
         status: updated.status === "Inactive" ? "Inactive" : "Active",
         color: updated.color || "#3B82F6",
@@ -652,10 +627,10 @@ export function InventoryPage() {
           ...updated,
           order: displayOrder,
           displayOrder,
-          category: updated.category,
+          category: updated.category || "General",
           labor: effectivePrice,
-          visit: updated.visit !== "" && updated.visit !== undefined ? Number(updated.visit) : 0,
-          gst: updated.gst !== "" && updated.gst !== undefined ? Number(updated.gst) : 18,
+          visit: Number(updated.visit || 0),
+          gst: Number(updated.gst || 18),
           price: effectivePrice,
         },
       };
@@ -679,43 +654,43 @@ export function InventoryPage() {
     if (type === "product") {
       const prod = item as CatalogProductItem;
       const duplicatedName = `${prod.name} (Copy)`;
-      const duplicatedSku = prod.sku ? `${prod.sku}-copy` : undefined;
+      const duplicatedSku = prod.sku && prod.sku !== "—" ? `${prod.sku}-copy` : "";
       await createProduct({
         name: duplicatedName,
         code: duplicatedSku,
-        description: prod.description,
+        description: prod.description || "",
         status: prod.status === "Inactive" ? "Inactive" : "Active",
-        color: prod.colorHex || prod.color,
+        color: prod.colorHex || prod.color || "",
         meta: {
           ...prod,
           name: duplicatedName,
           sku: duplicatedSku,
-          color: prod.color,
-          colorName: prod.colorName || prod.color,
-          colorHex: prod.colorHex,
-          colorId: prod.colorId,
-          colorCode: prod.colorCode,
+          color: prod.color || "",
+          colorName: prod.colorName || prod.color || "",
+          colorHex: prod.colorHex || "",
+          colorId: prod.colorId || "",
+          colorCode: prod.colorCode || "",
         },
       });
     } else if (type === "spare") {
       const spare = item as CatalogSpareItem;
       const duplicatedName = `${spare.name} (Copy)`;
-      const duplicatedSku = spare.sku ? `${spare.sku}-copy` : undefined;
+      const duplicatedSku = spare.sku && spare.sku !== "—" ? `${spare.sku}-copy` : "";
       await createSpare({
         name: duplicatedName,
         code: duplicatedSku,
-        description: spare.description,
+        description: spare.description || "",
         status: spare.status === "Inactive" ? "Inactive" : "Active",
-        color: spare.colorHex || spare.color,
+        color: spare.colorHex || spare.color || "",
         meta: {
           ...spare,
           name: duplicatedName,
           sku: duplicatedSku,
-          color: spare.color,
-          colorName: spare.colorName || spare.color,
-          colorHex: spare.colorHex,
-          colorId: spare.colorId,
-          colorCode: spare.colorCode,
+          color: spare.color || "",
+          colorName: spare.colorName || spare.color || "",
+          colorHex: spare.colorHex || "",
+          colorId: spare.colorId || "",
+          colorCode: spare.colorCode || "",
         },
       });
     } else if (type === "pricing") {
@@ -723,9 +698,9 @@ export function InventoryPage() {
       const duplicatedName = `${pricing.name} (Copy)`;
       await createPricing({
         name: duplicatedName,
-        description: pricing.description,
+        description: pricing.description || "",
         status: pricing.status === "Inactive" ? "Inactive" : "Active",
-        color: pricing.color,
+        color: pricing.color || "#3B82F6",
         meta: {
           ...pricing,
           name: duplicatedName,
@@ -968,33 +943,45 @@ export function InventoryPage() {
                     header: "Product",
                     cell: (r) => (
                       <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md border bg-muted">
-                          <ProductThumb color={r.color} name={r.name} image={r.image} />
-                        </div>
+                        <ProductThumb color={r.color} name={r.name} image={r.image} className="h-10 w-10" />
                         <div>
                           <div className="flex items-center gap-1.5 font-semibold text-foreground group-hover:text-primary transition-colors">
                             <span>{r.name}</span>
                             {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
                           </div>
-                          <div className="text-xs text-muted-foreground font-mono">
-                            {r.sku && r.sku !== "—" ? `SKU: ${r.sku}` : ""}
-                            {r.brand && r.brand !== "—" ? `${r.sku && r.sku !== "—" ? " · " : ""}${r.brand}` : ""}
-                          </div>
+                          {r.sku && r.sku !== "—" && (
+                            <div className="text-xs text-muted-foreground font-mono">{r.sku}</div>
+                          )}
                         </div>
                       </div>
                     ),
                   },
                   {
-                    key: "category",
-                    header: "Category",
-                    cell: (r) => <StatusBadge tone="muted">{r.category}</StatusBadge>,
+                    key: "brand",
+                    header: "Brand",
+                    cell: (r) => <span className="font-medium text-foreground">{r.brand || "—"}</span>,
                   },
                   {
                     key: "stock",
                     header: "Stock",
                     align: "right",
                     sortable: true,
-                    cell: (r) => <span className="font-semibold">{r.stock} {r.uom}</span>,
+                    cell: (r) => (
+                      <div className="text-right tabular-nums">
+                        <span
+                          className={cn(
+                            "font-semibold",
+                            Number(r.stock) === 0 || r.status === "Out of Stock"
+                              ? "text-destructive"
+                              : Number(r.stock) <= Number(r.reorder) || r.status === "Low Stock"
+                              ? "text-warning"
+                              : "text-foreground"
+                          )}
+                        >
+                          {r.stock} {r.uom && r.uom !== "—" ? r.uom : ""}
+                        </span>
+                      </div>
+                    ),
                   },
                   {
                     key: "price",
@@ -1003,11 +990,11 @@ export function InventoryPage() {
                     cell: (r) => (
                       <div className="text-right">
                         <div className="font-bold text-primary">
-                          {r.price !== undefined && r.price !== null && r.price > 0
+                          {r.price > 0
                             ? `₹${Number(r.price).toLocaleString("en-IN")}`
                             : "—"}
                         </div>
-                        {r.mrp !== undefined && r.mrp !== null && r.mrp > 0 && r.mrp !== r.price ? (
+                        {r.mrp > 0 && r.mrp !== r.price ? (
                           <div className="text-xs text-muted-foreground line-through">
                             ₹{Number(r.mrp).toLocaleString("en-IN")}
                           </div>
@@ -1041,11 +1028,15 @@ export function InventoryPage() {
                     onClick={() => { setViewType("product"); setViewItem(p); setViewOpen(true); }}
                   >
                     <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                      <img 
-                        src={p.image} 
-                        alt={p.name} 
-                        className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-                      />
+                      {p.image ? (
+                        <img 
+                          src={p.image} 
+                          alt={p.name} 
+                          className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <ProductThumb name={p.name} large className="h-full w-full rounded-none border-0" />
+                      )}
                       <div className="absolute top-2 right-2">
                         <StatusBadge tone={stockTone(p.status)}>{p.status}</StatusBadge>
                       </div>
@@ -1185,7 +1176,7 @@ export function InventoryPage() {
                 columns={spareColumns}
                 defaultPageSize={25}
                 hideCheckbox={true}
-                showSlNo={false}
+                showSlNo={true}
                 onRowClick={(s) => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
                 onView={(s) => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
                 empty={
@@ -1222,10 +1213,10 @@ export function InventoryPage() {
                       onClick={() => { setViewType("spare"); setViewItem(s); setViewOpen(true); }}
                     >
                       <div className="relative h-32 overflow-hidden bg-gradient-to-br from-muted to-muted/40">
-                        <ProductThumb color={s.colorHex || s.color} name={s.name} image={s.image} large />
+                        <ProductThumb color={s.colorHex || s.color} name={s.name} image={s.image} large className="h-full w-full border-0 rounded-none bg-transparent" />
                         <div className="absolute right-2 top-2">
-                          <StatusBadge tone={s.status === "Active" ? "success" : "muted"}>
-                            {s.status || "Active"}
+                          <StatusBadge tone={stockTone(s.status)}>
+                            {s.status}
                           </StatusBadge>
                         </div>
                       </div>
@@ -1250,7 +1241,7 @@ export function InventoryPage() {
                         <div className="grid grid-cols-3 gap-2 text-xs">
                           <MetaTile label="Parent" value={s.parentProduct || s.brand || "—"} />
                           <MetaTile label="MRP / Sell" value={formatMoney(s.price)} tone="primary" />
-                          <MetaTile label="Stock" value={s.stock ?? "—"} tone={Number(s.stock) <= Number(s.reorder) ? "warning" : "muted"} />
+                          <MetaTile label="Stock" value={`${s.stock ?? "—"} ${s.uom && s.uom !== "—" ? s.uom : ""}`.trim()} tone={Number(s.stock) <= Number(s.reorder) ? "warning" : "muted"} />
                         </div>
                         <div className="flex items-center justify-between border-t pt-3" onClick={(e) => e.stopPropagation()}>
                           <div className="text-[11px] text-muted-foreground">Updated {s.updatedAt ? formatDisplayDate(s.updatedAt) : "Recently"}</div>
@@ -1287,37 +1278,64 @@ export function InventoryPage() {
           </TabsContent>
 
           <TabsContent value="pricing" className="mt-3 space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search services..."
-                value={serviceQuery}
-                onChange={(e) => setServiceQuery(e.target.value)}
-                className="pl-9 h-10 bg-background"
-              />
+            <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="relative w-full lg:max-w-xs shrink-0">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={serviceQuery}
+                    onChange={(e) => setServiceQuery(e.target.value)}
+                    placeholder="Search services by name, code..."
+                    className="h-10 rounded-full border-border/70 pl-9"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <div className="flex items-center gap-0.5 rounded-lg border bg-muted/45 p-0.5 shrink-0">
+                    <Button
+                      variant={pricingView === "table" ? "secondary" : "ghost"}
+                      size="icon"
+                      className="h-8 w-8 cursor-pointer p-0"
+                      onClick={() => setPricingView("table")}
+                    >
+                      <List className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant={pricingView === "card" ? "secondary" : "ghost"}
+                      size="icon"
+                      className="h-8 w-8 cursor-pointer p-0"
+                      onClick={() => setPricingView("card")}
+                    >
+                      <LayoutGrid className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <DataTable
-              rows={filteredServices}
-              onRowClick={(svc) => { setViewType("pricing"); setViewItem(svc); setViewOpen(true); }}
-              onView={(svc) => { setViewType("pricing"); setViewItem(svc); setViewOpen(true); }}
-              onEdit={(svc) => { setFormType("pricing"); setFormItem(svc); setFormOpen(true); }}
-              onDuplicate={(svc) => handleDuplicateItem("pricing", svc)}
-              onDelete={(svc) => deletePricing(svc.id, svc.name)}
-              hideCheckbox={true}
-              showSlNo={true}
-              empty={
-                pricingLoading ? (
-                  <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
-                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                    <span className="text-xs">Loading services...</span>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
-                    <Wrench className="h-8 w-8 text-muted-foreground/40" />
-                    <span className="text-xs font-medium">No services found</span>
-                  </div>
-                )
-              }
+
+            {pricingView === "table" ? (
+              <DataTable
+                rows={filteredServices}
+                onRowClick={(svc) => { setViewType("pricing"); setViewItem(svc); setViewOpen(true); }}
+                onView={(svc) => { setViewType("pricing"); setViewItem(svc); setViewOpen(true); }}
+                onEdit={(svc) => { setFormType("pricing"); setFormItem(svc); setFormOpen(true); }}
+                onDuplicate={(svc) => handleDuplicateItem("pricing", svc)}
+                onDelete={(svc) => deletePricing(svc.id, svc.name)}
+                hideCheckbox={true}
+                showSlNo={true}
+                empty={
+                  pricingLoading ? (
+                    <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
+                      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                      <span className="text-xs">Loading services...</span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
+                      <Wrench className="h-8 w-8 text-muted-foreground/40" />
+                      <span className="text-xs font-medium">No services found</span>
+                    </div>
+                  )
+                }
                 columns={[
                   {
                     key: "code",
@@ -1355,7 +1373,70 @@ export function InventoryPage() {
                     cell: (r) => <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>,
                   },
                 ]}
-            />
+              />
+            ) : pricingLoading && filteredServices.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2 rounded-xl border border-dashed bg-card">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <span className="text-xs font-medium">Loading services...</span>
+              </div>
+            ) : filteredServices.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2 rounded-xl border border-dashed bg-card">
+                <Wrench className="h-8 w-8 text-muted-foreground/40" />
+                <span className="text-xs font-medium">No services found</span>
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredServices.map((svc) => (
+                  <Card
+                    key={svc.id}
+                    className="group relative overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] transition hover:shadow-[var(--shadow-glow)] cursor-pointer bg-card flex flex-col justify-between"
+                    onClick={() => { setViewType("pricing"); setViewItem(svc); setViewOpen(true); }}
+                  >
+                    <div className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-white font-bold shadow-sm"
+                            style={{ backgroundColor: svc.color || "#3B82F6" }}
+                          >
+                            <Wrench className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <h3 className="font-bold text-sm leading-tight text-foreground truncate group-hover:text-primary transition-colors">
+                                {svc.name}
+                              </h3>
+                              {svc.isDefault && (
+                                <Star className="h-3.5 w-3.5 fill-warning text-warning shrink-0" />
+                              )}
+                            </div>
+                            <div className="text-xs text-muted-foreground font-mono mt-0.5">
+                              {svc.code}
+                            </div>
+                          </div>
+                        </div>
+                        <StatusBadge tone={svc.status === "Active" ? "success" : "muted"}>
+                          {svc.status || "Active"}
+                        </StatusBadge>
+                      </div>
+
+                      {svc.category && svc.category !== "—" && (
+                        <div className="text-xs text-muted-foreground">
+                          Category: <span className="font-medium text-foreground">{svc.category}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-2 border-t bg-muted/20 px-4 py-3 flex items-center justify-between">
+                      <div className="text-xs uppercase text-muted-foreground tracking-wider font-semibold">Service Price</div>
+                      <div className="text-base font-bold text-primary">
+                        ₹{Number(svc.labor ?? svc.price ?? 0).toLocaleString("en-IN")}
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </div>
