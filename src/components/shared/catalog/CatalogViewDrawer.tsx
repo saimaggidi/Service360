@@ -17,6 +17,7 @@ import {
 import { useMasterOptions } from "@/features/masters/hooks/useMasterOptions";
 import type { MasterAuditRecord, MasterColorRef } from "@/types/masters.types";
 import { cn } from "@/lib/utils";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import { ArrowLeft, Pencil, History, Wrench, RefreshCw, Loader2 } from "lucide-react";
 
 export interface CatalogViewItem {
@@ -68,13 +69,17 @@ export interface CatalogViewItem {
   image?: string;
   images?: string[];
   specs?: Array<[string, string]> | Array<{ key?: string; label?: string; value?: string }> | Record<string, string>;
-  spares?: Array<[string, number, number]>;
-  warehouses?: Array<unknown>;
+  spares?: Array<[string, number, number]> | Array<{ id?: string; name?: string; sparePartName?: string; label?: string; code?: string; quantity?: number; qty?: number; warrantyMonths?: number; warranty?: number }> | string[];
+  spareParts?: Array<[string, number, number]> | Array<{ id?: string; name?: string; sparePartName?: string; label?: string; code?: string; quantity?: number; qty?: number; warrantyMonths?: number; warranty?: number }> | string[];
   description?: string;
   order?: number;
   isDefault?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  createdDate?: number | string;
+  updatedDate?: number | string;
+  created_at?: string;
+  updated_at?: string;
   meta?: Record<string, unknown>;
 }
 
@@ -132,18 +137,48 @@ export function CatalogViewDrawer({
   const rawSpecs = item.specs;
   let specEntries: Array<[string, string]> = [];
   if (Array.isArray(rawSpecs)) {
-    specEntries = rawSpecs.map((s: any) => {
+    specEntries = rawSpecs.map((s: unknown) => {
       if (Array.isArray(s)) return [String(s[0] ?? ""), String(s[1] ?? "")];
       if (s && typeof s === "object") {
+        const sObj = s as Record<string, unknown>;
         return [
-          String(s.key || s.label || s.name || "Spec"),
-          String(s.value ?? s.val ?? ""),
+          String(sObj.key || sObj.label || sObj.name || "Spec"),
+          String(sObj.value ?? sObj.val ?? ""),
         ];
       }
-      return ["Spec", String(s)];
+      return ["Spec", String(s ?? "")];
     });
   } else if (rawSpecs && typeof rawSpecs === "object") {
     specEntries = Object.entries(rawSpecs).map(([k, v]) => [String(k), String(v)]);
+  }
+
+  const rawSpares =
+    item.spares ||
+    item.spareParts ||
+    item.meta?.spares ||
+    item.meta?.spareParts;
+  let spareEntries: Array<{ name: string; qty: number; warranty: number }> = [];
+  if (Array.isArray(rawSpares)) {
+    spareEntries = (rawSpares as unknown[])
+      .map((sp: unknown) => {
+        if (Array.isArray(sp)) {
+          return {
+            name: String(sp[0] ?? ""),
+            qty: Number(sp[1]) || 1,
+            warranty: Number(sp[2]) || 12,
+          };
+        }
+        if (sp && typeof sp === "object") {
+          const spObj = sp as Record<string, unknown>;
+          return {
+            name: String(spObj.name || spObj.sparePartName || spObj.label || spObj.code || ""),
+            qty: Number(spObj.quantity || spObj.qty || 1),
+            warranty: Number(spObj.warrantyMonths || spObj.warranty || 12),
+          };
+        }
+        return { name: String(sp ?? ""), qty: 1, warranty: 12 };
+      })
+      .filter((s) => s.name.trim() !== "");
   }
 
   return (
@@ -268,7 +303,9 @@ export function CatalogViewDrawer({
               <TabsTrigger value="details">Details</TabsTrigger>
               {isProductish && <TabsTrigger value="media">Media Gallery</TabsTrigger>}
               {isProductish && (
-                <TabsTrigger value="specs">Specifications</TabsTrigger>
+                <TabsTrigger value="specs">
+                  {type === "product" ? "Specs & Spares" : "Specifications"}
+                </TabsTrigger>
               )}
               {isProductish && (
                 <TabsTrigger value="inventory">Inventory Stock</TabsTrigger>
@@ -282,6 +319,27 @@ export function CatalogViewDrawer({
             <TabsContent value="details" className="mt-4">
               {(() => {
                 const colorInfo = resolveColorDisplay(item, colors);
+
+                const rawCreated =
+                  item.createdAt ||
+                  item.createdDate ||
+                  item.created_at ||
+                  item.meta?.createdDate ||
+                  item.meta?.createdAt;
+                const rawUpdated =
+                  item.updatedAt ||
+                  item.updatedDate ||
+                  item.updated_at ||
+                  item.meta?.updatedDate ||
+                  item.meta?.updatedAt ||
+                  rawCreated;
+
+                const createdDisplay = formatDisplayDateTime(rawCreated as string | number | null, "—");
+                const updatedDisplay = formatDisplayDateTime(
+                  rawUpdated as string | number | null,
+                  createdDisplay !== "—" ? createdDisplay : "—"
+                );
+
                 return (
                   <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
                     {type === "product" &&
@@ -320,9 +378,15 @@ export function CatalogViewDrawer({
                         [
                           "Warranty",
                           item.warrantyMonths
-                            ? `${item.warrantyMonths} months (${
-                                item.warrantyType || "Manufacturer"
-                              })`
+                            ? `${item.warrantyMonths} months${
+                                item.warrantyType ? ` (${item.warrantyType})` : ""
+                              }`
+                            : item.warranty || "—",
+                        ],
+                        [
+                          "Spare Parts",
+                          spareEntries.length > 0
+                            ? `${spareEntries.length} part${spareEntries.length > 1 ? "s" : ""} linked`
                             : "—",
                         ],
                         ["Stock", item.stock ?? "—"],
@@ -339,6 +403,8 @@ export function CatalogViewDrawer({
                             : formatMoney(item.referralRewardValue || 0),
                         ],
                         ["Status", item.status || "Active"],
+                        ["Created Date", createdDisplay],
+                        ["Last Updated Date", updatedDisplay],
                       ].map(([k, v], i) => (
                         <div
                           key={i}
@@ -411,6 +477,8 @@ export function CatalogViewDrawer({
                             : "—",
                         ],
                         ["Status", item.status || "Active"],
+                        ["Created Date", createdDisplay],
+                        ["Last Updated Date", updatedDisplay],
                       ].map(([k, v], i) => (
                         <div
                           key={i}
@@ -435,6 +503,8 @@ export function CatalogViewDrawer({
                           formatMoney(item.labor ?? item.price),
                         ],
                         ["Status", item.status || "Active"],
+                        ["Created Date", createdDisplay],
+                        ["Last Updated Date", updatedDisplay],
                         ["Description", item.description || "—"],
                       ].map(([k, v], i) => (
                         <div
@@ -461,29 +531,71 @@ export function CatalogViewDrawer({
               </TabsContent>
             )}
 
-            {/* ────────── SPECIFICATIONS TAB ────────── */}
+            {/* ────────── SPECIFICATIONS & SPARES TAB ────────── */}
             {isProductish && (
               <TabsContent value="specs" className="mt-4 space-y-4">
-                {specEntries.length > 0 ? (
-                  <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
-                    {specEntries.map(([k, v], i) => (
-                      <div
-                        key={i}
-                        className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm"
-                      >
-                        <span className="text-muted-foreground">
-                          {k || "Spec"}
-                        </span>
-                        <span className="font-medium text-foreground">
-                          {v || "—"}
-                        </span>
-                      </div>
-                    ))}
-                  </Card>
-                ) : (
-                  <Card className="p-8 text-center border-dashed border-border/70 text-muted-foreground text-xs">
-                    No specifications recorded for this item.
-                  </Card>
+                <div className="space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Technical Specifications
+                  </div>
+                  {specEntries.length > 0 ? (
+                    <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
+                      {specEntries.map(([k, v], i) => (
+                        <div
+                          key={i}
+                          className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm"
+                        >
+                          <span className="text-muted-foreground">
+                            {k || "Spec"}
+                          </span>
+                          <span className="font-medium text-foreground">
+                            {v || "—"}
+                          </span>
+                        </div>
+                      ))}
+                    </Card>
+                  ) : (
+                    <Card className="p-6 text-center border-dashed border-border/70 text-muted-foreground text-xs">
+                      No technical specifications recorded for this item.
+                    </Card>
+                  )}
+                </div>
+
+                {type === "product" && (
+                  <div className="space-y-2 mt-4">
+                    <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Compatible Spare Parts ({spareEntries.length})
+                    </div>
+                    {spareEntries.length > 0 ? (
+                      <Card className="divide-y border border-border/70 overflow-hidden shadow-sm">
+                        <div className="grid grid-cols-[2fr_1fr_1fr] gap-3 px-4 py-2.5 text-xs font-semibold text-muted-foreground bg-muted/30">
+                          <span>Spare Part</span>
+                          <span className="text-center">Quantity</span>
+                          <span className="text-right">Warranty</span>
+                        </div>
+                        {spareEntries.map((sp, i) => (
+                          <div
+                            key={i}
+                            className="grid grid-cols-[2fr_1fr_1fr] gap-3 px-4 py-3 text-sm items-center"
+                          >
+                            <span className="font-medium text-foreground">
+                              {sp.name}
+                            </span>
+                            <span className="text-center tabular-nums text-muted-foreground font-mono">
+                              {sp.qty}
+                            </span>
+                            <span className="text-right text-muted-foreground">
+                              {sp.warranty} months
+                            </span>
+                          </div>
+                        ))}
+                      </Card>
+                    ) : (
+                      <Card className="p-6 text-center border-dashed border-border/70 text-muted-foreground text-xs">
+                        No spare parts linked to this product.
+                      </Card>
+                    )}
+                  </div>
                 )}
               </TabsContent>
             )}
@@ -499,7 +611,11 @@ export function CatalogViewDrawer({
                   />
                   <MetaTile
                     label="Reorder Lvl"
-                    value={`${item.reorder ?? 5} ${item.uom || ""}`}
+                    value={
+                      item.reorder !== undefined && item.reorder !== null && item.reorder !== ""
+                        ? `${item.reorder} ${item.uom || ""}`.trim()
+                        : "—"
+                    }
                     tone="warning"
                   />
                   <MetaTile label="UoM" value={item.uom || "—"} />
@@ -516,7 +632,10 @@ export function CatalogViewDrawer({
                       <span>
                         {Number(item.stock || 0) <= 0 ? (
                           <Badge variant="destructive" className="h-5 text-xs">Out of Stock</Badge>
-                        ) : Number(item.stock || 0) <= Number(item.reorder ?? 5) ? (
+                        ) : item.reorder !== undefined &&
+                          item.reorder !== null &&
+                          item.reorder !== "" &&
+                          Number(item.stock || 0) <= Number(item.reorder) ? (
                           <Badge variant="outline" className="h-5 text-xs border-amber-500 text-amber-600 bg-amber-500/10">Low Stock</Badge>
                         ) : (
                           <Badge variant="outline" className="h-5 text-xs border-emerald-500 text-emerald-600 bg-emerald-500/10">In Stock</Badge>

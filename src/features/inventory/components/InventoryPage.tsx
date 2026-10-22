@@ -55,156 +55,26 @@ import {
   Star,
 } from "lucide-react";
 
-export interface WarehouseStockRef {
-  warehouseId?: string;
-  name?: string;
-  stock?: number;
-}
+import type {
+  CatalogProductItem,
+  CatalogSpareItem,
+  CatalogPricingItem,
+  CatalogItem,
+  CatalogFormData,
+} from "@/types/inventory.types";
 
-export interface CatalogProductItem {
-  id: string;
-  code: string;
-  name: string;
-  brand: string;
-  brandId?: string;
-  category: string;
-  categoryId?: string;
-  sku: string;
-  mrp: number;
-  price: number;
-  cost: number;
-  tax: string;
-  taxId?: string;
-  uom: string;
-  unitId?: string;
-  hsn: string;
-  warrantyMonths: number;
-  warrantyType: string;
-  warrantyTypeId?: string;
-  stock: number;
-  reorder: number;
-  status: string;
-  image: string;
-  specs: Array<[string, string]>;
-  spares: Array<[string, number, number]>;
-  description: string;
-  warehouses: Array<WarehouseStockRef | string>;
-  referralRewardType: string;
-  referralRewardValue: number;
-  color?: string;
-  colorName?: string;
-  colorHex?: string;
-  colorId?: string;
-  colorCode?: string;
-  isDefault?: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-}
+export type {
+  CatalogProductItem,
+  CatalogSpareItem,
+  CatalogPricingItem,
+  CatalogItem,
+  CatalogFormData,
+};
 
-export interface CatalogSpareItem {
-  id: string;
-  code: string;
-  name: string;
-  parentProduct: string;
-  productId?: string;
-  sku: string;
-  price: number;
-  cost: number;
-  mrp: number;
-  stock: number;
-  reorder: number;
-  uom: string;
-  unitId?: string;
-  tax: string;
-  taxId?: string;
-  hsn: string;
-  category: string;
-  categoryId?: string;
-  brand: string;
-  brandId?: string;
-  image: string;
-  description: string;
-  warehouses: Array<WarehouseStockRef | string>;
-  specs: Array<[string, string]>;
-  renewalMonths: string | number;
-  renewalType: string;
-  status: string;
-  color?: string;
-  colorName?: string;
-  colorHex?: string;
-  colorId?: string;
-  colorCode?: string;
-  isDefault?: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-}
 
-export interface CatalogPricingItem {
-  id: string;
-  code: string;
-  name: string;
-  category: string;
-  labor: number;
-  visit: number;
-  gst: number;
-  color: string;
-  description: string;
-  status: string;
-  order: number;
-  isDefault?: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-}
 
-export type CatalogItem = CatalogProductItem | CatalogSpareItem | CatalogPricingItem;
 
-export interface CatalogFormData {
-  id?: string;
-  name: string;
-  sku?: string;
-  code?: string;
-  description?: string;
-  status?: string;
-  color?: string;
-  colorName?: string;
-  colorHex?: string;
-  colorId?: string;
-  colorCode?: string;
-  brandId?: string;
-  brand?: string;
-  categoryId?: string;
-  category?: string;
-  mrp?: number | string;
-  price?: number | string;
-  sellPrice?: number | string;
-  cost?: number | string;
-  taxId?: string;
-  tax?: string;
-  unitId?: string;
-  uom?: string;
-  hsn?: string;
-  warrantyMonths?: number | string;
-  warrantyTypeId?: string;
-  warrantyType?: string;
-  stock?: number | string;
-  reorder?: number | string;
-  reorderLevel?: number | string;
-  specs?: Array<[string, string]>;
-  spares?: Array<[string, number, number]>;
-  image?: string;
-  images?: string[];
-  warehouses?: Array<WarehouseStockRef | string>;
-  referralRewardType?: string;
-  referralRewardValue?: number | string;
-  productId?: string;
-  parentProduct?: string;
-  renewalMonths?: string | number;
-  renewalType?: string;
-  labor?: number | string;
-  visit?: number | string;
-  gst?: number | string;
-  order?: number;
-}
+
 
 export function InventoryPage() {
   const [activeTab, setActiveTab] = useState("products");
@@ -258,8 +128,8 @@ export function InventoryPage() {
     if (!productRows || productRows.length === 0) return [];
     return productRows.map((r) => {
       const m = r.meta || {};
-      const stock = m.stock !== undefined && m.stock !== null ? Number(m.stock) : 0;
-      const reorder = m.reorder !== undefined && m.reorder !== null ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null ? Number(m.reorderLevel) : 5);
+      const stock = m.stock !== undefined && m.stock !== null && m.stock !== "" ? Number(m.stock) : 0;
+      const reorder = m.reorder !== undefined && m.reorder !== null && m.reorder !== "" ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null && m.reorderLevel !== "" ? Number(m.reorderLevel) : 0);
       const status = m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
       const code = formatCatalogCode("product", r.code || m.code, r.id);
       const { id: colorId, code: colorCode, name: colorName, hex: colorHex } = parseColorData(r.color || m.color, m);
@@ -270,28 +140,34 @@ export function InventoryPage() {
         name: r.name,
         brand: m.brand || m.brandName || "—",
         brandId: m.brandId,
-        category: m.category || m.categoryName || "Water Purifier",
+        category: m.category || m.categoryName || "—",
         categoryId: m.categoryId,
         sku: m.sku || (r.code && !r.code.startsWith("PRD-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "—",
         mrp: Number(m.mrp ?? 0),
         price: Number(m.price ?? m.sellPrice ?? 0),
         cost: Number(m.cost ?? 0),
-        tax: m.tax || "GST 18%",
+        tax: m.tax || "—",
         taxId: m.taxId,
-        uom: m.uom || m.unit || "PCS",
+        taxRate: m.taxRate !== undefined && m.taxRate !== null && m.taxRate !== "" ? Number(m.taxRate) : undefined,
+        uom: m.uom || m.unit || "—",
         unitId: m.unitId,
         hsn: m.hsn || "",
-        warrantyMonths: Number(m.warrantyMonths ?? 12),
-        warrantyType: m.warrantyType || "Manufacturer",
+        warranty: m.warranty || "",
+        warrantyId: m.warrantyId,
+        warrantyMonths: m.warrantyMonths !== undefined && m.warrantyMonths !== null && m.warrantyMonths !== "" ? Number(m.warrantyMonths) : 0,
+        warrantyType: m.warrantyType || "—",
         warrantyTypeId: m.warrantyTypeId,
         stock,
         reorder,
+        allowNegative: Boolean(m.negativeStockAllowed ?? m.allowNegative),
+        negativeStockAllowed: Boolean(m.negativeStockAllowed ?? m.allowNegative),
+        barcode: m.barcode || "",
+        barcodeOption: m.barcodeOption || "auto",
         status,
-        image: m.image || r.images?.[0] || "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80",
+        image: (typeof m.image === "string" ? m.image : "") || r.images?.[0] || "",
         specs: m.specs || [],
-        spares: m.spares || [],
+        spares: m.spares || m.spareParts || [],
         description: r.description || m.description || "",
-        warehouses: m.warehouses || [],
         referralRewardType: m.referralRewardType || "Fixed Amount",
         referralRewardValue: Number(m.referralRewardValue ?? 0),
         color: colorName || colorHex || "—",
@@ -310,8 +186,8 @@ export function InventoryPage() {
     if (!spareRows || spareRows.length === 0) return [];
     return spareRows.map((r) => {
       const m = r.meta || {};
-      const stock = m.stock !== undefined && m.stock !== null ? Number(m.stock) : 0;
-      const reorder = m.reorder !== undefined && m.reorder !== null ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null ? Number(m.reorderLevel) : 5);
+      const stock = m.stock !== undefined && m.stock !== null && m.stock !== "" ? Number(m.stock) : 0;
+      const reorder = m.reorder !== undefined && m.reorder !== null && m.reorder !== "" ? Number(m.reorder) : (m.reorderLevel !== undefined && m.reorderLevel !== null && m.reorderLevel !== "" ? Number(m.reorderLevel) : 0);
       const status = r.status || m.status || (stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock");
       const code = formatCatalogCode("spare", r.code || m.code, r.id);
 
@@ -329,18 +205,22 @@ export function InventoryPage() {
         mrp: Number(m.mrp ?? 0),
         stock,
         reorder,
-        uom: m.uom || m.unit || "PCS",
+        allowNegative: Boolean(m.negativeStockAllowed ?? m.allowNegative),
+        negativeStockAllowed: Boolean(m.negativeStockAllowed ?? m.allowNegative),
+        barcode: m.barcode || "",
+        barcodeOption: m.barcodeOption || "auto",
+        uom: m.uom || m.unit || "—",
         unitId: m.unitId,
-        tax: m.tax || "GST 18%",
+        tax: m.tax || "—",
         taxId: m.taxId,
+        taxRate: m.taxRate !== undefined && m.taxRate !== null && m.taxRate !== "" ? Number(m.taxRate) : undefined,
         hsn: m.hsn || "",
-        category: m.category || m.categoryName || "General",
+        category: m.category || m.categoryName || "—",
         categoryId: m.categoryId,
         brand: m.brand || m.brandName || "—",
         brandId: m.brandId,
         image: m.image || r.images?.[0] || "",
         description: r.description || m.description || "",
-        warehouses: m.warehouses || [],
         specs: m.specs || [],
         renewalMonths: m.renewalMonths || "",
         renewalType: m.renewalType || "",
@@ -362,18 +242,21 @@ export function InventoryPage() {
     return pricingRows.map((r) => {
       const m = r.meta || {};
       const code = formatCatalogCode("pricing", r.code || m.code, r.id);
+      const effectivePrice = Number(m.price ?? m.labor ?? 0);
       return {
         id: r.id,
         code,
         name: r.name,
         category: m.category || "General",
-        labor: Number(m.labor ?? m.price ?? 0),
+        labor: effectivePrice,
+        price: effectivePrice,
         visit: Number(m.visit ?? 0),
         gst: Number(m.gst ?? m.taxRate ?? 18),
         color: r.color || m.color || "#3B82F6",
         description: r.description || m.description || "",
         status: r.status || "Active",
         order: r.order ?? 10,
+        displayOrder: r.order ?? 10,
         isDefault: r.isDefault,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
@@ -600,9 +483,17 @@ export function InventoryPage() {
   const handleSaveItem = async (type: "product" | "spare" | "pricing", updated: CatalogFormData) => {
     if (type === "product") {
       let newStatus = "In Stock";
-      if (Number(updated.stock) === 0) {
+      const stockVal = updated.stock !== "" && updated.stock !== undefined ? Number(updated.stock) : 0;
+      const reorderVal =
+        updated.reorder !== "" && updated.reorder !== undefined
+          ? Number(updated.reorder)
+          : updated.reorderLevel !== "" && updated.reorderLevel !== undefined
+          ? Number(updated.reorderLevel)
+          : undefined;
+
+      if (stockVal === 0) {
         newStatus = "Out of Stock";
-      } else if (Number(updated.stock) < Number(updated.reorder)) {
+      } else if (reorderVal !== undefined && stockVal < reorderVal) {
         newStatus = "Low Stock";
       }
 
@@ -631,17 +522,27 @@ export function InventoryPage() {
           cost: updated.cost !== "" && updated.cost !== undefined ? Number(updated.cost) : 0,
           taxId: updated.taxId,
           tax: updated.tax,
+          taxRate: updated.taxRate !== "" && updated.taxRate !== undefined ? Number(updated.taxRate) : undefined,
           unitId: updated.unitId,
           uom: updated.uom,
           hsn: updated.hsn,
-          warrantyMonths: updated.warrantyMonths !== "" && updated.warrantyMonths !== undefined ? Number(updated.warrantyMonths) : 12,
+          warranty: updated.warranty,
+          warrantyId: updated.warrantyId,
+          warrantyMonths:
+            updated.warrantyMonths !== "" && updated.warrantyMonths !== undefined
+              ? Number(updated.warrantyMonths)
+              : undefined,
           warrantyTypeId: updated.warrantyTypeId,
           warrantyType: updated.warrantyType,
-          stock: updated.stock !== "" && updated.stock !== undefined ? Number(updated.stock) : 0,
-          reorderLevel: updated.reorder !== "" && updated.reorder !== undefined ? Number(updated.reorder) : 5,
+          stock: stockVal,
+          reorderLevel: reorderVal,
+          reorder: reorderVal,
+          allowNegative: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
+          negativeStockAllowed: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
+          barcode: updated.barcode,
+          barcodeOption: updated.barcodeOption,
           specs: updated.specs,
           spares: updated.spares,
-          warehouses: updated.warehouses,
           image: updated.image,
           referralRewardType: updated.referralRewardType,
           referralRewardValue: updated.referralRewardValue !== "" && updated.referralRewardValue !== undefined ? Number(updated.referralRewardValue) : 0,
@@ -680,7 +581,9 @@ export function InventoryPage() {
           brand: updated.brand,
           categoryId: updated.categoryId,
           category: updated.category,
+          categoryName: updated.category,
           parentProduct: updated.parentProduct,
+          productName: updated.parentProduct,
           productId: updated.productId,
           mrp: updated.mrp !== "" && updated.mrp !== undefined ? Number(updated.mrp) : 0,
           price: updated.price !== "" && updated.price !== undefined ? Number(updated.price) : 0,
@@ -688,16 +591,34 @@ export function InventoryPage() {
           cost: updated.cost !== "" && updated.cost !== undefined ? Number(updated.cost) : 0,
           taxId: updated.taxId,
           tax: updated.tax,
+          taxRate: updated.taxRate !== "" && updated.taxRate !== undefined ? Number(updated.taxRate) : undefined,
           unitId: updated.unitId,
           uom: updated.uom,
           hsn: updated.hsn,
           stock: updated.stock !== "" && updated.stock !== undefined ? Number(updated.stock) : 0,
-          reorderLevel: updated.reorder !== "" && updated.reorder !== undefined ? Number(updated.reorder) : 5,
+          reorderLevel:
+            updated.reorder !== "" && updated.reorder !== undefined && updated.reorder !== null
+              ? Number(updated.reorder)
+              : updated.reorderLevel !== "" && updated.reorderLevel !== undefined && updated.reorderLevel !== null
+              ? Number(updated.reorderLevel)
+              : 0,
+          reorder:
+            updated.reorder !== "" && updated.reorder !== undefined && updated.reorder !== null
+              ? Number(updated.reorder)
+              : updated.reorderLevel !== "" && updated.reorderLevel !== undefined && updated.reorderLevel !== null
+              ? Number(updated.reorderLevel)
+              : 0,
+          allowNegative: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
+          negativeStockAllowed: Boolean(updated.allowNegative ?? updated.negativeStockAllowed),
+          barcode: updated.barcode,
+          barcodeOption: updated.barcodeOption,
           specs: updated.specs,
-          warehouses: updated.warehouses,
           image: updated.image,
-          renewalMonths: updated.renewalMonths,
-          renewalType: updated.renewalType,
+          renewalMonths:
+            updated.renewalMonths !== "" && updated.renewalMonths !== undefined && updated.renewalMonths !== null
+              ? Number(updated.renewalMonths)
+              : undefined,
+          renewalType: updated.renewalType || undefined,
         },
       };
 
@@ -707,19 +628,35 @@ export function InventoryPage() {
         await createSpare(rowPayload);
       }
     } else if (type === "pricing") {
+      const displayOrder =
+        updated.order !== undefined && updated.order !== null && updated.order !== ""
+          ? Number(updated.order)
+          : updated.displayOrder !== undefined && updated.displayOrder !== null && updated.displayOrder !== ""
+          ? Number(updated.displayOrder)
+          : 10;
+      const effectivePrice =
+        updated.price !== undefined && updated.price !== null && updated.price !== ""
+          ? Number(updated.price)
+          : updated.labor !== undefined && updated.labor !== null && updated.labor !== ""
+          ? Number(updated.labor)
+          : 0;
+
       const rowPayload: Partial<MasterRow> = {
         name: updated.name,
         code: updated.code || updated.id,
         description: updated.description,
+        order: displayOrder,
         status: updated.status === "Inactive" ? "Inactive" : "Active",
         color: updated.color || "#3B82F6",
         meta: {
           ...updated,
+          order: displayOrder,
+          displayOrder,
           category: updated.category,
-          labor: updated.labor !== "" && updated.labor !== undefined ? Number(updated.labor) : 0,
+          labor: effectivePrice,
           visit: updated.visit !== "" && updated.visit !== undefined ? Number(updated.visit) : 0,
           gst: updated.gst !== "" && updated.gst !== undefined ? Number(updated.gst) : 18,
-          price: updated.labor !== "" && updated.labor !== undefined ? Number(updated.labor) : 0,
+          price: effectivePrice,
         },
       };
 

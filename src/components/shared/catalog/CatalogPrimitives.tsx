@@ -140,7 +140,7 @@ export function MetaTile({
   tone = "muted",
 }: {
   label: string;
-  value: any;
+  value: React.ReactNode;
   tone?: "muted" | "primary" | "warning";
 }) {
   const cls = {
@@ -148,7 +148,7 @@ export function MetaTile({
     primary: "text-primary font-bold",
     warning: "text-warning font-bold",
   }[tone];
-  const displayVal = value !== undefined && value !== null && value !== "" ? String(value) : "—";
+  const displayVal = value !== undefined && value !== null && value !== "" ? value : "—";
   return (
     <div className="rounded-md border bg-muted/30 p-2.5">
       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</div>

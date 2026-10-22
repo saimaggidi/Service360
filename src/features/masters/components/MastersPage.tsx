@@ -25,12 +25,12 @@ import { LeadFormMasterPanel } from "./LeadFormMasterPanel";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
-  PhoneCall, MessageSquare, AlertOctagon, XCircle, Package, Layers, Ruler,
+  PhoneCall, MessageSquare, AlertOctagon, XCircle, Layers, Ruler,
   Wrench, MessageSquareWarning, Activity, HardHat, Truck, ShieldCheck, BadgeCheck, Umbrella,
   Warehouse, RefreshCcw, FileText, TrendingUp, Percent, Receipt,
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
-  LayoutGrid, List, Eye, Copy, Upload, ImagePlus, X, Info, Star, ArrowLeft, Check,
+  LayoutGrid, List, Eye, Copy, Upload, X, Info, Star, ArrowLeft, Check,
   Barcode, Printer, Loader2, RefreshCw, Globe, Database, ChevronsUpDown, Sparkles,
   ShieldAlert,
   type LucideIcon,
@@ -41,8 +41,8 @@ import {
 /* ---------------- Types & data ---------------- */
 
 type MasterKind =
-  | "generic" | "product" | "productCategory" | "sparePart"
-  | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "supplier" | "warranty" | "serviceType" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
+  | "generic" | "productCategory"
+  | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "supplier" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
 
 type MasterDef = {
   key: string;
@@ -219,62 +219,6 @@ const groups: MasterGroup[] = [
         ])
       },
       {
-        key: "product", name: "Product Master", description: "Master SKUs sold and serviced", icon: Package, kind: "product", rows: mk("PRD", [
-          ["AquaPure X7", "RO+UV 8L purifier", "#3B82F6", true, {
-            brand: "Kent", category: "Water Purifier", sku: "AP-X7-8L",
-            mrp: 22500, sell: 18500, cost: 12200, tax: "GST 18%", uom: "PCS",
-            hsn: "8421", warrantyMonths: 12, stock: 42, reorder: 10,
-            specs: [["Capacity", "8 L"], ["Purification", "RO+UV+UF"], ["Power", "60 W"]],
-            referralRewardType: "Fixed Amount", referralRewardValue: 500,
-            barcodeOption: "auto", barcode: "BC098371928371",
-          }],
-          ["SolarMax 3kW", "3 kW rooftop kit", "#F59E0B", false, {
-            brand: "Luminous", category: "Solar", sku: "SM-3K",
-            mrp: 218000, sell: 189000, cost: 142000, tax: "GST 12%", uom: "SET",
-            hsn: "8541", warrantyMonths: 60, stock: 8, reorder: 3,
-            specs: [["Peak", "3 kW"], ["Panels", "8 × 375W"], ["Inverter", "Grid-tie"]],
-            referralRewardType: "Percentage", referralRewardValue: 5,
-            barcodeOption: "auto", barcode: "BC082739281729",
-          }],
-          ["ChillPro 1.5T Inverter", "1.5-ton inverter split AC", "#10B981", false, {
-            brand: "Daikin", category: "HVAC", sku: "CP-1.5T-INV",
-            mrp: 52000, sell: 44900, cost: 33200, tax: "GST 28%", uom: "PCS",
-            hsn: "8415", warrantyMonths: 12, stock: 24, reorder: 6,
-            specs: [["Tonnage", "1.5 T"], ["Star", "5★"], ["Refrigerant", "R32"]],
-            referralRewardType: "Fixed Amount", referralRewardValue: 1200,
-            barcodeOption: "auto", barcode: "BC091283749817",
-          }],
-          ["SecureCam Dome 4MP", "4MP indoor dome", "#8B5CF6", false, {
-            brand: "Hikvision", category: "CCTV", sku: "SCD-4MP",
-            mrp: 5600, sell: 4200, cost: 2600, tax: "GST 18%", uom: "PCS",
-            hsn: "8525", warrantyMonths: 24, stock: 156, reorder: 30,
-            specs: [["Resolution", "4 MP"], ["Lens", "2.8 mm"], ["IR", "30 m"]],
-            referralRewardType: "Percentage", referralRewardValue: 10,
-            barcodeOption: "auto", barcode: "BC072635481928",
-          }],
-        ])
-      },
-      {
-        key: "spare", name: "Spare Parts Master", description: "Consumables and spares", icon: Wrench, kind: "sparePart", rows: mk("SPR", [
-          ["RO Membrane 75GPD", "Water — replaceable", "#3B82F6", false, {
-            parentProduct: "AquaPure X7", sku: "SPR-ROM-75", price: 850, cost: 520, stock: 320, uom: "PCS", tax: "GST 18%", hsn: "8421",
-            barcodeOption: "auto", barcode: "BC019283746528",
-          }],
-          ["Sediment Filter", "Pre-filter", "#10B981", false, {
-            parentProduct: "AquaPure X7", sku: "SPR-SED", price: 220, cost: 140, stock: 480, uom: "PCS", tax: "GST 18%", hsn: "8421",
-            barcodeOption: "auto", barcode: "BC028374619283",
-          }],
-          ["Compressor 1.5T", "HVAC critical spare", "#F59E0B", false, {
-            parentProduct: "ChillPro 1.5T", sku: "SPR-CMP-15T", price: 14500, cost: 9800, stock: 18, uom: "PCS", tax: "GST 28%", hsn: "8415",
-            barcodeOption: "auto", barcode: "BC039485726192",
-          }],
-          ["Battery 12V 7Ah", "CCTV backup", "#8B5CF6", false, {
-            parentProduct: "SecureCam", sku: "SPR-BAT-12V", price: 1200, cost: 780, stock: 92, uom: "PCS", tax: "GST 18%", hsn: "8507",
-            barcodeOption: "auto", barcode: "BC048572619283",
-          }],
-        ])
-      },
-      {
         key: "uom", name: "Unit of Measure Master", description: "Units used in inventory and pricing", icon: Ruler, kind: "uom", rows: mk("UOM", [
           ["PCS", "Pieces", "#3B82F6", true],
           ["BOX", "Box"],
@@ -287,15 +231,6 @@ const groups: MasterGroup[] = [
   },
   {
     label: "Service", items: [
-      {
-        key: "svc-type", name: "Service Type Master", description: "Installation, AMC, breakdown…", icon: Wrench, kind: "serviceType", rows: mk("SVT", [
-          ["Installation", "New unit installation", "#3B82F6", true, { price: 800 }],
-          ["Preventive Maintenance", "Scheduled visit", "#10B981", false, { price: 400 }],
-          ["Breakdown", "Reactive repair", "#EF4444", false, { price: 600 }],
-          ["AMC Visit", "Under contract", "#F59E0B", false, { price: 0 }],
-          ["Warranty", "Under warranty", "#8B5CF6", false, { price: 0 }],
-        ])
-      },
       {
         key: "comp-type", name: "Complaint Type Master", description: "Standard complaint categories", icon: MessageSquareWarning, kind: "generic", rows: mk("CPT", [
           ["No Water Flow", "RO / plumbing"],
@@ -492,29 +427,13 @@ const groups: MasterGroup[] = [
 
 function generateMockImportRows(masterKind: string, prefix: string): MasterRow[] {
   const d = new Date().toISOString().split('T')[0];
-  switch (masterKind) {
-    case "product":
-      return [
-        { id: `import-1`, code: `${prefix}901`, name: "AquaPure X9 Pro", description: "Next-gen RO+UV purifier", order: 10, status: "Active", createdAt: d, updatedAt: d, meta: { brand: "Kent", category: "Water Purifier", sku: "AP-X9-PRO", mrp: 28000, sell: 24500, cost: 16000, tax: "GST 18%", uom: "PCS", hsn: "8421", warrantyMonths: 24, stock: 15, reorder: 5 } },
-        { id: `import-2`, code: `${prefix}902`, name: "SecureCam Bullet 5MP", description: "5MP outdoor weather-proof bullet", order: 20, status: "Active", createdAt: d, updatedAt: d, meta: { brand: "Hikvision", category: "CCTV", sku: "SCB-5MP", mrp: 7200, sell: 5800, cost: 3800, tax: "GST 18%", uom: "PCS", hsn: "8525", warrantyMonths: 24, stock: 40, reorder: 10 } }
-      ];
-    case "sparePart":
-      return [
-        { id: `import-1`, code: `${prefix}901`, name: "Carbon Filter 10 inch", description: "Activated carbon block", order: 10, status: "Active", createdAt: d, updatedAt: d, meta: { parentProduct: "AquaPure X7", sku: "SPR-CAR-10", price: 350, cost: 180, stock: 120, uom: "PCS", tax: "GST 18%", hsn: "8421" } },
-        { id: `import-2`, code: `${prefix}902`, name: "SMPS Power Adapter 24V", description: "Power supply for purifiers", order: 20, status: "Active", createdAt: d, updatedAt: d, meta: { parentProduct: "AquaPure X7", sku: "SPR-SMP-24V", price: 650, cost: 350, stock: 85, uom: "PCS", tax: "GST 18%", hsn: "8421" } }
-      ];
-    default:
-      return [
-        { id: `import-1`, code: `${prefix}901`, name: "Premium Quality Entry", description: "Imported via template", order: 10, status: "Active", createdAt: d, updatedAt: d },
-        { id: `import-2`, code: `${prefix}902`, name: "Standard Grade Entry", description: "Imported via template", order: 20, status: "Active", createdAt: d, updatedAt: d }
-      ];
-  }
+  return [
+    { id: `import-1`, code: `${prefix}901`, name: "Premium Quality Entry", description: "Imported via template", order: 10, status: "Active", createdAt: d, updatedAt: d },
+    { id: `import-2`, code: `${prefix}902`, name: "Standard Grade Entry", description: "Imported via template", order: 20, status: "Active", createdAt: d, updatedAt: d }
+  ];
 }
 
 function ImportReviewTable({ master, rows }: { master: MasterDef; rows: MasterRow[] }) {
-  const isProduct = master.kind === "product";
-  const isSpare = master.kind === "sparePart";
-
   return (
     <div className="max-h-[300px] overflow-auto rounded-md border text-xs">
       <table className="w-full border-collapse">
@@ -523,10 +442,6 @@ function ImportReviewTable({ master, rows }: { master: MasterDef; rows: MasterRo
             <th className="p-2 border-r">Status</th>
             <th className="p-2 border-r">Code</th>
             <th className="p-2 border-r">Name</th>
-            {isProduct && <th className="p-2 border-r">SKU</th>}
-            {isProduct && <th className="p-2 border-r">Price</th>}
-            {isSpare && <th className="p-2 border-r">Parent</th>}
-            {isSpare && <th className="p-2 border-r">Price</th>}
             <th className="p-2">Description</th>
           </tr>
         </thead>
@@ -538,10 +453,6 @@ function ImportReviewTable({ master, rows }: { master: MasterDef; rows: MasterRo
               </td>
               <td className="p-2 border-r font-mono">{row.code}</td>
               <td className="p-2 border-r font-medium">{row.name}</td>
-              {isProduct && <td className="p-2 border-r font-mono">{row.meta?.sku}</td>}
-              {isProduct && <td className="p-2 border-r">₹{row.meta?.sell}</td>}
-              {isSpare && <td className="p-2 border-r">{row.meta?.parentProduct}</td>}
-              {isSpare && <td className="p-2 border-r">₹{row.meta?.price}</td>}
               <td className="p-2 text-muted-foreground truncate max-w-[150px]">{row.description}</td>
             </tr>
           ))}
@@ -643,11 +554,7 @@ export function MastersPage() {
 
   const handleDownloadTemplate = () => {
     let headers: string[] = ["Code", "Name", "Description", "Status", "IsDefault"];
-    if (active.kind === "product") {
-      headers = ["SKU", "Code", "Name", "Brand", "Category", "MRP", "Selling Price", "Cost", "Tax", "HSN", "UoM", "Warranty Months", "Stock", "Reorder Level"];
-    } else if (active.kind === "sparePart") {
-      headers = ["SKU", "Code", "Name", "Parent Product", "Price", "Cost", "Stock", "UoM", "Tax", "HSN"];
-    } else if (active.kind === "tax") {
+    if (active.kind === "tax") {
       headers = ["Code", "Name", "Rate", "CGST", "SGST", "IGST", "Type", "HSN"];
     } else if (active.kind === "discount") {
       headers = ["Code", "Name", "Type", "Value", "Min Qty", "Max Amount", "Applies To", "Valid From", "Valid To"];
@@ -1256,7 +1163,6 @@ function MasterTable({
   onDelete: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
-  const isProductish = master.kind === "product" || master.kind === "sparePart";
   return (
     <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
       <div className="overflow-x-auto">
@@ -1267,14 +1173,8 @@ function MasterTable({
                 <th className="px-3 py-2.5 font-medium">Code</th>
               )}
               <th className="px-3 py-2.5 font-medium">
-                {master.key === "location" ? "Zone" : isProductish ? "Product" : master.kind === "employeeRole" ? "Role Name" : "Name"}
+                {master.key === "location" ? "Zone" : master.kind === "employeeRole" ? "Role Name" : "Name"}
               </th>
-              {master.kind === "product" && <th className="px-3 py-2.5 font-medium">Category / Brand</th>}
-              {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium">Brand</th>}
-              {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">MRP / Sell</th>}
-              {master.kind === "product" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
-              {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">MRP / Sell</th>}
-              {master.kind === "sparePart" && <th className="px-3 py-2.5 font-medium text-right">Stock</th>}
               {master.kind === "barcode" && (
                 <>
                   <th className="px-3 py-2.5 font-medium">SKU</th>
@@ -1308,13 +1208,7 @@ function MasterTable({
                   <th className="px-3 py-2.5 font-medium text-center">Service Visits</th>
                 </>
               )}
-              {master.kind === "serviceType" && (
-                <>
-                  <th className="px-3 py-2.5 font-medium text-right">Price</th>
-                  <th className="px-3 py-2.5 font-medium">Description</th>
-                </>
-              )}
-              {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
+              {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "barcode" && (
                 <th className="px-3 py-2.5 font-medium">
                   {master.key === "location" ? "Main Area" : "Description"}
                 </th>
@@ -1344,9 +1238,7 @@ function MasterTable({
                 )}
                 <td className="px-3 py-3">
                   <div className="flex items-center gap-2.5">
-                    {isProductish ? (
-                      <ProductThumb color={r.color} name={r.name} />
-                    ) : r.color && (
+                    {r.color && (
                       <span className="h-3.5 w-3.5 shrink-0 rounded-full border shadow-sm" style={{ background: r.color }} />
                     )}
                     <div className="min-w-0">
@@ -1365,55 +1257,9 @@ function MasterTable({
                           )
                         )}
                       </div>
-                      {isProductish && r.meta?.sku && (
-                        <div className="text-[11px] text-muted-foreground font-mono">{renderSafe(r.meta.sku)}</div>
-                      )}
                     </div>
                   </div>
                 </td>
-                {master.kind === "product" && (<>
-                  <td className="px-3 py-3 text-sm">
-                    <div>{renderSafe(r.meta?.category || r.meta?.categoryName)}</div>
-                    <div className="text-xs text-muted-foreground">{renderSafe(r.meta?.brand || r.meta?.brandName)}</div>
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-sm">
-                    <div>{r.meta?.sell !== undefined && r.meta?.sell !== null ? `₹${Number(r.meta.sell).toLocaleString("en-IN")}` : (r.meta?.sellPrice !== undefined && r.meta?.sellPrice !== null ? `₹${Number(r.meta.sellPrice).toLocaleString("en-IN")}` : (r.meta?.price !== undefined && r.meta?.price !== null ? `₹${Number(r.meta.price).toLocaleString("en-IN")}` : "—"))}</div>
-                    {r.meta?.mrp !== undefined && r.meta?.mrp !== null ? <div className="text-xs text-muted-foreground line-through">₹{Number(r.meta.mrp).toLocaleString("en-IN")}</div> : null}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    <span className={cn("font-medium", Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "text-warning" : "")}>
-                      {r.meta?.stock ?? "—"}
-                    </span>
-                  </td>
-                </>)}
-                {master.kind === "sparePart" && (<>
-                  <td className="px-3 py-3 text-sm">
-                    <span className="font-medium text-foreground">
-                      {renderSafe(r.meta?.brand || r.meta?.brandName)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-sm">
-                    <div>
-                      {r.meta?.price !== undefined && r.meta?.price !== null && r.meta?.price !== ""
-                        ? `₹${Number(r.meta.price).toLocaleString("en-IN")}`
-                        : r.meta?.sellPrice !== undefined && r.meta?.sellPrice !== null && r.meta?.sellPrice !== ""
-                        ? `₹${Number(r.meta.sellPrice).toLocaleString("en-IN")}`
-                        : r.meta?.sell !== undefined && r.meta?.sell !== null && r.meta?.sell !== ""
-                        ? `₹${Number(r.meta.sell).toLocaleString("en-IN")}`
-                        : "—"}
-                    </div>
-                    {r.meta?.mrp !== undefined && r.meta?.mrp !== null && r.meta?.mrp !== "" && Number(r.meta.mrp) > Number(r.meta?.price || r.meta?.sellPrice || r.meta?.sell || 0) ? (
-                      <div className="text-xs text-muted-foreground line-through">
-                        ₹{Number(r.meta.mrp).toLocaleString("en-IN")}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    <span className={cn("font-medium", Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "text-warning" : "")}>
-                      {r.meta?.stock ?? "—"}
-                    </span>
-                  </td>
-                </>)}
                 {master.kind === "barcode" && (
                   <>
                     <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">{renderSafe(r.meta?.productSku)}</td>
@@ -1472,15 +1318,7 @@ function MasterTable({
                     </td>
                   </>
                 )}
-                {master.kind === "serviceType" && (
-                  <>
-                    <td className="px-3 py-3 text-right tabular-nums text-sm">
-                      {r.meta?.price !== undefined && r.meta?.price !== null ? `₹${Number(r.meta.price).toLocaleString("en-IN")}` : "—"}
-                    </td>
-                    <td className="px-3 py-3 text-muted-foreground truncate max-w-[280px]">{renderSafe(r.description)}</td>
-                  </>
-                )}
-                {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
+                {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "barcode" && (
                   <td className="px-3 py-3 text-sm">
                     {master.key === "location" ? (
                       <div className="flex flex-wrap gap-1 max-w-[400px]">
@@ -1563,8 +1401,6 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
   onView: (r: MasterRow) => void; onEdit: (r: MasterRow) => void; onDelete: (r: MasterRow) => void;
   onDesign?: (r: MasterRow) => void;
 }) {
-  const isProductish = master.kind === "product" || master.kind === "sparePart";
-
   if (loading && rows.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center p-16 border rounded-lg bg-card text-muted-foreground gap-3">
@@ -1578,22 +1414,11 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {rows.map((r) => (
         <Card key={r.id} className="group relative overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] transition hover:shadow-[var(--shadow-glow)]">
-          {isProductish && (
-            <div className="relative h-32 overflow-hidden bg-gradient-to-br from-muted to-muted/40">
-              <ProductThumb color={r.color} name={r.name} large />
-              <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>
-                <span className="text-[10px]">{r.status.toUpperCase()}</span>
-              </StatusBadge>
-              <div className="absolute right-2 top-2">
-                <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>
-              </div>
-            </div>
-          )}
           <div className="space-y-3 p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  {!isProductish && r.color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.color }} />}
+                  {r.color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.color }} />}
                   <div className="font-semibold truncate">{renderSafe(r.name)}</div>
                   {r.isDefault && <Star className="h-3.5 w-3.5 fill-warning text-warning" />}
                 </div>
@@ -1601,23 +1426,8 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                   <div className="font-mono text-[11px] text-muted-foreground">{renderSafe(r.code)}</div>
                 )}
               </div>
-              {!isProductish && <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{renderSafe(r.status, "Active")}</StatusBadge>}
+              <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{renderSafe(r.status, "Active")}</StatusBadge>
             </div>
-            {master.kind === "product" && (
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Category" value={r.meta?.category || r.meta?.categoryName || "—"} />
-                <MetaTile label="Brand" value={r.meta?.brand || r.meta?.brandName || "—"} />
-                <MetaTile label="Sell" value={formatMoney(r.meta?.sell ?? r.meta?.sellPrice ?? r.meta?.price)} />
-                <MetaTile label="Stock" value={r.meta?.stock ?? "—"} tone={Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "warning" : "muted"} />
-              </div>
-            )}
-            {master.kind === "sparePart" && (
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <MetaTile label="Parent" value={r.meta?.parentProduct || r.meta?.productName || r.meta?.compatibleProduct || r.meta?.brand || "—"} />
-                <MetaTile label="MRP / Sell" value={formatMoney(r.meta?.price ?? r.meta?.sellPrice ?? r.meta?.sell)} tone="primary" />
-                <MetaTile label="Stock" value={r.meta?.stock ?? "—"} tone={Number(r.meta?.stock) <= Number(r.meta?.reorderLevel || r.meta?.reorder) ? "warning" : "muted"} />
-              </div>
-            )}
             {master.kind === "barcode" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <MetaTile label="SKU" value={r.meta?.productSku || "—"} />
@@ -1684,12 +1494,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                 <MetaTile label="Visits" value={r.meta?.visits ? `${r.meta.visits} visits` : "None"} />
               </div>
             )}
-            {master.kind === "serviceType" && (
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <MetaTile label="Standard Price" value={formatMoney(r.meta?.price)} tone="primary" />
-              </div>
-            )}
-            {!isProductish && master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "serviceType" && master.kind !== "barcode" && (
+            {master.kind !== "tax" && master.kind !== "discount" && master.kind !== "paymentMode" && master.kind !== "amcPlan" && master.kind !== "supplier" && master.kind !== "warranty" && master.kind !== "barcode" && (
               <div className="mt-1">
                 {master.key === "location" ? (
                   <div className="flex flex-wrap gap-1">
@@ -1748,23 +1553,6 @@ function renderSafe(val: unknown, fallback = "—"): ReactNode {
   return String(val);
 }
 
-function ProductThumb({ color = "#3B82F6", name = "", large }: { color?: string; name?: unknown; large?: boolean }) {
-  const safeName = typeof name === "string" ? name.trim() : (typeof name === "object" && name !== null ? (((name as Record<string, unknown>).name || (name as Record<string, unknown>).label || (name as Record<string, unknown>).code || "") as string) : String(name || ""));
-  const initial = safeName
-    ? safeName.split(/\s+/).filter(Boolean).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase()
-    : "SP";
-  return (
-    <div
-      className={cn(
-        "grid shrink-0 place-items-center rounded-md text-white font-bold",
-        large ? "absolute inset-0 h-full w-full text-4xl" : "h-9 w-9 text-xs",
-      )}
-      style={{ background: `linear-gradient(135deg, ${color || "#3B82F6"}, ${color || "#3B82F6"}bb)` }}
-    >
-      {large ? <Package className="h-14 w-14 opacity-90" /> : initial}
-    </div>
-  );
-}
 
 function MetaTile({ label, value, tone = "muted" }: { label: string; value: unknown; tone?: "muted" | "primary" | "warning" }) {
   const cls = { muted: "", primary: "text-primary", warning: "text-warning" }[tone];
@@ -1827,23 +1615,6 @@ function MasterViewSheet({
   }, [open, row?.id, fetchAuditLogs]);
 
   if (!row) return null;
-  const isProductish = master.kind === "product" || master.kind === "sparePart";
-  const m = row.meta ?? {};
-
-  // Safe parsing of specs
-  const rawSpecs = m.specs;
-  let specEntries: Array<[string, any]> = [];
-  if (Array.isArray(rawSpecs)) {
-    specEntries = rawSpecs.map((item) => {
-      if (Array.isArray(item)) return [String(item[0] ?? ""), String(item[1] ?? "")];
-      if (item && typeof item === "object") {
-        return [String(item.label || item.key || item.name || "Spec"), String(item.value ?? item.val ?? "")];
-      }
-      return ["Spec", String(item)];
-    });
-  } else if (rawSpecs && typeof rawSpecs === "object") {
-    specEntries = Object.entries(rawSpecs).map(([k, v]) => [String(k), String(v)]);
-  }
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
@@ -1864,15 +1635,9 @@ function MasterViewSheet({
         <div className="px-6 py-5">
           {/* Header */}
           <div className="flex items-start gap-4">
-            {isProductish ? (
-              <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border">
-                <ProductThumb color={row.color} name={row.name} large />
-              </div>
-            ) : (
-              <div className="grid h-14 w-14 place-items-center rounded-xl border" style={{ background: row.color ? `${row.color}22` : undefined, color: row.color }}>
-                <master.icon className="h-6 w-6" />
-              </div>
-            )}
+            <div className="grid h-14 w-14 place-items-center rounded-xl border" style={{ background: row.color ? `${row.color}22` : undefined, color: row.color }}>
+              <master.icon className="h-6 w-6" />
+            </div>
             <div className="flex-1">
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-semibold tracking-tight">{renderSafe(row.name)}</h2>
@@ -1882,7 +1647,7 @@ function MasterViewSheet({
               {master.kind !== "employeeRole" && (
                 <div className="mt-1 font-mono text-xs text-muted-foreground">
                   {renderSafe(row.code)}
-                  {master.kind !== "productCategory" && master.kind !== "product" && master.kind !== "sparePart" && master.key !== "disc-type" && row.order !== undefined && ` · Order ${row.order}`}
+                  {master.kind !== "productCategory" && master.key !== "disc-type" && row.order !== undefined && ` · Order ${row.order}`}
                 </div>
               )}
               {row.description && <p className="mt-1.5 text-sm text-muted-foreground">{renderSafe(row.description)}</p>}
@@ -1892,84 +1657,12 @@ function MasterViewSheet({
           <Tabs defaultValue="details" className="mt-6">
             <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
               <TabsTrigger value="details">Details</TabsTrigger>
-              {isProductish && <TabsTrigger value="media">Media</TabsTrigger>}
-              {isProductish && <TabsTrigger value="specs">Specifications</TabsTrigger>}
-              {isProductish && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
               {master.kind !== "tax" && <TabsTrigger value="history">History</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="details" className="mt-4 space-y-4">
               <DetailGrid rows={buildDetailRows(master, row)} />
             </TabsContent>
-
-            {isProductish && (
-              <TabsContent value="media" className="mt-4">
-                <ImageGallery readOnly />
-              </TabsContent>
-            )}
-
-            {isProductish && (
-              <TabsContent value="specs" className="mt-4">
-                {specEntries.length > 0 ? (
-                  <Card className="divide-y border-border/70">
-                    {specEntries.map(([k, v], i) => (
-                      <div key={i} className="grid grid-cols-[160px_1fr] gap-3 px-4 py-3 text-sm">
-                        <span className="text-muted-foreground">{k}</span>
-                        <span className="font-medium">{renderSafe(v, "—")}</span>
-                      </div>
-                    ))}
-                  </Card>
-                ) : (
-                  <Card className="p-8 text-center border-dashed border-border/70 text-muted-foreground text-sm">
-                    No specifications recorded for this item.
-                  </Card>
-                )}
-              </TabsContent>
-            )}
-
-            {isProductish && (
-              <TabsContent value="inventory" className="mt-4 space-y-3">
-                <div className="grid gap-3 sm:grid-cols-4">
-                  <MetaTile label="On Hand" value={m.stock ?? 0} tone="primary" />
-                  <MetaTile label="Reorder Lvl" value={m.reorderLevel ?? m.reorder ?? "—"} tone="warning" />
-                  <MetaTile label="UoM" value={m.uom || m.unit || "—"} />
-                  <MetaTile label="HSN" value={m.hsn || "—"} />
-                </div>
-                <Card className="border-border/70 p-4">
-                  <div className="text-sm font-semibold mb-3">Inventory Policy & Status</div>
-                  <div className="space-y-2.5 text-sm">
-                    <div className="flex items-center justify-between border-b pb-2">
-                      <span className="text-muted-foreground">Stock Status</span>
-                      <span>
-                        {Number(m.stock || 0) <= 0 ? (
-                          <Badge variant="destructive" className="h-5 text-xs">Out of Stock</Badge>
-                        ) : Number(m.stock || 0) <= Number(m.reorderLevel ?? m.reorder ?? 0) ? (
-                          <Badge variant="outline" className="h-5 text-xs border-amber-500 text-amber-600 bg-amber-500/10">Low Stock</Badge>
-                        ) : (
-                          <Badge variant="outline" className="h-5 text-xs border-emerald-500 text-emerald-600 bg-emerald-500/10">In Stock</Badge>
-                        )}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between border-b pb-2">
-                      <span className="text-muted-foreground">Allow Negative Stock</span>
-                      <span className="font-medium">{m.negativeStockAllowed || m.allowNegative || m.allowNegativeStock ? "Yes" : "No"}</span>
-                    </div>
-                    {m.renewalMonths ? (
-                      <div className="flex items-center justify-between border-b pb-2">
-                        <span className="text-muted-foreground">Renewal Period</span>
-                        <span className="font-medium">{m.renewalMonths} months ({m.renewalType || "Time-based"})</span>
-                      </div>
-                    ) : null}
-                    {m.cost !== undefined && m.cost !== null && m.cost !== "" && !isNaN(Number(m.cost)) && (
-                      <div className="flex items-center justify-between last:border-0 pb-1">
-                        <span className="text-muted-foreground">Total Inventory Valuation</span>
-                        <span className="font-semibold tabular-nums text-foreground">{formatMoney(Number(m.stock || 0) * Number(m.cost))}</span>
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              </TabsContent>
-            )}
 
             {master.kind !== "tax" && (
               <TabsContent value="history" className="mt-4 space-y-3">
@@ -2116,75 +1809,8 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       ["Default", r.isDefault ? "Yes" : "No"],
     ];
     const m = r.meta ?? {};
-    const colorVal = m.colorName || m.color || r.color;
-    const colorBg =
-      (typeof r.color === "string" && r.color) ||
-      (typeof m.colorHex === "string" && m.colorHex) ||
-      (typeof m.color === "string" ? m.color : undefined) ||
-      (typeof m.colorName === "string" ? m.colorName : undefined);
-
-    const renderColorBadge = () => {
-      if (!colorVal || colorVal === "—") return "—";
-      const name = typeof colorVal === "object" && colorVal !== null
-        ? String((colorVal as Record<string, unknown>).name || (colorVal as Record<string, unknown>).label || "—")
-        : String(colorVal);
-      return (
-        <div className="inline-flex items-center gap-2">
-          {colorBg && (
-            <span
-              className="h-3.5 w-3.5 rounded-full border border-black/20 dark:border-white/20 shrink-0 shadow-xs"
-              style={{ backgroundColor: colorBg }}
-            />
-          )}
-          <span>{name}</span>
-        </div>
-      );
-    };
 
     switch (master.kind) {
-      case "product":
-        return [
-          ...base.filter(([k]) => k !== "Display Order"),
-          ["SKU", m.sku || r.code || "—"],
-          ["Brand", m.brand || m.brandName || "—"],
-          ["Category", m.category || m.categoryName || "—"],
-          ["Color", renderColorBadge()],
-          ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-          ["Barcode", m.barcode || "—"],
-          ["MRP", formatMoney(m.mrp)],
-          ["Selling Price", formatMoney(m.sell ?? m.sellPrice ?? m.price)],
-          ["Cost", formatMoney(m.cost)],
-          ["Tax", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
-          ["HSN", m.hsn || "—"],
-          ["UoM", m.uom || m.unit || "—"],
-          ["Warranty", m.warrantyMonths ? `${m.warrantyMonths} months` : "—"],
-          ["Stock", m.stock ?? "—"],
-          ["Reorder Level", m.reorderLevel ?? m.reorder ?? "—"],
-          ["Referral Reward Type", m.referralRewardType || "Fixed Amount"],
-          ["Referral Reward Value", m.referralRewardType === "Percentage" ? `${m.referralRewardValue || 0}%` : formatMoney(m.referralRewardValue || 0)],
-        ];
-      case "sparePart":
-        return [
-          ...base.filter(([k]) => k !== "Display Order"),
-          ["SKU", m.sku || r.code || "—"],
-          ["Parent / Compatible Product", m.parentProduct || m.productName || m.compatibleProduct || m.brand || "—"],
-          ["Brand", m.brand || m.brandName || "—"],
-          ["Category", m.category || m.categoryName || "—"],
-          ["Color", renderColorBadge()],
-          ["Barcode Option", m.barcodeOption === "manual" ? "Enter Manually" : "Auto Generate"],
-          ["Barcode", m.barcode || "—"],
-          ["MRP", formatMoney(m.mrp)],
-          ["Selling Price", formatMoney(m.sellPrice ?? m.price ?? m.sell)],
-          ["Cost Price", formatMoney(m.cost)],
-          ["Estimated Margin", (m.sellPrice ?? m.price) !== undefined && m.cost !== undefined && !isNaN(Number(m.sellPrice ?? m.price)) && !isNaN(Number(m.cost)) ? formatMoney(Number(m.sellPrice ?? m.price) - Number(m.cost)) : "—"],
-          ["Tax Slab", m.tax || (m.taxRate ? `${m.taxRate}%` : "—")],
-          ["HSN Code", m.hsn || "—"],
-          ["Unit of Measurement (UoM)", m.uom || m.unit || "—"],
-          ["Stock on Hand", m.stock ?? "—"],
-          ["Reorder Alert Level", m.reorderLevel ?? m.reorder ?? "—"],
-          ["Allow Negative Stock", m.negativeStockAllowed ? "Yes" : "No"],
-          ["Renewal Period", m.renewalMonths ? `${m.renewalMonths} months (${m.renewalType || "Recurring"})` : "—"],
-        ];
       case "barcode":
         return [
           ...base,
@@ -2276,11 +1902,6 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ["Duration Warranty", m.duration || "—"],
           ["Warranty Category", m.coverage || "—"],
           ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
-        ];
-      case "serviceType":
-        return [
-          ...base,
-          ["Standard Price", formatMoney(m.price)],
         ];
       case "designation":
       case "customerCategory":
@@ -2410,7 +2031,6 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
   onSave: (data: Partial<MasterRow>) => Promise<void>;
 }) {
   const isEdit = !!row;
-  const isProductish = master.kind === "product" || master.kind === "sparePart";
   const [submitting, setSubmitting] = useState(false);
 
   const getInitialData = (): MasterFormData => {
@@ -2477,7 +2097,14 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
       initialMeta.negativeStockAllowed = initialMeta.allowNegative;
     }
 
-    let initialName = typeof row?.name === "object" && row?.name !== null ? ((row.name as any).name || (row.name as any).title || "") : (row?.name || "");
+    let initialName =
+      typeof row?.name === "object" && row?.name !== null
+        ? String(
+            (row.name as Record<string, unknown>).name ||
+              (row.name as Record<string, unknown>).title ||
+              ""
+          )
+        : row?.name || "";
     if (master.kind === "paymentMode") {
       if (!initialMeta.paymentType) {
         initialMeta.paymentType = ["Cash", "UPI", "Bank", "Card"].includes(initialName) ? initialName : "Cash";
@@ -2495,7 +2122,7 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
       name: initialName,
       description: row?.description && row.description !== "—" ? row.description : "",
       order: row?.order ?? (master.rows.length + 1) * 10,
-      color: row?.color || (master.kind === "product" || master.kind === "sparePart" ? "" : "#3B82F6"),
+      color: row?.color || "#3B82F6",
       icon: (row?.meta?.icon as string) || "",
       isDefault: Boolean(row?.isDefault),
       status: row?.status || "Active",
@@ -2638,85 +2265,37 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
         </div>
 
         <div className="px-6 py-5">
-          {isProductish ? (
-            <Tabs defaultValue="basics">
-              <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
-                <TabsTrigger value="basics">Basics</TabsTrigger>
-                <TabsTrigger value="media">Images</TabsTrigger>
-                {master.kind === "product" && <TabsTrigger value="pricing">Pricing & Tax</TabsTrigger>}
-                {master.kind === "product" && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
-                {master.kind === "product" && <TabsTrigger value="specs">Specs & Warranty</TabsTrigger>}
-                {master.kind === "product" && <TabsTrigger value="referral">Referral</TabsTrigger>}
-                {master.kind === "sparePart" && <TabsTrigger value="pricing">Pricing & Stock</TabsTrigger>}
-                {master.kind === "sparePart" && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
-                {master.kind === "sparePart" && <TabsTrigger value="specs">Specs & Renewal Period</TabsTrigger>}
-              </TabsList>
-
-              <TabsContent value="basics" className="mt-4">
-                {master.kind === "sparePart" ? (
-                  <SparePartBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-                ) : (
-                  <ProductBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-                )}
-              </TabsContent>
-              <TabsContent value="media" className="mt-4">
-                <ImageGallery />
-              </TabsContent>
-              <TabsContent value="pricing" className="mt-4">
-                {master.kind === "product" ? (
-                  <ProductPricingForm row={row} formData={formData} updateMeta={updateMeta} />
-                ) : (
-                  <SparePricingForm row={row} formData={formData} updateMeta={updateMeta} />
-                )}
-              </TabsContent>
-              {(master.kind === "product" || master.kind === "sparePart") && (
-                <TabsContent value="inventory" className="mt-4"><ProductInventoryForm row={row} master={master} formData={formData} updateMeta={updateMeta} /></TabsContent>
-              )}
-              {master.kind === "product" && (
-                <TabsContent value="specs" className="mt-4"><ProductSpecsForm row={row} formData={formData} updateMeta={updateMeta} /></TabsContent>
-              )}
-              {master.kind === "product" && (
-                <TabsContent value="referral" className="mt-4"><ReferralForm row={row} formData={formData} updateMeta={updateMeta} /></TabsContent>
-              )}
-              {master.kind === "sparePart" && (
-                <TabsContent value="specs" className="mt-4"><SparePartSpecsForm row={row} formData={formData} updateMeta={updateMeta} /></TabsContent>
-              )}
-            </Tabs>
-          ) : (
-            <div className="space-y-6">
-              {master.key === "location" ? (
-                <LocationForm row={row} master={master} formData={formData} updateField={updateField} />
-              ) : master.key === "pay-mode" ? (
-                <PaymentModeFormLayout row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              ) : master.kind === "tax" ? (
-                <TaxForm row={row} formData={formData} updateMeta={updateMeta} />
-              ) : master.kind === "barcode" ? (
-                <BarcodeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              ) : master.kind === "discount" ? (
-                <DiscountForm row={row} formData={formData} updateMeta={updateMeta} />
-              ) : master.kind === "warehouse" ? (
-                <WarehouseForm row={row} formData={formData} updateMeta={updateMeta} />
-              ) : master.kind === "amcPlan" ? (
-                <AmcPlanForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              ) : master.kind === "template" ? (
-                <TemplateForm row={row} formData={formData} updateMeta={updateMeta} />
-              ) : master.kind === "productCategory" ? (
-                <CategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              ) : master.kind === "supplier" ? (
-                <SupplierForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              ) : master.kind === "warranty" ? (
-                <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              ) : master.kind === "serviceType" ? (
-                <ServiceTypeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              ) : master.kind === "leadSource" ? (
-                <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} />
-              ) : master.kind === "employeeRole" ? (
-                <RoleForm row={row} formData={formData} updateField={updateField} />
-              ) : (
-                <GenericBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
-              )}
-            </div>
-          )}
+          <div className="space-y-6">
+            {master.key === "location" ? (
+              <LocationForm row={row} master={master} formData={formData} updateField={updateField} />
+            ) : master.key === "pay-mode" ? (
+              <PaymentModeFormLayout row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+            ) : master.kind === "tax" ? (
+              <TaxForm row={row} formData={formData} updateMeta={updateMeta} />
+            ) : master.kind === "barcode" ? (
+              <BarcodeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+            ) : master.kind === "discount" ? (
+              <DiscountForm row={row} formData={formData} updateMeta={updateMeta} />
+            ) : master.kind === "warehouse" ? (
+              <WarehouseForm row={row} formData={formData} updateMeta={updateMeta} />
+            ) : master.kind === "amcPlan" ? (
+              <AmcPlanForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+            ) : master.kind === "template" ? (
+              <TemplateForm row={row} formData={formData} updateMeta={updateMeta} />
+            ) : master.kind === "productCategory" ? (
+              <CategoryForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+            ) : master.kind === "supplier" ? (
+              <SupplierForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+            ) : master.kind === "warranty" ? (
+              <WarrantyForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+            ) : master.kind === "leadSource" ? (
+              <LeadSourceForm row={row} master={master} formData={formData} updateField={updateField} />
+            ) : master.kind === "employeeRole" ? (
+              <RoleForm row={row} formData={formData} updateField={updateField} />
+            ) : (
+              <GenericBasicsForm master={master} row={row} formData={formData} updateField={updateField} updateMeta={updateMeta} />
+            )}
+          </div>
         </div>
       </SheetContent>
     </Sheet>
@@ -3013,17 +2592,19 @@ function SearchableSelect({
   }, [options, search]);
 
   const selectedOption = useMemo(
-    () =>
-      options.find((opt) => {
+    () => {
+      if (!rawValStr || !rawValStr.trim()) return undefined;
+      return options.find((opt) => {
         if (!opt) return false;
-        if (opt.name === rawValStr || opt.id === rawValStr || opt.code === rawValStr) return true;
+        if (opt.name === rawValStr || opt.id === rawValStr || (opt.code && opt.code === rawValStr)) return true;
         if (typeof value === "object" && value !== null) {
           if (opt.id && value.id && opt.id === value.id) return true;
           if (opt.name && value.name && opt.name === value.name) return true;
           if (opt.code && value.code && opt.code === value.code) return true;
         }
         return false;
-      }),
+      });
+    },
     [options, rawValStr, value]
   );
 
@@ -3150,761 +2731,6 @@ function SearchableSelect({
         </div>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function ProductBasicsForm({
-  master,
-  row,
-  formData,
-  updateField,
-  updateMeta,
-}: {
-  master: MasterDef;
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  const { brands, colors, categories, products, loading: loadingOptions } = useMasterOptions([
-    "brands",
-    "colors",
-    "product-categories",
-    "products",
-  ]);
-
-  const generatedBarcode = useMemo(() => {
-    if (formData.meta?.barcode) return formData.meta.barcode;
-    const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
-    return `BC${randomDigits}`;
-  }, [formData.meta?.barcode]);
-
-  const barcodeOption = formData.meta?.barcodeOption || "auto";
-  const barcode = formData.meta?.barcode || (barcodeOption === "manual" ? "" : generatedBarcode);
-
-  return (
-    <div className="space-y-4">
-      <Section title="Product identity" hint="Core naming and classification">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="SKU" required>
-            <Input
-              placeholder="AP-X7-8L"
-              value={formData.meta?.sku || ""}
-              onChange={(e) => updateMeta("sku", e.target.value)}
-            />
-          </Field>
-          <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        </div>
-        <Field label={(master.kind as string) === "sparePart" ? "Spare part name" : "Product name"} required>
-          <Input
-            placeholder="AquaPure X7"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
-          <Field label="Barcode Assignment">
-            <Select
-              value={barcodeOption}
-              onValueChange={(val: "auto" | "manual") => {
-                updateMeta("barcodeOption", val);
-                if (val === "auto") {
-                  updateMeta("barcode", generatedBarcode);
-                } else {
-                  updateMeta("barcode", "");
-                }
-              }}
-            >
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="auto">Auto Generate (Unique ERP Code)</SelectItem>
-                <SelectItem value="manual">Enter Manually (Manufacturer Barcode)</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="Barcode Value" required>
-            <Input
-              value={barcode}
-              onChange={(e) => updateMeta("barcode", e.target.value)}
-              disabled={barcodeOption === "auto"}
-              placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter manufacturer UPC/EAN"}
-            />
-          </Field>
-        </div>
-        <div className={master.kind === "product" ? "grid grid-cols-3 gap-3" : "grid grid-cols-2 gap-3"}>
-          {master.kind === "product" && (
-            <>
-              <Field label="Brand" required>
-                <SearchableSelect
-                  value={formData.meta?.brand || ""}
-                  placeholder={loadingOptions ? "Loading brands..." : "Select brand"}
-                  searchPlaceholder="Search brand..."
-                  loading={loadingOptions}
-                  options={brands}
-                  onChange={(val, opt) => {
-                    updateMeta("brand", val);
-                    updateMeta("brandId", opt?.id);
-                  }}
-                />
-              </Field>
-              <Field label="Category" required>
-                <SearchableSelect
-                  value={formData.meta?.category || ""}
-                  placeholder={loadingOptions ? "Loading categories..." : "Select category"}
-                  searchPlaceholder="Search category..."
-                  loading={loadingOptions}
-                  options={categories}
-                  onChange={(val, opt) => {
-                    updateMeta("category", val);
-                    updateMeta("categoryId", opt?.id);
-                  }}
-                />
-              </Field>
-              <Field label="Color (Optional)">
-                <Select
-                  value={
-                    (() => {
-                      const metaColor = formData.meta?.color || formData.meta?.colorName;
-                      const metaColorId = formData.meta?.colorId;
-                      if (!metaColor && !metaColorId) return "";
-                      const matched = colors.find(
-                        (c) =>
-                          (metaColorId && c.id === metaColorId) ||
-                          (metaColor && (c.name?.toLowerCase() === String(metaColor).toLowerCase() || c.id === metaColor))
-                      );
-                      return matched?.name || (metaColor ? String(metaColor) : "");
-                    })()
-                  }
-                  onValueChange={(val) => {
-                    if (val === "__NONE__" || !val) {
-                      updateMeta("color", undefined);
-                      updateMeta("colorName", undefined);
-                      updateMeta("colorId", undefined);
-                      updateMeta("colorHex", undefined);
-                      updateField("color", "");
-                    } else {
-                      updateMeta("color", val);
-                      const matched = colors.find((c) => c.name === val || c.id === val);
-                      if (matched) {
-                        updateMeta("colorName", matched.name);
-                        updateMeta("colorId", matched.id);
-                        if (matched.color) updateMeta("colorHex", matched.color);
-                        updateField("color", matched.color || val);
-                      } else {
-                        updateField("color", val);
-                      }
-                    }
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__NONE__">— None —</SelectItem>
-                    {colors.map((c) => (
-                      <SelectItem key={c.id || c.name} value={c.name}>
-                        <div className="flex items-center gap-2">
-                          {c.color && (
-                            <span
-                              className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
-                              style={{ backgroundColor: c.color }}
-                            />
-                          )}
-                          <span>{c.name}</span>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            </>
-          )}
-          {(master.kind as string) === "sparePart" && (
-            <Field label="Parent product" required>
-              <SearchableSelect
-                value={formData.meta?.parentProduct || ""}
-                placeholder="Select parent product"
-                searchPlaceholder="Search parent product..."
-                options={products}
-                onChange={(val) => updateMeta("parentProduct", val)}
-              />
-            </Field>
-          )}
-        </div>
-        <Field label="Short description">
-          <Textarea
-            rows={3}
-            value={formData.description}
-            onChange={(e) => updateField("description", e.target.value)}
-            placeholder="Marketing tagline shown on cards and quotes"
-          />
-        </Field>
-        <div className={master.kind === "product" ? "grid grid-cols-1 gap-3" : "grid grid-cols-2 gap-3"}>
-          {master.kind !== "product" && (
-            <ToggleRow
-              label="Set as default"
-              checked={formData.isDefault}
-              onCheckedChange={(checked) => updateField("isDefault", checked)}
-            />
-          )}
-          <ToggleRow
-            label="Active"
-            checked={formData.status === "Active"}
-            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-          />
-        </div>
-      </Section>
-    </div>
-  );
-}
-
-function ImageGallery({ readOnly }: { readOnly?: boolean } = {}) {
-  const [images, setImages] = useState<{ id: number; hue: number }[]>([
-    { id: 1, hue: 210 }, { id: 2, hue: 145 }, { id: 3, hue: 35 },
-  ]);
-  return (
-    <Section title="Product images" hint="Drag & drop or click to upload. First image is used as primary.">
-      {!readOnly && (
-        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border bg-muted/20 p-8 transition hover:border-primary/60 hover:bg-primary/5">
-          <div className="grid h-12 w-12 place-items-center rounded-full bg-primary/10 text-primary"><Upload className="h-6 w-6" /></div>
-          <div className="text-sm font-medium">Drop images here or <span className="text-primary underline">browse</span></div>
-          <div className="text-xs text-muted-foreground">PNG, JPG, WEBP up to 10 MB · up to 8 images</div>
-          <input type="file" multiple accept="image/*" className="hidden" onChange={() => setImages((prev) => [...prev, { id: Date.now(), hue: Math.random() * 360 }])} />
-        </label>
-      )}
-      <div className="grid grid-cols-4 gap-3">
-        {images.map((img, i) => (
-          <div key={img.id} className="group relative aspect-square overflow-hidden rounded-lg border">
-            <div className="grid h-full w-full place-items-center" style={{ background: `linear-gradient(135deg, hsl(${img.hue} 65% 55%), hsl(${img.hue} 65% 40%))` }}>
-              <Package className="h-10 w-10 text-white/90" />
-            </div>
-            {i === 0 && <Badge className="absolute left-1.5 top-1.5 h-5 text-[9px]">PRIMARY</Badge>}
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={() => setImages((prev) => prev.filter((x) => x.id !== img.id))}
-                className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-background/90 text-destructive opacity-0 shadow transition group-hover:opacity-100"
-              ><X className="h-3.5 w-3.5" /></button>
-            )}
-          </div>
-        ))}
-        {!readOnly && images.length < 8 && (
-          <label className="grid aspect-square cursor-pointer place-items-center rounded-lg border-2 border-dashed border-border bg-muted/20 text-muted-foreground transition hover:border-primary/60 hover:text-primary">
-            <div className="flex flex-col items-center gap-1"><ImagePlus className="h-6 w-6" /><span className="text-xs">Add</span></div>
-            <input type="file" accept="image/*" className="hidden" onChange={() => setImages((prev) => [...prev, { id: Date.now(), hue: Math.random() * 360 }])} />
-          </label>
-        )}
-      </div>
-    </Section>
-  );
-}
-
-function ProductPricingForm({
-  row,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  const { taxes, units, loading: loadingOptions } = useMasterOptions(["taxes", "units"]);
-  const mrp = formData.meta?.mrp ?? "";
-  const sell = formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell ?? "";
-  const cost = formData.meta?.cost ?? "";
-
-  return (
-    <div className="space-y-4">
-      <Section title="Pricing" hint="MRP, selling price and cost drive margins and quotes">
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="MRP (₹)" required>
-            <Input
-              type="number"
-              placeholder="e.g. 22500"
-              value={mrp}
-              onChange={(e) => updateMeta("mrp", e.target.value === "" ? "" : Number(e.target.value))}
-            />
-          </Field>
-          <Field label="Selling Price (₹)" required>
-            <Input
-              type="number"
-              placeholder="e.g. 18500"
-              value={sell}
-              onChange={(e) => {
-                const v = e.target.value === "" ? "" : Number(e.target.value);
-                updateMeta("sellPrice", v);
-                updateMeta("price", v);
-                updateMeta("sell", v);
-              }}
-            />
-          </Field>
-          <Field label="Cost (₹)" required>
-            <Input
-              type="number"
-              placeholder="e.g. 12200"
-              value={cost}
-              onChange={(e) => updateMeta("cost", e.target.value === "" ? "" : Number(e.target.value))}
-            />
-          </Field>
-        </div>
-        <div className="rounded-md border bg-muted/20 p-3 text-xs">
-          Estimated margin: <span className="font-semibold text-success">
-            {sell !== "" && cost !== "" ? `₹${(Number(sell) - Number(cost)).toLocaleString("en-IN")}` : "—"}
-          </span> · {Number(sell) > 0 && cost !== "" ? Math.round(((Number(sell) - Number(cost)) / Number(sell)) * 100) : 0}%
-        </div>
-      </Section>
-      <Section title="Tax & HSN">
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Tax slab" required>
-            <Select
-              value={formData.meta?.tax || ""}
-              onValueChange={(val) => {
-                updateMeta("tax", val);
-                const matched = taxes.find((t) => t.name === val);
-                if (matched) {
-                  updateMeta("taxId", matched.id);
-                  if (matched.rate !== undefined) updateMeta("taxRate", matched.rate);
-                }
-              }}
-            >
-              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading tax slabs..." : "Select tax slab"} /></SelectTrigger>
-              <SelectContent>
-                {taxes.map((t) => (
-                  <SelectItem key={t.id || t.name} value={t.name}>{t.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="HSN code">
-            <Input
-              placeholder="e.g. 8421"
-              value={formData.meta?.hsn || ""}
-              onChange={(e) => updateMeta("hsn", e.target.value)}
-            />
-          </Field>
-          <Field label="UoM">
-            <Select
-              value={formData.meta?.uom || ""}
-              onValueChange={(val) => {
-                updateMeta("uom", val);
-                const matched = units.find((u) => u.name === val);
-                if (matched) updateMeta("unitId", matched.id);
-              }}
-            >
-              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading units..." : "Select UoM"} /></SelectTrigger>
-              <SelectContent>
-                {units.map((u) => (
-                  <SelectItem key={u.id || u.name} value={u.name}>{u.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-      </Section>
-    </div>
-  );
-}
-
-function ProductInventoryForm({
-  row,
-  master,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  master?: MasterDef;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  return (
-    <Section title="Inventory" hint="Opening stock and reorder configuration">
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Opening stock">
-          <Input
-            type="number"
-            placeholder="0"
-            value={formData.meta?.stock ?? ""}
-            onChange={(e) => updateMeta("stock", e.target.value === "" ? "" : Number(e.target.value))}
-          />
-        </Field>
-        <Field label="Reorder level">
-          <Input
-            type="number"
-            placeholder="e.g. 5"
-            value={formData.meta?.reorderLevel ?? formData.meta?.reorder ?? ""}
-            onChange={(e) => {
-              const val = e.target.value === "" ? "" : Number(e.target.value);
-              updateMeta("reorder", val);
-              updateMeta("reorderLevel", val);
-            }}
-          />
-        </Field>
-      </div>
-      <ToggleRow
-        label="Allow negative stock"
-        checked={Boolean(formData.meta?.allowNegative ?? formData.meta?.negativeStockAllowed)}
-        onCheckedChange={(checked) => {
-          updateMeta("allowNegative", checked);
-          updateMeta("negativeStockAllowed", checked);
-        }}
-      />
-    </Section>
-  );
-}
-
-function ProductSpecsForm({
-  row,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  const { spareParts, warranties, warrantyTypes, loading: loadingOptions } = useMasterOptions([
-    "spare-parts",
-    "warranties",
-    "warranty-types",
-  ]);
-
-  const rawSpecs = formData.meta?.specs;
-  const specs: Array<[string, string]> = useMemo(() => {
-    if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
-      return rawSpecs.map((item: any) => {
-        if (Array.isArray(item)) {
-          const k = typeof item[0] === "object" && item[0] !== null ? (item[0].name || item[0].key || "") : String(item[0] ?? "");
-          const v = typeof item[1] === "object" && item[1] !== null ? (item[1].name || item[1].value || "") : String(item[1] ?? "");
-          return [k, v] as [string, string];
-        }
-        if (item && typeof item === "object") {
-          return [String(item.key || item.label || item.name || ""), String(item.value || item.val || "")] as [string, string];
-        }
-        return ["", String(item ?? "")] as [string, string];
-      });
-    }
-    if (rawSpecs && typeof rawSpecs === "object") {
-      return Object.entries(rawSpecs).map(([k, v]) => [
-        String(k),
-        typeof v === "object" && v !== null ? String((v as any).name || (v as any).value || "") : String(v ?? "")
-      ] as [string, string]);
-    }
-    return [["", ""]];
-  }, [rawSpecs]);
-
-  const setSpecs = (newSpecs: Array<[string, string]>) => updateMeta("specs", newSpecs);
-
-  const rawSpares = formData.meta?.spares;
-  const spares: Array<[string, number, number]> = useMemo(() => {
-    if (Array.isArray(rawSpares) && rawSpares.length > 0) {
-      return rawSpares.map((sp: any) => {
-        if (Array.isArray(sp)) {
-          const sName = typeof sp[0] === "object" && sp[0] !== null ? (sp[0].name || sp[0].label || sp[0].code || "") : String(sp[0] || "");
-          return [sName, Number(sp[1]) || 1, Number(sp[2]) || 12] as [string, number, number];
-        }
-        if (sp && typeof sp === "object") {
-          const sName = sp.name || sp.sparePartName || sp.label || sp.code || "";
-          return [sName, Number(sp.quantity || sp.qty || 1), Number(sp.warrantyMonths || sp.warranty || 12)] as [string, number, number];
-        }
-        return [String(sp || ""), 1, 12] as [string, number, number];
-      });
-    }
-    return [["", 1, 12]];
-  }, [rawSpares]);
-
-  const setSpares = (newSpares: Array<[string, number, number]>) => updateMeta("spares", newSpares);
-
-  const rawWrtInput = formData.meta?.warranty || (formData.meta?.warrantyMonths ? `${formData.meta.warrantyMonths} Months` : "");
-  const rawWrtStr = typeof rawWrtInput === "object" && rawWrtInput !== null ? (rawWrtInput.name || rawWrtInput.label || rawWrtInput.code || "") : String(rawWrtInput || "");
-  const matchedWarranty = warranties.find(w => w.name?.toLowerCase() === rawWrtStr.toLowerCase() || w.id === rawWrtStr || w.id === formData.meta?.warrantyId || w.code?.toLowerCase() === rawWrtStr.toLowerCase() || (formData.meta?.warrantyMonths && w.meta?.warrantyMonths === Number(formData.meta.warrantyMonths)));
-  const rawWarrantyVal = matchedWarranty?.name || rawWrtStr;
-
-  const rawWtyInput = formData.meta?.warrantyType || "Manufacturer";
-  const rawWtyStr = typeof rawWtyInput === "object" && rawWtyInput !== null ? (rawWtyInput.name || rawWtyInput.label || rawWtyInput.code || "") : String(rawWtyInput || "");
-  const matchedWty = warrantyTypes.find(wt => wt.name?.toLowerCase() === rawWtyStr.toLowerCase() || wt.id === rawWtyStr || wt.id === formData.meta?.warrantyTypeId || wt.code?.toLowerCase() === rawWtyStr.toLowerCase());
-  const rawWarrantyTypeVal = matchedWty?.name || rawWtyStr || "Manufacturer";
-
-  return (
-    <div className="space-y-4">
-      <Section title="Specifications" hint="Repeatable key-value pairs shown on quotes and product page">
-        <div className="space-y-2">
-          {specs.map((s, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] gap-2">
-              <Input
-                placeholder="Key (e.g. Capacity)"
-                value={s[0]}
-                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [e.target.value, x[1]] : x))}
-              />
-              <Input
-                placeholder="Value (e.g. 8 L)"
-                value={s[1]}
-                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [x[0], e.target.value] : x))}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSpecs(specs.filter((_, j) => j !== i))}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
-          <Button variant="outline" size="sm" onClick={() => setSpecs([...specs, ["", ""]])}>
-            <Plus className="h-4 w-4" />Add spec
-          </Button>
-        </div>
-      </Section>
-
-      <Section title="Spare Parts" hint="Select compatible spare parts, quantities and warranty coverage for this product">
-        <div className="space-y-3">
-          {spares.map((sp, i) => (
-            <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
-              <Field label="Spare Part">
-                <SearchableSelect
-                  value={sp[0] || ""}
-                  placeholder="Select spare part"
-                  searchPlaceholder="Search spare part name, SKU..."
-                  options={spareParts}
-                  allowClear
-                  onChange={(val) => setSpares(spares.map((x, j) => (j === i ? [val, x[1], x[2]] : x)))}
-                />
-              </Field>
-              <Field label="Quantity">
-                <Input
-                  type="number"
-                  min="1"
-                  placeholder="Qty"
-                  value={sp[1]}
-                  onChange={(e) => setSpares(spares.map((x, j) => j === i ? [x[0], Number(e.target.value), x[2]] : x))}
-                />
-              </Field>
-              <Field label="Warranty (Months)">
-                <Input
-                  type="number"
-                  min="0"
-                  placeholder="Warranty (Months)"
-                  value={sp[2]}
-                  onChange={(e) => setSpares(spares.map((x, j) => j === i ? [x[0], x[1], Number(e.target.value)] : x))}
-                />
-              </Field>
-              <div className="pb-1.5">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setSpares(spares.filter((_, j) => j !== i))}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          ))}
-          <Button variant="outline" size="sm" onClick={() => setSpares([...spares, ["", 1, 12]])}>
-            <Plus className="h-4 w-4 mr-1" /> Add spare part
-          </Button>
-        </div>
-      </Section>
-
-      <Section title="Warranty" hint="Standard coverage duration and classification">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Warranty">
-            <SearchableSelect
-              value={rawWarrantyVal}
-              placeholder={loadingOptions ? "Loading warranties..." : "Select warranty"}
-              searchPlaceholder="Search warranty plan..."
-              loading={loadingOptions}
-              options={warranties}
-              allowClear
-              onChange={(val, opt) => {
-                updateMeta("warranty", val);
-                updateMeta("warrantyId", opt?.id);
-                const months = opt?.meta?.warrantyMonths;
-                if (months !== undefined && months !== null) {
-                  updateMeta("warrantyMonths", Number(months));
-                } else if (val) {
-                  const match = val.match(/(\d+)\s*(year|yr|month|mo)/i);
-                  if (match) {
-                    const num = Number(match[1]);
-                    updateMeta("warrantyMonths", match[2].toLowerCase().startsWith("y") ? num * 12 : num);
-                  }
-                } else {
-                  updateMeta("warrantyMonths", undefined);
-                }
-              }}
-            />
-          </Field>
-          <Field label="Warranty Type">
-            <SearchableSelect
-              value={rawWarrantyTypeVal}
-              placeholder={loadingOptions ? "Loading warranty types..." : "Select warranty type"}
-              searchPlaceholder="Search warranty type..."
-              loading={loadingOptions}
-              options={warrantyTypes}
-              allowClear
-              onChange={(val, opt) => {
-                updateMeta("warrantyType", val);
-                updateMeta("warrantyTypeId", opt?.id);
-              }}
-            />
-          </Field>
-        </div>
-      </Section>
-    </div>
-  );
-}
-
-function ReferralForm({
-  row,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  const rewardType = formData.meta?.referralRewardType || "Fixed Amount";
-  const rewardValue = formData.meta?.referralRewardValue ?? 0;
-
-  return (
-    <Section title="Referral Settings" hint="Configure referral reward details for this product">
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="Reward Type" required>
-          <Select
-            value={rewardType}
-            onValueChange={(val) => updateMeta("referralRewardType", val)}
-          >
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="Fixed Amount">Fixed Amount</SelectItem>
-              <SelectItem value="Percentage">Percentage (%)</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-
-        <Field label={rewardType === "Percentage" ? "Reward Value (%)" : "Reward Value (₹)"} required>
-          <div className="relative">
-            {rewardType !== "Percentage" && (
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
-            )}
-            <Input
-              type="number"
-              className={rewardType !== "Percentage" ? "pl-7" : "pr-7"}
-              value={rewardValue}
-              onChange={(e) => updateMeta("referralRewardValue", Number(e.target.value))}
-              placeholder="0"
-            />
-            {rewardType === "Percentage" && (
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">%</span>
-            )}
-          </div>
-        </Field>
-      </div>
-    </Section>
-  );
-}
-
-function SparePricingForm({
-  row,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  const { taxes, units, loading: loadingOptions } = useMasterOptions(["taxes", "units"]);
-  const mrp = formData.meta?.mrp ?? "";
-  const sell = formData.meta?.sellPrice ?? formData.meta?.price ?? formData.meta?.sell ?? "";
-  const cost = formData.meta?.cost ?? "";
-
-  return (
-    <div className="space-y-4">
-      <Section title="Pricing" hint="MRP, selling price and cost drive margins and quotes">
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="MRP (₹)" required>
-            <Input
-              type="number"
-              placeholder="e.g. 1200"
-              value={mrp}
-              onChange={(e) => updateMeta("mrp", e.target.value === "" ? "" : Number(e.target.value))}
-            />
-          </Field>
-          <Field label="Selling Price (₹)" required>
-            <Input
-              type="number"
-              placeholder="e.g. 850"
-              value={sell}
-              onChange={(e) => {
-                const v = e.target.value === "" ? "" : Number(e.target.value);
-                updateMeta("sellPrice", v);
-                updateMeta("price", v);
-                updateMeta("sell", v);
-              }}
-            />
-          </Field>
-          <Field label="Cost (₹)">
-            <Input
-              type="number"
-              placeholder="e.g. 520"
-              value={cost}
-              onChange={(e) => updateMeta("cost", e.target.value === "" ? "" : Number(e.target.value))}
-            />
-          </Field>
-        </div>
-        <div className="rounded-md border bg-muted/20 p-3 text-xs">
-          Estimated margin: <span className="font-semibold text-success">
-            {sell !== "" && cost !== "" ? `₹${(Number(sell) - Number(cost)).toLocaleString("en-IN")}` : "—"}
-          </span> · {Number(sell) > 0 && cost !== "" ? Math.round(((Number(sell) - Number(cost)) / Number(sell)) * 100) : 0}%
-        </div>
-      </Section>
-
-      <Section title="Tax & HSN">
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Tax slab" required>
-            <Select
-              value={formData.meta?.tax || ""}
-              onValueChange={(val) => {
-                updateMeta("tax", val);
-                const matched = taxes.find((t) => t.name === val);
-                if (matched) {
-                  updateMeta("taxId", matched.id);
-                  if (matched.rate !== undefined) updateMeta("taxRate", matched.rate);
-                }
-              }}
-            >
-              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading tax slabs..." : "Select tax slab"} /></SelectTrigger>
-              <SelectContent>
-                {taxes.map((t) => (
-                  <SelectItem key={t.id || t.name} value={t.name}>{t.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="HSN code">
-            <Input
-              placeholder="e.g. 8421"
-              value={formData.meta?.hsn || ""}
-              onChange={(e) => updateMeta("hsn", e.target.value)}
-            />
-          </Field>
-          <Field label="UoM">
-            <Select
-              value={formData.meta?.uom || ""}
-              onValueChange={(val) => {
-                updateMeta("uom", val);
-                const matched = units.find((u) => u.name === val);
-                if (matched) updateMeta("unitId", matched.id);
-              }}
-            >
-              <SelectTrigger><SelectValue placeholder={loadingOptions ? "Loading units..." : "Select UoM"} /></SelectTrigger>
-              <SelectContent>
-                {units.map((u) => (
-                  <SelectItem key={u.id || u.name} value={u.name}>{u.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-      </Section>
-    </div>
   );
 }
 
@@ -5034,86 +3860,6 @@ function WarrantyForm({
   );
 }
 
-function ServiceTypeForm({
-  row,
-  master,
-  formData,
-  updateField,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  master: MasterDef;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  return (
-    <Section title="Service Type Configuration">
-      <div className="grid grid-cols-3 gap-3">
-        <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        <Field label="Service Name" required>
-          <Input
-            placeholder="e.g. Standard Installation"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Display Order">
-          <Input
-            type="number"
-            placeholder="10"
-            value={formData.order ?? 10}
-            onChange={(e) => updateField("order", Number(e.target.value))}
-          />
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Standard Price (₹)" required>
-          <Input
-            type="number"
-            value={formData.meta?.price ?? 0}
-            onChange={(e) => updateMeta("price", Number(e.target.value))}
-          />
-        </Field>
-        <Field label="Color">
-          <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Palette className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="color"
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-6 w-10 cursor-pointer bg-transparent"
-            />
-            <Input
-              value={formData.color || "#3B82F6"}
-              onChange={(e) => updateField("color", e.target.value)}
-              className="h-7 border-0 bg-transparent p-0 text-xs font-mono"
-            />
-          </div>
-        </Field>
-      </div>
-
-      <Field label="Description">
-        <Textarea
-          rows={3}
-          placeholder="Describe standard scope of service"
-          value={formData.description}
-          onChange={(e) => updateField("description", e.target.value)}
-        />
-      </Field>
-
-      <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3 h-[46px] w-[50%]">
-        <div className="text-sm font-medium">Active</div>
-        <Switch
-          checked={formData.status === "Active"}
-          onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-        />
-      </div>
-    </Section>
-  );
-}
-
 function LeadSourceForm({
   row,
   master,
@@ -5290,269 +4036,6 @@ function BarcodeForm({
             placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter barcode digit sequence"}
           />
         </Field>
-      </Section>
-    </div>
-  );
-}
-
-function SparePartBasicsForm({
-  master,
-  row,
-  formData,
-  updateField,
-  updateMeta,
-}: {
-  master: MasterDef;
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateField: <K extends keyof MasterFormData>(key: K, value: MasterFormData[K]) => void;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  const { brands, colors, loading: loadingOptions } = useMasterOptions(["brands", "colors"]);
-
-  const generatedBarcode = useMemo(() => {
-    if (formData.meta?.barcode) return formData.meta.barcode;
-    const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
-    return `BC${randomDigits}`;
-  }, [formData.meta?.barcode]);
-
-  const barcodeOption = formData.meta?.barcodeOption || "auto";
-  const barcode = formData.meta?.barcode || (barcodeOption === "manual" ? "" : generatedBarcode);
-
-  return (
-    <div className="space-y-4">
-      <Section title="Spare Part Identity" hint="Core identity and classification">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="SKU" required>
-            <Input
-              placeholder="e.g. SP-RO-75"
-              value={formData.meta?.sku || ""}
-              onChange={(e) => updateMeta("sku", e.target.value)}
-            />
-          </Field>
-          <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
-        </div>
-        <Field label="Spare Part Name" required>
-          <Input
-            placeholder="e.g. RO Membrane 75GPD"
-            value={formData.name}
-            onChange={(e) => updateField("name", e.target.value)}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
-          <Field label="Barcode Assignment">
-            <Select
-              value={barcodeOption}
-              onValueChange={(val: "auto" | "manual") => {
-                updateMeta("barcodeOption", val);
-                if (val === "auto") {
-                  updateMeta("barcode", generatedBarcode);
-                } else {
-                  updateMeta("barcode", "");
-                }
-              }}
-            >
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="auto">Auto Generate (Unique ERP Code)</SelectItem>
-                <SelectItem value="manual">Enter Manually (Manufacturer Barcode)</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="Barcode Value" required>
-            <Input
-              value={barcode}
-              onChange={(e) => updateMeta("barcode", e.target.value)}
-              disabled={barcodeOption === "auto"}
-              placeholder={barcodeOption === "auto" ? "ERP Auto-generated" : "Enter manufacturer UPC/EAN"}
-            />
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Brand (Optional)">
-            <SearchableSelect
-              value={formData.meta?.brand || ""}
-              placeholder={loadingOptions ? "Loading brands..." : "Select brand"}
-              searchPlaceholder="Search brand..."
-              loading={loadingOptions}
-              options={brands}
-              allowClear
-              onChange={(val, opt) => {
-                updateMeta("brand", val);
-                updateMeta("brandId", opt?.id);
-              }}
-            />
-          </Field>
-          <Field label="Color (Optional)">
-            <Select
-              value={
-                (() => {
-                  const metaColor = formData.meta?.color || formData.meta?.colorName;
-                  const metaColorId = formData.meta?.colorId;
-                  if (!metaColor && !metaColorId) return "";
-                  const matched = colors.find(
-                    (c) =>
-                      (metaColorId && c.id === metaColorId) ||
-                      (metaColor && (c.name?.toLowerCase() === String(metaColor).toLowerCase() || c.id === metaColor))
-                  );
-                  return matched?.name || (metaColor ? String(metaColor) : "");
-                })()
-              }
-              onValueChange={(val) => {
-                if (val === "__NONE__" || !val) {
-                  updateMeta("color", undefined);
-                  updateMeta("colorName", undefined);
-                  updateMeta("colorId", undefined);
-                  updateMeta("colorHex", undefined);
-                  updateField("color", "");
-                } else {
-                  updateMeta("color", val);
-                  const matched = colors.find((c) => c.name === val || c.id === val);
-                  if (matched) {
-                    updateMeta("colorName", matched.name);
-                    updateMeta("colorId", matched.id);
-                    if (matched.color) updateMeta("colorHex", matched.color);
-                    updateField("color", matched.color || val);
-                  } else {
-                    updateField("color", val);
-                  }
-                }
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={loadingOptions ? "Loading colors..." : "Select color"} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__NONE__">— None —</SelectItem>
-                {colors.map((c) => (
-                  <SelectItem key={c.id || c.name} value={c.name}>
-                    <div className="flex items-center gap-2">
-                      {c.color && (
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
-                          style={{ backgroundColor: c.color }}
-                        />
-                      )}
-                      <span>{c.name}</span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Parent / Compatible Product">
-            <Input
-              placeholder="e.g. RO Water Purifier Pro"
-              value={formData.meta?.parentProduct || formData.meta?.productName || ""}
-              onChange={(e) => {
-                updateMeta("parentProduct", e.target.value);
-                updateMeta("productName", e.target.value);
-              }}
-            />
-          </Field>
-          <Field label="Category (Optional)">
-            <Input
-              placeholder="e.g. Filtration"
-              value={formData.meta?.category || formData.meta?.categoryName || ""}
-              onChange={(e) => {
-                updateMeta("category", e.target.value);
-                updateMeta("categoryName", e.target.value);
-              }}
-            />
-          </Field>
-        </div>
-
-        <Field label="Short description">
-          <Textarea
-            rows={3}
-            value={formData.description}
-            onChange={(e) => updateField("description", e.target.value)}
-            placeholder="Describe the spare part"
-          />
-        </Field>
-
-        <div className="grid grid-cols-2 gap-3">
-          <ToggleRow
-            label="Active"
-            checked={formData.status === "Active"}
-            onCheckedChange={(checked) => updateField("status", checked ? "Active" : "Inactive")}
-          />
-        </div>
-      </Section>
-    </div>
-  );
-}
-
-function SparePartSpecsForm({
-  row,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  const specs = (formData.meta?.specs as Array<[string, string]>) || [["", ""]];
-  const setSpecs = (newSpecs: Array<[string, string]>) => updateMeta("specs", newSpecs);
-
-  return (
-    <div className="space-y-4">
-      <Section title="Specifications" hint="Repeatable key-value pairs shown on quotes and product page">
-        <div className="space-y-2">
-          {specs.map((s, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] gap-2">
-              <Input
-                placeholder="Key (e.g. Capacity)"
-                value={s[0]}
-                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [e.target.value, x[1]] : x))}
-              />
-              <Input
-                placeholder="Value (e.g. 8 L)"
-                value={s[1]}
-                onChange={(e) => setSpecs(specs.map((x, j) => j === i ? [x[0], e.target.value] : x))}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSpecs(specs.filter((_, j) => j !== i))}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
-          <Button variant="outline" size="sm" onClick={() => setSpecs([...specs, ["", ""]])}>
-            <Plus className="h-4 w-4" />Add spec
-          </Button>
-        </div>
-      </Section>
-
-      <Section title="Renewal Period">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Renewal Period (months)">
-            <Input
-              type="number"
-              value={formData.meta?.renewalMonths ?? ""}
-              onChange={(e) => updateMeta("renewalMonths", e.target.value === "" ? "" : Number(e.target.value))}
-              placeholder="e.g. 6"
-            />
-          </Field>
-          <Field label="Renewal Type">
-            <Select
-              value={formData.meta?.renewalType || ""}
-              onValueChange={(val) => updateMeta("renewalType", val === "none" ? "" : val)}
-            >
-              <SelectTrigger><SelectValue placeholder="Select renewal type" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">— None —</SelectItem>
-                {["Time-based", "Usage-based"].map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
       </Section>
     </div>
   );
@@ -6265,7 +4748,7 @@ function InvoiceTemplatesVisualPanel() {
     <div className="space-y-4">
       {/* Sub-tabs for template types */}
       <div className="flex justify-between items-center bg-card border rounded-xl p-2 shadow-sm">
-        <Tabs value={templateTab} onValueChange={(v) => setTemplateTab(v as any)} className="w-full">
+        <Tabs value={templateTab} onValueChange={(v) => setTemplateTab(v as "Sales" | "Quotation" | "Purchase")} className="w-full">
           <TabsList className="bg-muted/60 p-1 w-full sm:w-[380px]">
             <TabsTrigger value="Sales" className="flex-1 font-semibold text-xs py-2 cursor-pointer">
               Sales Invoices
@@ -6949,8 +5432,8 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
     return barcodeRows.filter((r) => {
       const matchSearch =
         r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (r.meta?.productSku || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (r.meta?.barcode || "").toLowerCase().includes(searchQuery.toLowerCase());
+        String(r.meta?.productSku ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        String(r.meta?.barcode ?? "").toLowerCase().includes(searchQuery.toLowerCase());
 
       const type = r.meta?.type || "Auto Generated";
       const matchType =
@@ -6996,9 +5479,9 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
   const previewRow = selectedRows[previewIndex] || selectedRows[0];
 
   const previewName = previewRow?.name || "No Products Selected";
-  const previewSku = previewRow?.meta?.productSku || previewRow?.meta?.sku || "N/A";
-  const previewBarcode = previewRow?.meta?.barcode || "000000000000";
-  const previewPrice = previewRow?.meta?.price || previewRow?.meta?.sell || 0;
+  const previewSku = String(previewRow?.meta?.productSku || previewRow?.meta?.sku || "N/A");
+  const previewBarcode = String(previewRow?.meta?.barcode || "000000000000");
+  const previewPrice = Number(previewRow?.meta?.price || previewRow?.meta?.sell || 0);
 
   const handleNextPreview = () => {
     if (selectedRows.length === 0) return;
@@ -7119,16 +5602,16 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
                         <div className="flex-1 space-y-0.5">
                           <div className="font-semibold text-foreground">{r.name}</div>
                           <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
-                            <span>SKU: {r.meta?.productSku || "N/A"}</span>
+                            <span>SKU: {String(r.meta?.productSku || "N/A")}</span>
                             <span>•</span>
-                            <span>BC: {r.meta?.barcode || "N/A"}</span>
+                            <span>BC: {String(r.meta?.barcode || "N/A")}</span>
                           </div>
                           <div>
                             <span className={cn(
                               "inline-block text-[9px] font-semibold px-1 rounded",
                               type === "Auto Generated" ? "bg-blue-50 text-blue-600 border border-blue-100" : "bg-purple-50 text-purple-600 border border-purple-100"
                             )}>
-                              {type}
+                              {String(type)}
                             </span>
                           </div>
                         </div>

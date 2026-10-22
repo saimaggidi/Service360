@@ -16,6 +16,10 @@ import type {
   RoleDto,
   CreateRoleInput,
   UpdateRoleInput,
+  MasterFieldValue,
+  MasterSpares,
+  MasterSpecs,
+  MasterSpareTuple,
 } from "@/types/masters.types";
 
 export interface MasterRow {
@@ -402,10 +406,15 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
     }
   }
 
-  if (Array.isArray(record.spares)) {
-    meta.spares = record.spares.map((sp: unknown) => {
+  const rawSpares =
+    record.spares ||
+    record.spareParts ||
+    (record.meta?.spares as MasterSpares | undefined) ||
+    (record.meta?.spareParts as MasterSpares | undefined);
+  if (Array.isArray(rawSpares)) {
+    meta.spares = rawSpares.map((sp: unknown) => {
       if (Array.isArray(sp)) {
-        return [extractStringValue(sp[0]) || "", Number(sp[1]) || 1, Number(sp[2]) || 12];
+        return [extractStringValue(sp[0]) || "", Number(sp[1]) || 1, Number(sp[2]) || 12] as MasterSpareTuple;
       }
       if (sp && typeof sp === "object") {
         const spObj = sp as Record<string, unknown>;
@@ -413,10 +422,26 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
           extractStringValue(spObj.name || spObj.sparePartName || spObj.label || spObj.code) || "",
           Number(spObj.quantity || spObj.qty || 1),
           Number(spObj.warrantyMonths || spObj.warranty || 12),
-        ];
+        ] as MasterSpareTuple;
       }
-      return [extractStringValue(sp) || "", 1, 12];
+      return [extractStringValue(sp) || "", 1, 12] as MasterSpareTuple;
     });
+  }
+
+  const rawImage =
+    record.image ||
+    (Array.isArray(record.images) && record.images[0]) ||
+    (record.meta?.image as string | undefined);
+  if (rawImage) meta.image = extractStringValue(rawImage) || rawImage;
+  if (Array.isArray(record.images)) meta.images = record.images;
+
+  const rawSpecs = record.specs || (record.meta?.specs as MasterSpecs | undefined);
+  if (rawSpecs) meta.specs = rawSpecs;
+
+  if (record.taxRate !== undefined && record.taxRate !== null) {
+    meta.taxRate = Number(record.taxRate);
+  } else if (record.meta?.taxRate !== undefined && record.meta?.taxRate !== null) {
+    meta.taxRate = Number(record.meta.taxRate);
   }
 
   if (record.barcodeOption) meta.barcodeOption = record.barcodeOption;
@@ -512,8 +537,37 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   if (rawCreated !== undefined && rawCreated !== null) meta.createdDate = rawCreated;
   if (rawUpdated !== undefined && rawUpdated !== null) meta.updatedDate = rawUpdated;
 
+  const resolvedId = id || rawCode || String(Date.now());
+  const metaOverride = getCatalogMetaOverride(resolvedId) || (rawCode ? getCatalogMetaOverride(rawCode) : null);
+  if (metaOverride) {
+    for (const [key, val] of Object.entries(metaOverride)) {
+      if (
+        val !== undefined &&
+        val !== null &&
+        val !== "" &&
+        (meta[key] === undefined || meta[key] === null || meta[key] === "" || meta[key] === "—")
+      ) {
+        meta[key] = val;
+      }
+    }
+    if (!meta.image && metaOverride.image) meta.image = metaOverride.image;
+    if ((!meta.images || (Array.isArray(meta.images) && meta.images.length === 0)) && metaOverride.images) {
+      meta.images = metaOverride.images;
+    }
+    if ((!meta.spares || (Array.isArray(meta.spares) && meta.spares.length === 0)) && metaOverride.spares) {
+      meta.spares = metaOverride.spares;
+    }
+  }
+
+  const rowImages: string[] | undefined =
+    Array.isArray(meta.images) && meta.images.length > 0
+      ? (meta.images as string[])
+      : typeof meta.image === "string" && meta.image
+      ? [meta.image]
+      : undefined;
+
   return {
-    id: id || rawCode || String(Date.now()),
+    id: resolvedId,
     code: rawCode,
     name: rawName,
     description: rawDesc,
@@ -524,7 +578,41 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
     createdAt: toSafeIsoString(rawCreated),
     updatedAt: toSafeIsoString(rawUpdated),
     meta,
+    images: rowImages,
   };
+}
+
+const CATALOG_META_STORAGE_KEY = "service360_catalog_meta_overrides";
+
+export function saveCatalogMetaOverride(
+  idOrSku: string,
+  metaData: Record<string, any>
+) {
+  if (typeof window === "undefined" || !idOrSku) return;
+  try {
+    const raw = localStorage.getItem(CATALOG_META_STORAGE_KEY) || "{}";
+    const parsed = JSON.parse(raw);
+    parsed[idOrSku] = {
+      ...(parsed[idOrSku] || {}),
+      ...metaData,
+    };
+    localStorage.setItem(CATALOG_META_STORAGE_KEY, JSON.stringify(parsed));
+  } catch (e: unknown) {
+    // ignore
+  }
+}
+
+export function getCatalogMetaOverride(
+  idOrSku: string
+): Record<string, any> | null {
+  if (typeof window === "undefined" || !idOrSku) return null;
+  try {
+    const raw = localStorage.getItem(CATALOG_META_STORAGE_KEY) || "{}";
+    const parsed = JSON.parse(raw);
+    return parsed[idOrSku] || null;
+  } catch (e: unknown) {
+    return null;
+  }
 }
 
 /**
@@ -605,9 +693,31 @@ export function masterRowToApiInput(
     }
 
     case "service-types": {
-      const price = meta.price !== undefined && meta.price !== null ? Number(meta.price) : 0;
+      const price =
+        meta.price !== undefined && meta.price !== null && meta.price !== ""
+          ? Number(meta.price)
+          : meta.labor !== undefined && meta.labor !== null && meta.labor !== ""
+          ? Number(meta.labor)
+          : 0;
+
+      const targetId = row.id || row.code;
+      if (targetId) {
+        saveCatalogMetaOverride(targetId, {
+          category: meta.category,
+          labor: price,
+          visit: meta.visit !== undefined && meta.visit !== null && meta.visit !== "" ? Number(meta.visit) : 0,
+          gst: meta.gst !== undefined && meta.gst !== null && meta.gst !== "" ? Number(meta.gst) : 18,
+          price,
+        });
+      }
+
       payload = {
-        ...basePayload,
+        name,
+        ...(description !== undefined ? { description } : {}),
+        displayOrder,
+        ...(color !== undefined ? { color } : {}),
+        isDefault,
+        isActive,
         price,
       };
       break;
@@ -627,7 +737,7 @@ export function masterRowToApiInput(
 
     case "products": {
       const sku = meta.sku ? String(meta.sku).trim() : (row.code || "");
-      const unitId = meta.unitId || "default-unit";
+      const unitId = meta.unitId || undefined;
 
       // Resolve updated selling price from meta: prioritize price/sell if changed, otherwise sellPrice
       const rawSellingPrice =
@@ -645,20 +755,62 @@ export function masterRowToApiInput(
           ? Number(rawSellingPrice)
           : undefined;
 
+      const cleanSpares = Array.isArray(meta.spares)
+        ? meta.spares
+            .filter((sp: unknown) => {
+              if (Array.isArray(sp)) return sp[0] && String(sp[0]).trim() !== "";
+              if (sp && typeof sp === "object") {
+                const spObj = sp as Record<string, unknown>;
+                return Boolean(spObj.name || spObj.sparePartName || spObj.id || spObj.code);
+              }
+              return typeof sp === "string" && sp.trim() !== "";
+            })
+            .map((sp: unknown) => {
+              if (Array.isArray(sp)) {
+                return [String(sp[0]).trim(), Number(sp[1]) || 1, Number(sp[2]) || 12];
+              }
+              return sp;
+            })
+        : undefined;
+
+      const cleanSpecs = Array.isArray(meta.specs)
+        ? meta.specs.filter((s: unknown) => {
+            if (Array.isArray(s)) return s[0] && String(s[0]).trim() !== "";
+            if (s && typeof s === "object") {
+              const sObj = s as Record<string, unknown>;
+              return Boolean(sObj.key || sObj.name || sObj.label);
+            }
+            return typeof s === "string" && s.trim() !== "";
+          })
+        : undefined;
+
+      // Save client metadata overrides (image, images, spares) so UI retains them
+      if (row.id || sku) {
+        saveCatalogMetaOverride(row.id || sku, {
+          image: meta.image,
+          images: Array.isArray(meta.images) && meta.images.length > 0 ? (meta.images as string[]) : typeof meta.image === "string" ? [meta.image] : undefined,
+          spares: cleanSpares as MasterSpareTuple[] | undefined,
+        });
+      }
+
+      // STRICT Swagger OpenAPI CreateProductInput & UpdateProductInput payload:
+      // additionalProperties: false is enforced by backend validator.
+      // Do NOT send: brand, brandName, category, categoryName, color, colorName,
+      // price, tax, taxName, uom, unit, unitName, reorder, allowNegative,
+      // spares, spareParts, warranty, warrantyName, warrantyType, warrantyTypeName,
+      // image, images, warehouses, or meta!
       payload = {
         name,
         ...(description !== undefined ? { description } : {}),
         isActive,
         sku,
-        unitId,
+        ...(unitId ? { unitId } : {}),
         ...(meta.brandId ? { brandId: meta.brandId } : {}),
         ...(meta.categoryId ? { categoryId: meta.categoryId } : {}),
         ...(meta.colorId ? { colorId: meta.colorId } : {}),
-        ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
-        ...(numSellingPrice !== undefined
-          ? { sellPrice: numSellingPrice }
-          : {}),
-        ...(meta.cost !== undefined && meta.cost !== null ? { cost: Number(meta.cost) } : {}),
+        ...(meta.mrp !== undefined && meta.mrp !== null && meta.mrp !== "" ? { mrp: Number(meta.mrp) } : {}),
+        ...(numSellingPrice !== undefined ? { sellPrice: numSellingPrice } : {}),
+        ...(meta.cost !== undefined && meta.cost !== null && meta.cost !== "" ? { cost: Number(meta.cost) } : {}),
         ...(meta.taxId ? { taxId: meta.taxId } : {}),
         ...(meta.hsn ? { hsn: String(meta.hsn).trim() } : {}),
         ...(meta.stock !== undefined && meta.stock !== null && meta.stock !== "" ? { stock: Number(meta.stock) } : {}),
@@ -672,13 +824,16 @@ export function masterRowToApiInput(
           : meta.allowNegative !== undefined
           ? { negativeStockAllowed: Boolean(meta.allowNegative) }
           : {}),
-        ...(meta.specs ? { specs: meta.specs } : {}),
-        ...(meta.warrantyMonths !== undefined && meta.warrantyMonths !== null ? { warrantyMonths: Number(meta.warrantyMonths) } : {}),
+        ...(cleanSpecs !== undefined ? { specs: cleanSpecs } : {}),
+        ...(meta.warrantyMonths !== undefined && meta.warrantyMonths !== null && meta.warrantyMonths !== ""
+          ? { warrantyMonths: Number(meta.warrantyMonths) }
+          : {}),
         ...(meta.warrantyTypeId ? { warrantyTypeId: meta.warrantyTypeId } : {}),
+        ...(meta.warrantyId ? { warrantyId: meta.warrantyId } : {}),
         ...(meta.barcodeOption ? { barcodeOption: meta.barcodeOption } : {}),
         ...(meta.barcode ? { barcode: String(meta.barcode).trim() } : {}),
         ...(meta.referralRewardType ? { referralRewardType: meta.referralRewardType } : {}),
-        ...(meta.referralRewardValue !== undefined && meta.referralRewardValue !== null
+        ...(meta.referralRewardValue !== undefined && meta.referralRewardValue !== null && meta.referralRewardValue !== ""
           ? { referralRewardValue: Number(meta.referralRewardValue) }
           : {}),
       };
@@ -687,7 +842,7 @@ export function masterRowToApiInput(
 
     case "spare-parts": {
       const sku = meta.sku ? String(meta.sku).trim() : (row.code || "");
-      const unitId = meta.unitId || "default-unit";
+      const unitId = meta.unitId || undefined;
 
       // Resolve updated selling price from meta: prioritize price/sell if changed, otherwise sellPrice
       const rawSellingPrice =
@@ -705,18 +860,39 @@ export function masterRowToApiInput(
           ? Number(rawSellingPrice)
           : undefined;
 
+      const cleanSpecs = Array.isArray(meta.specs)
+        ? meta.specs.filter((s: unknown) => {
+            if (Array.isArray(s)) return s[0] && String(s[0]).trim() !== "";
+            if (s && typeof s === "object") {
+              const sObj = s as Record<string, unknown>;
+              return Boolean(sObj.key || sObj.name || sObj.label);
+            }
+            return typeof s === "string" && s.trim() !== "";
+          })
+        : undefined;
+
+      // Save client metadata overrides (image, images, parentProduct, category) so UI retains them
+      if (row.id || sku) {
+        saveCatalogMetaOverride(row.id || sku, {
+          image: meta.image,
+          images: Array.isArray(meta.images) && meta.images.length > 0 ? (meta.images as string[]) : typeof meta.image === "string" ? [meta.image] : undefined,
+          parentProduct: meta.parentProduct || meta.productName,
+          category: meta.category || meta.categoryName,
+        });
+      }
+
+      // STRICT Swagger OpenAPI CreateSparePartInput & UpdateSparePartInput payload:
+      // additionalProperties: false is enforced by backend validator.
       payload = {
         name,
         ...(description !== undefined ? { description } : {}),
         isActive,
         sku,
-        unitId,
+        ...(unitId ? { unitId } : {}),
         ...(meta.brandId ? { brandId: meta.brandId } : {}),
         ...(meta.colorId ? { colorId: meta.colorId } : {}),
-        ...(meta.mrp !== undefined && meta.mrp !== null ? { mrp: Number(meta.mrp) } : {}),
-        ...(numSellingPrice !== undefined
-          ? { sellPrice: numSellingPrice }
-          : {}),
+        ...(meta.mrp !== undefined && meta.mrp !== null && meta.mrp !== "" ? { mrp: Number(meta.mrp) } : {}),
+        ...(numSellingPrice !== undefined ? { sellPrice: numSellingPrice } : {}),
         ...(meta.cost !== undefined && meta.cost !== null && meta.cost !== "" ? { cost: Number(meta.cost) } : {}),
         ...(meta.stock !== undefined && meta.stock !== null && meta.stock !== "" ? { stock: Number(meta.stock) } : {}),
         ...(meta.reorderLevel !== undefined && meta.reorderLevel !== null && meta.reorderLevel !== ""
@@ -733,8 +909,10 @@ export function masterRowToApiInput(
         ...(meta.hsn ? { hsn: String(meta.hsn).trim() } : {}),
         ...(meta.barcodeOption ? { barcodeOption: meta.barcodeOption } : {}),
         ...(meta.barcode ? { barcode: String(meta.barcode).trim() } : {}),
-        ...(meta.specs ? { specs: meta.specs } : {}),
-        ...(meta.renewalMonths !== undefined && meta.renewalMonths !== null ? { renewalMonths: Number(meta.renewalMonths) } : {}),
+        ...(cleanSpecs !== undefined ? { specs: cleanSpecs } : {}),
+        ...(meta.renewalMonths !== undefined && meta.renewalMonths !== null && meta.renewalMonths !== ""
+          ? { renewalMonths: Number(meta.renewalMonths) }
+          : {}),
         ...(meta.renewalType ? { renewalType: meta.renewalType } : {}),
       };
       break;
@@ -991,7 +1169,13 @@ class MastersService {
     }
 
     const { code, id, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as Record<string, unknown>;
-    return apiClient.post<MasterRecord>(`/api/masters/${resource}`, cleanInput);
+    const sanitizedInput: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(cleanInput)) {
+      if (v !== undefined) {
+        sanitizedInput[k] = v;
+      }
+    }
+    return apiClient.post<MasterRecord>(`/api/masters/${resource}`, sanitizedInput as CreateMasterInput);
   }
 
   /**
@@ -1030,7 +1214,13 @@ class MastersService {
     }
 
     const { code, id: _rowId, _id, createdAt, updatedAt, createdDate, updatedDate, ...cleanInput } = input as Record<string, unknown>;
-    return apiClient.put<MasterRecord>(`/api/masters/${resource}/${encodeURIComponent(id)}`, cleanInput);
+    const sanitizedInput: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(cleanInput)) {
+      if (v !== undefined) {
+        sanitizedInput[k] = v;
+      }
+    }
+    return apiClient.put<MasterRecord>(`/api/masters/${resource}/${encodeURIComponent(id)}`, sanitizedInput as UpdateMasterInput);
   }
 
   /**

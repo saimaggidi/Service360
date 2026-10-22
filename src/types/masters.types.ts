@@ -135,9 +135,11 @@ export type MasterFieldValue =
   | MasterSpecItem[]
   | MasterSpareTuple[]
   | MasterSpareItem[]
+  | (string | number)[][]
   | MasterObjectRef
   | Record<string, MasterPrimitive>
-  | Record<string, unknown>;
+  | Record<string, unknown>
+  | Record<string, unknown>[];
 
 export interface MasterRecord {
   organizationId: string;
@@ -246,6 +248,10 @@ export interface MasterRecord {
   referralRewardValue?: number | null;
   renewalMonths?: number | null;
   renewalType?: "Time-based" | "Usage-based" | "None" | string | null;
+  image?: string | null;
+  images?: string[] | null;
+  spareParts?: MasterSpares | null;
+  taxRate?: number | null;
 
   // AMC Plans & Warranties
   visits?: number | null;
