@@ -17,7 +17,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
-  Plus, ReceiptText, IndianRupee, Wallet, CheckCircle2, Search, UserPlus, Users,
+  Plus, Eye, ReceiptText, IndianRupee, Wallet, CheckCircle2, Search, UserPlus, Users,
   Trash2, ArrowRight, ArrowLeft, FileText, Printer, Send, Package, BadgeIndianRupee, ShieldCheck,
 } from "lucide-react";
 
@@ -627,20 +627,39 @@ export function CreditNotesPage() {
             hideCheckbox={true}
             showSlNo={true}
             columns={[
-              { key: "id", header: "CN #", cell: (r) => <span className="font-mono font-medium text-primary">{r.id}</span> },
+              { key: "id", header: "CN #", cell: (r) => <span className="font-mono text-xs font-semibold text-primary">{r.id}</span> },
               { key: "customer", header: "Customer", cell: (r) => (
-                <div className="flex items-center gap-2">
-                  <Avatar className="h-8 w-8"><AvatarFallback className="bg-primary/10 text-[10px] text-primary">{initials(r.customer)}</AvatarFallback></Avatar>
-                  <div className="min-w-0"><div className="truncate font-medium">{r.customer}</div><div className="text-xs text-muted-foreground">{r.phone}</div></div>
+                <div className="flex items-center gap-2.5">
+                  <Avatar className="h-8 w-8 shrink-0">
+                    <AvatarFallback className="bg-primary/10 text-[10px] text-primary font-semibold">
+                      {initials(r.customer)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-foreground truncate">{r.customer}</div>
+                    {r.phone && (
+                      <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
+                        {r.phone}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ) },
-              { key: "product", header: "Product", cell: (r) => <span className="text-muted-foreground">{r.product}</span> },
-              { key: "date", header: "Date", cell: (r) => r.date },
-              { key: "amount", header: "Order Value", align: "right", cell: (r) => <span className="font-semibold">{inr(r.amount)}</span> },
-              { key: "advance", header: "Credit / Advance", align: "right", cell: (r) => <span className="font-semibold text-success">{inr(r.advance)}</span> },
-              { key: "balance", header: "Balance", align: "right", cell: (r) => <span className="text-destructive">{inr(r.amount - r.advance)}</span> },
+              { key: "product", header: "Product", cell: (r) => <span className="font-medium text-foreground/90">{r.product}</span> },
+              { key: "date", header: "Date", cell: (r) => <span className="tabular-nums text-xs text-muted-foreground">{r.date}</span> },
+              { key: "amount", header: "Order Value", align: "right", cell: (r) => <div className="font-semibold text-foreground">{inr(r.amount)}</div> },
+              { key: "advance", header: "Credit / Advance", align: "right", cell: (r) => <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{inr(r.advance)}</div> },
+              { key: "balance", header: "Balance", align: "right", cell: (r) => (
+                <div className={cn("text-xs font-semibold", (r.amount - r.advance) > 0 ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground")}>
+                  {inr(r.amount - r.advance)}
+                </div>
+              ) },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge> },
-              { key: "act", header: "", align: "right", cell: (r) => <Button size="sm" variant="outline" className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setDetail(r); }}>View</Button> },
+              { key: "act", header: "Action", align: "right", cell: (r) => (
+                <Button size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground" onClick={(e) => { e.stopPropagation(); setDetail(r); }}>
+                  <Eye className="h-3.5 w-3.5" /> View
+                </Button>
+              ) },
             ]}
           />
         </TabsContent>
@@ -652,11 +671,25 @@ export function CreditNotesPage() {
             hideCheckbox={true}
             showSlNo={true}
             columns={[
-              { key: "id", header: "CN #", cell: (r) => <span className="font-mono text-primary">{r.id}</span> },
-              { key: "customer", header: "Customer", cell: (r) => r.customer },
-              { key: "advance", header: "Advance Held", align: "right", cell: (r) => <span className="font-semibold">{inr(r.advance)}</span> },
-              { key: "reason", header: "Reason", cell: (r) => r.reason },
+              { key: "id", header: "CN #", cell: (r) => <span className="font-mono text-xs font-semibold text-primary">{r.id}</span> },
+              { key: "customer", header: "Customer", cell: (r) => (
+                <div className="min-w-0">
+                  <div className="font-semibold text-foreground truncate">{r.customer}</div>
+                  {r.phone && (
+                    <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
+                      {r.phone}
+                    </div>
+                  )}
+                </div>
+              ) },
+              { key: "advance", header: "Advance Held", align: "right", cell: (r) => <div className="font-semibold text-foreground">{inr(r.advance)}</div> },
+              { key: "reason", header: "Reason", cell: (r) => <span className="text-muted-foreground">{r.reason}</span> },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge> },
+              { key: "act", header: "Action", align: "right", cell: (r) => (
+                <Button size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground" onClick={(e) => { e.stopPropagation(); setDetail(r); }}>
+                  <Eye className="h-3.5 w-3.5" /> View
+                </Button>
+              ) },
             ]}
           />
         </TabsContent>
@@ -668,11 +701,25 @@ export function CreditNotesPage() {
             hideCheckbox={true}
             showSlNo={true}
             columns={[
-              { key: "id", header: "CN #", cell: (r) => <span className="font-mono text-primary">{r.id}</span> },
-              { key: "customer", header: "Customer", cell: (r) => r.customer },
-              { key: "amount", header: "Invoice Value", align: "right", cell: (r) => inr(r.amount) },
-              { key: "advance", header: "Adjusted", align: "right", cell: (r) => <span className="text-success">{inr(r.advance)}</span> },
+              { key: "id", header: "CN #", cell: (r) => <span className="font-mono text-xs font-semibold text-primary">{r.id}</span> },
+              { key: "customer", header: "Customer", cell: (r) => (
+                <div className="min-w-0">
+                  <div className="font-semibold text-foreground truncate">{r.customer}</div>
+                  {r.phone && (
+                    <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
+                      {r.phone}
+                    </div>
+                  )}
+                </div>
+              ) },
+              { key: "amount", header: "Invoice Value", align: "right", cell: (r) => <div className="font-semibold text-foreground">{inr(r.amount)}</div> },
+              { key: "advance", header: "Adjusted", align: "right", cell: (r) => <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{inr(r.advance)}</div> },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge> },
+              { key: "act", header: "Action", align: "right", cell: (r) => (
+                <Button size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground" onClick={(e) => { e.stopPropagation(); setDetail(r); }}>
+                  <Eye className="h-3.5 w-3.5" /> View
+                </Button>
+              ) },
             ]}
           />
         </TabsContent>

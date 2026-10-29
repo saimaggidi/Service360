@@ -403,7 +403,7 @@ export function FollowUpsPage() {
                 variant="ghost"
                 size="sm"
                 onClick={() => handleOpenLogOutcome(row)}
-                className="h-7 w-7 p-0 hover:bg-muted text-emerald-600 hover:text-emerald-700 rounded-full cursor-pointer"
+                className="h-8 w-8 p-0 hover:bg-muted text-emerald-600 hover:text-emerald-700 rounded-full cursor-pointer"
                 title="Log Outcome"
               >
                 <CheckCircle2 className="h-4 w-4" />
