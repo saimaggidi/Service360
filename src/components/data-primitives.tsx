@@ -301,7 +301,13 @@ export function DataTable<T extends { id: string | number }>({
     },
   }));
 
-  const hasActionColumn = normalizedColumns.some((c) => c.key === "action" || c.key === "actions");
+  const hasActionColumn = normalizedColumns.some(
+    (c) =>
+      c.key === "action" ||
+      c.key === "actions" ||
+      c.key === "act" ||
+      (typeof c.header === "string" && /^(action|actions)$/i.test(c.header.trim()))
+  );
   const showFallbackAction = !hasActionColumn && Boolean(onView || onRowClick);
 
   return (

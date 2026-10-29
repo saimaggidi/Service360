@@ -485,7 +485,7 @@ export function CustomersPage() {
                             {r.contactPerson && r.contactPerson !== r.name && (
                               <div className="text-xs text-muted-foreground mt-0.5">{r.contactPerson}</div>
                             )}
-                            <div className="text-xs text-primary/90 font-medium mt-0.5">
+                            <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
                               {r.phone}
                             </div>
                           </Link>
@@ -546,7 +546,7 @@ export function CustomersPage() {
                     {r.contactPerson && r.contactPerson !== r.name && (
                       <div className="text-xs text-muted-foreground mt-0.5">{r.contactPerson}</div>
                     )}
-                    <div className="text-xs text-primary/80 font-medium mt-0.5">{r.phone}</div>
+                    <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">{r.phone}</div>
                   </div>
                   <StatusBadge tone={r.status === "Active" ? "success" : r.status === "VIP" ? "info" : "muted"}>
                     {r.status || "Active"}
