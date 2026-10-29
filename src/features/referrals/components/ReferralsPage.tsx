@@ -33,12 +33,12 @@ export type Referral = {
 };
 
 export const referralsData: Referral[] = [
-  { id: "REF-3101", referrer: "Acme Manufacturing", referrerType: "Customer", lead: "Techno Systems Pvt Ltd", phone: "+91 98450 12345", city: "Bengaluru", product: "HVAC — CoolBreeze 2T", date: "2026-07-28", value: 145000, reward: 7250, status: "Converted" },
-  { id: "REF-3102", referrer: "Rahul Sharma", referrerType: "Technician", lead: "Aditya Constructions", phone: "+91 98765 43210", city: "Hyderabad", product: "Solar — SolarMax 5kW", date: "2026-07-27", value: 320000, reward: 16000, status: "Contacted" },
-  { id: "REF-3103", referrer: "Green Valley Apts", referrerType: "Customer", lead: "Rainbow Kids School", phone: "+91 99887 65432", city: "Chennai", product: "Water — AquaPure X7", date: "2026-07-26", value: 78000, reward: 3900, status: "New" },
-  { id: "REF-3104", referrer: "Deepak Traders", referrerType: "Partner", lead: "Elite Serviced Apts", phone: "+91 90080 11223", city: "Mumbai", product: "CCTV — GuardEye 4MP", date: "2026-07-24", value: 560000, reward: 28000, status: "Converted" },
-  { id: "REF-3105", referrer: "Priya Nair", referrerType: "Technician", lead: "Cauvery Hospitals", phone: "+91 98450 99876", city: "Pune", product: "Medical — MediScan Pro", date: "2026-07-22", value: 890000, reward: 44500, status: "Contacted" },
-  { id: "REF-3106", referrer: "Metro Residency", referrerType: "Customer", lead: "Bhavana Enterprises", phone: "+91 98765 11122", city: "Kochi", product: "UPS — PowerSafe 5KVA", date: "2026-07-20", value: 68000, reward: 0, status: "Rejected" },
+  { id: "REF-3101", referrer: "Acme Manufacturing", referrerType: "Customer", lead: "Techno Systems Pvt Ltd", phone: "+91 98450 12345", city: "Bengaluru", product: "HVAC â€” CoolBreeze 2T", date: "2026-07-28", value: 145000, reward: 7250, status: "Converted" },
+  { id: "REF-3102", referrer: "Rahul Sharma", referrerType: "Technician", lead: "Aditya Constructions", phone: "+91 98765 43210", city: "Hyderabad", product: "Solar â€” SolarMax 5kW", date: "2026-07-27", value: 320000, reward: 16000, status: "Contacted" },
+  { id: "REF-3103", referrer: "Green Valley Apts", referrerType: "Customer", lead: "Rainbow Kids School", phone: "+91 99887 65432", city: "Chennai", product: "Water â€” AquaPure X7", date: "2026-07-26", value: 78000, reward: 3900, status: "New" },
+  { id: "REF-3104", referrer: "Deepak Traders", referrerType: "Partner", lead: "Elite Serviced Apts", phone: "+91 90080 11223", city: "Mumbai", product: "CCTV â€” GuardEye 4MP", date: "2026-07-24", value: 560000, reward: 28000, status: "Converted" },
+  { id: "REF-3105", referrer: "Priya Nair", referrerType: "Technician", lead: "Cauvery Hospitals", phone: "+91 98450 99876", city: "Pune", product: "Medical â€” MediScan Pro", date: "2026-07-22", value: 890000, reward: 44500, status: "Contacted" },
+  { id: "REF-3106", referrer: "Metro Residency", referrerType: "Customer", lead: "Bhavana Enterprises", phone: "+91 98765 11122", city: "Kochi", product: "UPS â€” PowerSafe 5KVA", date: "2026-07-20", value: 68000, reward: 0, status: "Rejected" },
 ];
 
 export const partnersData = [
@@ -67,8 +67,8 @@ const payoutTone: Record<string, StatusTone> = {
 };
 
 const inr = (n: number | undefined | null) => {
-  if (n === undefined || n === null || isNaN(Number(n))) return "₹0";
-  return `₹${Number(n).toLocaleString("en-IN")}`;
+  if (n === undefined || n === null || isNaN(Number(n))) return "â‚¹0";
+  return `â‚¹${Number(n).toLocaleString("en-IN")}`;
 };
 
 export function ReferralsPage() {
@@ -302,14 +302,14 @@ export function ReferralsPage() {
       key: "referrer", header: "Referred By", sortable: true,
       cell: (r) => (
         <div className="flex items-center gap-2.5">
-          <Avatar className="h-8 w-8">
+          <Avatar className="h-8 w-8 shrink-0">
             <AvatarFallback className="bg-primary/10 text-primary text-[11px] font-semibold">
               {(r.referrer || "").split(" ").map((w: string) => w[0]).slice(0, 2).join("")}
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <div className="font-medium truncate">{r.referrer}</div>
-            <div className="text-xs text-muted-foreground">{r.referrerType}</div>
+            <div className="font-semibold text-foreground truncate">{r.referrer}</div>
+            <div className="text-xs text-primary/90 font-medium mt-0.5">{r.referrerType}</div>
           </div>
         </div>
       ),
@@ -318,25 +318,30 @@ export function ReferralsPage() {
       key: "lead", header: "Referred Lead",
       cell: (r) => (
         <div className="min-w-0">
-          <div className="font-medium truncate">{r.lead}</div>
-          <div className="text-xs text-muted-foreground">{r.phone} · {r.city}</div>
+          <div className="font-semibold text-foreground truncate">{r.lead}</div>
+          {r.phone && (
+            <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
+              {r.phone}{r.city ? ` · ${r.city}` : ""}
+            </div>
+          )}
         </div>
       ),
     },
-    { key: "product", header: "Product Interest", cell: (r) => <span className="text-muted-foreground">{r.product}</span> },
-    { key: "date", header: "Referred On", cell: (r) => r.date },
-    { key: "value", header: "Deal Value", align: "right", sortable: true, cell: (r) => inr(r.value) },
-    { key: "reward", header: "Reward", align: "right", cell: (r) => (r.reward ? <span className="font-medium text-success">{inr(r.reward)}</span> : <span className="text-muted-foreground">—</span>) },
+    { key: "product", header: "Product Interest", cell: (r) => <span className="font-medium text-foreground/90">{r.product}</span> },
+    { key: "date", header: "Referred On", cell: (r) => <span className="tabular-nums text-xs text-muted-foreground">{r.date}</span> },
+    { key: "value", header: "Deal Value", align: "right", sortable: true, cell: (r) => <div className="font-semibold text-foreground">{inr(r.value)}</div> },
+    { key: "reward", header: "Reward", align: "right", cell: (r) => (r.reward ? <div className="font-semibold text-xs text-emerald-600 dark:text-emerald-400">{inr(r.reward)}</div> : <span className="text-muted-foreground">—</span>) },
     { key: "status", header: "Status", cell: (r) => <StatusBadge tone={statusTone[r.status as keyof typeof statusTone]}>{r.status}</StatusBadge> },
     {
-      key: "action", header: "", align: "right",
+      key: "action", header: "Action", align: "right",
       cell: (r) => (
         <Button
           variant="outline"
           size="sm"
           onClick={() => navigate({ to: "/referrals/$id", params: { id: r.id } })}
-          className="cursor-pointer"
+          className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
         >
+          <Eye className="h-3.5 w-3.5" />
           View
         </Button>
       ),
@@ -520,7 +525,7 @@ export function ReferralsPage() {
                     ) : (
                       filteredProducts.map(p => (
                         <SelectItem key={p.name} value={p.name} className="text-xs">
-                          {p.name} (₹{((p && p.price) || 0).toLocaleString("en-IN")})
+                          {p.name} (â‚¹{((p && p.price) || 0).toLocaleString("en-IN")})
                         </SelectItem>
                       ))
                     )}
@@ -567,7 +572,7 @@ export function ReferralsPage() {
                   <Input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search referrer, lead, phone or city…"
+                    placeholder="Search referrer, lead, phone or cityâ€¦"
                     className="h-10 rounded-full border-border/70 pl-9"
                   />
                 </div>
@@ -613,7 +618,7 @@ export function ReferralsPage() {
                           <div className="truncate font-semibold">{p.name}</div>
                           <StatusBadge tone={tierTone[p.tier]}>{p.tier}</StatusBadge>
                         </div>
-                        <div className="text-xs text-muted-foreground">{p.type} · {p.id}</div>
+                        <div className="text-xs text-muted-foreground">{p.type} Â· {p.id}</div>
                       </div>
                     </div>
                     <div className="mt-4 grid grid-cols-3 gap-2 text-center">
@@ -649,22 +654,22 @@ export function ReferralsPage() {
             <DataTable
               rows={payoutsData}
               columns={[
-                { key: "id", header: "Payout ID", cell: (p) => <span className="font-medium">{p.id}</span> },
-                { key: "partner", header: "Partner", cell: (p) => p.partner },
-                { key: "period", header: "Period", cell: (p) => p.period },
+                { key: "id", header: "Payout ID", cell: (p) => <span className="font-mono text-xs font-semibold text-primary">{p.id}</span> },
+                { key: "partner", header: "Partner", cell: (p) => <div className="font-semibold text-foreground">{p.partner}</div> },
+                { key: "period", header: "Period", cell: (p) => <span className="tabular-nums text-xs text-muted-foreground">{p.period}</span> },
                 { key: "mode", header: "Mode", cell: (p) => <span className="text-muted-foreground">{p.mode}</span> },
-                { key: "amount", header: "Amount", align: "right", cell: (p) => inr(p.amount) },
+                { key: "amount", header: "Amount", align: "right", cell: (p) => <div className="font-semibold text-foreground">{inr(p.amount)}</div> },
                 { key: "status", header: "Status", cell: (p) => <StatusBadge tone={payoutTone[p.status]}>{p.status}</StatusBadge> },
                 {
-                  key: "action", header: "Action", align: "center",
+                  key: "action", header: "Action", align: "right",
                   cell: (p) => (
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => setSelectedPayoutInvoice(p)}
-                      className="h-7 text-xs font-bold cursor-pointer hover:bg-primary hover:text-white gap-1"
+                      className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
                     >
-                      <Eye className="h-3 w-3" /> View
+                      <Eye className="h-3.5 w-3.5" /> View
                     </Button>
                   )
                 }

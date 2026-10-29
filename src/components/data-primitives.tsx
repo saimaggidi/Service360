@@ -13,6 +13,8 @@ import {
   ArrowUpDown,
   Eye,
   type LucideIcon,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   Sheet,
@@ -307,9 +309,9 @@ export function DataTable<T extends { id: string | number }>({
       <div className="overflow-x-auto">
         <table className={cn("w-full text-sm", minWidth)}>
           <thead>
-            <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground font-medium tracking-wide">
+            <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
               {!hideCheckbox && (
-                <th className="w-10 px-4 py-3 font-medium">
+                <th className="w-10 px-4 py-3 font-semibold">
                   <input type="checkbox" className="rounded border-border" />
                 </th>
               )}
@@ -322,7 +324,7 @@ export function DataTable<T extends { id: string | number }>({
                 <th
                   key={c.key}
                   className={cn(
-                    "px-4 py-3 font-medium",
+                    "px-4 py-3 font-semibold",
                     c.align === "right" && "text-right",
                     c.align === "center" && "text-center",
                     c.className,
@@ -335,7 +337,7 @@ export function DataTable<T extends { id: string | number }>({
                 </th>
               ))}
               {showFallbackAction && (
-                <th className="px-4 py-3 font-medium text-right">Action</th>
+                <th className="px-4 py-3 font-semibold text-right">Action</th>
               )}
             </tr>
           </thead>
@@ -352,12 +354,12 @@ export function DataTable<T extends { id: string | number }>({
                   key={row.id}
                   onClick={() => onRowClick?.(row)}
                   className={cn(
-                    "border-b last:border-0 hover:bg-muted/10 transition-colors",
+                    "border-b last:border-0 align-top hover:bg-muted/30 transition-colors",
                     onRowClick && "cursor-pointer",
                   )}
                 >
                   {!hideCheckbox && (
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" className="rounded border-border" />
                     </td>
                   )}
@@ -370,7 +372,7 @@ export function DataTable<T extends { id: string | number }>({
                     <td
                       key={c.key}
                       className={cn(
-                        "px-4 py-3 text-xs",
+                        "px-4 py-4",
                         c.align === "right" && "text-right tabular-nums",
                         c.align === "center" && "text-center",
                         c.className,
@@ -380,11 +382,11 @@ export function DataTable<T extends { id: string | number }>({
                     </td>
                   ))}
                   {showFallbackAction && (
-                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-4 py-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20"
+                        className="h-8 gap-1 px-2.5 text-xs font-semibold cursor-pointer hover:bg-primary hover:text-primary-foreground"
                         onClick={() => (onView ? onView(row) : onRowClick ? onRowClick(row) : null)}
                       >
                         <Eye className="h-3.5 w-3.5" />
@@ -435,7 +437,7 @@ export function PaginationBar({
   const endIndex = Math.min(startIndex + pageSize, totalItems);
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground", className)}>
+    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg", className)}>
       <div className="flex items-center gap-2">
         <span>Show</span>
         <Select
@@ -445,7 +447,7 @@ export function PaginationBar({
             onPageChange(1);
           }}
         >
-          <SelectTrigger className="h-7 w-[70px] bg-background">
+          <SelectTrigger className="h-7 w-[70px] bg-background border-border">
             <SelectValue placeholder={String(pageSize)} />
           </SelectTrigger>
           <SelectContent>
@@ -468,35 +470,43 @@ export function PaginationBar({
           variant="ghost"
           size="sm"
           onClick={() => onPageChange(Math.max(1, activePage - 1))}
-          disabled={activePage === 1}
-          className="h-8 px-2"
+          disabled={activePage <= 1}
+          className="h-8 px-2 cursor-pointer"
         >
+          <ChevronLeft className="h-4 w-4" />
           Prev
         </Button>
 
-        {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-          <Button
-            key={p}
-            variant={p === activePage ? "default" : "ghost"}
-            size="sm"
-            onClick={() => onPageChange(p)}
-            className={cn(
-              "h-8 w-8 p-0",
-              p === activePage && "bg-primary text-primary-foreground font-bold",
-            )}
-          >
-            {p}
-          </Button>
-        ))}
+        {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
+          let pageNum = idx + 1;
+          if (totalPages > 5 && activePage > 3) {
+            pageNum = Math.min(activePage - 2 + idx, totalPages - 4 + idx);
+          }
+          return (
+            <Button
+              key={pageNum}
+              variant={pageNum === activePage ? "default" : "ghost"}
+              size="sm"
+              onClick={() => onPageChange(pageNum)}
+              className={cn(
+                "h-8 w-8 p-0 text-xs cursor-pointer",
+                pageNum === activePage && "bg-primary text-primary-foreground font-bold",
+              )}
+            >
+              {pageNum}
+            </Button>
+          );
+        })}
 
         <Button
           variant="ghost"
           size="sm"
           onClick={() => onPageChange(Math.min(totalPages, activePage + 1))}
-          disabled={activePage === totalPages}
-          className="h-8 px-2"
+          disabled={activePage >= totalPages}
+          className="h-8 px-2 cursor-pointer"
         >
           Next
+          <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
     </div>
@@ -611,12 +621,12 @@ export function EntityCell({
           </AvatarFallback>
         </Avatar>
       )}
-      <div>
-        <span className="font-semibold text-slate-900 dark:text-slate-100 block text-sm">
+      <div className="min-w-0">
+        <span className="font-semibold text-foreground block text-sm truncate">
           {title}
         </span>
         {subtitle && (
-          <span className="text-xs text-muted-foreground block font-mono">
+          <span className="text-xs text-primary/90 block font-medium mt-0.5 font-mono">
             {subtitle}
           </span>
         )}
@@ -673,7 +683,7 @@ export function ActionCell({
               variant="outline"
               size="sm"
               onClick={action.onClick}
-              className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20 cursor-pointer"
+              className="h-8 gap-1 px-2.5 text-xs font-semibold cursor-pointer hover:bg-primary hover:text-primary-foreground"
             >
               <ActionIcon className="h-3.5 w-3.5" />
               {action.label}
@@ -685,7 +695,7 @@ export function ActionCell({
           variant="outline"
           size="sm"
           onClick={onView}
-          className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20 cursor-pointer"
+          className="h-8 gap-1 px-2.5 text-xs font-semibold cursor-pointer hover:bg-primary hover:text-primary-foreground"
         >
           <Icon className="h-3.5 w-3.5" />
           {label}

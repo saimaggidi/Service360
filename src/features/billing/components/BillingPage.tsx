@@ -1,11 +1,13 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { DataTable, StatCard, StatusBadge } from "@/components/data-primitives";
+import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { invoices } from "@/lib/mock-data";
+import { customerService } from "@/features/customers/services/customer.service";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useState, useMemo, useEffect } from "react";
@@ -16,9 +18,32 @@ import {
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
 
-import { Receipt, IndianRupee, AlertCircle, CheckCircle, Plus, Eye, Download, Search, Filter, RotateCcw } from "lucide-react";
+import {
+  Receipt,
+  IndianRupee,
+  AlertCircle,
+  CheckCircle,
+  Plus,
+  Eye,
+  Download,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 
-function tone(s: string): any {
+export interface InvoiceRecord {
+  id: string;
+  customer: string;
+  customerPhone?: string;
+  phone?: string;
+  date: string;
+  amount: number;
+  paid: number;
+  status: string;
+  due?: string;
+}
+
+function tone(s: string): StatusTone {
   return s === "Paid"
     ? "success"
     : s === "Partial"
@@ -31,8 +56,8 @@ function tone(s: string): any {
 export function BillingPage() {
   const router = useRouter();
   
-  const [invoiceList, setInvoiceList] = useState<any[]>(invoices);
-  const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
+  const [invoiceList, setInvoiceList] = useState<InvoiceRecord[]>(invoices);
+  const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
@@ -40,6 +65,60 @@ export function BillingPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Phone map built from customer records & local storage
+  const customerPhoneMap = useMemo(() => {
+    const map: Record<string, string> = {
+      "acme manufacturing": "+91 98450 12345",
+      "green valley apartments": "+91 98765 43210",
+      "sunrise hospital": "+91 99887 65432",
+      "blue star hotels": "+91 90080 11223",
+      "metro residency": "+91 98450 99876",
+      "prakash industries": "+91 98765 11122",
+      "sai baba medical": "+91 90080 55443",
+      "coastal foods ltd": "+91 98450 77889",
+    };
+
+    try {
+      const stored = localStorage.getItem("customers_list");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((c: { name?: string; phone?: string }) => {
+            if (c?.name && c?.phone) {
+              map[c.name.trim().toLowerCase()] = c.phone;
+            }
+          });
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+
+    try {
+      const liveCustomers = customerService.getCustomers();
+      if (Array.isArray(liveCustomers)) {
+        liveCustomers.forEach((c) => {
+          if (c?.name && c?.phone) {
+            map[c.name.trim().toLowerCase()] = c.phone;
+          }
+        });
+      }
+    } catch {
+      // safe fallback
+    }
+
+    return map;
+  }, []);
+
+  const getCustomerPhone = (r: InvoiceRecord): string => {
+    if (r.customerPhone) return r.customerPhone;
+    if (r.phone) return r.phone;
+    const cleanName = (r.customer || "").trim().toLowerCase();
+    return customerPhoneMap[cleanName] || "";
+  };
 
   useEffect(() => {
     // Shift mock dates post-mount to align with 2026-08-08 (Today) to show working Today/Yesterday filters
@@ -65,6 +144,11 @@ export function BillingPage() {
     setInvoiceList(base);
   }, []);
 
+  // Reset to page 1 whenever search query or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, dateFilter, startDate, endDate]);
+
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
     (dateFilter !== "all" ? 1 : 0);
@@ -73,11 +157,13 @@ export function BillingPage() {
     return invoiceList.filter((r) => {
       if (!r) return false;
 
-      // 1. Search Query
+      // 1. Search Query (matches customer, invoice #, or phone number)
       const q = searchQuery.trim().toLowerCase();
+      const phone = getCustomerPhone(r);
       const matchesSearch = !q || 
         (r.customer && r.customer.toLowerCase().includes(q)) || 
-        (r.id && r.id.toLowerCase().includes(q));
+        (r.id && r.id.toLowerCase().includes(q)) ||
+        (phone && phone.toLowerCase().includes(q));
 
       // 2. Status Filter
       let matchesStatus = true;
@@ -111,7 +197,15 @@ export function BillingPage() {
 
       return matchesSearch && matchesStatus && matchesDate;
     });
-  }, [invoiceList, searchQuery, statusFilter, dateFilter, startDate, endDate]);
+  }, [invoiceList, searchQuery, statusFilter, dateFilter, startDate, endDate, customerPhoneMap]);
+
+  const totalItems = rows.length;
+  const totalPages = Math.ceil(totalItems / pageSize) || 1;
+  const startIndex = (currentPage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalItems);
+  const paginatedRows = useMemo(() => {
+    return rows.slice(startIndex, endIndex);
+  }, [rows, startIndex, endIndex]);
 
   return (
     <AppShell
@@ -139,7 +233,7 @@ export function BillingPage() {
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search customer or invoice #…"
+              placeholder="Search customer, invoice # or phone…"
               className="h-10 rounded-full border-border/70 pl-9 bg-background"
             />
           </div>
@@ -232,67 +326,164 @@ export function BillingPage() {
         </FilterExpandablePanel>
       </div>
 
-      <div className="mt-3">
-        <DataTable
-          hideCheckbox={true}
-          showSlNo={true}
-          rows={rows}
-          columns={[
-            {
-              key: "id",
-              header: "Invoice #",
-              cell: (r) => <span className="font-mono text-primary font-medium">{r.id}</span>,
-            },
-            { key: "customer", header: "Customer", cell: (r) => r.customer },
-            { key: "date", header: "Date", cell: (r) => r.date },
-            {
-              key: "amount",
-              header: "Amount",
-              align: "right",
-              cell: (r) => (
-                <span className="font-semibold">₹{r.amount.toLocaleString("en-IN")}</span>
-              ),
-            },
-            {
-              key: "paid",
-              header: "Paid",
-              align: "right",
-              cell: (r) => `₹${r.paid.toLocaleString("en-IN")}`,
-            },
-            {
-              key: "balance",
-              header: "Balance",
-              align: "right",
-              cell: (r) => (
-                <span className="text-destructive font-medium">
-                  ₹{(r.amount - r.paid).toLocaleString("en-IN")}
-                </span>
-              ),
-            },
-            { key: "due", header: "Due", cell: (r) => r.due },
-            {
-              key: "status",
-              header: "Status",
-              cell: (r) => <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge>,
-            },
-            {
-              key: "action",
-              header: "Action",
-              align: "right",
-              cell: (r) => (
+      {/* Invoices Table & Pagination matching Leads and All Customer List Table */}
+      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <th className="px-4 py-3 font-semibold">SL.No.</th>
+                <th className="px-4 py-3 font-semibold">Invoice #</th>
+                <th className="px-4 py-3 font-semibold">Customer</th>
+                <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                <th className="px-4 py-3 text-right font-semibold">Paid</th>
+                <th className="px-4 py-3 text-right font-semibold">Balance</th>
+                <th className="px-4 py-3 font-semibold">Due Date</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedRows.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="p-12 text-center text-muted-foreground text-xs italic">
+                    No invoices found matching current query or filters.
+                  </td>
+                </tr>
+              ) : (
+                paginatedRows.map((r, idx) => {
+                  const serialNo = String(startIndex + idx + 1).padStart(2, "0");
+                  const balance = Math.max(0, r.amount - r.paid);
+                  const phone = getCustomerPhone(r);
+                  return (
+                    <tr
+                      key={r.id || idx}
+                      className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors"
+                    >
+                      <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
+                      <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">{r.id}</td>
+                      <td className="px-4 py-4">
+                        <div className="font-semibold text-foreground">{r.customer}</div>
+                        {phone && (
+                          <div className="text-xs text-primary/90 font-medium mt-0.5">
+                            {phone}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">{r.date}</td>
+                      <td className="px-4 py-4 text-right">
+                        <div className="font-semibold text-foreground">₹{r.amount.toLocaleString("en-IN")}</div>
+                      </td>
+                      <td className="px-4 py-4 text-right">
+                        <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                          ₹{r.paid.toLocaleString("en-IN")}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 text-right">
+                        <div
+                          className={cn(
+                            "text-xs font-medium",
+                            balance > 0 ? "text-rose-600 dark:text-rose-400 font-semibold" : "text-muted-foreground"
+                          )}
+                        >
+                          ₹{balance.toLocaleString("en-IN")}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">{r.due || "—"}</td>
+                      <td className="px-4 py-4">
+                        <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge>
+                      </td>
+                      <td className="px-4 py-4 text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSelectedInvoice(r)}
+                          className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
+          <div className="flex items-center gap-2">
+            <span>Show</span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(val) => {
+                setPageSize(Number(val));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                <SelectValue placeholder={String(pageSize)} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="5">5</SelectItem>
+                <SelectItem value="10">10</SelectItem>
+                <SelectItem value="25">25</SelectItem>
+                <SelectItem value="50">50</SelectItem>
+              </SelectContent>
+            </Select>
+            <span>entries</span>
+          </div>
+
+          <span>
+            Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+          </span>
+
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              className="h-8 px-2 cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Prev
+            </Button>
+
+            {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
+              let pageNum = idx + 1;
+              if (totalPages > 5 && currentPage > 3) {
+                pageNum = Math.min(currentPage - 2 + idx, totalPages - 4 + idx);
+              }
+              return (
                 <Button
-                  variant="outline"
+                  key={pageNum}
+                  variant={currentPage === pageNum ? "default" : "ghost"}
                   size="sm"
-                  onClick={() => setSelectedInvoice(r)}
-                  className="h-7 text-xs font-bold cursor-pointer hover:bg-primary hover:text-white gap-1"
+                  onClick={() => setCurrentPage(pageNum)}
+                  className="h-8 w-8 p-0 cursor-pointer text-xs"
                 >
-                  <Eye className="h-3 w-3" /> View
+                  {pageNum}
                 </Button>
-              )
-            }
-          ]}
-        />
-      </div>
+              );
+            })}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              className="h-8 px-2 cursor-pointer"
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       {/* Invoice View Dialog */}
       <Dialog open={!!selectedInvoice} onOpenChange={(open) => !open && setSelectedInvoice(null)}>
@@ -339,7 +530,15 @@ export function BillingPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between border-b pb-1.5">
                       <span className="text-slate-400">CUSTOMER:</span>
-                      <span className="font-bold text-slate-800">{selectedInvoice.customer}</span>
+                      <div className="text-right">
+                        <span className="font-bold text-slate-800 block">{selectedInvoice.customer}</span>
+                        {(() => {
+                          const phone = getCustomerPhone(selectedInvoice);
+                          return phone ? (
+                            <span className="text-[11px] text-primary/90 font-medium font-mono">{phone}</span>
+                          ) : null;
+                        })()}
+                      </div>
                     </div>
                     <div className="flex justify-between border-b pb-1.5">
                       <span className="text-slate-400">INVOICE DATE:</span>

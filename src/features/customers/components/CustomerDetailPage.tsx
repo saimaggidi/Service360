@@ -2274,7 +2274,7 @@ export function CustomerDetailPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
-                          <tr className="border-b bg-muted/30 text-left text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                          <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
                             <th className="px-5 py-3">Invoice #</th>
                             <th className="px-5 py-3">Date</th>
                             <th className="px-5 py-3">Due Date</th>
