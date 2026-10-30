@@ -8,4 +8,6 @@ export { DraftPurchasePage } from "./components/DraftPurchasePage";
 export { RequestOrderPage } from "./components/RequestOrderPage";
 export { useFinance } from "./hooks/useFinance";
 export { financeService } from "./services/finance.service";
+export { purchaseService } from "./services/purchase.service";
 export * from "@/types/finance.types";
+export * from "@/types/purchase.types";

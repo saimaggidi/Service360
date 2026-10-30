@@ -655,11 +655,6 @@ export function CreditNotesPage() {
                 </div>
               ) },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge> },
-              { key: "act", header: "Action", align: "right", cell: (r) => (
-                <Button size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground" onClick={(e) => { e.stopPropagation(); setDetail(r); }}>
-                  <Eye className="h-3.5 w-3.5" /> View
-                </Button>
-              ) },
             ]}
           />
         </TabsContent>
@@ -685,11 +680,6 @@ export function CreditNotesPage() {
               { key: "advance", header: "Advance Held", align: "right", cell: (r) => <div className="font-semibold text-foreground">{inr(r.advance)}</div> },
               { key: "reason", header: "Reason", cell: (r) => <span className="text-muted-foreground">{r.reason}</span> },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge> },
-              { key: "act", header: "Action", align: "right", cell: (r) => (
-                <Button size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground" onClick={(e) => { e.stopPropagation(); setDetail(r); }}>
-                  <Eye className="h-3.5 w-3.5" /> View
-                </Button>
-              ) },
             ]}
           />
         </TabsContent>
@@ -715,11 +705,6 @@ export function CreditNotesPage() {
               { key: "amount", header: "Invoice Value", align: "right", cell: (r) => <div className="font-semibold text-foreground">{inr(r.amount)}</div> },
               { key: "advance", header: "Adjusted", align: "right", cell: (r) => <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{inr(r.advance)}</div> },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge> },
-              { key: "act", header: "Action", align: "right", cell: (r) => (
-                <Button size="sm" variant="outline" className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground" onClick={(e) => { e.stopPropagation(); setDetail(r); }}>
-                  <Eye className="h-3.5 w-3.5" /> View
-                </Button>
-              ) },
             ]}
           />
         </TabsContent>

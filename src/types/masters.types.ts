@@ -527,6 +527,40 @@ export interface CreateRoleInput {
   isActive?: boolean;
 }
 
+/**
+ * Result item from GET /api/masters/item-search
+ */
+export interface ItemSearchResultItem {
+  id: string;
+  name: string;
+  code?: string;
+  sku?: string;
+  barcode?: string;
+  type?: string;
+  mrp?: number;
+  price?: number;
+  sellPrice?: number;
+  cost?: number;
+  costPrice?: number;
+  unitCost?: number;
+  hsn?: string;
+  category?: string;
+  gstRate?: number;
+  taxRate?: number;
+  rate?: number;
+  tax?: { rate?: number; id?: string; name?: string } | number | string;
+  taxId?: string;
+  unit?: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+export interface ItemSearchParams {
+  q?: string;
+  context?: "purchase" | "sales";
+  limit?: number;
+}
+
 export interface UpdateRoleInput {
   name?: string;
   description?: string | null;

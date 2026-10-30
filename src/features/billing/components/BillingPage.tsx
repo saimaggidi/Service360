@@ -366,7 +366,7 @@ export function BillingPage() {
                       <td className="px-4 py-4">
                         <div className="font-semibold text-foreground">{r.customer}</div>
                         {phone && (
-                          <div className="text-xs text-primary/90 font-medium mt-0.5">
+                          <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
                             {phone}
                           </div>
                         )}

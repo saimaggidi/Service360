@@ -794,7 +794,7 @@ export function LeadsPage() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="font-semibold text-foreground">{r.customerName}</div>
-                        <div className="text-xs text-muted-foreground font-mono mt-0.5">{r.phone}</div>
+                        <div className="text-xs text-primary/90 font-medium font-mono mt-0.5">{r.phone}</div>
                       </td>
                       <td className="px-4 py-4">
                         <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-foreground border border-border/60">
