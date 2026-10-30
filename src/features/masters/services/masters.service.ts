@@ -20,6 +20,8 @@ import type {
   MasterSpares,
   MasterSpecs,
   MasterSpareTuple,
+  ItemSearchResultItem,
+  ItemSearchParams,
 } from "@/types/masters.types";
 
 export interface MasterRow {
@@ -1338,6 +1340,92 @@ class MastersService {
       inactive: Math.max(0, rows.length - act),
       default: def,
     };
+  }
+
+  /**
+   * GET /api/masters/item-search?q=<text>&context=purchase|sales&limit=10
+   * Common item search across products & spare parts tailored for purchase or sales
+   */
+  public async itemSearch(
+    params?: { q?: string; context?: "purchase" | "sales"; limit?: number },
+    options?: { signal?: AbortSignal }
+  ): Promise<ItemSearchResultItem[]> {
+    const q = params?.q?.trim();
+    const queryParams: Record<string, string | number> = {
+      context: params?.context || "purchase",
+      limit: params?.limit || 10,
+    };
+    if (q) {
+      queryParams.q = q;
+    }
+
+    try {
+      const res = await apiClient.get<unknown>(
+        "/api/masters/item-search",
+        queryParams,
+        options
+      );
+
+      let payload: unknown = res;
+      if (res && typeof res === "object" && "data" in res && (res as { data: unknown }).data) {
+        payload = (res as { data: unknown }).data;
+      }
+
+      if (Array.isArray(payload)) {
+        return payload as ItemSearchResultItem[];
+      }
+
+      if (payload && typeof payload === "object") {
+        const pObj = payload as Record<string, unknown>;
+        const prods = Array.isArray(pObj.products) ? pObj.products : [];
+        const spares = Array.isArray(pObj.spareParts) ? pObj.spareParts : [];
+        const svcs = Array.isArray(pObj.serviceTypes) ? pObj.serviceTypes : [];
+
+        const combined: ItemSearchResultItem[] = [];
+
+        prods.forEach((p) => {
+          if (p && typeof p === "object") {
+            const item = p as ItemSearchResultItem;
+            combined.push({
+              ...item,
+              type: (p as { type?: string }).type || "Product",
+              category: (p as { category?: string }).category || "Product",
+            });
+          }
+        });
+
+        spares.forEach((s) => {
+          if (s && typeof s === "object") {
+            const item = s as ItemSearchResultItem;
+            combined.push({
+              ...item,
+              type: (s as { type?: string }).type || "Spare Part",
+              category: (s as { category?: string }).category || "Spare Part",
+            });
+          }
+        });
+
+        svcs.forEach((svc) => {
+          if (svc && typeof svc === "object") {
+            const item = svc as ItemSearchResultItem;
+            combined.push({
+              ...item,
+              type: (svc as { type?: string }).type || "Service",
+              category: (svc as { category?: string }).category || "Service",
+            });
+          }
+        });
+
+        if (combined.length > 0) return combined;
+
+        if (Array.isArray(pObj.items)) return pObj.items as ItemSearchResultItem[];
+      }
+
+      return [];
+    } catch (err: unknown) {
+      console.warn("[MastersService] GET /api/masters/item-search failed:", err);
+      return [];
+    }
   }
 
   public getAllLocal(): MasterRow[] {

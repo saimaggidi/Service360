@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { StatusBadge } from "@/components/data-primitives";
+import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -12,7 +12,6 @@ import {
   FileText,
   Building2,
   Calendar,
-  Warehouse,
   User,
   Phone,
   Printer,
@@ -29,12 +28,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { purchaseService } from "@/features/finance/services/purchase.service";
+import type { PurchaseOrderDto } from "@/types/purchase.types";
 
 
 
 export function DraftPurchasePage() {
   const router = useRouter();
-  const [po, setPo] = useState<any>(null);
+  const [po, setPo] = useState<PurchaseOrderDto | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -43,7 +44,7 @@ export function DraftPurchasePage() {
     const all = localStorage.getItem("service360_purchase_orders");
     if (draftId && all) {
       const list = JSON.parse(all);
-      const found = list.find((p: any) => p.id === draftId);
+      const found = list.find((p: PurchaseOrderDto) => p.id === draftId);
       if (found) setPo(found);
     }
   }, []);
@@ -81,17 +82,20 @@ export function DraftPurchasePage() {
     const all = localStorage.getItem("service360_purchase_orders");
     if (all) {
       const list = JSON.parse(all);
-      const updated = list.map((p: any) =>
-        p.id === po.id ? { ...p, deliveryStatus: "Placed" } : p
+      const updated = list.map((p: PurchaseOrderDto) =>
+        p.id === po.id ? { ...p, deliveryStatus: "Completed", status: "Completed" } : p
       );
       localStorage.setItem("service360_purchase_orders", JSON.stringify(updated));
     }
-    toast.success(`${po.id} has been placed!`);
+    if (po.id) {
+      purchaseService.updateStatus(po.id, "Completed").catch(() => {});
+    }
+    toast.success(`${po.orderNo || po.id} has been completed!`);
     router.navigate({ to: "/purchase" });
   };
 
   /* ── Invoice print styles ── */
-  const statusTone = po.deliveryStatus === "Draft" ? "info" : po.deliveryStatus === "Placed" ? "warning" : "success";
+  const statusTone: StatusTone = po.deliveryStatus === "Draft" ? "info" : po.deliveryStatus === "Placed" ? "warning" : "success";
 
   return (
     <AppShell
@@ -149,7 +153,7 @@ export function DraftPurchasePage() {
               </div>
               <div className="text-right space-y-1">
                 <div>
-                  <StatusBadge tone={statusTone as any}>{po.deliveryStatus}</StatusBadge>
+                  <StatusBadge tone={statusTone}>{po.deliveryStatus}</StatusBadge>
                 </div>
                 <p className="text-xs opacity-60 mt-1">Created: {po.orderDate}</p>
               </div>
@@ -158,7 +162,7 @@ export function DraftPurchasePage() {
 
           <div className="px-8 py-6 space-y-6">
 
-            {/* Vendor + Warehouse info */}
+            {/* Vendor & Order Info */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div className="space-y-1">
                 <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block">
@@ -187,13 +191,9 @@ export function DraftPurchasePage() {
 
               <div className="space-y-1">
                 <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground block">
-                  Delivery Destination
+                  Order Details
                 </span>
-                <p className="font-semibold text-sm flex items-center gap-1.5">
-                  <Warehouse className="h-3.5 w-3.5 text-muted-foreground" />
-                  {po.warehouse}
-                </p>
-                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <p className="text-xs text-muted-foreground flex items-center gap-1.5 font-medium">
                   <Calendar className="h-3.5 w-3.5" />
                   Order Date: {po.orderDate}
                 </p>
@@ -218,7 +218,7 @@ export function DraftPurchasePage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(po.items || []).map((item: any, idx: number) => (
+                    {(po.items || []).map((item, idx: number) => (
                       <tr key={idx} className="border-b last:border-0 hover:bg-muted/20">
                         <td className="px-4 py-3 text-muted-foreground text-xs">{idx + 1}</td>
                         <td className="px-4 py-3 font-semibold">{item.name || "—"}</td>
@@ -248,7 +248,7 @@ export function DraftPurchasePage() {
                   <p className="text-sm text-muted-foreground italic">No payments applied yet.</p>
                 ) : (
                   <div className="space-y-2">
-                    {(po.payments || []).map((p: any, i: number) => (
+                    {(po.payments || []).map((p, i: number) => (
                       <div key={i} className="flex justify-between items-center bg-muted/40 rounded-lg px-3 py-2 text-sm border border-border/40">
                         <span className="text-muted-foreground">{p.method}</span>
                         <span className="font-bold text-success">₹{p.amount.toLocaleString("en-IN")}</span>
@@ -279,9 +279,9 @@ export function DraftPurchasePage() {
                       label: po.discountType === "amount"
                         ? `Total Discount (₹${(po.discountValue ?? po.discountAmt ?? 0).toLocaleString("en-IN")})`
                         : `Total Discount (${po.discountPct || 0}%)`,
-                      value: po.discountAmt > 0 ? `-₹${po.discountAmt.toLocaleString("en-IN")}` : "—",
+                      value: (po.discountAmt || 0) > 0 ? `-₹${(po.discountAmt || 0).toLocaleString("en-IN")}` : "—",
                       bold: false,
-                      red: po.discountAmt > 0,
+                      red: (po.discountAmt || 0) > 0,
                     },
                     {
                       label: `Total GST INC (${po.gstPct || 0}%)`,

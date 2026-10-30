@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { Search, ChevronDown, Check, X, Loader2 } from "lucide-react";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterListResult } from "@/types/masters.types";
+import type { MasterRecord, MasterListResult, ItemSearchResultItem } from "@/types/masters.types";
 
 export type SafePrimitiveOrRecord =
   | string
@@ -33,6 +33,8 @@ export interface CatalogProductItem {
   code?: string;
   mrp?: number;
   price?: number;
+  sellPrice?: number;
+  cost?: number;
   category?: string;
   hsn?: string;
   description?: string;
@@ -82,6 +84,8 @@ export interface ProductSelectComboboxProps {
   showPrice?: boolean;
   /** Whether to show product category tag */
   showCategory?: boolean;
+  /** Search context for live /api/masters/item-search (e.g. "purchase" | "sales") */
+  context?: "purchase" | "sales";
   /** Whether to show product code / SKU tag */
   showCode?: boolean;
 }
@@ -122,11 +126,14 @@ export function ProductSelectCombobox({
   showPrice = true,
   showCategory = true,
   showCode = true,
+  context,
 }: ProductSelectComboboxProps) {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [internalProducts, setInternalProducts] = useState<CatalogProductItem[]>([]);
   const [internalLoading, setInternalLoading] = useState(false);
+  const [liveSearchResults, setLiveSearchResults] = useState<CatalogProductItem[]>([]);
+  const [isSearchingLive, setIsSearchingLive] = useState(false);
 
   // Fetch autonomously if parent didn't provide products
   const isAutonomous = parentProducts === undefined;
@@ -138,7 +145,7 @@ export function ProductSelectCombobox({
       try {
         setInternalLoading(true);
         const [prodRes, taxRes] = await Promise.allSettled([
-          mastersService.list("products", { limit: 100, isActive: true }),
+          mastersService.itemSearch({ context: context || "purchase", limit: 100 }),
           mastersService.list("taxes", { limit: 100, isActive: true }),
         ]);
         if (!isMounted) return;
@@ -157,12 +164,15 @@ export function ProductSelectCombobox({
           });
         }
 
-        const records = prodRes.status === "fulfilled" ? parseMasterProductRecords(prodRes.value) : [];
-        const mapped: CatalogProductItem[] = records
+        const rawProds: ItemSearchResultItem[] =
+          prodRes.status === "fulfilled" && Array.isArray(prodRes.value) ? prodRes.value : [];
+        const mapped: CatalogProductItem[] = rawProds
           .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
           .map((r) => {
-            const mrpVal = Number(r.mrp ?? r.sellPrice ?? r.price ?? 0);
-            const priceVal = Number(r.sellPrice ?? r.price ?? r.mrp ?? 0);
+            const costVal = Number(r.cost ?? r.costPrice ?? r.price ?? r.sellPrice ?? r.mrp ?? 0);
+            const mrpVal = Number(r.mrp ?? r.sellPrice ?? costVal ?? 0);
+            const priceVal =
+              context === "purchase" && costVal > 0 ? costVal : Number(r.sellPrice ?? r.price ?? mrpVal ?? 0);
 
             let resolvedGst: number | undefined = undefined;
             if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
@@ -180,17 +190,21 @@ export function ProductSelectCombobox({
             }
 
             return {
-              id: String(r.productId || r.id || r._id || r.code || r.name),
+              id: String(r.id || r.code || r.name),
               name: extractSafeProductString((r.name || r.code) as SafePrimitiveOrRecord, "Product"),
-              code: extractSafeProductString((r.code || r.sku) as SafePrimitiveOrRecord, "") || undefined,
+              code: extractSafeProductString((r.code || r.sku || r.barcode) as SafePrimitiveOrRecord, "") || undefined,
               mrp: mrpVal,
               price: priceVal,
+              sellPrice: Number(r.sellPrice ?? r.price ?? mrpVal ?? 0),
+              cost: costVal,
               hsn: extractSafeProductString(r.hsn as SafePrimitiveOrRecord, "8421") || "8421",
-              category: extractSafeProductString((r.category || r.categoryId) as SafePrimitiveOrRecord, "") || undefined,
+              category:
+                extractSafeProductString((r.category || (r as { type?: string }).type) as SafePrimitiveOrRecord, "") ||
+                undefined,
               description: extractSafeProductString(r.description as SafePrimitiveOrRecord, "") || undefined,
               isActive: r.isActive !== false,
               gstRate: resolvedGst,
-              taxId: r.taxId ? String(r.taxId) : undefined,
+              taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
             };
           });
         setInternalProducts(mapped);
@@ -215,13 +229,7 @@ export function ProductSelectCombobox({
   // Normalized exclusion set
   const excludeSet = useMemo(() => {
     if (!excludeIds) return null;
-    const s = new Set<string>();
-    if (excludeIds instanceof Set) {
-      excludeIds.forEach((id) => s.add(String(id).trim().toLowerCase()));
-    } else if (Array.isArray(excludeIds)) {
-      excludeIds.forEach((id) => s.add(String(id).trim().toLowerCase()));
-    }
-    return s;
+    return new Set(Array.from(excludeIds).map((id) => String(id).trim().toLowerCase()));
   }, [excludeIds]);
 
   // Filter available products by exclusions
@@ -254,11 +262,71 @@ export function ProductSelectCombobox({
     );
   }, [allProducts, multiple, value, valueName]);
 
-  // Filter available products by search query
+  // Live item-search for purchase/sales context via GET /api/masters/item-search?q=<text>&context=purchase&limit=10
+  useEffect(() => {
+    if (!context) return;
+    const q = searchQuery.trim();
+    if (!q) {
+      setLiveSearchResults([]);
+      setIsSearchingLive(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsSearchingLive(true);
+      try {
+        const results = await mastersService.itemSearch({
+          q,
+          context,
+          limit: 10,
+        });
+
+        if (Array.isArray(results) && results.length > 0) {
+          const mapped: CatalogProductItem[] = results.map((item) => {
+            const costVal = Number(item.cost ?? item.costPrice ?? item.price ?? item.mrp ?? 0);
+            const mrpVal = Number(item.mrp ?? item.price ?? item.costPrice ?? 0);
+            const gst =
+              item.gstRate ??
+              item.taxRate ??
+              (typeof item.tax === "object" && item.tax && "rate" in item.tax
+                ? Number((item.tax as { rate?: number }).rate)
+                : undefined);
+
+            return {
+              id: String(item.id || item.code || item.name),
+              name: extractSafeProductString((item.name || item.code) as SafePrimitiveOrRecord, "Product"),
+              code: extractSafeProductString((item.code || item.sku) as SafePrimitiveOrRecord, "") || undefined,
+              mrp: mrpVal,
+              price: costVal,
+              sellPrice: Number(item.sellPrice ?? item.price ?? mrpVal ?? 0),
+              cost: costVal,
+              hsn: extractSafeProductString(item.hsn as SafePrimitiveOrRecord, "8421") || "8421",
+              category: extractSafeProductString(item.category as SafePrimitiveOrRecord, "") || undefined,
+              isActive: item.isActive !== false,
+              gstRate: gst,
+              taxId: item.taxId ? String(item.taxId) : undefined,
+            };
+          });
+          setLiveSearchResults(mapped);
+        } else {
+          setLiveSearchResults([]);
+        }
+      } catch (err) {
+        console.warn("[ProductSelectCombobox] itemSearch failed:", err);
+      } finally {
+        setIsSearchingLive(false);
+      }
+    }, 200);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, context]);
+
+  // Filter available products by search query and merge live results
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return availableProducts;
-    return availableProducts.filter((p) => {
+
+    const localMatches = availableProducts.filter((p) => {
       const name = extractSafeProductString(p.name as SafePrimitiveOrRecord);
       const code = extractSafeProductString(p.code as SafePrimitiveOrRecord);
       const cat = extractSafeProductString(p.category as SafePrimitiveOrRecord);
@@ -268,7 +336,26 @@ export function ProductSelectCombobox({
         (cat && cat.toLowerCase().includes(q))
       );
     });
-  }, [availableProducts, searchQuery]);
+
+    if (liveSearchResults.length === 0) return localMatches;
+
+    const seen = new Set<string>();
+    const combined: CatalogProductItem[] = [];
+
+    for (const p of liveSearchResults) {
+      if (!seen.has(p.id)) {
+        seen.add(p.id);
+        combined.push(p);
+      }
+    }
+    for (const p of localMatches) {
+      if (!seen.has(p.id)) {
+        seen.add(p.id);
+        combined.push(p);
+      }
+    }
+    return combined;
+  }, [availableProducts, searchQuery, liveSearchResults]);
 
   const handleItemClick = useCallback(
     (product: CatalogProductItem) => {
@@ -430,16 +517,19 @@ export function ProductSelectCombobox({
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-8 pr-7 h-8 text-xs bg-background"
           />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2 top-2 text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
-              title="Clear search"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
+          <div className="absolute right-2 top-2 flex items-center gap-1">
+            {isSearchingLive && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
+                title="Clear search"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Multi-select Header summary bar */}
