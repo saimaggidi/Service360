@@ -926,7 +926,7 @@ export function NewPurchasePage() {
 
   const discountBase = gstOption === "Included" ? grossProductTotal : grossSubtotalExcl;
   const mrp = discountBase;
-  
+
   const discountAmt = useMemo(() => {
     if (billDiscountType === "percent") {
       const safePct = Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
@@ -1080,10 +1080,10 @@ export function NewPurchasePage() {
       }),
       payments: appliedPayments.length > 0
         ? appliedPayments.map((p) => ({
-            paymentModeId: p.paymentModeId,
-            paymentDate: poDateTimestamp,
-            amount: p.amount,
-          }))
+          paymentModeId: p.paymentModeId,
+          paymentDate: poDateTimestamp,
+          amount: p.amount,
+        }))
         : undefined,
     };
 
@@ -1322,7 +1322,7 @@ export function NewPurchasePage() {
                     ) : (
                       <div className="divide-y divide-border/60">
                         <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40 flex justify-between">
-                          <span>Matching Products ({filteredQuickProducts.length})</span>
+                          <span>Matching Items ({filteredQuickProducts.length})</span>
                           <span>Click or Press Enter to Add</span>
                         </div>
                         {filteredQuickProducts.map((p) => (
@@ -1627,7 +1627,7 @@ export function NewPurchasePage() {
         {/* SECTION 4: Payment + Final Breakdown */}
         {/* ──────────────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-          
+
           {/* Payment Processing */}
           <div className="lg:col-span-3">
             <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
@@ -1785,7 +1785,7 @@ export function NewPurchasePage() {
                 </Badge>
               </div>
               <CardContent className="p-5 space-y-4">
-                
+
                 {/* Gross Subtotal */}
                 <div className="flex justify-between items-center text-sm font-semibold">
                   <span className="text-muted-foreground">

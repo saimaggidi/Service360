@@ -1168,7 +1168,7 @@ export function NewBillingPage() {
         {/* SECTION 1: Customer Details (Customer Option selection from GET /api/customers/options) */}
         <SectionCard icon={Building2} title="1. Customer & Invoice Logistics" accentClass="bg-primary/5 text-primary">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            
+
             {/* 1. Customer Select from GET /api/customers/options */}
             <FL label="Select Customer" required>
               <Select
@@ -1289,7 +1289,7 @@ export function NewBillingPage() {
           }
         >
           <div className="space-y-4">
-            
+
             {/* Quick Barcode / Global Search Bar */}
             <div className="bg-gradient-to-r from-emerald-500/10 via-primary/5 to-transparent border border-emerald-500/30 rounded-xl p-3.5 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2.5">
@@ -1359,7 +1359,7 @@ export function NewBillingPage() {
                     ) : (
                       <div className="divide-y divide-border/60">
                         <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40 flex justify-between">
-                          <span>Matching Products ({filteredQuickProducts.length})</span>
+                          <span>Matching Items ({filteredQuickProducts.length})</span>
                           <span>Click or Press Enter to Add</span>
                         </div>
                         {filteredQuickProducts.map((p) => (
@@ -1647,7 +1647,7 @@ export function NewBillingPage() {
 
         {/* SECTION 4: Payment + Final Breakdown */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-          
+
           {/* Payment Processing */}
           <div className="lg:col-span-3">
             <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
@@ -1805,7 +1805,7 @@ export function NewBillingPage() {
                 </Badge>
               </div>
               <CardContent className="p-5 space-y-4">
-                
+
                 {/* MRP / Gross Subtotal */}
                 <div className="flex justify-between items-center text-sm font-semibold">
                   <span className="text-muted-foreground">
