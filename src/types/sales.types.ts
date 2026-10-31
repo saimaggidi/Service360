@@ -1,5 +1,104 @@
-export type SaleStatus = "Completed" | "Pending" | "Cancelled" | "Refunded";
+/**
+ * Sales Order Types strictly matching Swagger OpenAPI schema:
+ * - POST /api/sales-orders
+ * - GET  /api/sales-orders
+ */
 
+export type SalesOrderStatus = "Draft" | "Completed";
+
+export type SalesOrderItemType = "product" | "spare_part" | "service";
+
+export interface SalesOrderItemInput {
+  itemType: SalesOrderItemType;
+  productId?: string | null;
+  sparePartId?: string | null;
+  serviceTypeId?: string | null;
+  itemName: string;
+  sku?: string | null;
+  hsn?: string | null;
+  taxId?: string | null;
+  quantity: number;
+  unitPrice: number;
+  unitMrp: number;
+  discountAmount: number;
+  gstRate: number;
+  taxableAmount: number;
+  taxAmount: number;
+  lineTotal: number;
+}
+
+export interface SalesOrderPaymentInput {
+  paymentModeId: string;
+  amount: number;
+  paymentDate: number; // Unix seconds
+  referenceNo?: string | null;
+  notes?: string | null;
+}
+
+export interface CreateSalesOrderInput {
+  customerId?: string | null;
+  customerName: string;
+  customerPhone?: string | null;
+  customerGstin?: string | null;
+  orderDate: number; // Unix seconds
+  grossAmount?: number;
+  discountAmount?: number;
+  taxableAmount?: number;
+  taxAmount?: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  otherCharges?: number;
+  roundOff?: number;
+  grandTotal: number;
+  status: SalesOrderStatus;
+  notes?: string | null;
+  items: SalesOrderItemInput[];
+  payments?: SalesOrderPaymentInput[];
+}
+
+export type UpdateSalesOrderInput = Partial<CreateSalesOrderInput>;
+
+export interface SalesOrderListDto {
+  id: string;
+  code: string;
+  customerId: string | null;
+  customerName: string;
+  customerPhone: string | null;
+  orderDate: number; // Unix seconds
+  taxableAmount: number;
+  taxAmount: number;
+  otherCharges: number;
+  grandTotal: number;
+  amountPaid: number;
+  balanceDue: number;
+  status: SalesOrderStatus;
+  completedAt: number | null;
+  itemsCount: number;
+  createdAt: number; // Unix seconds
+}
+
+export interface SalesOrderListResult {
+  totalPages: number;
+  totalElements: number;
+  pageOffset: number;
+  pageSize: number;
+  data: SalesOrderListDto[];
+}
+
+export interface SalesOrderQueryParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: SalesOrderStatus | string;
+  customerId?: string;
+  orderDateFrom?: number;
+  orderDateTo?: number;
+  sortBy?: "orderDate" | "grandTotal" | "createdAt" | string;
+  sortOrder?: "asc" | "desc";
+}
+
+// Legacy UI Compatibility Interface
 export interface SaleItem {
   id: string;
   sl?: string;
@@ -11,5 +110,5 @@ export interface SaleItem {
   paymentMode: string;
   date: string;
   salesExecutive?: string;
-  status: SaleStatus;
+  status: "Completed" | "Pending" | "Cancelled" | "Refunded" | "Draft";
 }

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, DataTable } from "@/components/data-primitives";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,6 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { quotations, invoices } from "@/lib/mock-data";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { salesService } from "../services/sales.service";
+import type { SalesOrderListDto } from "@/types/sales.types";
+import { formatDisplayDate } from "@/lib/date-utils";
+import { Loader2 } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -31,6 +36,35 @@ function statusTone(s: string) {
 }
 
 export function SalesPage() {
+  const [salesOrders, setSalesOrders] = useState<SalesOrderListDto[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [orderSearchQuery, setOrderSearchQuery] = useState("");
+
+  useEffect(() => {
+    let isCancelled = false;
+    const loadOrders = async () => {
+      setLoadingOrders(true);
+      try {
+        const res = await salesService.getOrders({
+          limit: 50,
+          search: orderSearchQuery.trim() || undefined,
+        });
+        if (!isCancelled) {
+          setSalesOrders(res.data || []);
+        }
+      } catch (err: unknown) {
+        console.warn("Failed to fetch sales orders:", err);
+      } finally {
+        if (!isCancelled) setLoadingOrders(false);
+      }
+    };
+
+    loadOrders();
+    return () => {
+      isCancelled = true;
+    };
+  }, [orderSearchQuery]);
+
   return (
     <AppShell
       title="Sales"
@@ -169,37 +203,89 @@ export function SalesPage() {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search sales orders…"
+                value={orderSearchQuery}
+                onChange={(e) => setOrderSearchQuery(e.target.value)}
+                placeholder="Search sales orders by code or customer…"
                 className="pl-9 h-10 bg-background"
               />
             </div>
-            <DataTable
-              hideCheckbox={true}
-              showSlNo={true}
-              rows={quotations.map((q) => ({ ...q, id: q.id.replace("QT", "SO") }))}
-              columns={[
-                {
-                  key: "id",
-                  header: "Order #",
-                  cell: (r) => <span className="font-mono text-primary">{r.id}</span>,
-                },
-                { key: "customer", header: "Customer", cell: (r) => r.customer },
-                { key: "date", header: "Order Date", cell: (r) => r.date },
-                {
-                  key: "amount",
-                  header: "Amount",
-                  align: "right",
-                  cell: (r) => (
-                    <span className="font-semibold">₹{r.amount.toLocaleString("en-IN")}</span>
-                  ),
-                },
-                {
-                  key: "status",
-                  header: "Status",
-                  cell: (r) => <StatusBadge tone="info">Processing</StatusBadge>,
-                },
-              ]}
-            />
+            {loadingOrders ? (
+              <div className="p-12 text-center text-muted-foreground">
+                <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mb-2" />
+                <span className="text-xs">Loading live sales orders from backend...</span>
+              </div>
+            ) : salesOrders.length === 0 ? (
+              <div className="p-12 text-center text-muted-foreground text-xs italic border rounded-xl bg-card">
+                No sales orders found matching current criteria.
+              </div>
+            ) : (
+              <DataTable
+                hideCheckbox={true}
+                showSlNo={true}
+                rows={salesOrders}
+                columns={[
+                  {
+                    key: "code",
+                    header: "Order #",
+                    cell: (r) => <span className="font-mono font-bold text-primary">{r.code || r.id}</span>,
+                  },
+                  {
+                    key: "customerName",
+                    header: "Customer",
+                    cell: (r) => (
+                      <div>
+                        <div className="font-semibold text-foreground">{r.customerName}</div>
+                        {r.customerPhone && (
+                          <div className="text-[11px] font-mono text-muted-foreground">{r.customerPhone}</div>
+                        )}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "orderDate",
+                    header: "Order Date",
+                    cell: (r) => (
+                      <span className="tabular-nums text-xs">
+                        {r.orderDate ? formatDisplayDate(r.orderDate * 1000) : "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "itemsCount",
+                    header: "Items",
+                    align: "right",
+                    cell: (r) => <span className="text-xs font-mono font-medium">{r.itemsCount}</span>,
+                  },
+                  {
+                    key: "grandTotal",
+                    header: "Grand Total",
+                    align: "right",
+                    cell: (r) => (
+                      <span className="font-bold text-foreground">₹{r.grandTotal.toLocaleString("en-IN")}</span>
+                    ),
+                  },
+                  {
+                    key: "amountPaid",
+                    header: "Paid",
+                    align: "right",
+                    cell: (r) => (
+                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        ₹{r.amountPaid.toLocaleString("en-IN")}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    cell: (r) => (
+                      <StatusBadge tone={r.status === "Completed" ? "success" : "info"}>
+                        {r.status}
+                      </StatusBadge>
+                    ),
+                  },
+                ]}
+              />
+            )}
           </TabsContent>
           <TabsContent value="invoices" className="mt-3 space-y-3">
             <div className="relative">

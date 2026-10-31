@@ -32,6 +32,19 @@ export interface ZoneEntityRef {
   code?: string | null;
 }
 
+export interface CustomerOptionItem {
+  id: string;
+  name: string;
+  phone?: string;
+  code?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  label?: string;
+  customerId?: string;
+  isActive?: boolean;
+}
+
 export type Customer = {
   id: string;
   sl?: string;
@@ -102,59 +115,33 @@ export type Customer = {
 export interface CreateCustomerApiInput {
   name: string;
   phone: string;
-  contactPerson: string;
-  email: string;
-  whatsapp: string;
-  gstin: string;
-  dob: number;
-  specialDay: string;
-  specialDate: number;
-  notes: string;
-  customerTypeId: string;
-  customerCategoryId?: string;
-  customerTagId?: string;
-  zoneId: string;
-  mainArea: string;
-  customerSourceId?: string;
-  houseNumber: string;
-  buildingName: string;
-  landmark: string;
-  addressArea: string;
-  pincode: string;
-  city: string;
-  mapLink: string;
-  address: string;
-  status: "Active" | "Inactive" | string;
-  sourceLeadId?: string;
+  contactPerson?: string | null;
+  email?: string | null;
+  whatsapp?: string | null;
+  gstin?: string | null;
+  dob?: number | null;
+  specialDay?: string | null;
+  specialDate?: number | null;
+  notes?: string | null;
+  customerTypeId?: string | null;
+  customerCategoryId?: string | null;
+  customerTagId?: string | null;
+  zoneId?: string | null;
+  mainArea?: string | null;
+  customerSourceId?: string | null;
+  houseNumber?: string | null;
+  buildingName?: string | null;
+  landmark?: string | null;
+  addressArea?: string | null;
+  pincode?: string | null;
+  city?: string | null;
+  mapLink?: string | null;
+  address?: string | null;
+  status?: "Active" | "Inactive" | "Blocked" | string;
+  sourceLeadId?: string | null;
 }
 
-export interface UpdateCustomerApiInput {
-  name?: string;
-  phone?: string;
-  contactPerson?: string;
-  email?: string;
-  whatsapp?: string;
-  gstin?: string;
-  dob?: number;
-  specialDay?: string;
-  specialDate?: number;
-  notes?: string;
-  customerTypeId?: string;
-  customerCategoryId?: string;
-  customerTagId?: string;
-  zoneId?: string;
-  mainArea?: string;
-  customerSourceId?: string;
-  houseNumber?: string;
-  buildingName?: string;
-  landmark?: string;
-  addressArea?: string;
-  pincode?: string;
-  city?: string;
-  mapLink?: string;
-  address?: string;
-  status?: "Active" | "Inactive" | "VIP" | "Blacklisted" | "Blocked" | string;
-}
+export type UpdateCustomerApiInput = Partial<CreateCustomerApiInput>;
 
 export interface CustomerApiItem {
   id: string;

@@ -1,5 +1,14 @@
+import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
-import type { SaleItem } from "@/types/sales.types";
+import type {
+  SaleItem,
+  CreateSalesOrderInput,
+  SalesOrderListResult,
+  SalesOrderListDto,
+  SalesOrderQueryParams,
+  SalesOrderItemInput,
+  SalesOrderPaymentInput,
+} from "@/types/sales.types";
 
 const initialSales: SaleItem[] = [
   {
@@ -39,13 +48,173 @@ const initialSales: SaleItem[] = [
     paymentMode: "Cheque",
     date: "2026-01-15",
     salesExecutive: "Rajesh Gupta",
-    status: "Pending",
+    status: "Draft",
   },
 ];
+
+function isUuid(val: unknown): boolean {
+  return (
+    typeof val === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim())
+  );
+}
+
+export function cleanSalesOrderItem(item: SalesOrderItemInput): Record<string, unknown> {
+  const rawType = String(item.itemType || "").toLowerCase();
+  const isSpare = rawType.includes("spare") || Boolean(item.sparePartId);
+  const isService = rawType.includes("service") || Boolean(item.serviceTypeId);
+  const itemType: "product" | "spare_part" | "service" = isSpare ? "spare_part" : isService ? "service" : "product";
+
+  const rawId = isSpare
+    ? (item.sparePartId || item.productId)
+    : isService
+    ? (item.serviceTypeId || item.productId)
+    : (item.productId || item.sparePartId);
+
+  const validId = rawId && isUuid(rawId) ? rawId.trim() : undefined;
+
+  return {
+    itemType,
+    itemName: item.itemName ? item.itemName.trim() : "Item",
+    quantity: Math.max(1, Number(item.quantity || 1)),
+    unitPrice: Math.max(0, Number(item.unitPrice || 0)),
+    unitMrp: Math.max(0, Number(item.unitMrp || 0)),
+    discountAmount: Math.max(0, Number(item.discountAmount || 0)),
+    gstRate: Math.max(0, Number(item.gstRate || 0)),
+    taxableAmount: Math.max(0, Number(item.taxableAmount || 0)),
+    taxAmount: Math.max(0, Number(item.taxAmount || 0)),
+    lineTotal: Math.max(0, Number(item.lineTotal || 0)),
+    ...(itemType === "spare_part" && validId ? { sparePartId: validId } : {}),
+    ...(itemType === "service" && validId ? { serviceTypeId: validId } : {}),
+    ...(itemType === "product" && validId ? { productId: validId } : {}),
+    ...(item.sku?.trim() ? { sku: item.sku.trim() } : {}),
+    ...(item.hsn?.trim() ? { hsn: item.hsn.trim() } : {}),
+    ...(item.taxId && isUuid(item.taxId) ? { taxId: item.taxId.trim() } : {}),
+  };
+}
+
+export function cleanSalesOrderPayment(payment: SalesOrderPaymentInput): Record<string, unknown> {
+  return {
+    paymentModeId: String(payment.paymentModeId || "").trim(),
+    amount: Math.max(0, Number(payment.amount || 0)),
+    paymentDate:
+      typeof payment.paymentDate === "number" && payment.paymentDate > 0
+        ? Math.floor(payment.paymentDate)
+        : Math.floor(Date.now() / 1000),
+    ...(payment.referenceNo?.trim() ? { referenceNo: payment.referenceNo.trim() } : {}),
+    ...(payment.notes?.trim() ? { notes: payment.notes.trim() } : {}),
+  };
+}
+
+export function cleanCreateSalesOrderInput(input: CreateSalesOrderInput): Record<string, unknown> {
+  const cleanPayments = (input.payments || [])
+    .filter((p) => p.amount > 0 && Boolean(p.paymentModeId))
+    .map(cleanSalesOrderPayment);
+
+  return {
+    customerName: input.customerName.trim(),
+    orderDate:
+      typeof input.orderDate === "number" && input.orderDate > 0
+        ? Math.floor(input.orderDate)
+        : Math.floor(Date.now() / 1000),
+    grossAmount: Math.max(0, Number(input.grossAmount ?? input.grandTotal ?? 0)),
+    discountAmount: Math.max(0, Number(input.discountAmount ?? 0)),
+    taxableAmount: Math.max(0, Number(input.taxableAmount ?? 0)),
+    taxAmount: Math.max(0, Number(input.taxAmount ?? 0)),
+    cgstAmount: Math.max(0, Number(input.cgstAmount ?? 0)),
+    sgstAmount: Math.max(0, Number(input.sgstAmount ?? 0)),
+    igstAmount: Math.max(0, Number(input.igstAmount ?? 0)),
+    otherCharges: Math.max(0, Number(input.otherCharges ?? 0)),
+    roundOff: Number(input.roundOff ?? 0),
+    grandTotal: Math.max(0, Number(input.grandTotal ?? 0)),
+    status: input.status === "Completed" ? "Completed" : "Draft",
+    items: (input.items || []).map(cleanSalesOrderItem),
+    ...(input.customerId && isUuid(input.customerId) ? { customerId: input.customerId.trim() } : {}),
+    ...(input.customerPhone?.trim() ? { customerPhone: input.customerPhone.trim() } : {}),
+    ...(input.customerGstin?.trim() ? { customerGstin: input.customerGstin.trim() } : {}),
+    ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+    ...(cleanPayments.length > 0 ? { payments: cleanPayments } : {}),
+  };
+}
 
 class SalesService {
   private repo = new StorageRepository<SaleItem>("sales", initialSales);
 
+  /**
+   * GET /api/sales-orders
+   * Fetches paginated sales orders list directly from live backend
+   */
+  public async getOrders(
+    params?: SalesOrderQueryParams,
+    options?: { signal?: AbortSignal }
+  ): Promise<SalesOrderListResult> {
+    const limit = params?.limit ?? 10;
+    const page = params?.page ?? 1;
+    const queryParams: Record<string, string | number> = {
+      limit,
+      page,
+      ...(params?.search?.trim() ? { search: params.search.trim() } : {}),
+      ...(params?.status && params.status !== "all" ? { status: params.status } : {}),
+      ...(params?.customerId ? { customerId: params.customerId } : {}),
+      ...(params?.orderDateFrom !== undefined ? { orderDateFrom: params.orderDateFrom } : {}),
+      ...(params?.orderDateTo !== undefined ? { orderDateTo: params.orderDateTo } : {}),
+      ...(params?.sortBy ? { sortBy: params.sortBy } : {}),
+      ...(params?.sortOrder ? { sortOrder: params.sortOrder } : {}),
+    };
+
+    try {
+      const res = await apiClient.get<SalesOrderListResult>("/api/sales-orders", queryParams, options);
+      if (res && typeof res === "object" && Array.isArray(res.data)) {
+        return res;
+      }
+      return { totalPages: 0, totalElements: 0, pageOffset: page, pageSize: limit, data: [] };
+    } catch (err: unknown) {
+      console.warn("[SalesService] GET /api/sales-orders failed:", err);
+      return { totalPages: 0, totalElements: 0, pageOffset: page, pageSize: limit, data: [] };
+    }
+  }
+
+  /**
+   * POST /api/sales-orders
+   * Creates a new sales order with sanitized payload (additionalProperties: false)
+   */
+  public async createOrder(
+    input: CreateSalesOrderInput,
+    options?: { signal?: AbortSignal }
+  ): Promise<SalesOrderListDto> {
+    const payload = cleanCreateSalesOrderInput(input);
+    const res = await apiClient.post<SalesOrderListDto | { data: SalesOrderListDto }>(
+      "/api/sales-orders",
+      payload,
+      options
+    );
+
+    if (res && typeof res === "object") {
+      if ("data" in res && res.data && typeof res.data === "object") {
+        return res.data as SalesOrderListDto;
+      }
+      return res as SalesOrderListDto;
+    }
+
+    throw new Error("Invalid response received from create sales order API");
+  }
+
+  /**
+   * POST /api/sales-orders/:id/complete
+   * Marks a sales order as Completed, deducting inventory and updating customer records
+   */
+  public async completeOrder(id: string): Promise<void> {
+    await apiClient.post(`/api/sales-orders/${id}/complete`, {});
+  }
+
+  /**
+   * DELETE /api/sales-orders/:id
+   */
+  public async deleteOrder(id: string): Promise<void> {
+    await apiClient.delete(`/api/sales-orders/${id}`);
+  }
+
+  // Legacy compatibility helpers
   public getSales(): SaleItem[] {
     return this.repo.getAll();
   }
@@ -64,6 +233,7 @@ class SalesService {
   }
 
   public deleteSale(id: string): boolean {
+    void this.deleteOrder(id);
     return this.repo.delete(id);
   }
 
