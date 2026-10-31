@@ -10,6 +10,7 @@ import type {
   CustomerListApiResponse,
   CustomerQueryParams,
   CustomerStatsApiResponse,
+  CustomerOptionItem,
   MasterEntityRef,
   ZoneEntityRef,
 } from "@/types/customer.types";
@@ -55,6 +56,27 @@ class CustomerService {
 
   private inFlightCustomerList = new Map<string, Promise<CustomerListApiResponse>>();
   private inFlightStatsPromise: Promise<CustomerStatsApiResponse> | null = null;
+
+  /**
+   * GET /api/customers/options
+   * Fetches unpaginated, lightweight customer options for dropdowns & selection
+   */
+  public async getOptions(
+    params?: { search?: string; isActive?: boolean },
+    options?: { signal?: AbortSignal }
+  ): Promise<CustomerOptionItem[]> {
+    try {
+      const res = await apiClient.get<CustomerOptionItem[] | { data: CustomerOptionItem[] }>(
+        "/api/customers/options",
+        params,
+        options
+      );
+      return Array.isArray(res) ? res : Array.isArray((res as { data?: CustomerOptionItem[] })?.data) ? (res as { data: CustomerOptionItem[] }).data : [];
+    } catch (err: unknown) {
+      console.warn("[CustomerService] GET /api/customers/options failed:", err);
+      return [];
+    }
+  }
 
   public getCustomers(): Customer[] {
     return this.repo.getAll();
@@ -515,13 +537,13 @@ class CustomerService {
     const newCustomer: Customer = {
       id: resolvedId,
       name: input.name,
-      contact: input.contactPerson,
+      contact: input.contactPerson || input.name,
       phone: input.phone,
       email: input.email || undefined,
       whatsapp: input.whatsapp || undefined,
-      address: input.address,
-      city: input.city,
-      area: input.addressArea || input.mainArea,
+      address: input.address || input.city || "",
+      city: input.city || "",
+      area: input.addressArea || input.mainArea || undefined,
       pincode: input.pincode || undefined,
       customerType: extraData?.customerType,
       customerCategory: extraData?.customerCategory,
@@ -542,8 +564,8 @@ class CustomerService {
         mapLink: input.mapLink || undefined,
       },
       operationalDetails: {
-        zone: extraData?.zone || input.zoneId,
-        referenceSource: extraData?.referenceSource || input.customerSourceId,
+        zone: extraData?.zone || input.zoneId || undefined,
+        referenceSource: extraData?.referenceSource || input.customerSourceId || undefined,
       },
       profileImage: extraData?.profileImage,
       documents: extraData?.documents,

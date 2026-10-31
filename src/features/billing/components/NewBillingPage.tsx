@@ -39,7 +39,6 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { customers as defaultCustomers } from "@/lib/mock-data";
 import { formatDateISO, formatDisplayDate } from "@/lib/date-utils";
 import {
   ProductSelectCombobox,
@@ -48,7 +47,11 @@ import {
 } from "@/components/shared/catalog";
 import { DiscountInput } from "@/components/shared";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterListResult } from "@/types/masters.types";
+import { customerService } from "@/features/customers/services/customer.service";
+import { salesService } from "@/features/sales/services/sales.service";
+import type { MasterRecord, MasterListResult, MasterOptionItem, ItemSearchResultItem } from "@/types/masters.types";
+import type { CustomerOptionItem } from "@/types/customer.types";
+import type { CreateSalesOrderInput, SalesOrderItemInput, SalesOrderPaymentInput } from "@/types/sales.types";
 
 export type StringOrRecord =
   | string
@@ -63,6 +66,48 @@ function extractMasterRecords(res: MasterListResult | MasterRecord[] | null | un
   if (Array.isArray(res)) return res;
   if (Array.isArray(res.data)) return res.data;
   return [];
+}
+
+function extractOptionRecords(
+  res: MasterOptionItem[] | MasterListResult | MasterRecord[] | { data?: MasterOptionItem[] | MasterRecord[] } | null | undefined
+): Array<MasterOptionItem | MasterRecord> {
+  if (Array.isArray(res)) return res;
+  const data = (res as { data?: unknown })?.data;
+  return Array.isArray(data) ? (data as Array<MasterOptionItem | MasterRecord>) : [];
+}
+
+function parseTaxRate(t: unknown): number {
+  const obj = t as { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string } | undefined;
+  if (!obj || typeof obj !== "object") return 0;
+  if (obj.rate !== undefined && !isNaN(Number(obj.rate))) return Number(obj.rate);
+  const match = String(obj.name || obj.taxName || obj.label || obj.code || "").match(/(\d+(?:\.\d+)?)/);
+  return match ? parseFloat(match[1]) : 0;
+}
+
+export function resolveProductGstRate(
+  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown>,
+  taxRateMap?: Record<string, number>
+): number | undefined {
+  if (!prod || typeof prod !== "object") return undefined;
+  const p = prod as Record<string, unknown>;
+  const direct = p.gstRate ?? p.taxRate ?? p.rate;
+  if (direct !== undefined && !isNaN(Number(direct))) return Number(direct);
+
+  const taxObj = typeof p.tax === "object" && p.tax ? (p.tax as { rate?: number; taxRate?: number; name?: string; id?: string }) : undefined;
+  const taxRate = taxObj?.rate ?? taxObj?.taxRate;
+  if (taxRate !== undefined && !isNaN(Number(taxRate))) return Number(taxRate);
+
+  const taxStr = String(taxObj?.name || p.tax || "").trim();
+  const taxId = String(taxObj?.id || p.taxId || "");
+  if (taxId && taxRateMap?.[taxId] !== undefined) return taxRateMap[taxId];
+  if (taxStr && taxRateMap?.[taxStr] !== undefined) return taxRateMap[taxStr];
+  if (taxStr && taxRateMap?.[taxStr.toLowerCase()] !== undefined) return taxRateMap[taxStr.toLowerCase()];
+
+  const match = taxStr.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (match) return parseFloat(match[1]);
+
+  const num = typeof p.tax === "number" ? p.tax : parseFloat(taxStr);
+  return !isNaN(num) && num >= 0 && num <= 100 ? num : undefined;
 }
 
 export interface QuotationTaxOption {
@@ -81,6 +126,9 @@ export interface BillingCustomer {
 export interface LineItem {
   id: string;
   productId?: string;
+  sparePartId?: string;
+  serviceTypeId?: string;
+  itemType?: "product" | "spare_part" | "service" | string;
   name: string;
   sku: string;
   hsn: string;
@@ -91,6 +139,7 @@ export interface LineItem {
   discountValue: number;
   offerPrice: number;
   tax?: number;        // GST Rate % (e.g. 18)
+  taxId?: string;      // UUID of the tax record from backend
   taxAmount: number;   // Calculated Tax for this line
   subtotal: number;    // Taxable base (qty * offerPrice)
   total: number;       // Line total with GST (taxable + taxAmount)
@@ -108,7 +157,10 @@ export interface BillingPaymentMode {
 export function createEmptyLineItem(): LineItem {
   return {
     id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    productId: "",
+    productId: undefined,
+    sparePartId: undefined,
+    serviceTypeId: undefined,
+    itemType: "product",
     name: "",
     sku: "",
     hsn: "",
@@ -119,6 +171,7 @@ export function createEmptyLineItem(): LineItem {
     discountValue: 0,
     offerPrice: 0,
     tax: undefined,
+    taxId: undefined,
     taxAmount: 0,
     subtotal: 0,
     total: 0,
@@ -132,6 +185,10 @@ export function calculateLineItem(
 ): LineItem {
   const name = updates.name !== undefined ? updates.name : target.name;
   const productId = updates.productId !== undefined ? updates.productId : target.productId;
+  const sparePartId = updates.sparePartId !== undefined ? updates.sparePartId : target.sparePartId;
+  const serviceTypeId = updates.serviceTypeId !== undefined ? updates.serviceTypeId : target.serviceTypeId;
+  const itemType = updates.itemType !== undefined ? updates.itemType : target.itemType;
+  const taxId = updates.taxId !== undefined ? updates.taxId : target.taxId;
   const sku = updates.sku !== undefined ? updates.sku : target.sku;
   const hsn = updates.hsn !== undefined ? updates.hsn : target.hsn;
   const qty = Math.max(1, updates.qty ?? target.qty ?? 1);
@@ -214,6 +271,10 @@ export function calculateLineItem(
   return {
     id: target.id,
     productId,
+    sparePartId,
+    serviceTypeId,
+    itemType,
+    taxId,
     name,
     sku,
     hsn,
@@ -230,14 +291,41 @@ export function calculateLineItem(
   };
 }
 
+export function resolveItemType(
+  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown> | null | undefined
+): "product" | "spare_part" | "service" {
+  if (!prod || typeof prod !== "object") return "product";
+  const p = prod as Record<string, unknown>;
+  const cat = String(p.category || "").toLowerCase();
+  const type = String(p.itemType || p.type || "").toLowerCase();
+  if (cat.includes("spare") || type.includes("spare")) return "spare_part";
+  if (cat.includes("service") || type.includes("service")) return "service";
+  return "product";
+}
+
+export function matchesItem(
+  item: LineItem,
+  candidate: { id?: string; code?: string; name?: string }
+): boolean {
+  if (candidate.id) {
+    if (item.sparePartId && item.sparePartId === candidate.id) return true;
+    if (item.serviceTypeId && item.serviceTypeId === candidate.id) return true;
+    if (item.productId && item.productId === candidate.id) return true;
+  }
+  if (candidate.code && item.sku && item.sku.toLowerCase() === candidate.code.toLowerCase()) return true;
+  if (candidate.name && item.name && item.name.trim().toLowerCase() === candidate.name.trim().toLowerCase()) return true;
+  return false;
+}
+
 export function populateItemFromCatalog(
   item: LineItem,
   prod: CatalogProductItem,
   defaultGstRate?: number,
   gstOption: "Included" | "Excluded" = "Included"
 ): LineItem {
+  const itemType = resolveItemType(prod);
   const rawMrp = Number(prod.mrp ?? 0);
-  const rawPrice = Number(prod.price ?? 0);
+  const rawPrice = Number(prod.price ?? prod.sellPrice ?? prod.cost ?? 0);
   let mrp = rawMrp > 0 ? rawMrp : rawPrice > 0 ? rawPrice : 0;
   const salePrice = rawPrice > 0 ? rawPrice : mrp;
   if (salePrice > mrp) {
@@ -280,10 +368,13 @@ export function populateItemFromCatalog(
 
   return {
     id: item.id || `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    productId: prod.id,
+    productId: itemType === "product" ? prod.id : undefined,
+    sparePartId: itemType === "spare_part" ? prod.id : undefined,
+    serviceTypeId: itemType === "service" ? prod.id : undefined,
+    itemType,
     name: prod.name,
     sku: prod.code || "",
-    hsn: prod.hsn || "8421",
+    hsn: prod.hsn || (itemType === "service" ? "9987" : "8421"),
     cost: offerPrice,
     mrp,
     qty,
@@ -291,6 +382,7 @@ export function populateItemFromCatalog(
     discountValue,
     offerPrice,
     tax: gstRate,
+    taxId: prod.taxId,
     taxAmount,
     subtotal: taxableAmount,
     total,
@@ -343,69 +435,96 @@ export function NewBillingPage() {
   const router = useRouter();
   const today = formatDateISO(new Date());
 
-  // Master Data: Taxes, Products & Payment Modes
+  // Master Data: Taxes, Products, Payment Modes & Customers from live backend
   const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
   const [paymentModes, setPaymentModes] = useState<BillingPaymentMode[]>([]);
+  const [customers, setCustomers] = useState<CustomerOptionItem[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(true);
+  const [loadingCustomers, setLoadingCustomers] = useState(true);
+  const taxRateMapRef = useRef<Record<string, number>>({});
 
-  // Load customers list
-  const [customers, setCustomers] = useState<BillingCustomer[]>([]);
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("customers_list");
-      if (saved) {
-        setCustomers(JSON.parse(saved));
-      } else {
-        const mapped: BillingCustomer[] = defaultCustomers.map(c => ({
-          id: c.id,
-          name: c.name,
-          phone: c.phone || "+91 90000 12345"
-        }));
-        setCustomers(mapped);
+  // Section 1: Customer Details
+  const [customerId, setCustomerId] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [orderDate, setOrderDate] = useState(today);
+
+  // Auto-match existing customer when typing phone
+  const handlePhoneChange = (val: string) => {
+    setCustomerPhone(val);
+    const cleanPhone = val.replace(/\D/g, "");
+    if (cleanPhone.length >= 7) {
+      const matched = customers.find((c) => {
+        if (!c.phone) return false;
+        const cClean = c.phone.replace(/\D/g, "");
+        return cClean.endsWith(cleanPhone) || cleanPhone.endsWith(cClean) || cClean === cleanPhone;
+      });
+      if (matched && matched.name) {
+        setCustomerName(matched.name);
+        setCustomerId(matched.id);
+        toast.info(`Matched customer: "${matched.name}"`);
       }
     }
-  }, []);
+  };
 
-  // Fetch Master Taxes, Products and Payment Modes
+  const handleNameChange = (val: string) => {
+    setCustomerName(val);
+    if (!customerPhone && val.trim().length >= 3) {
+      const matched = customers.find(
+        (c) => c.name.toLowerCase() === val.trim().toLowerCase()
+      );
+      if (matched) {
+        setCustomerId(matched.id);
+        if (matched.phone) setCustomerPhone(matched.phone);
+      }
+    }
+  };
+
+  // Fetch Master Taxes, Products, Payment Modes and Customers from Live Backend APIs
   useEffect(() => {
     let isMounted = true;
     async function loadMasterData() {
       try {
         setLoadingMasters(true);
-        const [taxesRes, productsRes, paymentModesRes] = await Promise.allSettled([
-          mastersService.list("taxes", { limit: 100 }),
-          mastersService.list("products", { limit: 100 }),
-          mastersService.list("payment-modes", { limit: 100 }),
+        setLoadingCustomers(true);
+        const [taxesRes, productsRes, paymentModesRes, customersRes] = await Promise.allSettled([
+          mastersService.getOptions("taxes").catch(() => mastersService.list("taxes", { limit: 100 })),
+          mastersService.itemSearch({ context: "sales", limit: 100 }),
+          mastersService.getOptions("payment-modes"),
+          customerService.getOptions(),
         ]);
 
         if (!isMounted) return;
 
-        const taxRateMap: Record<string, number> = {};
+        // 1. Process Customers from GET /api/customers/options
+        if (customersRes.status === "fulfilled") {
+          const rawCusts = Array.isArray(customersRes.value) ? customersRes.value : [];
+          const activeCusts = rawCusts.filter((c) => c.isActive !== false && Boolean(c.name || c.id));
+          setCustomers(activeCusts);
+        }
 
+        // 2. Process Taxes from GET /api/masters/taxes/options
+        const taxRateMap: Record<string, number> = {};
         if (taxesRes.status === "fulfilled") {
-          const rawTaxes = extractMasterRecords(taxesRes.value);
+          const rawTaxes = extractOptionRecords(taxesRes.value);
           rawTaxes.forEach((t) => {
-            const rateVal =
-              t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))
-                ? Number(t.rate)
-                : undefined;
-            if (rateVal !== undefined) {
-              if (t.id) taxRateMap[String(t.id)] = rateVal;
-              if (t.code) taxRateMap[String(t.code)] = rateVal;
-              if (t._id) taxRateMap[String(t._id)] = rateVal;
-              if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
-            }
+            const rateVal = parseTaxRate(t);
+            if (t.taxId) taxRateMap[String(t.taxId)] = rateVal;
+            if (t.id) taxRateMap[String(t.id)] = rateVal;
+            if (t.code) taxRateMap[String(t.code)] = rateVal;
+            if (t.code) taxRateMap[String(t.code).toLowerCase()] = rateVal;
+            if (t._id) taxRateMap[String(t._id)] = rateVal;
+            if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
+            if (t.label) taxRateMap[String(t.label).toLowerCase()] = rateVal;
           });
+          taxRateMapRef.current = taxRateMap;
 
           const mappedTaxes: QuotationTaxOption[] = rawTaxes
             .filter((t) => t.isActive !== false)
             .map((t) => {
-              const rateVal =
-                t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))
-                  ? Number(t.rate)
-                  : 0;
-              const nameVal = extractSafeString((t.name || t.taxName) as StringOrRecord, `GST ${rateVal}%`);
+              const rateVal = parseTaxRate(t);
+              const nameVal = extractSafeString((t.name || t.taxName || t.label) as StringOrRecord, `GST ${rateVal}%`);
               const id = String(t.taxId || t.id || t._id || t.code || nameVal);
               const label = nameVal.toLowerCase().includes("gst")
                 ? (nameVal.includes("%") ? nameVal : `${nameVal} (${rateVal}%)`)
@@ -418,60 +537,62 @@ export function NewBillingPage() {
                 label,
               };
             })
-            .sort((a, b) => b.rate - a.rate);
+            .sort((a, b) => a.rate - b.rate);
 
-          setTaxOptions(mappedTaxes);
+          const seenRates = new Set<number>();
+          const dedupedTaxes: QuotationTaxOption[] = [];
+          for (const tax of mappedTaxes) {
+            if (!seenRates.has(tax.rate)) {
+              seenRates.add(tax.rate);
+              dedupedTaxes.push(tax);
+            }
+          }
+
+          setTaxOptions(dedupedTaxes);
         }
 
+        // 3. Process Products & Spares Catalog via GET /api/masters/item-search?context=sales&limit=100
         if (productsRes.status === "fulfilled") {
-          const rawProds = extractMasterRecords(productsRes.value);
+          const rawProds: ItemSearchResultItem[] = Array.isArray(productsRes.value) ? productsRes.value : [];
           const mappedProducts: CatalogProductItem[] = rawProds
             .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
             .map((r) => {
-              const mrpVal = Number(r.mrp ?? r.sellPrice ?? r.price ?? 0);
-              const priceVal = Number(r.sellPrice ?? r.price ?? r.mrp ?? 0);
+              const costVal = Number(r.cost ?? r.costPrice ?? 0);
+              const mrpVal = Number(r.mrp ?? r.sellPrice ?? costVal ?? 0);
+              const sellPriceVal = Number(r.sellPrice ?? r.price ?? mrpVal ?? 0);
+              const priceVal = sellPriceVal > 0 ? sellPriceVal : mrpVal;
               const nameVal = extractSafeString((r.name || r.code) as StringOrRecord, "Product");
-              const codeVal = extractSafeString((r.code || r.sku) as StringOrRecord, "") || undefined;
+              const codeVal = extractSafeString((r.code || r.sku || r.barcode) as StringOrRecord, "") || undefined;
               const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
-              const categoryVal = extractSafeString((r.category || r.categoryId) as StringOrRecord, "") || undefined;
-              let gstRateVal: number | undefined = undefined;
-              if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
-                gstRateVal = Number(r.rate);
-              } else if (r.gstRate !== undefined && r.gstRate !== null && !isNaN(Number(r.gstRate))) {
-                gstRateVal = Number(r.gstRate);
-              } else if (r.taxRate !== undefined && r.taxRate !== null && !isNaN(Number(r.taxRate))) {
-                gstRateVal = Number(r.taxRate);
-              } else if (typeof r.tax === "object" && r.tax !== null && "rate" in r.tax) {
-                gstRateVal = Number((r.tax as { rate?: number }).rate);
-              } else if (r.taxId && taxRateMap[r.taxId] !== undefined) {
-                gstRateVal = taxRateMap[r.taxId];
-              } else if (typeof r.tax === "string" && taxRateMap[r.tax.toLowerCase()] !== undefined) {
-                gstRateVal = taxRateMap[r.tax.toLowerCase()];
-              }
+              const categoryVal = extractSafeString((r.category || (r as { type?: string }).type) as StringOrRecord, "") || undefined;
+              const gstRateVal = resolveProductGstRate(r, taxRateMap);
 
               return {
-                id: String(r.productId || r.id || r._id || r.code || r.name),
+                id: String(r.id || r.code || r.name),
                 name: nameVal,
                 code: codeVal,
                 mrp: mrpVal,
+                sellPrice: sellPriceVal,
+                cost: costVal,
                 price: priceVal,
                 hsn: hsnVal,
                 category: categoryVal,
                 gstRate: gstRateVal,
-                taxId: r.taxId ? String(r.taxId) : undefined,
+                taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
               };
             });
 
           setCatalogProducts(mappedProducts);
         }
 
+        // 4. Process Payment Modes from GET /api/masters/payment-modes/options
         if (paymentModesRes.status === "fulfilled") {
-          const rawModes = extractMasterRecords(paymentModesRes.value);
+          const rawModes = extractOptionRecords(paymentModesRes.value);
           const mappedModes: BillingPaymentMode[] = rawModes
-            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+            .filter((r) => r.isActive !== false && Boolean(r.name || r.code || r.label))
             .map((r) => ({
-              id: String(r.id || r._id || r.code || r.name),
-              name: extractSafeString((r.name || r.code) as StringOrRecord, "Payment Mode"),
+              id: String(r.paymentModeId || r.id || r._id || r.code || r.name),
+              name: extractSafeString((r.name || r.label || r.title || r.code) as StringOrRecord, "Payment Mode"),
               code: extractSafeString(r.code as StringOrRecord, "") || undefined,
               isDefault: Boolean(r.isDefault),
             }));
@@ -482,7 +603,10 @@ export function NewBillingPage() {
         const msg = err instanceof Error ? err.message : String(err);
         console.warn("Failed to load masters for billing:", msg);
       } finally {
-        if (isMounted) setLoadingMasters(false);
+        if (isMounted) {
+          setLoadingMasters(false);
+          setLoadingCustomers(false);
+        }
       }
     }
 
@@ -491,42 +615,6 @@ export function NewBillingPage() {
       isMounted = false;
     };
   }, []);
-
-  /* ── Section 1: Customer Details ── */
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  // Distribution warehouse input is hidden in UI per user request, but retained in state
-  const [warehouse, setWarehouse] = useState("Bengaluru Main Warehouse");
-  const [orderDate, setOrderDate] = useState(today);
-
-  // Auto-fill customer name when existing customer phone number is entered
-  const handlePhoneChange = (val: string) => {
-    setCustomerPhone(val);
-    const cleanPhone = val.replace(/\D/g, "");
-    if (cleanPhone.length >= 7) {
-      const matched = customers.find((c) => {
-        if (!c.phone) return false;
-        const cClean = c.phone.replace(/\D/g, "");
-        return cClean.endsWith(cleanPhone) || cleanPhone.endsWith(cClean) || cClean === cleanPhone;
-      });
-      if (matched && matched.name) {
-        setCustomerName(matched.name);
-        toast.info(`Found customer: "${matched.name}"`);
-      }
-    }
-  };
-
-  const handleNameChange = (val: string) => {
-    setCustomerName(val);
-    if (!customerPhone && val.trim().length >= 3) {
-      const matched = customers.find(
-        (c) => c.name.toLowerCase() === val.trim().toLowerCase()
-      );
-      if (matched && matched.phone) {
-        setCustomerPhone(matched.phone);
-      }
-    }
-  };
 
   /* ── Section 2: Line Items ── */
   const [items, setItems] = useState<LineItem[]>([createEmptyLineItem()]);
@@ -554,20 +642,81 @@ export function NewBillingPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filtered products for quick-add / barcode suggestions
+  // Live debounce search for barcode / quick-add via GET /api/masters/item-search?context=sales
+  const [liveQuickResults, setLiveQuickResults] = useState<CatalogProductItem[]>([]);
+  const [isSearchingQuick, setIsSearchingQuick] = useState(false);
+
+  useEffect(() => {
+    const q = barcodeQuery.trim();
+    if (!q || q.length < 2) {
+      setLiveQuickResults([]);
+      setIsSearchingQuick(false);
+      return;
+    }
+
+    setIsSearchingQuick(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await mastersService.itemSearch({
+          q,
+          context: "sales",
+          limit: 10,
+        });
+
+        if (Array.isArray(results) && results.length > 0) {
+          const mapped: CatalogProductItem[] = results.map((item) => {
+            const costVal = Number(item.cost ?? item.costPrice ?? 0);
+            const mrpVal = Number(item.mrp ?? item.sellPrice ?? costVal ?? 0);
+            const sellPriceVal = Number(item.sellPrice ?? item.price ?? mrpVal ?? 0);
+            return {
+              id: String(item.id || item.code || item.name),
+              name: String(item.name || "Item"),
+              code: item.code || undefined,
+              mrp: mrpVal,
+              sellPrice: sellPriceVal,
+              cost: costVal,
+              price: sellPriceVal > 0 ? sellPriceVal : mrpVal,
+              hsn: item.hsn || "8421",
+              category: item.category || (item as { type?: string }).type || "Item",
+              gstRate: resolveProductGstRate(item, taxRateMapRef.current),
+            };
+          });
+          setLiveQuickResults(mapped);
+        } else {
+          setLiveQuickResults([]);
+        }
+      } catch {
+        setLiveQuickResults([]);
+      } finally {
+        setIsSearchingQuick(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [barcodeQuery]);
+
+  // Filtered products for quick-add / barcode suggestions (merges local catalog & live search)
   const filteredQuickProducts = useMemo(() => {
     const q = barcodeQuery.trim().toLowerCase();
     if (!q) return [];
-    return catalogProducts
-      .filter((p) => {
-        const nameMatch = p.name.toLowerCase().includes(q);
-        const codeMatch = p.code && p.code.toLowerCase().includes(q);
-        const hsnMatch = p.hsn && p.hsn.toLowerCase().includes(q);
-        const catMatch = p.category && p.category.toLowerCase().includes(q);
-        return nameMatch || codeMatch || hsnMatch || catMatch;
-      })
-      .slice(0, 8);
-  }, [barcodeQuery, catalogProducts]);
+    const localMatches = catalogProducts.filter((p) => {
+      const nameMatch = p.name.toLowerCase().includes(q);
+      const codeMatch = p.code && p.code.toLowerCase().includes(q);
+      const hsnMatch = p.hsn && p.hsn.toLowerCase().includes(q);
+      const catMatch = p.category && p.category.toLowerCase().includes(q);
+      return nameMatch || codeMatch || hsnMatch || catMatch;
+    });
+
+    const seenIds = new Set<string>(localMatches.map((p) => p.id));
+    const merged = [...localMatches];
+    for (const item of liveQuickResults) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        merged.push(item);
+      }
+    }
+    return merged.slice(0, 8);
+  }, [barcodeQuery, catalogProducts, liveQuickResults]);
 
   const handleUpdateItem = (idx: number, updates: Partial<LineItem>) => {
     setItems((prev) =>
@@ -579,8 +728,27 @@ export function NewBillingPage() {
   };
 
   const handleSelectProduct = (idx: number, prod: CatalogProductItem) => {
+    // Check if another existing row already has this item (ID-based deduplication)
+    const existingIdx = items.findIndex((it, i) => i !== idx && matchesItem(it, prod));
+
+    if (existingIdx !== -1) {
+      const existing = items[existingIdx];
+      const newQty = (existing.qty || 1) + 1;
+      const updated = calculateLineItem(existing, { qty: newQty }, gstOption);
+
+      setItems((prev) => {
+        const remaining = prev.filter((_, i) => i !== idx);
+        const nextList = remaining.length > 0 ? remaining : [createEmptyLineItem()];
+        return nextList.map((it) => (it.id === existing.id ? updated : it));
+      });
+
+      toast.info(`"${prod.name}" is already in the invoice. Increased quantity to ${newQty}.`);
+      return;
+    }
+
     const currentItem = items[idx] || createEmptyLineItem();
-    const updated = populateItemFromCatalog(currentItem, prod, undefined, gstOption);
+    const resolvedGst = prod.gstRate ?? resolveProductGstRate(prod, taxRateMapRef.current);
+    const updated = populateItemFromCatalog(currentItem, prod, resolvedGst, gstOption);
     setItems((prev) => prev.map((item, i) => (i === idx ? updated : item)));
   };
 
@@ -604,10 +772,8 @@ export function NewBillingPage() {
 
   // Quick add / Barcode Scanner add function
   const handleQuickAddProduct = (prod: CatalogProductItem) => {
-    // Check if product already exists in line items
-    const existingIdx = items.findIndex(
-      (i) => (i.productId && i.productId === prod.id) || (i.name && i.name.toLowerCase() === prod.name.toLowerCase())
-    );
+    // Check if product already exists in line items (ID-based deduplication)
+    const existingIdx = items.findIndex((i) => matchesItem(i, prod));
 
     if (existingIdx !== -1) {
       // Increment quantity
@@ -615,18 +781,18 @@ export function NewBillingPage() {
       const newQty = (existing.qty || 1) + 1;
       const updatedRow = calculateLineItem(existing, { qty: newQty }, gstOption);
       setItems((prev) => prev.map((item, idx) => (idx === existingIdx ? updatedRow : item)));
-      toast.success(`Incremented quantity: "${prod.name}" (Qty: ${newQty})`);
+      toast.info(`Increased "${prod.name}" quantity to ${newQty}.`);
     } else {
-      // If the last row is completely empty, populate it instead of appending
-      const lastRow = items[items.length - 1];
-      const isLastRowBlank = items.length === 1 && !lastRow.productId && !lastRow.name.trim();
+      // If there is an empty row, populate it instead of appending
+      const emptyIdx = items.findIndex((i) => !i.productId && !i.sparePartId && !i.serviceTypeId && !i.name.trim());
+      const resolvedGst = prod.gstRate ?? resolveProductGstRate(prod, taxRateMapRef.current);
 
-      const populated = populateItemFromCatalog(isLastRowBlank ? lastRow : createEmptyLineItem(), prod, undefined, gstOption);
-
-      if (isLastRowBlank) {
-        setItems([populated]);
+      if (emptyIdx !== -1) {
+        setItems((prev) =>
+          prev.map((it, idx) => (idx === emptyIdx ? populateItemFromCatalog(it, prod, resolvedGst, gstOption) : it))
+        );
       } else {
-        setItems((prev) => [...prev, populated]);
+        setItems((prev) => [...prev, populateItemFromCatalog(createEmptyLineItem(), prod, resolvedGst, gstOption)]);
       }
       toast.success(`Added "${prod.name}" to line items`);
     }
@@ -668,7 +834,7 @@ export function NewBillingPage() {
     }
   };
 
-  const canAddRow = items.length > 0 && items.every((i) => Boolean(i.productId || i.name.trim()));
+  const canAddRow = items.length > 0 && items.every((i) => Boolean(i.productId || i.sparePartId || i.serviceTypeId || i.name.trim()));
 
   /* ── Section 3: Remarks ── */
   const [notes, setNotes] = useState("");
@@ -824,75 +990,122 @@ export function NewBillingPage() {
   });
   const [dueRepaymentNotes, setDueRepaymentNotes] = useState("");
 
-  /* ── Save Invoice Logic ── */
-  const saveInvoice = (
-    status: "Draft" | "Paid" | "Partial" | "Unpaid",
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  /* ── Save / Create Sales Order via POST /api/sales-orders ── */
+  const saveInvoice = async (
+    status: "Draft" | "Completed",
     dueDetails?: {
       dueDate?: string;
       dueNotes?: string;
     }
   ) => {
-    const customerObj = {
-      name: customerName.trim() || "Walk-in Customer",
-      phone: customerPhone.trim(),
-    };
+    try {
+      setIsSubmitting(true);
+      const isGuest = !customerId || customerId === "__walkin__";
+      const customerObj = {
+        id: isGuest ? null : customerId,
+        name: customerName.trim() || "Walk-in Customer",
+        phone: customerPhone.trim() || undefined,
+      };
 
-    const invoiceId = `INV-${Math.floor(9000 + Math.random() * 1000)}`;
-    
-    // Determine exact payment status based on applied amounts
-    const finalStatus = status === "Draft" 
-      ? "Draft" 
-      : totalPaid >= grandTotal 
-        ? "Paid" 
-        : totalPaid > 0 
-          ? "Partial" 
-          : "Unpaid";
+      const isUuid = (val: unknown): boolean =>
+        typeof val === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 
-    const resolvedDueDate = dueDetails?.dueDate || (duePayment > 0 ? dueRepaymentDate : "—");
+      // Build taxRate map lookup for taxId
+      const taxLookup = new Map<number, string>(
+        taxOptions.filter((opt) => opt.id).map((opt) => [opt.rate, opt.id])
+      );
 
-    const newInvoice = {
-      id: invoiceId,
-      customer: customerObj.name,
-      customerPhone: customerObj.phone,
-      date: orderDate,
-      amount: grandTotal,
-      paid: totalPaid,
-      status: finalStatus,
-      due: resolvedDueDate,
-      dueDate: resolvedDueDate,
-      dueAmount: duePayment,
-      dueNotes: dueDetails?.dueNotes || "",
-      warehouse,
-      items,
-      mrp: discountBase,
-      discountPct,
-      discountAmt,
-      discountType: billDiscountType,
-      discountValue: billDiscountValue,
-      taxableAmt,
-      gstAmt,
-      gstOption,
-      otherCharges: otherAmt,
-      payments: appliedPayments,
-      notes: notes + (dueDetails?.dueNotes ? `\n[Due: ₹${duePayment.toLocaleString("en-IN")} on ${resolvedDueDate} - ${dueDetails.dueNotes}]` : ""),
-      attachmentFile: invoiceFile ? { name: invoiceFile.name, url: invoiceFile.url } : null
-    };
+      // Map items strictly according to SalesOrderItemInput schema
+      const mappedItems: SalesOrderItemInput[] = items
+        .filter((i) => Boolean(i.productId || i.sparePartId || i.serviceTypeId || i.name.trim()))
+        .map((i) => {
+          const rate = i.tax !== undefined ? Number(i.tax) : 0;
+          const matchedTaxId = (i.taxId && isUuid(i.taxId)) ? i.taxId : taxLookup.get(rate);
+          const resolvedTaxId = matchedTaxId && isUuid(matchedTaxId) ? matchedTaxId : null;
 
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`invoice_${invoiceId}`, JSON.stringify(newInvoice));
-      
-      const savedBilling = localStorage.getItem("billing_invoices_list");
-      const listBilling = savedBilling ? JSON.parse(savedBilling) : [];
-      listBilling.unshift(newInvoice);
-      localStorage.setItem("billing_invoices_list", JSON.stringify(listBilling));
+          // unitPrice is selling price per unit, GST exclusive
+          const unitPrice =
+            gstOption === "Included" && rate > 0
+              ? Math.round(((i.offerPrice || i.cost || i.mrp) / (1 + rate / 100)) * 100) / 100
+              : i.offerPrice || i.cost || i.mrp;
 
-      const savedList = localStorage.getItem("invoices_list");
-      const list = savedList ? JSON.parse(savedList) : [];
-      list.unshift(newInvoice);
-      localStorage.setItem("invoices_list", JSON.stringify(list));
+          const itemType = resolveItemType(i);
+          const rawId = itemType === "spare_part" ? (i.sparePartId || i.productId) : itemType === "service" ? (i.serviceTypeId || i.productId) : (i.productId || i.sparePartId);
+          const validId = rawId && isUuid(rawId) ? rawId.trim() : null;
+
+          return {
+            itemType,
+            productId: itemType === "product" ? validId : null,
+            sparePartId: itemType === "spare_part" ? validId : null,
+            serviceTypeId: itemType === "service" ? validId : null,
+            itemName: i.name.trim() || "Item",
+            sku: i.sku || null,
+            hsn: i.hsn || null,
+            taxId: resolvedTaxId,
+            quantity: Math.max(1, i.qty || 1),
+            unitPrice,
+            unitMrp: i.mrp || unitPrice,
+            discountAmount: Math.max(0, ((i.mrp || unitPrice) - (i.offerPrice || unitPrice)) * (i.qty || 1)),
+            gstRate: rate,
+            taxableAmount: i.subtotal,
+            taxAmount: i.taxAmount,
+            lineTotal: i.total,
+          };
+        });
+
+      if (mappedItems.length === 0) {
+        toast.error("Please add at least one line item.");
+        return;
+      }
+
+      // Map payments strictly according to SalesOrderPaymentInput schema
+      const mappedPayments: SalesOrderPaymentInput[] = appliedPayments
+        .filter((p) => p.amount > 0)
+        .map((p) => {
+          const mode = paymentModes.find((m) => m.name.toLowerCase() === p.method.toLowerCase());
+          const pModeId = mode?.id && isUuid(mode.id) ? mode.id : paymentModes[0]?.id || "";
+          return {
+            paymentModeId: pModeId,
+            amount: p.amount,
+            paymentDate: Math.floor(Date.now() / 1000),
+          };
+        });
+
+      const halfTax = Math.round((gstAmt / 2) * 100) / 100;
+
+      const payload: CreateSalesOrderInput = {
+        customerId: customerObj.id,
+        customerName: customerObj.name,
+        customerPhone: customerObj.phone,
+        orderDate: Math.floor(new Date(orderDate).getTime() / 1000),
+        grossAmount: discountBase,
+        discountAmount: discountAmt,
+        taxableAmount: taxableAmt,
+        taxAmount: gstAmt,
+        cgstAmount: halfTax,
+        sgstAmount: halfTax,
+        igstAmount: 0,
+        otherCharges: otherAmt,
+        roundOff: 0,
+        grandTotal,
+        status,
+        notes: (notes + (dueDetails?.dueNotes ? `\n[Due: ₹${duePayment.toLocaleString("en-IN")} on ${dueDetails.dueDate || "—"} - ${dueDetails.dueNotes}]` : "")).trim() || undefined,
+        items: mappedItems,
+        payments: mappedPayments.length > 0 ? mappedPayments : undefined,
+      };
+
+      const created = await salesService.createOrder(payload);
+      toast.success(`Sales Order / Invoice "${created.code || created.id}" created successfully!`);
+      router.navigate({ to: "/billing" });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to create sales order: ${msg}`);
+    } finally {
+      setIsSubmitting(false);
     }
-
-    return newInvoice;
   };
 
   const handleSaveAsDraft = () => {
@@ -900,9 +1113,7 @@ export function NewBillingPage() {
       toast.error("Please enter a customer name or phone number.");
       return;
     }
-    const inv = saveInvoice("Draft");
-    toast.success(`Draft Invoice ${inv.id} saved.`);
-    router.navigate({ to: "/billing" });
+    void saveInvoice("Draft");
   };
 
   const handleGenerateInvoice = () => {
@@ -910,35 +1121,29 @@ export function NewBillingPage() {
       toast.error("Please enter customer name.");
       return;
     }
-    const hasItems = items.some((i) => Boolean(i.name.trim() || i.productId));
+    const hasItems = items.some((i) => Boolean(i.name.trim() || i.productId || i.sparePartId || i.serviceTypeId));
     if (!hasItems) {
       toast.error("Add at least one product line item.");
       return;
     }
 
-    // Intercept when there is an unpaid balance
     if (duePayment > 0) {
       setIsDueModalOpen(true);
       return;
     }
 
-    const inv = saveInvoice("Paid");
-    toast.success(`Invoice ${inv.id} created successfully!`);
-    router.navigate({ to: "/billing" });
+    void saveInvoice("Completed");
   };
 
   const handleConfirmDueAndGenerate = ({ repaymentDate, notes: noteContent }: BalanceDueConfirmData) => {
     setDueRepaymentDate(repaymentDate);
     setDueRepaymentNotes(noteContent);
+    setIsDueModalOpen(false);
 
-    const inv = saveInvoice(totalPaid > 0 ? "Partial" : "Unpaid", {
+    void saveInvoice("Completed", {
       dueDate: repaymentDate,
       dueNotes: noteContent,
     });
-
-    setIsDueModalOpen(false);
-    toast.success(`Invoice ${inv.id} created successfully!`);
-    router.navigate({ to: "/billing" });
   };
 
   return (
@@ -960,16 +1165,53 @@ export function NewBillingPage() {
     >
       <div className="space-y-5 pb-28">
 
-        {/* SECTION 1: Customer Details (Single row: Customer Name, Phone, Invoice Date) */}
+        {/* SECTION 1: Customer Details (Customer Option selection from GET /api/customers/options) */}
         <SectionCard icon={Building2} title="1. Customer & Invoice Logistics" accentClass="bg-primary/5 text-primary">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             
-            {/* 1. Customer Name */}
+            {/* 1. Customer Select from GET /api/customers/options */}
+            <FL label="Select Customer" required>
+              <Select
+                value={customerId}
+                onValueChange={(val) => {
+                  setCustomerId(val);
+                  if (val === "__walkin__") {
+                    setCustomerName("Walk-in Customer");
+                    setCustomerPhone("");
+                  } else {
+                    const found = customers.find((c) => c.id === val);
+                    if (found) {
+                      setCustomerName(found.name || "");
+                      setCustomerPhone(found.phone || "");
+                    }
+                  }
+                }}
+                disabled={loadingCustomers}
+              >
+                <SelectTrigger className="h-10 text-xs bg-background">
+                  <SelectValue placeholder={loadingCustomers ? "Loading customers..." : "Select customer..."} />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  <SelectItem value="__walkin__">
+                    <span className="font-semibold text-primary">⚡ Walk-in / Direct Customer</span>
+                  </SelectItem>
+                  {customers.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      <span className="font-medium">{c.name}</span>
+                      {c.phone ? <span className="text-muted-foreground ml-1.5 text-[10px]">({c.phone})</span> : null}
+                      {c.city ? <span className="text-muted-foreground ml-1 text-[10px]">• {c.city}</span> : null}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FL>
+
+            {/* 2. Customer Name */}
             <FL label="Customer Name" required>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Enter customer name…"
+                  placeholder="Enter customer name..."
                   value={customerName}
                   onChange={(e) => handleNameChange(e.target.value)}
                   className="pl-9 h-10 text-xs font-medium"
@@ -977,12 +1219,12 @@ export function NewBillingPage() {
               </div>
             </FL>
 
-            {/* 2. Customer Phone Number */}
-            <FL label="Customer Phone Number" required>
+            {/* 3. Customer Phone Number */}
+            <FL label="Customer Phone Number">
               <div className="relative">
                 <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Enter phone number (auto-fills if existing)…"
+                  placeholder="Enter phone number (auto-matches)..."
                   value={customerPhone}
                   onChange={(e) => handlePhoneChange(e.target.value)}
                   className="pl-9 h-10 text-xs font-medium"
@@ -990,7 +1232,7 @@ export function NewBillingPage() {
               </div>
             </FL>
 
-            {/* 3. Invoice Date */}
+            {/* 4. Invoice Date */}
             <FL label="Invoice Date" required>
               <Input
                 type="date"
@@ -1156,7 +1398,7 @@ export function NewBillingPage() {
             {/* Line Items List */}
             <div className="space-y-3">
               {items.map((row, idx) => {
-                const hasProduct = Boolean(row.productId || row.name.trim());
+                const hasProduct = Boolean(row.productId || row.sparePartId || row.serviceTypeId || row.name.trim());
                 const discountSaved = Math.max(0, (row.mrp - (row.offerPrice || row.cost || 0)) * (row.qty || 1));
 
                 return (
@@ -1171,10 +1413,11 @@ export function NewBillingPage() {
                       </span>
                       <div className="flex-1 min-w-0">
                         <ProductSelectCombobox
-                          value={row.productId}
+                          value={row.sparePartId || row.serviceTypeId || row.productId}
                           valueName={row.name}
                           products={catalogProducts}
                           loading={loadingMasters}
+                          context="sales"
                           placeholder="Search or pick product / spare part from master catalog..."
                           allowClear={true}
                           showPrice={true}
@@ -1661,16 +1904,19 @@ export function NewBillingPage() {
                 <div className="grid grid-cols-1 gap-2 pt-2">
                   <Button
                     onClick={handleGenerateInvoice}
+                    disabled={isSubmitting}
                     className="w-full bg-primary hover:bg-primary/95 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5"
                   >
-                    <Save className="h-4 w-4" />
+                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                     Save & Generate Invoice
                   </Button>
                   <Button
                     variant="outline"
+                    disabled={isSubmitting}
                     onClick={handleSaveAsDraft}
                     className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5"
                   >
+                    {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
                     Save as Draft
                   </Button>
                 </div>

@@ -89,36 +89,18 @@ export interface SupplierOption {
 }
 
 function extractOptionRecords(res: unknown): MasterOptionItem[] {
-  if (!res) return [];
   if (Array.isArray(res)) return res as MasterOptionItem[];
-  if (typeof res === "object" && res !== null) {
-    const obj = res as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as MasterOptionItem[];
-    if (Array.isArray(obj.items)) return obj.items as MasterOptionItem[];
-    if (Array.isArray(obj.rows)) return obj.rows as MasterOptionItem[];
-    if (Array.isArray(obj.records)) return obj.records as MasterOptionItem[];
-  }
-  return [];
+  const data = res as { data?: unknown; items?: unknown; rows?: unknown; records?: unknown } | undefined;
+  const arr = data?.data || data?.items || data?.rows || data?.records;
+  return Array.isArray(arr) ? (arr as MasterOptionItem[]) : [];
 }
 
-function parseTaxRate(
-  t: MasterOptionItem | MasterRecord | { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string } | null | undefined
-): number {
-  if (t && typeof t === "object") {
-    if ("rate" in t && t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate))) {
-      return Number(t.rate);
-    }
-    const str = String(
-      ("name" in t && t.name ? t.name : "") ||
-      ("taxName" in t && t.taxName ? t.taxName : "") ||
-      ("label" in t && t.label ? t.label : "") ||
-      ("code" in t && t.code ? t.code : "") ||
-      ""
-    );
-    const match = str.match(/(\d+(?:\.\d+)?)/);
-    if (match) return parseFloat(match[1]);
-  }
-  return 0;
+function parseTaxRate(t: unknown): number {
+  const obj = t as { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string } | undefined;
+  if (!obj || typeof obj !== "object") return 0;
+  if (obj.rate !== undefined && !isNaN(Number(obj.rate))) return Number(obj.rate);
+  const match = String(obj.name || obj.taxName || obj.label || obj.code || "").match(/(\d+(?:\.\d+)?)/);
+  return match ? parseFloat(match[1]) : 0;
 }
 
 export function resolveProductGstRate(
@@ -126,42 +108,31 @@ export function resolveProductGstRate(
   taxRateMap?: Record<string, number>
 ): number | undefined {
   if (!prod || typeof prod !== "object") return undefined;
-
   const p = prod as Record<string, unknown>;
   const direct = p.gstRate ?? p.taxRate ?? p.rate;
   if (direct !== undefined && !isNaN(Number(direct))) return Number(direct);
 
-  if (p.tax && typeof p.tax === "object") {
-    const t = p.tax as { rate?: number; taxRate?: number; name?: string; id?: string };
-    const r = t.rate ?? t.taxRate;
-    if (r !== undefined && !isNaN(Number(r))) return Number(r);
-    const match = t.name?.match(/(\d+(\.\d+)?)\s*%/);
-    if (match) return parseFloat(match[1]);
-    if (t.id && taxRateMap?.[t.id] !== undefined) return taxRateMap[t.id];
-  }
+  const taxObj = typeof p.tax === "object" && p.tax ? (p.tax as { rate?: number; taxRate?: number; name?: string; id?: string }) : undefined;
+  const taxRate = taxObj?.rate ?? taxObj?.taxRate;
+  if (taxRate !== undefined && !isNaN(Number(taxRate))) return Number(taxRate);
 
-  if (typeof p.tax === "number" && !isNaN(p.tax)) return p.tax;
+  const taxStr = String(taxObj?.name || p.tax || "").trim();
+  const taxId = String(taxObj?.id || p.taxId || "");
+  if (taxId && taxRateMap?.[taxId] !== undefined) return taxRateMap[taxId];
+  if (taxStr && taxRateMap?.[taxStr] !== undefined) return taxRateMap[taxStr];
+  if (taxStr && taxRateMap?.[taxStr.toLowerCase()] !== undefined) return taxRateMap[taxStr.toLowerCase()];
 
-  if (typeof p.tax === "string" && p.tax.trim()) {
-    const str = p.tax.trim();
-    if (taxRateMap?.[str] !== undefined) return taxRateMap[str];
-    if (taxRateMap?.[str.toLowerCase()] !== undefined) return taxRateMap[str.toLowerCase()];
-    const match = str.match(/(\d+(\.\d+)?)\s*%/);
-    if (match) return parseFloat(match[1]);
-    const num = parseFloat(str);
-    if (!isNaN(num) && num >= 0 && num <= 100) return num;
-  }
+  const match = taxStr.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (match) return parseFloat(match[1]);
 
-  if (p.taxId && taxRateMap?.[String(p.taxId)] !== undefined) return taxRateMap[String(p.taxId)];
-
-  const meta = p.meta as Record<string, unknown> | undefined;
-  const metaRate = meta?.taxRate ?? meta?.gstRate ?? meta?.rate;
-  return metaRate !== undefined && !isNaN(Number(metaRate)) ? Number(metaRate) : undefined;
+  const num = typeof p.tax === "number" ? p.tax : parseFloat(taxStr);
+  return !isNaN(num) && num >= 0 && num <= 100 ? num : undefined;
 }
 
 export interface LineItem {
   id: string;
   productId?: string;
+  sparePartId?: string;
   name: string;
   sku: string;
   hsn: string;
@@ -177,7 +148,7 @@ export interface LineItem {
   taxAmount: number;   // Calculated Tax for this line
   subtotal: number;    // Taxable base (qty * offerPrice)
   total: number;       // Line total with GST (taxable + taxAmount)
-  itemType?: string;   // "Product" | "Spare Part" | "Service"
+  itemType?: string;   // "product" | "spare_part" | "service"
 }
 
 export interface AppliedPayment {
@@ -197,7 +168,8 @@ export interface BillingPaymentMode {
 export function createEmptyLineItem(): LineItem {
   return {
     id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    productId: "",
+    productId: undefined,
+    sparePartId: undefined,
     name: "",
     sku: "",
     hsn: "",
@@ -213,7 +185,7 @@ export function createEmptyLineItem(): LineItem {
     taxAmount: 0,
     subtotal: 0,
     total: 0,
-    itemType: "Product",
+    itemType: "product",
   };
 }
 
@@ -224,6 +196,7 @@ export function calculateLineItem(
 ): LineItem {
   const name = updates.name !== undefined ? updates.name : target.name;
   const productId = updates.productId !== undefined ? updates.productId : target.productId;
+  const sparePartId = updates.sparePartId !== undefined ? updates.sparePartId : target.sparePartId;
   const sku = updates.sku !== undefined ? updates.sku : target.sku;
   const hsn = updates.hsn !== undefined ? updates.hsn : target.hsn;
   const qty = Math.max(1, updates.qty ?? target.qty ?? 1);
@@ -249,6 +222,7 @@ export function calculateLineItem(
   return {
     id: target.id,
     productId,
+    sparePartId,
     name,
     sku,
     hsn,
@@ -268,12 +242,32 @@ export function calculateLineItem(
   };
 }
 
+export function isSparePartItem(
+  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown> | null | undefined
+): boolean {
+  const p = prod as Record<string, unknown> | undefined;
+  const tag = `${p?.category || ""} ${p?.itemType || ""} ${p?.type || ""}`.toLowerCase();
+  return tag.includes("spare");
+}
+
+export function matchesItem(
+  item: LineItem,
+  candidate: { id?: string; code?: string; name?: string }
+): boolean {
+  const cId = candidate.id;
+  const idMatch = Boolean(cId && (item.sparePartId === cId || item.productId === cId));
+  const codeMatch = Boolean(candidate.code && item.sku && item.sku.toLowerCase() === candidate.code.toLowerCase());
+  const nameMatch = Boolean(candidate.name && item.name && item.name.trim().toLowerCase() === candidate.name.trim().toLowerCase());
+  return idMatch || codeMatch || nameMatch;
+}
+
 export function populateItemFromCatalog(
   item: LineItem,
   prod: CatalogProductItem,
   defaultGstRate?: number,
   gstOption: "Included" | "Excluded" = "Included"
 ): LineItem {
+  const isSpare = isSparePartItem(prod);
   const cost = Math.max(0, Number(prod.price ?? prod.cost ?? prod.mrp ?? 0));
   const mrp = Number(prod.mrp ?? 0);
   const sellPrice = Number(prod.sellPrice ?? prod.price ?? mrp);
@@ -301,7 +295,8 @@ export function populateItemFromCatalog(
 
   return {
     id: item.id || `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    productId: prod.id,
+    productId: !isSpare ? prod.id : undefined,
+    sparePartId: isSpare ? prod.id : undefined,
     name: prod.name,
     sku: prod.code || "",
     hsn: prod.hsn || "8421",
@@ -317,7 +312,7 @@ export function populateItemFromCatalog(
     taxAmount,
     subtotal: taxableAmount,
     total,
-    itemType: prod.category || "Product",
+    itemType: isSpare ? "spare_part" : (prod.category || "product"),
   };
 }
 
@@ -673,8 +668,23 @@ export function NewPurchasePage() {
   }, []);
 
   const handleQuickAddProduct = (prod: CatalogProductItem) => {
+    // Check if this item already exists in items (ID-based deduplication)
+    const existingIdx = items.findIndex((it) => matchesItem(it, prod));
+
+    if (existingIdx !== -1) {
+      const existing = items[existingIdx];
+      const newQty = existing.qty + 1;
+      const updated = calculateLineItem(existing, { qty: newQty }, gstOption);
+      setItems((prev) => prev.map((it, idx) => (idx === existingIdx ? updated : it)));
+      toast.info(`Increased "${prod.name}" quantity to ${newQty}.`);
+      setBarcodeQuery("");
+      setIsBarcodeSearchOpen(false);
+      barcodeInputRef.current?.focus();
+      return;
+    }
+
     const resolvedGst = prod.gstRate ?? resolveProductGstRate(prod, taxRateMapRef.current) ?? defaultGstRate;
-    const emptyIndex = items.findIndex((i) => !i.productId && !i.name.trim());
+    const emptyIndex = items.findIndex((i) => !i.productId && !i.sparePartId && !i.name.trim());
 
     if (emptyIndex !== -1) {
       setItems((prev) =>
@@ -722,7 +732,7 @@ export function NewPurchasePage() {
         tax: defaultGstRate,
       }, gstOption);
 
-      const emptyIndex = items.findIndex((i) => !i.productId && !i.name.trim());
+      const emptyIndex = items.findIndex((i) => !i.productId && !i.sparePartId && !i.name.trim());
       if (emptyIndex !== -1) {
         setItems((prev) => prev.map((it, idx) => (idx === emptyIndex ? customLineItem : it)));
       } else {
@@ -736,6 +746,24 @@ export function NewPurchasePage() {
   };
 
   const handleSelectProduct = (idx: number, selectedProd: CatalogProductItem) => {
+    // Check if another existing row already has this item (ID-based deduplication)
+    const existingIdx = items.findIndex((it, i) => i !== idx && matchesItem(it, selectedProd));
+
+    if (existingIdx !== -1) {
+      const existing = items[existingIdx];
+      const newQty = existing.qty + 1;
+      const updated = calculateLineItem(existing, { qty: newQty }, gstOption);
+
+      setItems((prev) => {
+        const remaining = prev.filter((_, i) => i !== idx);
+        const nextList = remaining.length > 0 ? remaining : [createEmptyLineItem()];
+        return nextList.map((it) => (it.id === existing.id ? updated : it));
+      });
+
+      toast.info(`"${selectedProd.name}" is already in the purchase order. Increased quantity to ${newQty}.`);
+      return;
+    }
+
     const productGst = selectedProd.gstRate ?? resolveProductGstRate(selectedProd, taxRateMapRef.current);
     const effectiveGst = productGst !== undefined ? productGst : defaultGstRate;
 
@@ -996,7 +1024,7 @@ export function NewPurchasePage() {
       toast.error("Please enter guest name.");
       return;
     }
-    const validItems = items.filter((i) => Boolean(i.name.trim() || i.productId));
+    const validItems = items.filter((i) => Boolean(i.name.trim() || i.productId || i.sparePartId));
     if (validItems.length === 0) {
       toast.error("Please add at least one line item.");
       return;
@@ -1010,12 +1038,9 @@ export function NewPurchasePage() {
     const poDateTimestamp = Math.floor(new Date(orderDate).getTime() / 1000);
 
     // Build a taxRate→taxId lookup from loaded tax options
-    const rateTaxIdMap: Record<number, string> = {};
-    taxOptions.forEach((t) => {
-      if (t.id && t.rate !== undefined) {
-        rateTaxIdMap[t.rate] = t.id;
-      }
-    });
+    const rateTaxIdMap: Record<number, string> = Object.fromEntries(
+      taxOptions.filter((t) => t.id && t.rate !== undefined).map((t) => [t.rate, t.id])
+    );
 
     const inputPayload: CreatePurchaseOrderInput = {
       supplierId: isGuest ? null : supplierObj.id,
@@ -1029,25 +1054,23 @@ export function NewPurchasePage() {
       otherCharges: otherAmt,
       grandTotal,
       items: validItems.map((i) => {
-        // Resolve taxId: prefer the UUID stored on the line item, fall back to rate→ID lookup
-        let resolvedTaxId: string | undefined = i.taxId;
-        if (!resolvedTaxId && i.tax !== undefined) {
-          resolvedTaxId = rateTaxIdMap[i.tax];
-        }
-
-        const rawType = String(i.itemType || "").toLowerCase();
-        const itemType = rawType.includes("spare") ? "spare_part" : "product";
+        const resolvedTaxId = i.taxId || (i.tax !== undefined ? rateTaxIdMap[i.tax] : undefined);
+        const isSpare = isSparePartItem(i) || Boolean(i.sparePartId);
+        const itemType = isSpare ? "spare_part" : "product";
         const gstRate = Number(i.tax ?? 0);
+        const resolvedId = (isSpare ? i.sparePartId || i.productId : i.productId || i.sparePartId) || undefined;
 
         return {
           itemType,
           itemName: i.name,
           gstRate,
-          productId: i.productId || undefined,
+          ...(isSpare && resolvedId ? { sparePartId: resolvedId } : {}),
+          ...(!isSpare && resolvedId ? { productId: resolvedId } : {}),
           sku: i.sku || undefined,
           hsn: i.hsn || undefined,
           quantity: i.qty,
           unitCost: i.cost,
+          unitMrp: i.mrp || undefined,
           discountAmount: i.mrp > i.cost ? i.mrp - i.cost : 0,
           taxId: resolvedTaxId || undefined,
           taxableAmount: i.subtotal,
@@ -1338,7 +1361,7 @@ export function NewPurchasePage() {
             {/* Line Items List */}
             <div className="space-y-3">
               {items.map((row, idx) => {
-                const hasProduct = Boolean(row.productId || row.name.trim());
+                const hasProduct = Boolean(row.productId || row.sparePartId || row.name.trim());
 
                 return (
                   <div
@@ -1352,7 +1375,7 @@ export function NewPurchasePage() {
                       </span>
                       <div className="flex-1 min-w-0">
                         <ProductSelectCombobox
-                          value={row.productId}
+                          value={row.sparePartId || row.productId}
                           valueName={row.name}
                           products={catalogProducts}
                           loading={loadingMasters}

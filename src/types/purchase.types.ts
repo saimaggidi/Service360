@@ -31,11 +31,13 @@ export interface PurchaseOrderItemInput {
   itemName: string;
   gstRate: number;
   productId?: string;
+  sparePartId?: string;
   itemId?: string;
   sku?: string;
   hsn?: string;
   quantity: number;
   unitCost: number;
+  unitMrp?: number;
   discountAmount?: number;
   taxId?: string;
   taxableAmount?: number;
@@ -243,12 +245,15 @@ export function normalizePurchaseOrderRecord(raw: unknown): PurchaseOrderDto {
     const rawType = String(it.itemType || it.category || "").toLowerCase();
     const itemType = rawType.includes("spare") ? "spare_part" : "product";
     const itemName = String(it.itemName || it.productName || it.name || "Item");
+    const rawId = it.sparePartId || it.productId || it.itemId || it.id;
+    const resolvedId = rawId ? String(rawId) : undefined;
 
     return {
       itemType,
       itemName,
       gstRate: tax,
-      productId: it.productId ? String(it.productId) : it.id ? String(it.id) : undefined,
+      sparePartId: itemType === "spare_part" ? resolvedId : undefined,
+      productId: itemType === "product" ? resolvedId : undefined,
       productName: itemName,
       name: itemName,
       sku: it.sku ? String(it.sku) : undefined,

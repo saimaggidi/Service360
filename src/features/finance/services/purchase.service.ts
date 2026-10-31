@@ -32,20 +32,29 @@ function toUnixSeconds(val: unknown): number {
 function cleanPurchaseItem(i: PurchaseOrderItemInput): Record<string, unknown> {
   const r = i as unknown as Record<string, unknown>;
   const rawType = String(r.itemType || r.category || "").toLowerCase();
-  const prodId = r.productId || r.itemId || r.id;
+  const isSpare = rawType.includes("spare") || r.itemType === "spare_part" || Boolean(r.sparePartId);
+  const itemType: "spare_part" | "product" = isSpare ? "spare_part" : "product";
+
+  const rawId = isSpare
+    ? (r.sparePartId || r.productId || r.itemId || r.id)
+    : (r.productId || r.itemId || r.id);
+
+  const prodId = isValidUuid(rawId) ? String(rawId) : undefined;
   const numVal = (v: unknown) => (v !== undefined && !isNaN(Number(v)) ? Number(v) : undefined);
   const strVal = (v: unknown) => (v && String(v).trim() ? String(v).trim() : undefined);
 
   return {
-    itemType: rawType.includes("spare") ? "spare_part" : "product",
+    itemType,
     itemName: String(r.itemName || r.name || r.productName || "Item").trim(),
     quantity: Math.max(1, Number(r.quantity || r.qty || 1)),
     unitCost: Math.max(0, Number(r.unitCost || r.cost || r.price || 0)),
     gstRate: Number(r.gstRate ?? r.tax ?? r.taxRate ?? 0),
-    ...(isValidUuid(prodId) ? { productId: prodId } : {}),
+    ...(isSpare && prodId ? { sparePartId: prodId } : {}),
+    ...(!isSpare && prodId ? { productId: prodId } : {}),
     ...(isValidUuid(r.taxId) ? { taxId: r.taxId } : {}),
     ...(strVal(r.sku) ? { sku: strVal(r.sku) } : {}),
     ...(strVal(r.hsn) ? { hsn: strVal(r.hsn) } : {}),
+    ...(numVal(r.unitMrp ?? r.mrp) !== undefined ? { unitMrp: numVal(r.unitMrp ?? r.mrp) } : {}),
     ...(numVal(r.discountAmount) !== undefined ? { discountAmount: numVal(r.discountAmount) } : {}),
     ...(numVal(r.taxAmount) !== undefined ? { taxAmount: numVal(r.taxAmount) } : {}),
     ...(numVal(r.taxableAmount ?? r.subtotal) !== undefined ? { taxableAmount: numVal(r.taxableAmount ?? r.subtotal) } : {}),
@@ -98,61 +107,24 @@ class PurchaseService {
       ...(cleanPayments.length > 0 ? { payments: cleanPayments } : {}),
     };
 
-    try {
-      const response = await apiClient.post<PurchaseOrderDto | { data: PurchaseOrderDto }>(
-        "/api/purchase-orders",
-        postPayload
-      );
+    const response = await apiClient.post<PurchaseOrderDto | { data: PurchaseOrderDto }>(
+      "/api/purchase-orders",
+      postPayload
+    );
 
-      const created =
-        response && typeof response === "object" && "data" in response && response.data
-          ? response.data
-          : (response as PurchaseOrderDto);
+    const created =
+      response && typeof response === "object" && "data" in response && response.data
+        ? response.data
+        : (response as PurchaseOrderDto);
 
-      const normalizedCreated = normalizePurchaseOrderRecord(created);
+    const normalizedCreated = normalizePurchaseOrderRecord(created);
 
-      // Cache locally so list & draft views stay in sync
-      if (normalizedCreated && normalizedCreated.id) {
-        this.saveToLocalCache(normalizedCreated);
-      }
-
-      return normalizedCreated;
-    } catch (err: unknown) {
-      // If backend fails (e.g. offline or server error), create offline fallback with synthesized ID
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn("[PurchaseService] POST /api/purchase-orders failed, persisting locally:", msg);
-
-      const fallbackId = `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
-      const orderDateStr = new Date(poDateNum * 1000).toISOString().split("T")[0];
-      const fallbackPo: PurchaseOrderDto = {
-        id: fallbackId,
-        orderNo: fallbackId,
-        code: fallbackId,
-        supplierId: input.supplierId,
-        supplierName: input.supplierName,
-        supplierPhone: input.supplierPhone,
-        supplierEmail: input.supplierEmail,
-        orderDate: orderDateStr,
-        poDate: poDateNum,
-        expectedDeliveryDate: input.expectedDeliveryDate,
-        deliveryStatus: finalStatus,
-        paymentStatus: cleanPayments.length > 0 ? "Paid" : "Unpaid",
-        subtotal: Math.max(0, Number(input.grandTotal - (input.taxAmount || 0))),
-        taxAmount: input.taxAmount,
-        otherCharges: input.otherCharges || 0,
-        grandTotal: input.grandTotal,
-        totalPaid: cleanPayments.reduce((s, p) => s + Number(p.amount), 0),
-        duePayment: Math.max(0, input.grandTotal - cleanPayments.reduce((s, p) => s + Number(p.amount), 0)),
-        notes: input.notes,
-        items: input.items,
-        payments: input.payments,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      this.saveToLocalCache(fallbackPo);
-      return fallbackPo;
+    // Cache locally so list & draft views stay in sync
+    if (normalizedCreated && normalizedCreated.id) {
+      this.saveToLocalCache(normalizedCreated);
     }
+
+    return normalizedCreated;
   }
 
   /**
