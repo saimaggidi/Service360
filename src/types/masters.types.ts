@@ -553,6 +553,8 @@ export interface ItemSearchResultItem {
   unit?: string;
   description?: string;
   isActive?: boolean;
+  stock?: number;
+  negativeStockAllowed?: boolean;
 }
 
 export interface ItemSearchParams {

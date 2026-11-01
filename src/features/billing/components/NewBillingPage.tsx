@@ -298,8 +298,9 @@ export function resolveItemType(
   const p = prod as Record<string, unknown>;
   const cat = String(p.category || "").toLowerCase();
   const type = String(p.itemType || p.type || "").toLowerCase();
-  if (cat.includes("spare") || type.includes("spare")) return "spare_part";
-  if (cat.includes("service") || type.includes("service")) return "service";
+  const code = String(p.code || p.sku || "").toLowerCase();
+  if (cat.includes("spare") || type.includes("spare") || code.startsWith("spr")) return "spare_part";
+  if (cat.includes("service") || type.includes("service") || code.startsWith("srv")) return "service";
   return "product";
 }
 
@@ -566,6 +567,7 @@ export function NewBillingPage() {
               const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
               const categoryVal = extractSafeString((r.category || (r as { type?: string }).type) as StringOrRecord, "") || undefined;
               const gstRateVal = resolveProductGstRate(r, taxRateMap);
+              const stockVal = r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined;
 
               return {
                 id: String(r.id || r.code || r.name),
@@ -579,6 +581,8 @@ export function NewBillingPage() {
                 category: categoryVal,
                 gstRate: gstRateVal,
                 taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
+                stock: stockVal,
+                negativeStockAllowed: Boolean(r.negativeStockAllowed),
               };
             });
 
@@ -668,6 +672,7 @@ export function NewBillingPage() {
             const costVal = Number(item.cost ?? item.costPrice ?? 0);
             const mrpVal = Number(item.mrp ?? item.sellPrice ?? costVal ?? 0);
             const sellPriceVal = Number(item.sellPrice ?? item.price ?? mrpVal ?? 0);
+            const stockVal = item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined;
             return {
               id: String(item.id || item.code || item.name),
               name: String(item.name || "Item"),
@@ -679,6 +684,8 @@ export function NewBillingPage() {
               hsn: item.hsn || "8421",
               category: item.category || (item as { type?: string }).type || "Item",
               gstRate: resolveProductGstRate(item, taxRateMapRef.current),
+              stock: stockVal,
+              negativeStockAllowed: Boolean(item.negativeStockAllowed),
             };
           });
           setLiveQuickResults(mapped);
@@ -715,7 +722,7 @@ export function NewBillingPage() {
         merged.push(item);
       }
     }
-    return merged.slice(0, 8);
+    return merged.slice(0, 16);
   }, [barcodeQuery, catalogProducts, liveQuickResults]);
 
   const handleUpdateItem = (idx: number, updates: Partial<LineItem>) => {
@@ -809,25 +816,14 @@ export function NewBillingPage() {
       const query = barcodeQuery.trim().toLowerCase();
       if (!query) return;
 
-      // 1. Try exact match on SKU/code
-      let matched = catalogProducts.find((p) => p.code && p.code.toLowerCase() === query);
-      // 2. Try exact match on name
-      if (!matched) {
-        matched = catalogProducts.find((p) => p.name.toLowerCase() === query);
-      }
-      // 3. Try exact match on ID
-      if (!matched) {
-        matched = catalogProducts.find((p) => p.id.toLowerCase() === query);
-      }
-      // 4. Fallback to first filtered suggestion
-      if (!matched && filteredQuickProducts.length > 0) {
-        matched = filteredQuickProducts[0];
-      }
+      const matched =
+        catalogProducts.find((p) => (p.code && p.code.toLowerCase() === query) || p.name.toLowerCase() === query || p.id.toLowerCase() === query) ||
+        filteredQuickProducts[0];
 
       if (matched) {
         handleQuickAddProduct(matched);
       } else {
-        toast.error(`No product found matching barcode/SKU: "${barcodeQuery}"`);
+        toast.error(`No item found matching barcode/SKU: "${barcodeQuery}"`);
       }
     } else if (e.key === "Escape") {
       setIsBarcodeSearchOpen(false);
@@ -1358,7 +1354,7 @@ export function NewBillingPage() {
                       </div>
                     ) : (
                       <div className="divide-y divide-border/60">
-                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40 flex justify-between">
+                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/60 flex justify-between items-center sticky top-0 z-10 backdrop-blur-xs border-b border-border/50">
                           <span>Matching Items ({filteredQuickProducts.length})</span>
                           <span>Click or Press Enter to Add</span>
                         </div>
@@ -1370,10 +1366,21 @@ export function NewBillingPage() {
                           >
                             <div className="min-w-0 flex-1">
                               <div className="font-semibold text-foreground truncate">{p.name}</div>
-                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5">
+                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5 flex-wrap">
                                 {p.code && <span className="bg-muted px-1 rounded">SKU: {p.code}</span>}
                                 {p.hsn && <span>HSN: {p.hsn}</span>}
                                 {p.category && <span className="text-muted-foreground/80">• {p.category}</span>}
+                                {p.stock !== undefined && (
+                                  p.stock <= 0 ? (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
+                                      Out of Stock
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
+                                      Stock: {p.stock}
+                                    </span>
+                                  )
+                                )}
                               </div>
                             </div>
                             <div className="text-right shrink-0">

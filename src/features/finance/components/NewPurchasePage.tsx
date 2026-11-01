@@ -245,9 +245,11 @@ export function calculateLineItem(
 export function isSparePartItem(
   prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown> | null | undefined
 ): boolean {
-  const p = prod as Record<string, unknown> | undefined;
-  const tag = `${p?.category || ""} ${p?.itemType || ""} ${p?.type || ""}`.toLowerCase();
-  return tag.includes("spare");
+  if (!prod || typeof prod !== "object") return false;
+  const p = prod as Record<string, unknown>;
+  const tag = `${p.category || ""} ${p.itemType || ""} ${p.type || ""}`.toLowerCase();
+  const code = String(p.code || p.sku || "").toLowerCase();
+  return tag.includes("spare") || code.startsWith("spr");
 }
 
 export function matchesItem(
@@ -506,6 +508,8 @@ export function NewPurchasePage() {
                 category: categoryVal,
                 gstRate: gstRateVal,
                 taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
+                stock: r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined,
+                negativeStockAllowed: Boolean(r.negativeStockAllowed),
               };
             });
 
@@ -607,6 +611,8 @@ export function NewPurchasePage() {
               isActive: item.isActive !== false,
               gstRate: gst,
               taxId: item.taxId ? String(item.taxId) : undefined,
+              stock: item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined,
+              negativeStockAllowed: Boolean(item.negativeStockAllowed),
             };
           });
           setQuickSearchResults(mapped);
@@ -634,7 +640,7 @@ export function NewPurchasePage() {
       return nameMatch || codeMatch || hsnMatch;
     });
 
-    if (quickSearchResults.length === 0) return localMatches.slice(0, 10);
+    if (quickSearchResults.length === 0) return localMatches.slice(0, 16);
 
     const seen = new Set<string>();
     const combined: CatalogProductItem[] = [];
@@ -651,7 +657,7 @@ export function NewPurchasePage() {
         combined.push(p);
       }
     }
-    return combined.slice(0, 10);
+    return combined.slice(0, 16);
   }, [barcodeQuery, catalogProducts, quickSearchResults]);
 
   useEffect(() => {
@@ -713,13 +719,9 @@ export function NewPurchasePage() {
           (p.hsn && p.hsn.toLowerCase() === q)
       );
 
-      if (exactMatch) {
-        handleQuickAddProduct(exactMatch);
-        return;
-      }
-
-      if (filteredQuickProducts.length > 0) {
-        handleQuickAddProduct(filteredQuickProducts[0]);
+      const firstItem = exactMatch || filteredQuickProducts[0];
+      if (firstItem) {
+        handleQuickAddProduct(firstItem);
         return;
       }
 
@@ -1321,7 +1323,7 @@ export function NewPurchasePage() {
                       </div>
                     ) : (
                       <div className="divide-y divide-border/60">
-                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40 flex justify-between">
+                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/60 flex justify-between items-center sticky top-0 z-10 backdrop-blur-xs border-b border-border/50">
                           <span>Matching Items ({filteredQuickProducts.length})</span>
                           <span>Click or Press Enter to Add</span>
                         </div>
@@ -1333,10 +1335,21 @@ export function NewPurchasePage() {
                           >
                             <div className="min-w-0 flex-1">
                               <div className="font-semibold text-foreground truncate">{p.name}</div>
-                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5">
+                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5 flex-wrap">
                                 {p.code && <span className="bg-muted px-1 rounded">SKU: {p.code}</span>}
                                 {p.hsn && <span>HSN: {p.hsn}</span>}
                                 {p.category && <span className="text-muted-foreground/80">• {p.category}</span>}
+                                {p.stock !== undefined && (
+                                  p.stock <= 0 ? (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
+                                      Out of Stock
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
+                                      Stock: {p.stock}
+                                    </span>
+                                  )
+                                )}
                               </div>
                             </div>
                             <div className="text-right shrink-0">

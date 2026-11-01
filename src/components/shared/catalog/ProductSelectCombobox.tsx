@@ -41,6 +41,8 @@ export interface CatalogProductItem {
   isActive?: boolean;
   gstRate?: number;
   taxId?: string;
+  stock?: number;
+  negativeStockAllowed?: boolean;
 }
 
 export interface ProductSelectComboboxProps {
@@ -205,6 +207,8 @@ export function ProductSelectCombobox({
               isActive: r.isActive !== false,
               gstRate: resolvedGst,
               taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
+              stock: r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined,
+              negativeStockAllowed: Boolean(r.negativeStockAllowed),
             };
           });
         setInternalProducts(mapped);
@@ -305,6 +309,8 @@ export function ProductSelectCombobox({
               isActive: item.isActive !== false,
               gstRate: gst,
               taxId: item.taxId ? String(item.taxId) : undefined,
+              stock: item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined,
+              negativeStockAllowed: Boolean(item.negativeStockAllowed),
             };
           });
           setLiveSearchResults(mapped);
@@ -603,6 +609,17 @@ export function ProductSelectCombobox({
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted/70 text-muted-foreground shrink-0">
                           {extractSafeProductString(p.category as SafePrimitiveOrRecord)}
                         </span>
+                      )}
+                      {p.stock !== undefined && (
+                        p.stock <= 0 ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20 shrink-0">
+                            Out of Stock
+                          </span>
+                        ) : (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20 shrink-0">
+                            Stock: {p.stock}
+                          </span>
+                        )
                       )}
                     </div>
                   </div>
