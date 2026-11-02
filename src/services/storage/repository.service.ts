@@ -9,7 +9,7 @@ export class StorageRepository<T extends { id: string | number }> {
   private defaultData: T[];
 
   constructor(key: string, defaultData: T[] = []) {
-    this.key = `service360_${key}`;
+    this.key = key.startsWith("service360_") ? key : `service360_${key}`;
     this.defaultData = defaultData;
   }
 

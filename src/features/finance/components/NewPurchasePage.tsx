@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ import {
   Sparkles,
   Loader2,
   Info,
+  AlertCircle,
 } from "lucide-react";
 import {
   Tooltip,
@@ -245,9 +246,11 @@ export function calculateLineItem(
 export function isSparePartItem(
   prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown> | null | undefined
 ): boolean {
-  const p = prod as Record<string, unknown> | undefined;
-  const tag = `${p?.category || ""} ${p?.itemType || ""} ${p?.type || ""}`.toLowerCase();
-  return tag.includes("spare");
+  if (!prod || typeof prod !== "object") return false;
+  const p = prod as Record<string, unknown>;
+  const tag = `${p.category || ""} ${p.itemType || ""} ${p.type || ""}`.toLowerCase();
+  const code = String(p.code || p.sku || "").toLowerCase();
+  return tag.includes("spare") || code.startsWith("spr");
 }
 
 export function matchesItem(
@@ -361,6 +364,10 @@ function FL({ label, required, children }: { label: string; required?: boolean; 
 /* ═══════════════════════ MAIN PAGE ═══════════════════════ */
 export function NewPurchasePage() {
   const router = useRouter();
+  const search = (useSearch({ strict: false }) || {}) as { editId?: string; id?: string };
+  const editId = search.editId || search.id || "";
+  const isEditMode = Boolean(editId);
+
   const today = new Date().toISOString().split("T")[0];
   const taxRateMapRef = useRef<Record<string, number>>({});
 
@@ -374,6 +381,7 @@ export function NewPurchasePage() {
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
   const [loadingSuppliers, setLoadingSuppliers] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isOrderCompleted, setIsOrderCompleted] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -506,6 +514,8 @@ export function NewPurchasePage() {
                 category: categoryVal,
                 gstRate: gstRateVal,
                 taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
+                stock: r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined,
+                negativeStockAllowed: Boolean(r.negativeStockAllowed),
               };
             });
 
@@ -607,6 +617,8 @@ export function NewPurchasePage() {
               isActive: item.isActive !== false,
               gstRate: gst,
               taxId: item.taxId ? String(item.taxId) : undefined,
+              stock: item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined,
+              negativeStockAllowed: Boolean(item.negativeStockAllowed),
             };
           });
           setQuickSearchResults(mapped);
@@ -634,7 +646,7 @@ export function NewPurchasePage() {
       return nameMatch || codeMatch || hsnMatch;
     });
 
-    if (quickSearchResults.length === 0) return localMatches.slice(0, 10);
+    if (quickSearchResults.length === 0) return localMatches.slice(0, 16);
 
     const seen = new Set<string>();
     const combined: CatalogProductItem[] = [];
@@ -651,7 +663,7 @@ export function NewPurchasePage() {
         combined.push(p);
       }
     }
-    return combined.slice(0, 10);
+    return combined.slice(0, 16);
   }, [barcodeQuery, catalogProducts, quickSearchResults]);
 
   useEffect(() => {
@@ -713,13 +725,9 @@ export function NewPurchasePage() {
           (p.hsn && p.hsn.toLowerCase() === q)
       );
 
-      if (exactMatch) {
-        handleQuickAddProduct(exactMatch);
-        return;
-      }
-
-      if (filteredQuickProducts.length > 0) {
-        handleQuickAddProduct(filteredQuickProducts[0]);
+      const firstItem = exactMatch || filteredQuickProducts[0];
+      if (firstItem) {
+        handleQuickAddProduct(firstItem);
         return;
       }
 
@@ -916,6 +924,101 @@ export function NewPurchasePage() {
   const [otherCharges, setOtherCharges] = useState<number | "">(0);
   const otherAmt = typeof otherCharges === "number" ? otherCharges : 0;
 
+  // Pre-load existing purchase order when in edit mode
+  useEffect(() => {
+    let isMounted = true;
+    if (!editId) return;
+
+    async function loadExistingPo() {
+      try {
+        const found = await purchaseService.getById(editId);
+        if (!found || !isMounted) return;
+
+        const isComp =
+          found.deliveryStatus?.toLowerCase() === "completed" ||
+          (found as unknown as { status?: string }).status?.toLowerCase() === "completed";
+        if (isComp) {
+          setIsOrderCompleted(true);
+        }
+
+        if (found.supplierId) {
+          setSupplierId(found.supplierId);
+        } else if (found.supplierName) {
+          setSupplierId("__guest__");
+          setGuestName(found.supplierName);
+          if (found.supplierPhone) setGuestPhone(found.supplierPhone);
+        }
+
+        if (found.orderDate) {
+          const dStr = typeof found.orderDate === "number"
+            ? new Date(found.orderDate * 1000).toISOString().split("T")[0]
+            : String(found.orderDate).split("T")[0];
+          setOrderDate(dStr);
+        }
+
+        if (found.notes) setNotes(found.notes);
+        if (found.otherCharges) setOtherCharges(found.otherCharges);
+        const poDiscount = found.discountAmt ?? (found as unknown as { discountAmount?: number }).discountAmount ?? found.discountValue;
+        if (poDiscount) {
+          setBillDiscountValue(Number(poDiscount));
+        }
+
+        if (Array.isArray(found.items) && found.items.length > 0) {
+          const mappedItems: LineItem[] = found.items.map((it, idx) => {
+            const cost = Number(it.unitCost || 0);
+            const qty = Math.max(1, Number(it.quantity || 1));
+            const gstRate = Number(it.gstRate ?? 18);
+            const subtotal = Number(it.taxableAmount || cost * qty);
+            const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
+            const total = Number(it.lineTotal || subtotal + taxAmount);
+            const rawItem = it as unknown as { itemId?: string; id?: string; name?: string; productName?: string };
+            return {
+              id: rawItem.itemId || rawItem.id || `item-${Date.now()}-${idx}`,
+              productId: it.productId || undefined,
+              sparePartId: it.sparePartId || undefined,
+              name: it.itemName || rawItem.name || rawItem.productName || "Item",
+              sku: it.sku || "",
+              hsn: it.hsn || "8421",
+              cost,
+              mrp: it.unitMrp || cost,
+              sellPrice: it.unitMrp || cost,
+              qty,
+              discountType: "amount",
+              discountValue: 0,
+              offerPrice: cost,
+              tax: gstRate,
+              taxId: it.taxId || undefined,
+              taxAmount,
+              subtotal,
+              total,
+              itemType: it.itemType || "product",
+            };
+          });
+          setItems(mappedItems);
+        }
+
+        if (Array.isArray(found.payments) && found.payments.length > 0) {
+          const mappedPmts: AppliedPayment[] = found.payments.map((p, idx) => {
+            const mode = paymentModes.find((m) => m.id === p.paymentModeId);
+            return {
+              method: mode?.name || p.paymentModeId || `Payment ${idx + 1}`,
+              paymentModeId: p.paymentModeId,
+              amount: Number(p.amount),
+            };
+          });
+          setAppliedPayments(mappedPmts);
+        }
+      } catch (err) {
+        console.warn("Failed to load existing purchase order for editing:", err);
+      }
+    }
+
+    loadExistingPo();
+    return () => {
+      isMounted = false;
+    };
+  }, [editId]);
+
   const grossProductTotal = useMemo(() => {
     return items.reduce((s, i) => s + (i.total || 0), 0);
   }, [items]);
@@ -926,7 +1029,7 @@ export function NewPurchasePage() {
 
   const discountBase = gstOption === "Included" ? grossProductTotal : grossSubtotalExcl;
   const mrp = discountBase;
-  
+
   const discountAmt = useMemo(() => {
     if (billDiscountType === "percent") {
       const safePct = Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
@@ -1016,6 +1119,11 @@ export function NewPurchasePage() {
 
   /* ── Submit Purchase Order via POST /api/purchase-orders ── */
   const submitPurchaseOrder = async (status: "Draft" | "Completed") => {
+    if (isEditMode && isOrderCompleted) {
+      toast.error("Completed purchase orders cannot be edited in the backend.");
+      return;
+    }
+
     if (!supplierId) {
       toast.error("Please select a Supplier / Vendor or choose 'As a Guest'.");
       return;
@@ -1080,27 +1188,34 @@ export function NewPurchasePage() {
       }),
       payments: appliedPayments.length > 0
         ? appliedPayments.map((p) => ({
-            paymentModeId: p.paymentModeId,
-            paymentDate: poDateTimestamp,
-            amount: p.amount,
-          }))
+          paymentModeId: p.paymentModeId,
+          paymentDate: poDateTimestamp,
+          amount: p.amount,
+        }))
         : undefined,
     };
 
     setIsSubmitting(true);
     try {
-      const createdPo = await purchaseService.create(inputPayload);
-      const poIdentifier = createdPo.code || createdPo.orderNo || createdPo.id;
-      if (status === "Draft") {
-        toast.success(`Draft Purchase Order ${poIdentifier} saved successfully!`);
-        router.navigate({ to: "/purchase/draft" });
+      if (isEditMode && editId) {
+        const updatedPo = await purchaseService.update(editId, inputPayload);
+        const poIdentifier = updatedPo.code || updatedPo.orderNo || updatedPo.id;
+        toast.success(`Purchase Order ${poIdentifier} updated successfully!`);
+        router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || editId } });
       } else {
-        toast.success(`Purchase Order ${poIdentifier} completed successfully!`);
-        router.navigate({ to: "/purchase" });
+        const createdPo = await purchaseService.create(inputPayload);
+        const poIdentifier = createdPo.code || createdPo.orderNo || createdPo.id;
+        if (status === "Draft") {
+          toast.success(`Draft Purchase Order ${poIdentifier} saved successfully!`);
+          router.navigate({ to: "/purchase/draft" });
+        } else {
+          toast.success(`Purchase Order ${poIdentifier} completed successfully!`);
+          router.navigate({ to: "/purchase" });
+        }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to submit purchase order: ${msg}`);
+      toast.error(`Failed to ${isEditMode ? "update" : "submit"} purchase order: ${msg}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -1122,12 +1237,31 @@ export function NewPurchasePage() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <span className="font-bold tracking-tight">Raise Purchase Order</span>
+          <span className="font-bold tracking-tight">
+            {isEditMode ? "Edit Purchase Order" : "Raise Purchase Order"}
+          </span>
         </div>
       }
-      subtitle="Create a new procurement order — fill vendor details, add items, apply payments and place or draft."
+      subtitle={
+        isEditMode
+          ? "Update procurement order details, line items, and payment reconciliation."
+          : "Create a new procurement order — fill vendor details, add items, apply payments and place or draft."
+      }
     >
       <div className="space-y-5 pb-12">
+        {/* Completed Order Notice */}
+        {isEditMode && isOrderCompleted && (
+          <div className="flex items-center gap-3 p-4 bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 rounded-xl text-xs font-medium shadow-sm">
+            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="font-semibold text-sm">Completed Order Locked</p>
+              <p className="text-muted-foreground mt-0.5">
+                This purchase order has already been finalized with status <strong>Completed</strong>. The backend API prohibits modifications to completed procurement orders.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* ──────────────────────────────────── */}
         {/* SECTION 1: Vendor & Logistics        */}
         {/* ──────────────────────────────────── */}
@@ -1321,8 +1455,8 @@ export function NewPurchasePage() {
                       </div>
                     ) : (
                       <div className="divide-y divide-border/60">
-                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40 flex justify-between">
-                          <span>Matching Products ({filteredQuickProducts.length})</span>
+                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/60 flex justify-between items-center sticky top-0 z-10 backdrop-blur-xs border-b border-border/50">
+                          <span>Matching Items ({filteredQuickProducts.length})</span>
                           <span>Click or Press Enter to Add</span>
                         </div>
                         {filteredQuickProducts.map((p) => (
@@ -1333,10 +1467,21 @@ export function NewPurchasePage() {
                           >
                             <div className="min-w-0 flex-1">
                               <div className="font-semibold text-foreground truncate">{p.name}</div>
-                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5">
+                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5 flex-wrap">
                                 {p.code && <span className="bg-muted px-1 rounded">SKU: {p.code}</span>}
                                 {p.hsn && <span>HSN: {p.hsn}</span>}
                                 {p.category && <span className="text-muted-foreground/80">• {p.category}</span>}
+                                {p.stock !== undefined && (
+                                  p.stock <= 0 ? (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
+                                      Out of Stock
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
+                                      Stock: {p.stock}
+                                    </span>
+                                  )
+                                )}
                               </div>
                             </div>
                             <div className="text-right shrink-0">
@@ -1627,7 +1772,7 @@ export function NewPurchasePage() {
         {/* SECTION 4: Payment + Final Breakdown */}
         {/* ──────────────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-          
+
           {/* Payment Processing */}
           <div className="lg:col-span-3">
             <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
@@ -1785,7 +1930,7 @@ export function NewPurchasePage() {
                 </Badge>
               </div>
               <CardContent className="p-5 space-y-4">
-                
+
                 {/* Gross Subtotal */}
                 <div className="flex justify-between items-center text-sm font-semibold">
                   <span className="text-muted-foreground">
@@ -1883,22 +2028,22 @@ export function NewPurchasePage() {
                 {/* Actions */}
                 <div className="grid grid-cols-1 gap-2 pt-2">
                   <Button
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isOrderCompleted}
                     onClick={handlePlaceOrder}
-                    className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5"
+                    className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isSubmitting ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
                       <Save className="h-4 w-4" />
                     )}
-                    Save & Place Purchase Order
+                    {isEditMode ? (isOrderCompleted ? "Order Locked (Completed)" : "Save Changes") : "Save & Place Purchase Order"}
                   </Button>
                   <Button
                     variant="outline"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isOrderCompleted}
                     onClick={handleSaveAsDraft}
-                    className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5"
+                    className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isSubmitting ? (
                       <Loader2 className="h-4 w-4 animate-spin" />

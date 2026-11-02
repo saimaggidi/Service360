@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -298,8 +298,9 @@ export function resolveItemType(
   const p = prod as Record<string, unknown>;
   const cat = String(p.category || "").toLowerCase();
   const type = String(p.itemType || p.type || "").toLowerCase();
-  if (cat.includes("spare") || type.includes("spare")) return "spare_part";
-  if (cat.includes("service") || type.includes("service")) return "service";
+  const code = String(p.code || p.sku || "").toLowerCase();
+  if (cat.includes("spare") || type.includes("spare") || code.startsWith("spr")) return "spare_part";
+  if (cat.includes("service") || type.includes("service") || code.startsWith("srv")) return "service";
   return "product";
 }
 
@@ -433,6 +434,10 @@ function FL({ label, required, children }: { label: string; required?: boolean; 
 
 export function NewBillingPage() {
   const router = useRouter();
+  const search = (useSearch({ strict: false }) || {}) as { editId?: string; id?: string };
+  const editId = search.editId || search.id || "";
+  const isEditMode = Boolean(editId);
+
   const today = formatDateISO(new Date());
 
   // Master Data: Taxes, Products, Payment Modes & Customers from live backend
@@ -566,6 +571,7 @@ export function NewBillingPage() {
               const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
               const categoryVal = extractSafeString((r.category || (r as { type?: string }).type) as StringOrRecord, "") || undefined;
               const gstRateVal = resolveProductGstRate(r, taxRateMap);
+              const stockVal = r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined;
 
               return {
                 id: String(r.id || r.code || r.name),
@@ -579,6 +585,8 @@ export function NewBillingPage() {
                 category: categoryVal,
                 gstRate: gstRateVal,
                 taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
+                stock: stockVal,
+                negativeStockAllowed: Boolean(r.negativeStockAllowed),
               };
             });
 
@@ -668,6 +676,7 @@ export function NewBillingPage() {
             const costVal = Number(item.cost ?? item.costPrice ?? 0);
             const mrpVal = Number(item.mrp ?? item.sellPrice ?? costVal ?? 0);
             const sellPriceVal = Number(item.sellPrice ?? item.price ?? mrpVal ?? 0);
+            const stockVal = item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined;
             return {
               id: String(item.id || item.code || item.name),
               name: String(item.name || "Item"),
@@ -679,6 +688,8 @@ export function NewBillingPage() {
               hsn: item.hsn || "8421",
               category: item.category || (item as { type?: string }).type || "Item",
               gstRate: resolveProductGstRate(item, taxRateMapRef.current),
+              stock: stockVal,
+              negativeStockAllowed: Boolean(item.negativeStockAllowed),
             };
           });
           setLiveQuickResults(mapped);
@@ -715,7 +726,7 @@ export function NewBillingPage() {
         merged.push(item);
       }
     }
-    return merged.slice(0, 8);
+    return merged.slice(0, 16);
   }, [barcodeQuery, catalogProducts, liveQuickResults]);
 
   const handleUpdateItem = (idx: number, updates: Partial<LineItem>) => {
@@ -809,25 +820,14 @@ export function NewBillingPage() {
       const query = barcodeQuery.trim().toLowerCase();
       if (!query) return;
 
-      // 1. Try exact match on SKU/code
-      let matched = catalogProducts.find((p) => p.code && p.code.toLowerCase() === query);
-      // 2. Try exact match on name
-      if (!matched) {
-        matched = catalogProducts.find((p) => p.name.toLowerCase() === query);
-      }
-      // 3. Try exact match on ID
-      if (!matched) {
-        matched = catalogProducts.find((p) => p.id.toLowerCase() === query);
-      }
-      // 4. Fallback to first filtered suggestion
-      if (!matched && filteredQuickProducts.length > 0) {
-        matched = filteredQuickProducts[0];
-      }
+      const matched =
+        catalogProducts.find((p) => (p.code && p.code.toLowerCase() === query) || p.name.toLowerCase() === query || p.id.toLowerCase() === query) ||
+        filteredQuickProducts[0];
 
       if (matched) {
         handleQuickAddProduct(matched);
       } else {
-        toast.error(`No product found matching barcode/SKU: "${barcodeQuery}"`);
+        toast.error(`No item found matching barcode/SKU: "${barcodeQuery}"`);
       }
     } else if (e.key === "Escape") {
       setIsBarcodeSearchOpen(false);
@@ -914,6 +914,87 @@ export function NewBillingPage() {
   const [billDiscountType, setBillDiscountType] = useState<"percent" | "amount">("amount");
   const [billDiscountValue, setBillDiscountValue] = useState<number>(0);
   const [otherCharges, setOtherCharges] = useState<number | "">(0);
+
+  // Pre-load existing sales order / invoice when in edit mode
+  useEffect(() => {
+    let isMounted = true;
+    if (!editId) return;
+
+    async function loadExistingInvoice() {
+      try {
+        const found = await salesService.getOrderById(editId);
+        if (!found || !isMounted) return;
+
+        if (found.customerId) setCustomerId(found.customerId);
+        if (found.customerName) setCustomerName(found.customerName);
+        if (found.customerPhone) setCustomerPhone(found.customerPhone);
+
+        if (found.orderDate) {
+          const dStr = typeof found.orderDate === "number"
+            ? new Date(found.orderDate * 1000).toISOString().split("T")[0]
+            : String(found.orderDate).split("T")[0];
+          setOrderDate(dStr);
+        }
+
+        if (found.notes) setNotes(found.notes);
+        if (found.otherCharges) setOtherCharges(found.otherCharges);
+        if (found.discountAmount) setBillDiscountValue(Number(found.discountAmount));
+
+        if (Array.isArray(found.items) && found.items.length > 0) {
+          const mappedItems: LineItem[] = found.items.map((it, idx) => {
+            const price = Number(it.unitPrice || 0);
+            const qty = Math.max(1, Number(it.quantity || 1));
+            const gstRate = Number(it.gstRate || 0);
+            const subtotal = Number(it.taxableAmount || price * qty);
+            const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
+            const total = Number(it.lineTotal || subtotal + taxAmount);
+            return {
+              id: `item-${Date.now()}-${idx}`,
+              productId: it.productId || undefined,
+              sparePartId: it.sparePartId || undefined,
+              serviceTypeId: it.serviceTypeId || undefined,
+              name: it.itemName || "Item",
+              sku: it.sku || "",
+              hsn: it.hsn || "8421",
+              mrp: it.unitMrp || price,
+              price,
+              cost: price,
+              qty,
+              discountType: "amount",
+              discountValue: it.discountAmount || 0,
+              offerPrice: price,
+              tax: gstRate,
+              taxId: it.taxId || undefined,
+              taxAmount,
+              subtotal,
+              total,
+              itemType: it.itemType || "product",
+            };
+          });
+          setItems(mappedItems);
+        }
+
+        if (Array.isArray(found.payments) && found.payments.length > 0) {
+          const mappedPmts: AppliedPayment[] = found.payments.map((p) => {
+            const mode = paymentModes.find((m) => m.id === p.paymentModeId);
+            return {
+              method: mode?.name || "Payment",
+              amount: Number(p.amount),
+              paymentModeId: p.paymentModeId,
+            };
+          });
+          setAppliedPayments(mappedPmts);
+        }
+      } catch (err) {
+        console.warn("Failed to load invoice for editing:", err);
+      }
+    }
+
+    loadExistingInvoice();
+    return () => {
+      isMounted = false;
+    };
+  }, [editId, paymentModes]);
 
   // In "Included" mode, gross product total is sum of line totals (MRP-based inclusive total)
   // In "Excluded" mode, gross subtotal is sum of line subtotals (taxable base)
@@ -1097,12 +1178,19 @@ export function NewBillingPage() {
         payments: mappedPayments.length > 0 ? mappedPayments : undefined,
       };
 
-      const created = await salesService.createOrder(payload);
-      toast.success(`Sales Order / Invoice "${created.code || created.id}" created successfully!`);
-      router.navigate({ to: "/billing" });
+      if (isEditMode && editId) {
+        const updated = await salesService.updateOrder(editId, payload);
+        const invoiceIdentifier = updated.code || updated.id || editId;
+        toast.success(`Sales Order / Invoice "${invoiceIdentifier}" updated successfully!`);
+        router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
+      } else {
+        const created = await salesService.createOrder(payload);
+        toast.success(`Sales Order / Invoice "${created.code || created.id}" created successfully!`);
+        router.navigate({ to: "/billing" });
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to create sales order: ${msg}`);
+      toast.error(`Failed to ${isEditMode ? "update" : "create"} sales order: ${msg}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -1154,21 +1242,27 @@ export function NewBillingPage() {
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: "/billing" })}
+            onClick={() => router.navigate({ to: isEditMode && editId ? "/billing/$id" : "/billing", params: { id: editId } })}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <span className="font-bold tracking-tight">Create Sales Invoice</span>
+          <span className="font-bold tracking-tight">
+            {isEditMode ? "Edit Sales Invoice" : "Create Sales Invoice"}
+          </span>
         </div>
       }
-      subtitle="Issue a new GST-compliant sales invoice — select customer, configure products, process payments."
+      subtitle={
+        isEditMode
+          ? "Update GST-compliant sales invoice — modify customer details, items, and payments."
+          : "Issue a new GST-compliant sales invoice — select customer, configure products, process payments."
+      }
     >
       <div className="space-y-5 pb-28">
 
         {/* SECTION 1: Customer Details (Customer Option selection from GET /api/customers/options) */}
         <SectionCard icon={Building2} title="1. Customer & Invoice Logistics" accentClass="bg-primary/5 text-primary">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            
+
             {/* 1. Customer Select from GET /api/customers/options */}
             <FL label="Select Customer" required>
               <Select
@@ -1289,7 +1383,7 @@ export function NewBillingPage() {
           }
         >
           <div className="space-y-4">
-            
+
             {/* Quick Barcode / Global Search Bar */}
             <div className="bg-gradient-to-r from-emerald-500/10 via-primary/5 to-transparent border border-emerald-500/30 rounded-xl p-3.5 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2.5">
@@ -1358,8 +1452,8 @@ export function NewBillingPage() {
                       </div>
                     ) : (
                       <div className="divide-y divide-border/60">
-                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40 flex justify-between">
-                          <span>Matching Products ({filteredQuickProducts.length})</span>
+                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/60 flex justify-between items-center sticky top-0 z-10 backdrop-blur-xs border-b border-border/50">
+                          <span>Matching Items ({filteredQuickProducts.length})</span>
                           <span>Click or Press Enter to Add</span>
                         </div>
                         {filteredQuickProducts.map((p) => (
@@ -1370,10 +1464,21 @@ export function NewBillingPage() {
                           >
                             <div className="min-w-0 flex-1">
                               <div className="font-semibold text-foreground truncate">{p.name}</div>
-                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5">
+                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5 flex-wrap">
                                 {p.code && <span className="bg-muted px-1 rounded">SKU: {p.code}</span>}
                                 {p.hsn && <span>HSN: {p.hsn}</span>}
                                 {p.category && <span className="text-muted-foreground/80">• {p.category}</span>}
+                                {p.stock !== undefined && (
+                                  p.stock <= 0 ? (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
+                                      Out of Stock
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
+                                      Stock: {p.stock}
+                                    </span>
+                                  )
+                                )}
                               </div>
                             </div>
                             <div className="text-right shrink-0">
@@ -1647,7 +1752,7 @@ export function NewBillingPage() {
 
         {/* SECTION 4: Payment + Final Breakdown */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-          
+
           {/* Payment Processing */}
           <div className="lg:col-span-3">
             <SectionCard icon={CreditCard} title="Payment Processing" accentClass="bg-blue-500/5 text-blue-700">
@@ -1805,7 +1910,7 @@ export function NewBillingPage() {
                 </Badge>
               </div>
               <CardContent className="p-5 space-y-4">
-                
+
                 {/* MRP / Gross Subtotal */}
                 <div className="flex justify-between items-center text-sm font-semibold">
                   <span className="text-muted-foreground">
@@ -1908,7 +2013,7 @@ export function NewBillingPage() {
                     className="w-full bg-primary hover:bg-primary/95 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5"
                   >
                     {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    Save & Generate Invoice
+                    {isEditMode ? "Save Changes" : "Save & Generate Invoice"}
                   </Button>
                   <Button
                     variant="outline"

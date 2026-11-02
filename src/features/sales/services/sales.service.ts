@@ -5,9 +5,11 @@ import type {
   CreateSalesOrderInput,
   SalesOrderListResult,
   SalesOrderListDto,
+  SalesOrderDetailDto,
   SalesOrderQueryParams,
   SalesOrderItemInput,
   SalesOrderPaymentInput,
+  UpdateSalesOrderInput,
 } from "@/types/sales.types";
 
 const initialSales: SaleItem[] = [
@@ -137,6 +139,11 @@ export function cleanCreateSalesOrderInput(input: CreateSalesOrderInput): Record
   };
 }
 
+export function cleanUpdateSalesOrderInput(input: UpdateSalesOrderInput): Record<string, unknown> {
+  const { status: _status, ...updatePayload } = cleanCreateSalesOrderInput(input as CreateSalesOrderInput);
+  return updatePayload;
+}
+
 class SalesService {
   private repo = new StorageRepository<SaleItem>("sales", initialSales);
 
@@ -197,6 +204,90 @@ class SalesService {
     }
 
     throw new Error("Invalid response received from create sales order API");
+  }
+
+  /**
+   * PUT /api/sales-orders/:id
+   * Updates an existing sales order via live backend API
+   */
+  public async updateOrder(
+    id: string,
+    input: UpdateSalesOrderInput,
+    options?: { signal?: AbortSignal }
+  ): Promise<SalesOrderDetailDto> {
+    const payload = cleanUpdateSalesOrderInput(input);
+    const res = await apiClient.put<SalesOrderDetailDto | { data: SalesOrderDetailDto }>(
+      `/api/sales-orders/${encodeURIComponent(id)}`,
+      payload,
+      options
+    );
+
+    if (res && typeof res === "object") {
+      if ("data" in res && res.data && typeof res.data === "object") {
+        return res.data as SalesOrderDetailDto;
+      }
+      return res as SalesOrderDetailDto;
+    }
+
+    throw new Error("Invalid response received from update sales order API");
+  }
+
+  private async fetchDirect(targetId: string, options?: { signal?: AbortSignal }): Promise<SalesOrderDetailDto | null> {
+    try {
+      const res = await apiClient.get<SalesOrderDetailDto | { data: SalesOrderDetailDto }>(
+        `/api/sales-orders/${encodeURIComponent(targetId)}`,
+        {},
+        options
+      );
+      if (res && typeof res === "object") {
+        return "data" in res && res.data && typeof res.data === "object"
+          ? (res.data as SalesOrderDetailDto)
+          : (res as SalesOrderDetailDto);
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  /**
+   * GET /api/sales-orders/:id
+   * Fetches full sales order details by ID (UUID), Invoice Code (e.g. INV00008), or reference.
+   */
+  public async getOrderById(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<SalesOrderDetailDto | null> {
+    if (!id || !id.trim()) return null;
+    const cleanId = id.trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
+
+    // 1. Direct UUID fetch
+    if (isUuid) {
+      const direct = await this.fetchDirect(cleanId, options);
+      if (direct) return direct;
+    }
+
+    // 2. Search orders list by code or id query
+    try {
+      const list = await this.getOrders({ search: cleanId, limit: 10 }, options);
+      const lower = cleanId.toLowerCase();
+      const matched =
+        list.data.find((o) => o.code?.toLowerCase() === lower || o.id?.toLowerCase() === lower) || list.data[0];
+
+      if (matched) {
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matched.id)) {
+          const full = await this.fetchDirect(matched.id, options);
+          if (full) return full;
+        }
+        return matched as SalesOrderDetailDto;
+      }
+    } catch {
+      // ignore
+    }
+
+    // 3. Fallback direct GET
+    return this.fetchDirect(cleanId, options);
   }
 
   /**

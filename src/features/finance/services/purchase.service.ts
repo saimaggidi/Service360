@@ -73,7 +73,7 @@ function cleanPurchasePayment(p: PurchaseOrderPaymentInput, fallbackDate: number
 }
 
 class PurchaseService {
-  private repo = new StorageRepository<PurchaseOrderDto>("service360_purchase_orders", []);
+  private repo = new StorageRepository<PurchaseOrderDto>("purchase_orders", []);
 
   /**
    * POST /api/purchase-orders
@@ -239,26 +239,77 @@ class PurchaseService {
     };
   }
 
-  /**
-   * GET /api/purchase-orders/{id}
-   * Fetches single purchase order by ID
-   */
-  public async getById(id: string): Promise<PurchaseOrderDto | undefined> {
+  private async fetchDirectAndCache(targetId: string): Promise<PurchaseOrderDto | undefined> {
     try {
       const res = await apiClient.get<unknown>(
-        `/api/purchase-orders/${encodeURIComponent(id)}`
+        `/api/purchase-orders/${encodeURIComponent(targetId)}`
       );
       if (res && typeof res === "object") {
-        if ("data" in res && (res as { data: unknown }).data) {
-          return normalizePurchaseOrderRecord((res as { data: unknown }).data);
-        }
-        return normalizePurchaseOrderRecord(res);
+        const payload = "data" in res && (res as { data: unknown }).data ? (res as { data: unknown }).data : res;
+        const normalized = normalizePurchaseOrderRecord(payload);
+        this.saveToLocalCache(normalized);
+        return normalized;
       }
-    } catch (err: unknown) {
-      console.warn(`[PurchaseService] GET /api/purchase-orders/${id} failed, checking local cache:`, err);
+    } catch {
+      // ignore
     }
-    const local = this.repo.getById(id);
-    return local ? normalizePurchaseOrderRecord(local) : undefined;
+    return undefined;
+  }
+
+  /**
+   * GET /api/purchase-orders/{id}
+   * Fetches single purchase order by ID (UUID), Order Number (e.g. PO00014), or Code.
+   */
+  public async getById(id: string): Promise<PurchaseOrderDto | undefined> {
+    if (!id || !id.trim()) return undefined;
+    const cleanId = id.trim();
+    const isUuid = isValidUuid(cleanId);
+
+    // 1. If it's a UUID, direct fetch
+    if (isUuid) {
+      const direct = await this.fetchDirectAndCache(cleanId);
+      if (direct) return direct;
+    }
+
+    // 2. Check local repository cache
+    const lower = cleanId.toLowerCase();
+    const findInList = (list: PurchaseOrderDto[]): PurchaseOrderDto | undefined =>
+      list.find(
+        (o) =>
+          o.id?.toLowerCase() === lower ||
+          o.orderNo?.toLowerCase() === lower ||
+          o.code?.toLowerCase() === lower
+      );
+
+    const localMatch = findInList(this.repo.getAll());
+    if (localMatch) {
+      if (isValidUuid(localMatch.id)) {
+        const full = await this.fetchDirectAndCache(localMatch.id);
+        if (full) return full;
+      }
+      return localMatch;
+    }
+
+    // 3. Search backend list by query
+    try {
+      const listRes = await this.list({ search: cleanId, limit: 10 });
+      if (listRes && Array.isArray(listRes.data) && listRes.data.length > 0) {
+        const matched = findInList(listRes.data) || listRes.data[0];
+        if (matched) {
+          if (isValidUuid(matched.id)) {
+            const full = await this.fetchDirectAndCache(matched.id);
+            if (full) return full;
+          }
+          this.saveToLocalCache(matched);
+          return matched;
+        }
+      }
+    } catch (err) {
+      console.warn(`[PurchaseService] Search lookup for '${cleanId}' failed:`, err);
+    }
+
+    // 4. Fallback direct GET for non-UUID reference
+    return this.fetchDirectAndCache(cleanId);
   }
 
   /**
@@ -273,8 +324,9 @@ class PurchaseService {
       .filter((p) => Number(p.amount) > 0 && isValidUuid(p.paymentModeId))
       .map((p) => cleanPurchasePayment(p, Math.floor(Date.now() / 1000)));
 
+    // Construct PUT /api/purchase-orders/:id payload.
+    // Note: status is managed separately or excluded by backend Zod validator (additionalProperties: false)
     const putPayload: Record<string, unknown> = {
-      ...(rawStatus ? { status: rawStatus === "Draft" ? "Draft" : "Completed" } : {}),
       ...(rawDate !== undefined ? { poDate: toUnixSeconds(rawDate) } : {}),
       ...(isValidUuid(input.supplierId) ? { supplierId: input.supplierId } : {}),
       ...(input.supplierName?.trim() ? { supplierName: input.supplierName.trim() } : {}),
@@ -289,7 +341,8 @@ class PurchaseService {
       ...(cleanPayments.length > 0 ? { payments: cleanPayments } : {}),
     };
 
-    try {
+    const isUuid = isValidUuid(id);
+    if (isUuid) {
       const res = await apiClient.put<unknown>(
         `/api/purchase-orders/${encodeURIComponent(id)}`,
         putPayload
@@ -300,22 +353,26 @@ class PurchaseService {
           : res;
 
       const normalized = normalizePurchaseOrderRecord(updated);
+      if (rawStatus) {
+        normalized.deliveryStatus = rawStatus as PurchaseOrderStatus;
+      }
       this.saveToLocalCache(normalized);
       return normalized;
-    } catch {
-      const existing = this.repo.getById(id);
-      if (existing) {
-        const merged: PurchaseOrderDto = {
-          ...existing,
-          ...input,
-          updatedAt: new Date().toISOString(),
-        };
-        const normalized = normalizePurchaseOrderRecord(merged);
-        this.saveToLocalCache(normalized);
-        return normalized;
-      }
-      throw new Error(`Purchase order ${id} not found`);
     }
+
+    // Local-only record (e.g. non-UUID legacy draft created offline)
+    const existing = this.repo.getById(id);
+    if (existing) {
+      const merged: PurchaseOrderDto = {
+        ...existing,
+        ...input,
+        updatedAt: new Date().toISOString(),
+      };
+      const normalized = normalizePurchaseOrderRecord(merged);
+      this.saveToLocalCache(normalized);
+      return normalized;
+    }
+    throw new Error(`Purchase order ${id} not found`);
   }
 
   /**
@@ -354,8 +411,11 @@ class PurchaseService {
     if (typeof window === "undefined") return;
     try {
       const existing = this.repo.getAll();
-      const filtered = existing.filter((item) => item.id !== po.id);
+      const filtered = existing.filter(
+        (item) => item.id !== po.id && item.orderNo !== po.orderNo && item.code !== po.code
+      );
       const updated = [po, ...filtered];
+      this.repo.saveAll(updated);
       localStorage.setItem("service360_purchase_orders", JSON.stringify(updated));
       localStorage.setItem("service360_draft_preview_id", po.id);
     } catch (e) {
@@ -370,7 +430,10 @@ class PurchaseService {
     if (typeof window === "undefined") return;
     try {
       const existing = this.repo.getAll();
-      const filtered = existing.filter((item) => item.id !== id);
+      const filtered = existing.filter(
+        (item) => item.id !== id && item.orderNo !== id && item.code !== id
+      );
+      this.repo.saveAll(filtered);
       localStorage.setItem("service360_purchase_orders", JSON.stringify(filtered));
     } catch (e) {
       console.error("[PurchaseService] Failed to remove PO from cache:", e);
@@ -387,6 +450,7 @@ class PurchaseService {
       const incomingIds = new Set(incoming.map((i) => i.id));
       const untouched = existing.filter((e) => !incomingIds.has(e.id));
       const merged = [...incoming, ...untouched];
+      this.repo.saveAll(merged);
       localStorage.setItem("service360_purchase_orders", JSON.stringify(merged));
     } catch (e) {
       console.error("[PurchaseService] Failed to sync cache:", e);
