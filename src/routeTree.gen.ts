@@ -45,6 +45,7 @@ import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as WarrantyRouteImport } from './routes/warranty'
 import { Route as AmcNewRouteImport } from './routes/amc_.new'
+import { Route as BillingIdRouteImport } from './routes/billing_.$id'
 import { Route as BillingNewRouteImport } from './routes/billing_.new'
 import { Route as CustomersIndexRouteImport } from './routes/customers.index'
 import { Route as CustomersIdRouteImport } from './routes/customers.$id'
@@ -52,6 +53,7 @@ import { Route as CustomersNewRouteImport } from './routes/customers.new'
 import { Route as GuestsPhoneRouteImport } from './routes/guests.$phone'
 import { Route as LeadsIdRouteImport } from './routes/leads_.$id'
 import { Route as LeadsPublicFormRouteImport } from './routes/leads_.public-form'
+import { Route as PurchaseIdRouteImport } from './routes/purchase_.$id'
 import { Route as PurchaseDraftRouteImport } from './routes/purchase_.draft'
 import { Route as PurchaseNewRouteImport } from './routes/purchase_.new'
 import { Route as QuotationsIdRouteImport } from './routes/quotations_.$id'
@@ -248,6 +250,11 @@ const AmcNewRoute = AmcNewRouteImport.update({
   path: '/amc/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingIdRoute = BillingIdRouteImport.update({
+  id: '/billing_/$id',
+  path: '/billing/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BillingNewRoute = BillingNewRouteImport.update({
   id: '/billing_/new',
   path: '/billing/new',
@@ -281,6 +288,11 @@ const LeadsIdRoute = LeadsIdRouteImport.update({
 const LeadsPublicFormRoute = LeadsPublicFormRouteImport.update({
   id: '/leads_/public-form',
   path: '/leads/public-form',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchaseIdRoute = PurchaseIdRouteImport.update({
+  id: '/purchase_/$id',
+  path: '/purchase/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PurchaseDraftRoute = PurchaseDraftRouteImport.update({
@@ -396,12 +408,14 @@ export interface FileRoutesByFullPath {
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/amc/new': typeof AmcNewRoute
+  '/billing/$id': typeof BillingIdRoute
   '/billing/new': typeof BillingNewRoute
   '/customers/$id': typeof CustomersIdRoute
   '/customers/new': typeof CustomersNewRoute
   '/guests/$phone': typeof GuestsPhoneRoute
   '/leads/$id': typeof LeadsIdRoute
   '/leads/public-form': typeof LeadsPublicFormRoute
+  '/purchase/$id': typeof PurchaseIdRoute
   '/purchase/draft': typeof PurchaseDraftRoute
   '/purchase/new': typeof PurchaseNewRoute
   '/quotations/$id': typeof QuotationsIdRoute
@@ -456,12 +470,14 @@ export interface FileRoutesByTo {
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/amc/new': typeof AmcNewRoute
+  '/billing/$id': typeof BillingIdRoute
   '/billing/new': typeof BillingNewRoute
   '/customers/$id': typeof CustomersIdRoute
   '/customers/new': typeof CustomersNewRoute
   '/guests/$phone': typeof GuestsPhoneRoute
   '/leads/$id': typeof LeadsIdRoute
   '/leads/public-form': typeof LeadsPublicFormRoute
+  '/purchase/$id': typeof PurchaseIdRoute
   '/purchase/draft': typeof PurchaseDraftRoute
   '/purchase/new': typeof PurchaseNewRoute
   '/quotations/$id': typeof QuotationsIdRoute
@@ -517,12 +533,14 @@ export interface FileRoutesById {
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/amc_/new': typeof AmcNewRoute
+  '/billing_/$id': typeof BillingIdRoute
   '/billing_/new': typeof BillingNewRoute
   '/customers/$id': typeof CustomersIdRoute
   '/customers/new': typeof CustomersNewRoute
   '/guests/$phone': typeof GuestsPhoneRoute
   '/leads_/$id': typeof LeadsIdRoute
   '/leads_/public-form': typeof LeadsPublicFormRoute
+  '/purchase_/$id': typeof PurchaseIdRoute
   '/purchase_/draft': typeof PurchaseDraftRoute
   '/purchase_/new': typeof PurchaseNewRoute
   '/quotations_/$id': typeof QuotationsIdRoute
@@ -579,12 +597,14 @@ export interface FileRouteTypes {
     | '/users'
     | '/warranty'
     | '/amc/new'
+    | '/billing/$id'
     | '/billing/new'
     | '/customers/$id'
     | '/customers/new'
     | '/guests/$phone'
     | '/leads/$id'
     | '/leads/public-form'
+    | '/purchase/$id'
     | '/purchase/draft'
     | '/purchase/new'
     | '/quotations/$id'
@@ -639,12 +659,14 @@ export interface FileRouteTypes {
     | '/users'
     | '/warranty'
     | '/amc/new'
+    | '/billing/$id'
     | '/billing/new'
     | '/customers/$id'
     | '/customers/new'
     | '/guests/$phone'
     | '/leads/$id'
     | '/leads/public-form'
+    | '/purchase/$id'
     | '/purchase/draft'
     | '/purchase/new'
     | '/quotations/$id'
@@ -699,12 +721,14 @@ export interface FileRouteTypes {
     | '/users'
     | '/warranty'
     | '/amc_/new'
+    | '/billing_/$id'
     | '/billing_/new'
     | '/customers/$id'
     | '/customers/new'
     | '/guests/$phone'
     | '/leads_/$id'
     | '/leads_/public-form'
+    | '/purchase_/$id'
     | '/purchase_/draft'
     | '/purchase_/new'
     | '/quotations_/$id'
@@ -760,12 +784,14 @@ export interface RootRouteChildren {
   UsersRoute: typeof UsersRoute
   WarrantyRoute: typeof WarrantyRoute
   AmcNewRoute: typeof AmcNewRoute
+  BillingIdRoute: typeof BillingIdRoute
   BillingNewRoute: typeof BillingNewRoute
   CustomersIdRoute: typeof CustomersIdRoute
   CustomersNewRoute: typeof CustomersNewRoute
   GuestsPhoneRoute: typeof GuestsPhoneRoute
   LeadsIdRoute: typeof LeadsIdRoute
   LeadsPublicFormRoute: typeof LeadsPublicFormRoute
+  PurchaseIdRoute: typeof PurchaseIdRoute
   PurchaseDraftRoute: typeof PurchaseDraftRoute
   PurchaseNewRoute: typeof PurchaseNewRoute
   QuotationsIdRoute: typeof QuotationsIdRoute
@@ -1038,6 +1064,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AmcNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/billing_/$id': {
+      id: '/billing_/$id'
+      path: '/billing/$id'
+      fullPath: '/billing/$id'
+      preLoaderRoute: typeof BillingIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/billing_/new': {
       id: '/billing_/new'
       path: '/billing/new'
@@ -1085,6 +1118,13 @@ declare module '@tanstack/react-router' {
       path: '/leads/public-form'
       fullPath: '/leads/public-form'
       preLoaderRoute: typeof LeadsPublicFormRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchase_/$id': {
+      id: '/purchase_/$id'
+      path: '/purchase/$id'
+      fullPath: '/purchase/$id'
+      preLoaderRoute: typeof PurchaseIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/purchase_/draft': {
@@ -1232,12 +1272,14 @@ const rootRouteChildren: RootRouteChildren = {
   UsersRoute: UsersRoute,
   WarrantyRoute: WarrantyRoute,
   AmcNewRoute: AmcNewRoute,
+  BillingIdRoute: BillingIdRoute,
   BillingNewRoute: BillingNewRoute,
   CustomersIdRoute: CustomersIdRoute,
   CustomersNewRoute: CustomersNewRoute,
   GuestsPhoneRoute: GuestsPhoneRoute,
   LeadsIdRoute: LeadsIdRoute,
   LeadsPublicFormRoute: LeadsPublicFormRoute,
+  PurchaseIdRoute: PurchaseIdRoute,
   PurchaseDraftRoute: PurchaseDraftRoute,
   PurchaseNewRoute: PurchaseNewRoute,
   QuotationsIdRoute: QuotationsIdRoute,

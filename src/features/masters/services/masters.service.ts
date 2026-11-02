@@ -1351,13 +1351,14 @@ class MastersService {
     options?: { signal?: AbortSignal }
   ): Promise<ItemSearchResultItem[]> {
     const q = params?.q?.trim();
+    if (!q) {
+      return [];
+    }
     const queryParams: Record<string, string | number> = {
+      q,
       context: params?.context || "purchase",
       limit: params?.limit || 10,
     };
-    if (q) {
-      queryParams.q = q;
-    }
 
     try {
       const res = await apiClient.get<unknown>(

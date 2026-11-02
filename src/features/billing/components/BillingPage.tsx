@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { salesService } from "@/features/sales/services/sales.service";
@@ -6,12 +6,9 @@ import type { SalesOrderListDto } from "@/types/sales.types";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
 import { useState, useMemo, useEffect } from "react";
 import {
   FilterToggleButton,
@@ -27,23 +24,10 @@ import {
   CheckCircle,
   Plus,
   Eye,
-  Download,
   Search,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-
-export interface InvoiceRecord {
-  id: string;
-  customer: string;
-  customerPhone?: string;
-  phone?: string;
-  date: string;
-  amount: number;
-  paid: number;
-  status: string;
-  due?: string;
-}
 
 const TONE_MAP: Record<string, StatusTone> = {
   Completed: "success",
@@ -60,7 +44,6 @@ export function BillingPage() {
 
   const [orders, setOrders] = useState<SalesOrderListDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedInvoice, setSelectedInvoice] = useState<SalesOrderListDto | null>(null);
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
@@ -310,7 +293,15 @@ export function BillingPage() {
                       className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors"
                     >
                       <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
-                      <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">{r.code || r.id}</td>
+                      <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">
+                        <Link
+                          to="/billing/$id"
+                          params={{ id: r.code || r.id }}
+                          className="hover:underline cursor-pointer"
+                        >
+                          {r.code || r.id}
+                        </Link>
+                      </td>
                       <td className="px-4 py-4">
                         <div className="font-semibold text-foreground">{r.customerName}</div>
                         {r.customerPhone && (
@@ -348,11 +339,13 @@ export function BillingPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setSelectedInvoice(r)}
+                          asChild
                           className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          View
+                          <Link to="/billing/$id" params={{ id: r.code || r.id }}>
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Link>
                         </Button>
                       </td>
                     </tr>
@@ -434,111 +427,6 @@ export function BillingPage() {
           </div>
         </div>
       </Card>
-
-      {/* Invoice View Dialog */}
-      <Dialog open={!!selectedInvoice} onOpenChange={(open) => !open && setSelectedInvoice(null)}>
-        <DialogContent className="sm:max-w-md p-0 overflow-hidden bg-card border-border">
-          {selectedInvoice && (
-            <div className="flex flex-col">
-              <div className="p-4 border-b shrink-0 flex justify-between items-center bg-muted/20">
-                <div>
-                  <DialogTitle className="text-sm font-bold text-foreground">
-                    Tax Invoice Statement
-                  </DialogTitle>
-                  <span className="text-[10px] text-muted-foreground font-mono">
-                    System Invoice Ref: {selectedInvoice.code || selectedInvoice.id}
-                  </span>
-                </div>
-                <Badge className={cn(
-                  "border-0 text-[10px]",
-                  selectedInvoice.status === "Completed" ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"
-                )}>
-                  {selectedInvoice.status}
-                </Badge>
-              </div>
-
-              <div className="p-6 space-y-6 text-xs bg-muted/5 font-sans">
-                {/* Styled Invoice Card */}
-                <div className="border rounded-lg bg-white p-4 space-y-4 shadow-xs relative overflow-hidden">
-                  {selectedInvoice.status === "Completed" && selectedInvoice.balanceDue <= 0 && (
-                    <div className="absolute right-3 top-3 border border-emerald-500/20 text-emerald-500/20 rounded font-black text-[9px] p-1 transform rotate-12 tracking-widest text-center">
-                      FULLY PAID
-                    </div>
-                  )}
-                  {selectedInvoice.balanceDue > 0 && (
-                    <div className="absolute right-3 top-3 border border-rose-500/20 text-rose-500/20 rounded font-black text-[9px] p-1 transform rotate-12 tracking-widest text-center">
-                      BALANCE DUE
-                    </div>
-                  )}
-
-                  <div className="text-center border-b pb-3">
-                    <h4 className="font-bold text-slate-800 tracking-wider">SERVICE360 GST TAX INVOICE</h4>
-                    <p className="text-[9px] text-slate-400">GSTIN: 29ABCDE1234F1Z5</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex justify-between border-b pb-1.5">
-                      <span className="text-slate-400">CUSTOMER:</span>
-                      <div className="text-right">
-                        <span className="font-bold text-slate-800 block">{selectedInvoice.customerName}</span>
-                        {selectedInvoice.customerPhone && (
-                          <span className="text-[11px] text-primary/90 font-medium font-mono">{selectedInvoice.customerPhone}</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex justify-between border-b pb-1.5">
-                      <span className="text-slate-400">INVOICE DATE:</span>
-                      <span className="font-semibold text-slate-700">
-                        {selectedInvoice.orderDate ? formatDisplayDate(selectedInvoice.orderDate * 1000) : "—"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between border-b pb-1.5">
-                      <span className="text-slate-400">STATUS:</span>
-                      <span className="font-semibold text-slate-700">{selectedInvoice.status}</span>
-                    </div>
-                    <div className="flex justify-between border-b pb-1.5">
-                      <span className="text-slate-400">GROSS AMOUNT (INC. GST):</span>
-                      <span className="font-mono font-bold text-slate-800">₹{selectedInvoice.grandTotal.toLocaleString("en-IN")}</span>
-                    </div>
-                    <div className="flex justify-between border-b pb-1.5">
-                      <span className="text-slate-400">TOTAL AMOUNT PAID:</span>
-                      <span className="font-mono font-semibold text-emerald-600">₹{selectedInvoice.amountPaid.toLocaleString("en-IN")}</span>
-                    </div>
-                    <div className="flex justify-between pt-1">
-                      <span className="text-slate-400">OUTSTANDING BALANCE:</span>
-                      <span className="font-mono font-bold text-rose-600 text-sm">₹{selectedInvoice.balanceDue.toLocaleString("en-IN")}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-center text-[10px] text-muted-foreground leading-relaxed italic">
-                  "Thank you for your business. This is an electronic tax document. All payments are subject to settlement validations and GST audit filing rules."
-                </p>
-              </div>
-
-              <div className="p-3 border-t shrink-0 flex justify-end gap-2 bg-muted/10">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSelectedInvoice(null)}
-                  className="text-xs font-bold cursor-pointer"
-                >
-                  Close
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    toast.success(`Invoice receipt for ${selectedInvoice.code || selectedInvoice.id} downloaded successfully!`);
-                  }}
-                  className="bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold cursor-pointer gap-1"
-                >
-                  <Download className="h-3.5 w-3.5" /> Download PDF
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </AppShell>
   );
 }

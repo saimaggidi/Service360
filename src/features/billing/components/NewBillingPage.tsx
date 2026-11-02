@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -434,6 +434,10 @@ function FL({ label, required, children }: { label: string; required?: boolean; 
 
 export function NewBillingPage() {
   const router = useRouter();
+  const search = (useSearch({ strict: false }) || {}) as { editId?: string; id?: string };
+  const editId = search.editId || search.id || "";
+  const isEditMode = Boolean(editId);
+
   const today = formatDateISO(new Date());
 
   // Master Data: Taxes, Products, Payment Modes & Customers from live backend
@@ -911,6 +915,87 @@ export function NewBillingPage() {
   const [billDiscountValue, setBillDiscountValue] = useState<number>(0);
   const [otherCharges, setOtherCharges] = useState<number | "">(0);
 
+  // Pre-load existing sales order / invoice when in edit mode
+  useEffect(() => {
+    let isMounted = true;
+    if (!editId) return;
+
+    async function loadExistingInvoice() {
+      try {
+        const found = await salesService.getOrderById(editId);
+        if (!found || !isMounted) return;
+
+        if (found.customerId) setCustomerId(found.customerId);
+        if (found.customerName) setCustomerName(found.customerName);
+        if (found.customerPhone) setCustomerPhone(found.customerPhone);
+
+        if (found.orderDate) {
+          const dStr = typeof found.orderDate === "number"
+            ? new Date(found.orderDate * 1000).toISOString().split("T")[0]
+            : String(found.orderDate).split("T")[0];
+          setOrderDate(dStr);
+        }
+
+        if (found.notes) setNotes(found.notes);
+        if (found.otherCharges) setOtherCharges(found.otherCharges);
+        if (found.discountAmount) setBillDiscountValue(Number(found.discountAmount));
+
+        if (Array.isArray(found.items) && found.items.length > 0) {
+          const mappedItems: LineItem[] = found.items.map((it, idx) => {
+            const price = Number(it.unitPrice || 0);
+            const qty = Math.max(1, Number(it.quantity || 1));
+            const gstRate = Number(it.gstRate || 0);
+            const subtotal = Number(it.taxableAmount || price * qty);
+            const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
+            const total = Number(it.lineTotal || subtotal + taxAmount);
+            return {
+              id: `item-${Date.now()}-${idx}`,
+              productId: it.productId || undefined,
+              sparePartId: it.sparePartId || undefined,
+              serviceTypeId: it.serviceTypeId || undefined,
+              name: it.itemName || "Item",
+              sku: it.sku || "",
+              hsn: it.hsn || "8421",
+              mrp: it.unitMrp || price,
+              price,
+              cost: price,
+              qty,
+              discountType: "amount",
+              discountValue: it.discountAmount || 0,
+              offerPrice: price,
+              tax: gstRate,
+              taxId: it.taxId || undefined,
+              taxAmount,
+              subtotal,
+              total,
+              itemType: it.itemType || "product",
+            };
+          });
+          setItems(mappedItems);
+        }
+
+        if (Array.isArray(found.payments) && found.payments.length > 0) {
+          const mappedPmts: AppliedPayment[] = found.payments.map((p) => {
+            const mode = paymentModes.find((m) => m.id === p.paymentModeId);
+            return {
+              method: mode?.name || "Payment",
+              amount: Number(p.amount),
+              paymentModeId: p.paymentModeId,
+            };
+          });
+          setAppliedPayments(mappedPmts);
+        }
+      } catch (err) {
+        console.warn("Failed to load invoice for editing:", err);
+      }
+    }
+
+    loadExistingInvoice();
+    return () => {
+      isMounted = false;
+    };
+  }, [editId, paymentModes]);
+
   // In "Included" mode, gross product total is sum of line totals (MRP-based inclusive total)
   // In "Excluded" mode, gross subtotal is sum of line subtotals (taxable base)
   const grossProductTotal = useMemo(() => {
@@ -1093,12 +1178,19 @@ export function NewBillingPage() {
         payments: mappedPayments.length > 0 ? mappedPayments : undefined,
       };
 
-      const created = await salesService.createOrder(payload);
-      toast.success(`Sales Order / Invoice "${created.code || created.id}" created successfully!`);
-      router.navigate({ to: "/billing" });
+      if (isEditMode && editId) {
+        const updated = await salesService.updateOrder(editId, payload);
+        const invoiceIdentifier = updated.code || updated.id || editId;
+        toast.success(`Sales Order / Invoice "${invoiceIdentifier}" updated successfully!`);
+        router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
+      } else {
+        const created = await salesService.createOrder(payload);
+        toast.success(`Sales Order / Invoice "${created.code || created.id}" created successfully!`);
+        router.navigate({ to: "/billing" });
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to create sales order: ${msg}`);
+      toast.error(`Failed to ${isEditMode ? "update" : "create"} sales order: ${msg}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -1150,14 +1242,20 @@ export function NewBillingPage() {
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: "/billing" })}
+            onClick={() => router.navigate({ to: isEditMode && editId ? "/billing/$id" : "/billing", params: { id: editId } })}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <span className="font-bold tracking-tight">Create Sales Invoice</span>
+          <span className="font-bold tracking-tight">
+            {isEditMode ? "Edit Sales Invoice" : "Create Sales Invoice"}
+          </span>
         </div>
       }
-      subtitle="Issue a new GST-compliant sales invoice — select customer, configure products, process payments."
+      subtitle={
+        isEditMode
+          ? "Update GST-compliant sales invoice — modify customer details, items, and payments."
+          : "Issue a new GST-compliant sales invoice — select customer, configure products, process payments."
+      }
     >
       <div className="space-y-5 pb-28">
 
@@ -1915,7 +2013,7 @@ export function NewBillingPage() {
                     className="w-full bg-primary hover:bg-primary/95 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5"
                   >
                     {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    Save & Generate Invoice
+                    {isEditMode ? "Save Changes" : "Save & Generate Invoice"}
                   </Button>
                   <Button
                     variant="outline"

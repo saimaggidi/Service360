@@ -78,6 +78,21 @@ export interface SalesOrderListDto {
   createdAt: number; // Unix seconds
 }
 
+export interface SalesOrderDetailDto extends SalesOrderListDto {
+  customerGstin?: string | null;
+  customerAddress?: string | null;
+  customerEmail?: string | null;
+  grossAmount?: number;
+  discountAmount?: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  roundOff?: number;
+  notes?: string | null;
+  items?: SalesOrderItemInput[];
+  payments?: SalesOrderPaymentInput[];
+}
+
 export interface SalesOrderListResult {
   totalPages: number;
   totalElements: number;

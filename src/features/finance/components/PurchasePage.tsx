@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
@@ -10,10 +10,8 @@ import {
   ShoppingBag,
   Truck,
   TrendingUp,
-  CheckCircle2,
   Plus,
   Search,
-  Calendar,
   Eye,
   Coins,
   ChevronLeft,
@@ -27,10 +25,10 @@ import {
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { checkAccess } from "@/lib/permissions";
 import { purchaseService } from "@/features/finance/services/purchase.service";
 import type { PurchaseOrderDto } from "@/types/purchase.types";
+import { formatDisplayDate } from "@/lib/date-utils";
 
 interface StatBlockProps {
   label: string;
@@ -93,6 +91,16 @@ const paymentToneMap: Record<string, StatusTone> = {
   paid: "success",
 };
 
+const statusTone = (s?: string): StatusTone => {
+  if (!s) return "muted";
+  const lower = s.toLowerCase();
+  if (lower === "completed" || lower === "received" || lower === "paid") return "success";
+  if (lower === "draft") return "info";
+  if (lower === "placed" || lower === "pending" || lower.includes("part")) return "warning";
+  if (lower === "cancelled" || lower === "overdue" || lower === "unpaid") return "destructive";
+  return deliveryToneMap[s] ?? "muted";
+};
+
 export function PurchasePage() {
   const router = useRouter();
 
@@ -113,10 +121,6 @@ export function PurchasePage() {
   const [poPage, setPoPage] = useState(1);
   const [poPageSize, setPoPageSize] = useState(10);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
-
-  // View PO Sheet
-  const [selectedPO, setSelectedPO] = useState<PurchaseOrderDto | null>(null);
-  const [isViewingPO, setIsViewingPO] = useState(false);
 
   // Active filter count
   const activeFilterCount =
@@ -228,35 +232,6 @@ export function PurchasePage() {
   const poStartIndex = (poActivePage - 1) * poPageSize;
   const poEndIndex = Math.min(poStartIndex + poPageSize, poTotalItems);
   const poPaginated = filteredPOs.length > poPageSize ? filteredPOs.slice(poStartIndex, poEndIndex) : filteredPOs;
-
-  // Status handlers
-  const handleReceivePO = async (po: PurchaseOrderDto) => {
-    if (!checkAccess("edit_stock", "receive inventory goods")) return;
-    try {
-      await purchaseService.updateStatus(po.id, "Received", "Paid");
-      toast.success(`Consignment for ${po.orderNo || po.id} marked as Received! Stock updated.`);
-      loadData(true);
-      if (selectedPO?.id === po.id) {
-        setSelectedPO({ ...selectedPO, deliveryStatus: "Received", paymentStatus: "Paid" });
-      }
-    } catch {
-      toast.error("Failed to update purchase order status.");
-    }
-  };
-
-  const handleCancelPO = async (po: PurchaseOrderDto) => {
-    if (!checkAccess("edit_stock", "cancel orders")) return;
-    try {
-      await purchaseService.updateStatus(po.id, "Cancelled");
-      toast.info(`Purchase Order ${po.orderNo || po.id} has been cancelled.`);
-      loadData(true);
-      if (selectedPO?.id === po.id) {
-        setSelectedPO({ ...selectedPO, deliveryStatus: "Cancelled" });
-      }
-    } catch {
-      toast.error("Failed to cancel purchase order.");
-    }
-  };
 
   return (
     <AppShell
@@ -467,96 +442,114 @@ export function PurchasePage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3 w-[15%]">PO Number</th>
-                    <th className="px-4 py-3 w-[27%]">Supplier / Vendor</th>
-                    <th className="px-4 py-3 w-[16%]">Order Date</th>
-                    <th className="px-4 py-3 w-[16%]">Total Cost</th>
-                    <th className="px-4 py-3 w-[16%]">Payment</th>
-                    <th className="px-4 py-3 w-[10%] text-right">Action</th>
+                  <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="px-4 py-3 font-semibold">SL.No.</th>
+                    <th className="px-4 py-3 font-semibold">PO #</th>
+                    <th className="px-4 py-3 font-semibold">Supplier</th>
+                    <th className="px-4 py-3 font-semibold">Date</th>
+                    <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                    <th className="px-4 py-3 text-right font-semibold">Paid</th>
+                    <th className="px-4 py-3 text-right font-semibold">Balance</th>
+                    <th className="px-4 py-3 font-semibold">Due Date</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {isLoading ? (
                     <tr>
-                      <td colSpan={6} className="p-12 text-center text-muted-foreground">
-                        <div className="flex flex-col items-center justify-center gap-2">
-                          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                          <span className="text-xs font-medium">Loading purchase orders from server...</span>
-                        </div>
+                      <td colSpan={10} className="p-12 text-center text-muted-foreground">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mb-2" />
+                        <span className="text-xs">Loading live purchase orders from server...</span>
                       </td>
                     </tr>
                   ) : poPaginated.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-12 text-center text-muted-foreground italic text-xs">
-                        No matching purchase orders found.
+                      <td colSpan={10} className="p-12 text-center text-muted-foreground text-xs italic">
+                        No purchase orders found matching current query or filters.
                       </td>
                     </tr>
                   ) : (
-                    poPaginated.map((o) => (
-                      <tr
-                        key={o.id}
-                        className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors"
-                      >
-                        <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedPO(o);
-                              setIsViewingPO(true);
-                            }}
-                            className="hover:underline cursor-pointer"
-                          >
-                            {o.orderNo || o.id}
-                          </button>
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="font-semibold text-foreground text-xs">{o.supplierName}</div>
-                          {o.supplierPhone && (
-                            <div className="text-xs text-primary/90 font-medium font-mono mt-0.5">
-                              {o.supplierPhone}
+                    poPaginated.map((o, idx) => {
+                      const serialNo = String((poActivePage - 1) * poPageSize + idx + 1).padStart(2, "0");
+                      const dateDisplay = o.orderDate ? formatDisplayDate(o.orderDate) : "—";
+                      const paidAmount = o.totalPaid ?? o.amountPaid ?? 0;
+                      const balance = o.balanceDue ?? o.duePayment ?? Math.max(0, (o.grandTotal || 0) - paidAmount);
+                      return (
+                        <tr
+                          key={o.id}
+                          className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors"
+                        >
+                          <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
+                          <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">
+                            <Link
+                              to="/purchase/$id"
+                              params={{ id: o.orderNo || o.code || o.id }}
+                              onClick={() => purchaseService.saveToLocalCache(o)}
+                              className="hover:underline cursor-pointer"
+                            >
+                              {o.orderNo || o.code || o.id}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="font-semibold text-foreground">{o.supplierName}</div>
+                            {o.supplierPhone && (
+                              <div className="text-xs text-primary/90 font-medium font-mono mt-0.5">
+                                {o.supplierPhone}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">
+                            {dateDisplay}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <div className="font-semibold text-foreground">
+                              ₹{(o.grandTotal || 0).toLocaleString("en-IN")}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">
-                          {o.orderDate}
-                        </td>
-                        <td className="px-4 py-4 font-extrabold text-foreground text-xs tabular-nums">
-                          ₹{(o.grandTotal || 0).toLocaleString("en-IN")}
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="flex flex-col items-start gap-1">
-                            <StatusBadge tone={paymentToneMap[o.paymentStatus] ?? "muted"}>
-                              {o.paymentStatus}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              ₹{paidAmount.toLocaleString("en-IN")}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <div
+                              className={cn(
+                                "text-xs font-medium",
+                                balance > 0 ? "text-rose-600 dark:text-rose-400 font-semibold" : "text-muted-foreground"
+                              )}
+                            >
+                              ₹{balance.toLocaleString("en-IN")}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">
+                            {balance > 0 ? `Due: ₹${balance.toLocaleString("en-IN")}` : "Settled"}
+                          </td>
+                          <td className="px-4 py-4">
+                            <StatusBadge tone={statusTone(o.deliveryStatus || o.paymentStatus)}>
+                              {o.deliveryStatus || "Completed"}
                             </StatusBadge>
-                            {o.paymentStatus === "Partially Paid" && (o.duePayment ?? o.balanceDue ?? 0) > 0 && (
-                              <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                                Due: ₹{(o.duePayment ?? o.balanceDue ?? 0).toLocaleString("en-IN")}
-                              </span>
-                            )}
-                            {o.paymentStatus === "Unpaid" && (
-                              <span className="text-[10px] font-medium text-destructive tabular-nums">
-                                Due: ₹{(o.duePayment ?? o.balanceDue ?? o.grandTotal ?? 0).toLocaleString("en-IN")}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedPO(o);
-                              setIsViewingPO(true);
-                            }}
-                            className="h-8 text-xs font-semibold gap-1 cursor-pointer ml-auto hover:bg-primary hover:text-primary-foreground"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            View
-                          </Button>
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              asChild
+                              className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
+                            >
+                              <Link
+                                to="/purchase/$id"
+                                params={{ id: o.orderNo || o.code || o.id }}
+                                onClick={() => purchaseService.saveToLocalCache(o)}
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                View
+                              </Link>
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -578,8 +571,8 @@ export function PurchasePage() {
                     key={o.id}
                     className="overflow-hidden border border-border/60 hover:border-primary/30 transition shadow-sm hover:shadow-md cursor-pointer bg-card flex flex-col justify-between"
                     onClick={() => {
-                      setSelectedPO(o);
-                      setIsViewingPO(true);
+                      purchaseService.saveToLocalCache(o);
+                      router.navigate({ to: "/purchase/$id", params: { id: o.orderNo || o.code || o.id } });
                     }}
                   >
                     <CardHeader className="bg-muted/40 p-4 border-b border-border/50">
@@ -698,194 +691,6 @@ export function PurchasePage() {
           </div>
         </Card>
       </div>
-
-      {/* View Purchase Order Sheet */}
-      <Sheet open={isViewingPO} onOpenChange={setIsViewingPO}>
-        <SheetContent className="sm:max-w-2xl overflow-y-auto">
-          {selectedPO && (
-            <div className="space-y-6">
-              <SheetHeader className="pb-4 border-b border-border/50">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <SheetTitle className="text-lg font-bold flex items-center gap-2">
-                      <ShoppingBag className="h-5 w-5 text-primary" />
-                      {selectedPO.orderNo || selectedPO.id}
-                    </SheetTitle>
-                    <SheetDescription className="text-xs text-muted-foreground mt-0.5">
-                      Issued to {selectedPO.supplierName} on {selectedPO.orderDate}
-                    </SheetDescription>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <StatusBadge tone={deliveryToneMap[selectedPO.deliveryStatus] ?? "muted"}>
-                      {selectedPO.deliveryStatus}
-                    </StatusBadge>
-                    <StatusBadge tone={paymentToneMap[selectedPO.paymentStatus] ?? "muted"}>
-                      {selectedPO.paymentStatus}
-                    </StatusBadge>
-                  </div>
-                </div>
-              </SheetHeader>
-
-              {/* Status details card */}
-              <div className="grid grid-cols-2 gap-4 p-4 bg-muted/40 rounded-lg border border-border/60 text-xs">
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider mb-0.5">
-                    Supplier Vendor
-                  </span>
-                  <span className="font-semibold text-foreground/80">{selectedPO.supplierName}</span>
-                  {selectedPO.supplierPhone && (
-                    <div className="text-[11px] text-primary font-mono mt-0.5">{selectedPO.supplierPhone}</div>
-                  )}
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider mb-0.5">
-                    Order Date
-                  </span>
-                  <span className="font-semibold text-foreground/80 flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                    {selectedPO.orderDate}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider mb-0.5">
-                    Expected Delivery
-                  </span>
-                  <span className="font-semibold text-foreground/80 flex items-center gap-1">
-                    <Truck className="h-3.5 w-3.5 text-muted-foreground" />
-                    {selectedPO.expectedDeliveryDate || "Not specified"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Purchase items list */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-bold text-foreground/80 uppercase tracking-wider pb-1.5 border-b border-border/40">
-                  Procured Line Items
-                </h3>
-                <div className="overflow-hidden border border-border/60 rounded-lg bg-background">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="bg-muted/40 border-b border-border/50 text-[10px] font-bold text-muted-foreground uppercase">
-                        <th className="p-3">Item Description</th>
-                        <th className="p-3 text-center">SKU Code</th>
-                        <th className="p-3 text-right">Cost Price (₹)</th>
-                        <th className="p-3 text-center">Qty</th>
-                        <th className="p-3 text-center">Tax %</th>
-                        <th className="p-3 text-right">Line Total (₹)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/40">
-                      {selectedPO.items && selectedPO.items.length > 0 ? (
-                        selectedPO.items.map((item, idx) => {
-                          const cost = item.unitCost || item.cost || 0;
-                          const tax = item.gstRate || item.tax || 0;
-                          const total = item.lineTotal || item.total || (item.quantity * cost * (1 + tax / 100));
-                          return (
-                            <tr key={idx} className="hover:bg-muted/10">
-                              <td className="p-3 font-semibold text-foreground/80">
-                                {item.productName || item.name}
-                              </td>
-                              <td className="p-3 text-center text-muted-foreground font-mono">
-                                {item.sku || "—"}
-                              </td>
-                              <td className="p-3 text-right">₹{cost.toLocaleString("en-IN")}</td>
-                              <td className="p-3 text-center font-semibold">{item.quantity || item.qty || 1}</td>
-                              <td className="p-3 text-center text-muted-foreground">{tax}%</td>
-                              <td className="p-3 text-right font-bold">₹{total.toLocaleString("en-IN")}</td>
-                            </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td colSpan={6} className="p-4 text-center text-muted-foreground italic">
-                            No item breakdown recorded for this order.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Financial summary splits */}
-              <div className="flex flex-col sm:flex-row justify-between gap-4 pt-4 border-t border-border/50 text-xs">
-                <div className="max-w-xs space-y-1.5">
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                    Notes & Terms
-                  </span>
-                  <p className="text-muted-foreground leading-relaxed italic bg-muted/30 p-2.5 rounded border border-border/30">
-                    {selectedPO.notes || "No custom conditions added to this Purchase Order record."}
-                  </p>
-                </div>
-                <div className="w-[240px] space-y-2 text-right">
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Subtotal:</span>
-                    <span>₹{(selectedPO.subtotal || 0).toLocaleString("en-IN")}</span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Tax (GST):</span>
-                    <span>₹{(selectedPO.taxAmount || 0).toLocaleString("en-IN")}</span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Freight / Other Charges:</span>
-                    <span>₹{(selectedPO.otherCharges || 0).toLocaleString("en-IN")}</span>
-                  </div>
-                  <div className="border-t border-border/60 pt-2 flex justify-between font-bold text-sm text-foreground">
-                    <span>Grand Total:</span>
-                    <span>₹{(selectedPO.grandTotal || 0).toLocaleString("en-IN")}</span>
-                  </div>
-                  <div className="flex justify-between text-xs pt-1">
-                    <span className="text-muted-foreground">Amount Paid:</span>
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                      ₹{(selectedPO.totalPaid ?? selectedPO.amountPaid ?? 0).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">Balance Due:</span>
-                    <span
-                      className={cn(
-                        "font-bold",
-                        (selectedPO.duePayment ?? selectedPO.balanceDue ?? 0) > 0
-                          ? "text-destructive"
-                          : "text-emerald-600 dark:text-emerald-400"
-                      )}
-                    >
-                      ₹{(selectedPO.duePayment ?? selectedPO.balanceDue ?? 0).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Actions row in Sheet details */}
-              {(selectedPO.deliveryStatus?.toLowerCase() === "placed" ||
-                selectedPO.deliveryStatus?.toLowerCase() === "draft") && (
-                <div className="pt-6 border-t border-border/50 flex items-center justify-end gap-2">
-                  <Button
-                    variant="outline"
-                    className="h-9 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
-                    onClick={() => {
-                      handleCancelPO(selectedPO);
-                      setIsViewingPO(false);
-                    }}
-                  >
-                    Cancel Purchase Order
-                  </Button>
-                  <Button
-                    className="h-9 text-xs font-semibold gap-1.5 cursor-pointer"
-                    onClick={() => {
-                      handleReceivePO(selectedPO);
-                      setIsViewingPO(false);
-                    }}
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Receive Items & Load Stock
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </SheetContent>
-      </Sheet>
     </AppShell>
   );
 }
