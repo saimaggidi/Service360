@@ -479,11 +479,24 @@ export function CustomersPage() {
                         <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
                         <td className="px-4 py-4">
                           <Link to="/customers/$id" params={{ id: r.id }} className="block group">
-                            <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                              {r.name}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                                {r.name}
+                              </span>
+                              {r.customerSegment === "B2B" && (
+                                <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
+                                  B2B
+                                </span>
+                              )}
                             </div>
+                            {r.tradeName && (
+                              <div className="text-xs text-muted-foreground font-medium">Trade: {r.tradeName}</div>
+                            )}
                             {r.contactPerson && r.contactPerson !== r.name && (
-                              <div className="text-xs text-muted-foreground mt-0.5">{r.contactPerson}</div>
+                              <div className="text-xs text-muted-foreground mt-0.5">
+                                {r.contactPerson}
+                                {r.designation && <span className="opacity-75"> ({r.designation})</span>}
+                              </div>
                             )}
                             <div className="text-xs text-primary/90 font-medium mt-0.5 font-mono">
                               {r.phone}

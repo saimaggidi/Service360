@@ -20,6 +20,11 @@ import {
   Save,
   X,
   User,
+  Building2,
+  Briefcase,
+  CreditCard,
+  ShieldCheck,
+  Check,
   MapPin,
   Settings,
   UploadCloud,
@@ -45,6 +50,8 @@ export interface CustomerNewSearchProps {
   value?: string;
   id?: string;
   editId?: string;
+  segment?: string;
+  customerSegment?: string;
 }
 
 interface DocumentAttachment {
@@ -56,11 +63,12 @@ interface DocumentAttachment {
 
 const SPECIAL_DAY_OPTIONS = [
   { value: "none", label: "None / Not Applicable" },
-  { value: "Marriage / Anniversary Day", label: "Marriage / Anniversary Day" },
-  { value: "Birthday", label: "Birthday" },
-  { value: "Company Foundation Day", label: "Company Foundation Day" },
-  { value: "House Warming / Opening", label: "House Warming / Opening" },
-  { value: "Other Special Day", label: "Other Special Day" },
+  { value: "Company Foundation Day", label: "🏢 Company Foundation Day (B2B)" },
+  { value: "Annual Contract Renewal", label: "📋 Annual Contract / AMC Renewal (B2B)" },
+  { value: "Birthday", label: "🎂 Birthday (B2C)" },
+  { value: "Marriage / Anniversary Day", label: "💍 Marriage / Anniversary Day (B2C)" },
+  { value: "House Warming / Opening", label: "🏡 House Warming / Office Opening" },
+  { value: "Other Special Day", label: "✨ Other Special Day" },
 ] as const;
 
 /**
@@ -188,11 +196,30 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   const isEditMode = Boolean(editCustomerId);
   const parsedAddress = useMemo(() => parseInitialAddress(initialValues?.address), [initialValues?.address]);
 
+  // Customer Segment: "B2C" (Individual / Retail) vs "B2B" (Business / Commercial)
+  const [customerSegment, setCustomerSegment] = useState<"B2C" | "B2B">(() => {
+    if (
+      initialValues?.customerSegment?.toUpperCase() === "B2B" ||
+      initialValues?.segment?.toUpperCase() === "B2B"
+    ) {
+      return "B2B";
+    }
+    if (initialValues?.name && /(?:pvt|ltd|llp|inc|corp|industries|solutions|enterprises|agency|technologies)/i.test(initialValues.name)) {
+      return "B2B";
+    }
+    return "B2C";
+  });
+
   // Form State
   const [formData, setFormData] = useState(() => ({
-    // Customer Profile
+    // Customer Profile & B2B / B2C Metadata
     customerName: initialValues?.name || "",
+    tradeName: "",
     contactPerson: initialValues?.name || "",
+    designation: "",
+    pan: "",
+    siteAddress: "",
+    differentSiteAddress: false,
     customerType: "",
     customerTypeId: "",
     customerCategory: "",
@@ -382,9 +409,22 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           }
         }
 
+        const isB2B =
+          c.customerSegment === "B2B" ||
+          Boolean(c.gstin || c.gstId) ||
+          Boolean(c.pan) ||
+          Boolean(c.designation) ||
+          /(?:business|commercial|dealer|distributor)/i.test(c.customerType || c.type || "");
+        setCustomerSegment(isB2B ? "B2B" : "B2C");
+
         setFormData({
           customerName: c.name || "",
+          tradeName: c.tradeName || "",
           contactPerson: c.contactPerson || c.contact || "",
+          designation: c.designation || "",
+          pan: c.pan || (c.gstin && c.gstin.length >= 12 ? c.gstin.substring(2, 12).toUpperCase() : ""),
+          siteAddress: c.siteAddress || "",
+          differentSiteAddress: Boolean(c.siteAddress && c.siteAddress.trim().length > 0),
           customerType: c.customerType || c.type || "",
           customerTypeId: c.customerTypeId || "",
           customerCategory: c.customerCategory || "",
@@ -444,6 +484,79 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     setFormData((prev) => ({ ...prev, [field]: value }));
   }, []);
 
+  // Segment Switcher: B2C <-> B2B
+  const handleSegmentChange = useCallback(
+    (segment: "B2C" | "B2B") => {
+      setCustomerSegment(segment);
+      if (segment === "B2B") {
+        setFormData((prev) => ({
+          ...prev,
+          customerTypeId: "",
+          customerType: "",
+          customerCategoryId: "",
+          customerCategory: "",
+          zoneId: "",
+          zone: "",
+          mapLink: "",
+          specialDay:
+            prev.specialDay === "none" || prev.specialDay === "Birthday"
+              ? "Company Foundation Day"
+              : prev.specialDay,
+        }));
+      } else {
+        const b2cType = apiCustomerTypes.find((t) =>
+          /(?:individual|retail|consumer)/i.test(t.name)
+        );
+        if (b2cType) {
+          setFormData((prev) => ({
+            ...prev,
+            customerTypeId: b2cType.id,
+            customerType: b2cType.name,
+            specialDay: prev.specialDay === "Company Foundation Day" ? "none" : prev.specialDay,
+          }));
+        }
+      }
+    },
+    [apiCustomerTypes]
+  );
+
+  // Handle GSTIN change with automatic PAN extraction and B2B auto-suggest
+  const handleGstChange = useCallback(
+    (val: string) => {
+      const cleanGst = val.toUpperCase().replace(/\s+/g, "");
+      setFormData((prev) => {
+        let derivedPan = prev.pan;
+        if (cleanGst.length >= 12) {
+          const extracted = cleanGst.substring(2, 12);
+          if (/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(extracted)) {
+            derivedPan = !derivedPan || derivedPan.length < 10 ? extracted : derivedPan;
+          }
+        }
+        return {
+          ...prev,
+          gstId: cleanGst,
+          pan: derivedPan,
+        };
+      });
+
+      if (cleanGst.length >= 3 && customerSegment === "B2C") {
+        setCustomerSegment("B2B");
+      }
+    },
+    [customerSegment]
+  );
+
+  // Live GSTIN & PAN format checks
+  const isGstValid = useMemo(() => {
+    if (!formData.gstId) return null;
+    return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(formData.gstId);
+  }, [formData.gstId]);
+
+  const isPanValid = useMemo(() => {
+    if (!formData.pan) return null;
+    return /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(formData.pan);
+  }, [formData.pan]);
+
   // Handlers for File Attachments
   const handlePhotoUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -494,7 +607,12 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
     const {
       customerName,
+      tradeName,
       contactPerson,
+      designation,
+      pan,
+      siteAddress,
+      differentSiteAddress,
       phone,
       whatsapp,
       email,
@@ -524,8 +642,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       mapLink,
     } = formData;
 
+    const isB2B = customerSegment === "B2B";
+
     if (!customerName.trim()) {
-      toast.error("Customer / Company Name is required.");
+      toast.error(isB2B ? "Company / Business Legal Name is required." : "Customer Full Name is required.");
+      return;
+    }
+    if (isB2B && !contactPerson.trim()) {
+      toast.error("Primary Contact Person is required for B2B accounts.");
       return;
     }
     if (!phone.trim()) {
@@ -590,8 +714,13 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         // Strictly typed payload according to OpenAPI PUT /api/customers/{id} schema
         const updatePayload: UpdateCustomerApiInput = {
           name: customerName.trim(),
-          phone: phone.trim(),
+          customerSegment,
+          tradeName: tradeName.trim() || undefined,
           contactPerson: contactPerson.trim() || customerName.trim(),
+          designation: designation.trim() || undefined,
+          pan: pan.trim() || (gstId.trim().length >= 12 ? gstId.trim().substring(2, 12).toUpperCase() : undefined),
+          siteAddress: differentSiteAddress ? siteAddress.trim() : undefined,
+          phone: phone.trim(),
           email: email.trim(),
           whatsapp: whatsapp.trim() || phone.trim(),
           gstin: gstId.trim(),
@@ -599,31 +728,36 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           specialDay: chosenSpecialDay,
           specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
           notes: notes.trim(),
-          customerTypeId: resolvedCustomerTypeId,
-          ...(isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
+          customerTypeId: !isB2B && isUuid(resolvedCustomerTypeId) ? resolvedCustomerTypeId : undefined,
+          ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
           ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
-          zoneId: resolvedZoneId,
-          mainArea: mainArea.trim(),
-          ...(isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+          zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
+          mainArea: !isB2B ? mainArea.trim() : undefined,
+          ...(!isB2B && isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
           houseNumber: houseNumber.trim(),
           buildingName: buildingName.trim(),
           landmark: landmark.trim(),
-          addressArea: (addressMainArea || mainArea).trim(),
+          addressArea: (addressMainArea || (!isB2B ? mainArea : "")).trim(),
           pincode: pincode.trim(),
           city: city.trim(),
-          mapLink: mapLink.trim(),
+          mapLink: !isB2B ? mapLink.trim() : undefined,
           address: consolidatedAddress,
           status: formData.status || "Active",
         };
 
         const updatedCustomer = await customerService.updateCustomerViaApi(editCustomerId, updatePayload, {
+          customerSegment,
+          tradeName: tradeName.trim() || undefined,
+          designation: designation.trim() || undefined,
+          pan: pan.trim() || undefined,
+          siteAddress: differentSiteAddress ? siteAddress.trim() : undefined,
           profileImage: photoPreview || undefined,
           documents: documents.length > 0 ? documents : undefined,
-          customerType: customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name,
-          customerCategory: customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name,
+          customerType: !isB2B ? (customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name) : undefined,
+          customerCategory: !isB2B ? (customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name) : undefined,
           customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
-          referenceSource: referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name,
-          zone: zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name,
+          referenceSource: !isB2B ? (referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name) : undefined,
+          zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
         });
 
         toast.success(`Customer profile "${updatedCustomer.name}" updated successfully!`);
@@ -634,8 +768,13 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       // Strictly typed payload according to OpenAPI POST /api/customers schema
       const payload: CreateCustomerApiInput = {
         name: customerName.trim(),
-        phone: phone.trim(),
+        customerSegment,
+        tradeName: tradeName.trim() || undefined,
         contactPerson: contactPerson.trim() || customerName.trim(),
+        designation: designation.trim() || undefined,
+        pan: pan.trim() || (gstId.trim().length >= 12 ? gstId.trim().substring(2, 12).toUpperCase() : undefined),
+        siteAddress: differentSiteAddress ? siteAddress.trim() : undefined,
+        phone: phone.trim(),
         email: email.trim(),
         whatsapp: whatsapp.trim() || phone.trim(),
         gstin: gstId.trim(),
@@ -643,33 +782,38 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         specialDay: chosenSpecialDay,
         specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
         notes: notes.trim(),
-        customerTypeId: resolvedCustomerTypeId,
-        ...(isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
+        customerTypeId: !isB2B && isUuid(resolvedCustomerTypeId) ? resolvedCustomerTypeId : undefined,
+        ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
         ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
-        zoneId: resolvedZoneId,
-        mainArea: mainArea.trim(),
-        ...(isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+        zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
+        mainArea: !isB2B ? mainArea.trim() : undefined,
+        ...(!isB2B && isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
         houseNumber: houseNumber.trim(),
         buildingName: buildingName.trim(),
         landmark: landmark.trim(),
-        addressArea: (addressMainArea || mainArea).trim(),
+        addressArea: (addressMainArea || (!isB2B ? mainArea : "")).trim(),
         pincode: pincode.trim(),
         city: city.trim(),
-        mapLink: mapLink.trim(),
+        mapLink: !isB2B ? mapLink.trim() : undefined,
         address: consolidatedAddress,
         status: "Active",
         ...(initialValues?.leadId && isUuid(initialValues.leadId) ? { sourceLeadId: initialValues.leadId } : {}),
       };
 
       const createdCustomer = await customerService.createCustomer(payload, {
+        customerSegment,
+        tradeName: tradeName.trim() || undefined,
+        designation: designation.trim() || undefined,
+        pan: pan.trim() || undefined,
+        siteAddress: differentSiteAddress ? siteAddress.trim() : undefined,
         profileImage: photoPreview || undefined,
         documents: documents.length > 0 ? documents : undefined,
         totalSpent: initialValues?.value ? parseFloat(initialValues.value) || 0 : 0,
-        customerType: customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name,
-        customerCategory: customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name,
+        customerType: !isB2B ? (customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name) : undefined,
+        customerCategory: !isB2B ? (customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name) : undefined,
         customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
-        referenceSource: referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name,
-        zone: zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name,
+        referenceSource: !isB2B ? (referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name) : undefined,
+        zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
       });
 
       toast.success(`Customer profile "${createdCustomer.name}" created successfully!`);
@@ -707,98 +851,206 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     >
       <div className="space-y-5 pb-28">
         <form onSubmit={handleSubmit} className="space-y-5">
+          {/* 0. Customer Segment Selector: B2C vs B2B */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-border/80 bg-card shadow-sm">
+            <div className="space-y-0.5">
+              <div className="text-sm font-bold text-foreground flex items-center gap-2">
+                {customerSegment === "B2B" ? (
+                  <Building2 className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <User className="h-4 w-4 text-primary" />
+                )}
+                <span>Account Classification & Segment</span>
+                <span
+                  className={cn(
+                    "text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border",
+                    customerSegment === "B2B"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                      : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                  )}
+                >
+                  {customerSegment === "B2B" ? "B2B Commercial Account" : "B2C Individual Account"}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {customerSegment === "B2B"
+                  ? "Configured for Corporate entities, GST tax compliance, Dealerships, and multi-contact structures."
+                  : "Configured for Residential consumers, Walk-in retail clients, Family, and personal servicing."}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-lg border border-border/60 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSegmentChange("B2C")}
+                className={cn(
+                  "flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer",
+                  customerSegment === "B2C"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                )}
+              >
+                <User className="h-3.5 w-3.5" />
+                <span>B2C (Individual)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSegmentChange("B2B")}
+                className={cn(
+                  "flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer",
+                  customerSegment === "B2B"
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                )}
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                <span>B2B (Business / Commercial)</span>
+              </button>
+            </div>
+          </div>
+
           {/* 1. Customer Profile Card */}
-          <SectionCard icon={User} title="1. Customer Profile & Identity" accentClass="bg-primary/5 text-primary">
+          <SectionCard
+            icon={customerSegment === "B2B" ? Building2 : User}
+            title={customerSegment === "B2B" ? "1. Enterprise Identity & Commercial Profile" : "1. Customer Profile & Identity"}
+            accentClass={customerSegment === "B2B" ? "bg-emerald-500/5 text-emerald-700" : "bg-primary/5 text-primary"}
+          >
             <div className="space-y-4">
-              {/* Row 1: Customer / Company Name & Contact Person (2-column grid) */}
+              {/* Row 1: Legal Name & Trade / Alternative Name */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    Customer / Company Name <span className="text-destructive font-bold">*</span>
+                    {customerSegment === "B2B" ? "Company / Business Legal Name" : "Customer Full Name"}{" "}
+                    <span className="text-destructive font-bold">*</span>
                   </Label>
                   <Input
-                    placeholder="Enter company name or individual full name"
+                    placeholder={
+                      customerSegment === "B2B"
+                        ? "e.g. Acme Industrial Technologies Pvt Ltd"
+                        : "e.g. Rajesh Sharma"
+                    }
                     value={formData.customerName}
                     onChange={(e) => updateField("customerName", e.target.value)}
-                    className="h-10 text-sm bg-background"
+                    className="h-10 text-sm bg-background font-medium"
                     required
                   />
                 </div>
 
                 <div>
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    Contact Person
+                    {customerSegment === "B2B" ? "Trade Name / Brand (Optional)" : "Alternative / Reference Contact"}
                   </Label>
                   <Input
-                    placeholder="Full name of primary contact person"
-                    value={formData.contactPerson}
-                    onChange={(e) => updateField("contactPerson", e.target.value)}
+                    placeholder={
+                      customerSegment === "B2B"
+                        ? "e.g. Acme Tech (as known in market)"
+                        : "Spouse or secondary contact name"
+                    }
+                    value={customerSegment === "B2B" ? formData.tradeName : formData.contactPerson}
+                    onChange={(e) =>
+                      customerSegment === "B2B"
+                        ? updateField("tradeName", e.target.value)
+                        : updateField("contactPerson", e.target.value)
+                    }
                     className="h-10 text-sm bg-background"
                   />
                 </div>
               </div>
 
-              {/* Row 2: Customer Type & Customer Category (from Masters) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                    Customer Type <span className="text-destructive font-bold">*</span>
-                  </Label>
-                  <Select
-                    value={formData.customerTypeId || (apiCustomerTypes.find((t) => t.name === formData.customerType)?.id || "")}
-                    onValueChange={(val) => {
-                      const match = apiCustomerTypes.find((t) => t.id === val);
-                      setFormData((prev) => ({
-                        ...prev,
-                        customerTypeId: val,
-                        customerType: match ? match.name : prev.customerType,
-                      }));
-                    }}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Customer Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {apiCustomerTypes.map((type) => (
-                        <SelectItem key={type.id} value={type.id}>
-                          {type.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+              {/* Row 2: Contact Person & Designation (Dedicated for B2B) */}
+              {customerSegment === "B2B" && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-3.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5">
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      <Briefcase className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>Primary Contact Person</span> <span className="text-destructive font-bold">*</span>
+                    </Label>
+                    <Input
+                      placeholder="Authorized contact person (e.g. Mr. Anil Verma)"
+                      value={formData.contactPerson}
+                      onChange={(e) => updateField("contactPerson", e.target.value)}
+                      className="h-10 text-sm bg-background"
+                      required={customerSegment === "B2B"}
+                    />
+                  </div>
 
-                <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
-                    <Tag className="h-3.5 w-3.5 text-primary" />
-                    <span>Customer Category</span>
-                  </Label>
-                  <Select
-                    value={formData.customerCategoryId || (apiCustomerCategories.find((c) => c.name === formData.customerCategory)?.id || "")}
-                    onValueChange={(val) => {
-                      const match = apiCustomerCategories.find((c) => c.id === val);
-                      setFormData((prev) => ({
-                        ...prev,
-                        customerCategoryId: val,
-                        customerCategory: match ? match.name : prev.customerCategory,
-                      }));
-                    }}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {apiCustomerCategories.map((cat) => (
-                        <SelectItem key={cat.id} value={cat.id}>
-                          {cat.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      <span>Designation / Role</span>
+                    </Label>
+                    <Input
+                      placeholder="e.g. Purchase Head, Managing Director, Plant Incharge"
+                      value={formData.designation}
+                      onChange={(e) => updateField("designation", e.target.value)}
+                      className="h-10 text-sm bg-background"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Row 3: Customer Tag (from Masters) & Phone Number */}
+              {/* Row 3: Customer Type & Customer Category (B2C only) */}
+              {customerSegment === "B2C" && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Customer Type <span className="text-destructive font-bold">*</span>
+                    </Label>
+                    <Select
+                      value={formData.customerTypeId || (apiCustomerTypes.find((t) => t.name === formData.customerType)?.id || "")}
+                      onValueChange={(val) => {
+                        const match = apiCustomerTypes.find((t) => t.id === val);
+                        setFormData((prev) => ({
+                          ...prev,
+                          customerTypeId: val,
+                          customerType: match ? match.name : prev.customerType,
+                        }));
+                      }}
+                    >
+                      <SelectTrigger className="h-10 text-sm bg-background">
+                        <SelectValue placeholder="Select Customer Type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {apiCustomerTypes.map((type) => (
+                          <SelectItem key={type.id} value={type.id}>
+                            {type.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
+                      <Tag className="h-3.5 w-3.5 text-primary" />
+                      <span>Customer Category</span>
+                    </Label>
+                    <Select
+                      value={formData.customerCategoryId || (apiCustomerCategories.find((c) => c.name === formData.customerCategory)?.id || "")}
+                      onValueChange={(val) => {
+                        const match = apiCustomerCategories.find((c) => c.id === val);
+                        setFormData((prev) => ({
+                          ...prev,
+                          customerCategoryId: val,
+                          customerCategory: match ? match.name : prev.customerCategory,
+                        }));
+                      }}
+                    >
+                      <SelectTrigger className="h-10 text-sm bg-background">
+                        <SelectValue placeholder="Select Category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {apiCustomerCategories.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.id}>
+                            {cat.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+
+              {/* Row 4: Customer Tag & Phone Number */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
@@ -853,7 +1105,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     </div>
                   </div>
                   <Input
-                    placeholder="Primary phone number (10-digit)"
+                    placeholder="Primary contact number (10-digit)"
                     value={formData.phone}
                     onChange={(e) => {
                       const phone = e.target.value;
@@ -865,7 +1117,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </div>
               </div>
 
-              {/* Row 4: WhatsApp Number & Email ID (2-column grid) */}
+              {/* Row 5: WhatsApp Number & Email ID */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
@@ -885,263 +1137,232 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
                 <div>
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    Email ID
+                    {customerSegment === "B2B" ? "Official Business Email ID" : "Personal Email ID"}
                   </Label>
                   <Input
                     type="email"
-                    placeholder="email@example.com"
+                    placeholder={
+                      customerSegment === "B2B"
+                        ? "purchase@company.com or accounts@company.com"
+                        : "email@example.com"
+                    }
                     value={formData.email}
                     onChange={(e) => updateField("email", e.target.value)}
                     className="h-10 text-sm bg-background"
                   />
                 </div>
               </div>
+            </div>
+          </SectionCard>
 
-              {/* Row 5: GST ID (GSTIN) & Status (Status visible in Edit Mode only) */}
+          {/* 2. Tax Identification & Statutory Compliance (GST & PAN) */}
+          <SectionCard
+            icon={CreditCard}
+            title="2. Tax Identification & Statutory Compliance"
+            accentClass="bg-blue-500/5 text-blue-700"
+          >
+            <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    GST ID (GSTIN)
-                  </Label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
+                      <span>GST ID (GSTIN)</span>
+                      {customerSegment === "B2B" && (
+                        <span className="text-[11px] text-muted-foreground font-normal">
+                          (Required / Recommended for B2B)
+                        </span>
+                      )}
+                    </Label>
+                    {isGstValid === true && (
+                      <span className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
+                        <Check className="h-3 w-3" /> Valid 15-char GSTIN
+                      </span>
+                    )}
+                    {isGstValid === false && (
+                      <span className="text-[10px] text-amber-600">
+                        15 alphanumeric chars
+                      </span>
+                    )}
+                  </div>
                   <Input
                     placeholder="15-character GSTIN (e.g. 29ABCDE1234F1Z5)"
                     maxLength={15}
                     value={formData.gstId}
-                    onChange={(e) => updateField("gstId", e.target.value.toUpperCase())}
-                    className="h-10 text-sm bg-background uppercase font-mono"
+                    onChange={(e) => handleGstChange(e.target.value)}
+                    className="h-10 text-sm bg-background uppercase font-mono tracking-wider"
                   />
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Characters 3 to 12 automatically synchronize with the Business PAN below.
+                  </p>
                 </div>
 
-                {isEditMode && (
-                  <div>
-                    <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                      Account Status
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                      <span>Business PAN Number</span>
                     </Label>
-                    <Select
-                      value={formData.status}
-                      onValueChange={(val) => updateField("status", val)}
-                    >
-                      <SelectTrigger className="h-10 text-sm bg-background">
-                        <SelectValue placeholder="Select Status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Active">Active</SelectItem>
-                        <SelectItem value="Inactive">Inactive</SelectItem>
-                        <SelectItem value="VIP">VIP</SelectItem>
-                        <SelectItem value="Blocked">Blocked</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    {isPanValid === true && (
+                      <span className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
+                        <Check className="h-3 w-3" /> Valid PAN format
+                      </span>
+                    )}
+                    {isPanValid === false && (
+                      <span className="text-[10px] text-amber-600">
+                        10 chars (e.g. ABCDE1234F)
+                      </span>
+                    )}
                   </div>
-                )}
+                  <Input
+                    placeholder="10-character PAN (e.g. ABCDE1234F)"
+                    maxLength={10}
+                    value={formData.pan}
+                    onChange={(e) => updateField("pan", e.target.value.toUpperCase().replace(/\s+/g, ""))}
+                    className="h-10 text-sm bg-background uppercase font-mono tracking-wider"
+                  />
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Used for TDS compliance, ledger mapping, and enterprise tax invoices.
+                  </p>
+                </div>
               </div>
 
-              {/* Row 6: Date of Birth & Special Day Dropdown */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-primary" />
-                    <span>Date of Birth</span>
+              {isEditMode && (
+                <div className="pt-2 border-t border-border/60">
+                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                    Account Status
                   </Label>
-                  <Input
-                    type="date"
-                    value={formData.dob}
-                    onChange={(e) => updateField("dob", e.target.value)}
-                    className="h-10 text-sm bg-background"
-                  />
+                  <Select
+                    value={formData.status}
+                    onValueChange={(val) => updateField("status", val)}
+                  >
+                    <SelectTrigger className="h-10 text-sm bg-background max-w-xs">
+                      <SelectValue placeholder="Select Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Active">Active</SelectItem>
+                      <SelectItem value="Inactive">Inactive</SelectItem>
+                      <SelectItem value="VIP">VIP</SelectItem>
+                      <SelectItem value="Blocked">Blocked</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* 3. Operational Details Card (B2C only) */}
+          {customerSegment === "B2C" && (
+            <SectionCard
+              icon={Settings}
+              title="3. Operational & Territory Allocation"
+              accentClass="bg-purple-500/5 text-purple-700"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                    Select Zone <span className="text-destructive font-bold">*</span>
+                  </Label>
+                  <Select
+                    value={formData.zoneId || (zoneOptionsList.find((z) => z.name === formData.zone)?.id || formData.zone)}
+                    onValueChange={(val) => {
+                      const match = zoneOptionsList.find((z) => z.id === val || z.name === val);
+                      const newZoneId = match ? match.id : val;
+                      const newZoneName = match ? match.name : val;
+                      const loc = apiLocations.find(
+                        (l) => l.id === newZoneId || l.name.toLowerCase() === newZoneName.toLowerCase()
+                      );
+                      const rawAreas = loc?.mainAreas ?? (loc?.meta as Record<string, unknown> | undefined)?.mainAreas;
+                      const areas = Array.isArray(rawAreas)
+                        ? rawAreas.map((item: unknown) => String(item).trim()).filter(Boolean)
+                        : [];
+                      const defaultArea = areas.length > 0 ? areas[0] : "";
+
+                      setFormData((prev) => ({
+                        ...prev,
+                        zoneId: newZoneId,
+                        zone: newZoneName,
+                        mainArea: defaultArea,
+                        addressMainArea: defaultArea || prev.addressMainArea,
+                      }));
+                    }}
+                  >
+                    <SelectTrigger className="h-10 text-sm bg-background">
+                      <SelectValue placeholder="Select Zone" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {zoneOptionsList.map((z) => (
+                        <SelectItem key={z.id} value={z.id}>
+                          {z.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div>
-                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                    <span>Special Day</span>
+                  <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                    Main Area <span className="text-destructive font-bold">*</span>
                   </Label>
                   <Select
-                    value={formData.specialDay}
-                    onValueChange={(val) => updateField("specialDay", val)}
+                    value={formData.mainArea}
+                    onValueChange={(val) => {
+                      updateField("mainArea", val);
+                      updateField("addressMainArea", val);
+                    }}
+                    disabled={mainAreaOptions.length === 0}
                   >
                     <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Special Day" />
+                      <SelectValue
+                        placeholder={
+                          mainAreaOptions.length === 0 ? "No areas in this zone" : "Select Area"
+                        }
+                      />
                     </SelectTrigger>
                     <SelectContent>
-                      {SPECIAL_DAY_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
+                      {mainAreaOptions.map((area) => (
+                        <SelectItem key={area} value={area}>
+                          {area}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                    Reference Source
+                  </Label>
+                  <Select
+                    value={formData.customerSourceId || (apiLeadSources.find((s) => s.name === formData.referenceSource)?.id || "")}
+                    onValueChange={(val) => {
+                      const match = apiLeadSources.find((s) => s.id === val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        customerSourceId: val,
+                        referenceSource: match ? match.name : prev.referenceSource,
+                      }));
+                    }}
+                  >
+                    <SelectTrigger className="h-10 text-sm bg-background">
+                      <SelectValue placeholder="Select Source" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {apiLeadSources.map((source) => (
+                        <SelectItem key={source.id} value={source.id}>
+                          {source.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+            </SectionCard>
+          )}
 
-              {/* Dynamic Row: Special Day Date & Custom Occasion Name */}
-              {formData.specialDay !== "none" && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-3.5 rounded-lg border border-primary/20 bg-primary/5">
-                  {formData.specialDay === "Other Special Day" ? (
-                    <div>
-                      <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                        Special Occasion Name
-                      </Label>
-                      <Input
-                        placeholder="e.g. Inauguration Day, Founders Day"
-                        value={formData.customSpecialDayName}
-                        onChange={(e) => updateField("customSpecialDayName", e.target.value)}
-                        className="h-10 text-sm bg-background"
-                      />
-                    </div>
-                  ) : (
-                    <div>
-                      <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                        Selected Occasion
-                      </Label>
-                      <Input
-                        value={formData.specialDay}
-                        disabled
-                        className="h-10 text-sm bg-background/60 font-medium"
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                      Enter {formData.specialDay === "Other Special Day" ? "Occasion" : formData.specialDay} Date
-                    </Label>
-                    <Input
-                      type="date"
-                      value={formData.specialDate}
-                      onChange={(e) => updateField("specialDate", e.target.value)}
-                      className="h-10 text-sm bg-background"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Additional Note */}
-              <div>
-                <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                  Additional Note
-                </Label>
-                <Textarea
-                  placeholder="Add special instructions, client background info, or internal notes..."
-                  value={formData.notes}
-                  onChange={(e) => updateField("notes", e.target.value)}
-                  className="min-h-[80px] text-sm bg-background resize-y"
-                  rows={3}
-                />
-              </div>
-            </div>
-          </SectionCard>
-
-          {/* 2. Operational Details Card */}
-          <SectionCard
-            icon={Settings}
-            title="2. Operational & Territory Allocation"
-            accentClass="bg-purple-500/5 text-purple-700"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                  Select Zone <span className="text-destructive font-bold">*</span>
-                </Label>
-                <Select
-                  value={formData.zoneId || (zoneOptionsList.find((z) => z.name === formData.zone)?.id || formData.zone)}
-                  onValueChange={(val) => {
-                    const match = zoneOptionsList.find((z) => z.id === val || z.name === val);
-                    const newZoneId = match ? match.id : val;
-                    const newZoneName = match ? match.name : val;
-                    const loc = apiLocations.find(
-                      (l) => l.id === newZoneId || l.name.toLowerCase() === newZoneName.toLowerCase()
-                    );
-                    const rawAreas = loc?.mainAreas ?? (loc?.meta as Record<string, unknown> | undefined)?.mainAreas;
-                    const areas = Array.isArray(rawAreas)
-                      ? rawAreas.map((item: unknown) => String(item).trim()).filter(Boolean)
-                      : [];
-                    const defaultArea = areas.length > 0 ? areas[0] : "";
-
-                    setFormData((prev) => ({
-                      ...prev,
-                      zoneId: newZoneId,
-                      zone: newZoneName,
-                      mainArea: defaultArea,
-                      addressMainArea: defaultArea || prev.addressMainArea,
-                    }));
-                  }}
-                >
-                  <SelectTrigger className="h-10 text-sm bg-background">
-                    <SelectValue placeholder="Select Zone" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {zoneOptionsList.map((z) => (
-                      <SelectItem key={z.id} value={z.id}>
-                        {z.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                  Main Area <span className="text-destructive font-bold">*</span>
-                </Label>
-                <Select
-                  value={formData.mainArea}
-                  onValueChange={(val) => {
-                    updateField("mainArea", val);
-                    updateField("addressMainArea", val);
-                  }}
-                  disabled={mainAreaOptions.length === 0}
-                >
-                  <SelectTrigger className="h-10 text-sm bg-background">
-                    <SelectValue
-                      placeholder={
-                        mainAreaOptions.length === 0 ? "No areas in this zone" : "Select Area"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {mainAreaOptions.map((area) => (
-                      <SelectItem key={area} value={area}>
-                        {area}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                  Reference Source
-                </Label>
-                <Select
-                  value={formData.customerSourceId || (apiLeadSources.find((s) => s.name === formData.referenceSource)?.id || "")}
-                  onValueChange={(val) => {
-                    const match = apiLeadSources.find((s) => s.id === val);
-                    setFormData((prev) => ({
-                      ...prev,
-                      customerSourceId: val,
-                      referenceSource: match ? match.name : prev.referenceSource,
-                    }));
-                  }}
-                >
-                  <SelectTrigger className="h-10 text-sm bg-background">
-                    <SelectValue placeholder="Select Source" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {apiLeadSources.map((source) => (
-                      <SelectItem key={source.id} value={source.id}>
-                        {source.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </SectionCard>
-
-          {/* 3. Address Card */}
+          {/* 4. Address Card */}
           <SectionCard
             icon={MapPin}
-            title="3. Installation & Billing Address"
+            title={customerSegment === "B2B" ? "3. Registered Office & Billing Address" : "4. Installation & Residential Address"}
             accentClass="bg-emerald-500/5 text-emerald-700"
           >
             <div className="space-y-4">
@@ -1149,10 +1370,10 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    Room / Flat / House Number
+                    {customerSegment === "B2B" ? "Door / Unit / Suite Number" : "Room / Flat / House Number"}
                   </Label>
                   <Input
-                    placeholder="e.g. F-No 101, H-No 4-2-98"
+                    placeholder={customerSegment === "B2B" ? "e.g. Unit 402, Block B" : "e.g. F-No 101, H-No 4-2-98"}
                     value={formData.houseNumber}
                     onChange={(e) => updateField("houseNumber", e.target.value)}
                     className="h-10 text-sm bg-background"
@@ -1161,10 +1382,10 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
                 <div>
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                    Building / Apartment / Plot
+                    {customerSegment === "B2B" ? "Building / Tech Park / Industrial Estate" : "Building / Apartment / Plot"}
                   </Label>
                   <Input
-                    placeholder="e.g. Sai Shakti Towers, Plot 24"
+                    placeholder={customerSegment === "B2B" ? "e.g. Cyber City Tech Zone, Plot 14" : "e.g. Sai Shakti Towers, Plot 24"}
                     value={formData.buildingName}
                     onChange={(e) => updateField("buildingName", e.target.value)}
                     className="h-10 text-sm bg-background"
@@ -1179,7 +1400,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     Landmark / Nearby Area
                   </Label>
                   <Input
-                    placeholder="e.g. Near Hanuman Temple"
+                    placeholder="e.g. Near Toll Gate or Metro Station"
                     value={formData.landmark}
                     onChange={(e) => updateField("landmark", e.target.value)}
                     className="h-10 text-sm bg-background"
@@ -1228,26 +1449,207 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 </div>
               </div>
 
-              {/* Google Map Link */}
+              {/* Google Map Link (B2C only) */}
+              {customerSegment === "B2C" && (
+                <div>
+                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                    Google Map Link
+                  </Label>
+                  <Input
+                    placeholder="https://maps.google.com/?q=..."
+                    value={formData.mapLink}
+                    onChange={(e) => updateField("mapLink", e.target.value)}
+                    className="h-10 text-sm bg-background"
+                  />
+                </div>
+              )}
+
+              {/* For B2B: Separate Installation Site / Warehouse Address Option */}
+              {customerSegment === "B2B" && (
+                <div className="pt-3 border-t border-border/60 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="differentSiteAddress"
+                      checked={formData.differentSiteAddress}
+                      onCheckedChange={(checked) => updateField("differentSiteAddress", Boolean(checked))}
+                    />
+                    <Label
+                      htmlFor="differentSiteAddress"
+                      className="text-xs font-semibold text-foreground cursor-pointer select-none"
+                    >
+                      Installation Site / Plant / Warehouse address is different from Billing Address
+                    </Label>
+                  </div>
+
+                  {formData.differentSiteAddress && (
+                    <div className="p-3.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 space-y-2">
+                      <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>Site / Factory / Delivery Location Address</span>
+                      </Label>
+                      <Textarea
+                        placeholder="Enter physical plant gate, warehouse unit, site supervisor contact, or machine delivery location..."
+                        value={formData.siteAddress}
+                        onChange={(e) => updateField("siteAddress", e.target.value)}
+                        className="min-h-[70px] text-sm bg-background resize-y"
+                        rows={2}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* 5. Occasions, Milestones & Additional Notes */}
+          <SectionCard
+            icon={Calendar}
+            title={customerSegment === "B2B" ? "4. Occasions, Milestones & Additional Notes" : "5. Occasions, Milestones & Additional Notes"}
+            accentClass="bg-amber-500/5 text-amber-700"
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {customerSegment === "B2C" ? (
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-primary" />
+                      <span>Date of Birth</span>
+                    </Label>
+                    <Input
+                      type="date"
+                      value={formData.dob}
+                      onChange={(e) => updateField("dob", e.target.value)}
+                      className="h-10 text-sm bg-background"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
+                      <Building2 className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>Key Business Milestone / Occasion</span>
+                    </Label>
+                    <Select
+                      value={formData.specialDay}
+                      onValueChange={(val) => updateField("specialDay", val)}
+                    >
+                      <SelectTrigger className="h-10 text-sm bg-background">
+                        <SelectValue placeholder="Select Milestone" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SPECIAL_DAY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {customerSegment === "B2C" ? (
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5 mb-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Special Day / Occasion</span>
+                    </Label>
+                    <Select
+                      value={formData.specialDay}
+                      onValueChange={(val) => updateField("specialDay", val)}
+                    >
+                      <SelectTrigger className="h-10 text-sm bg-background">
+                        <SelectValue placeholder="Select Special Day" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SPECIAL_DAY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      <span>Date of {formData.specialDay === "none" ? "Occasion" : formData.specialDay}</span>
+                    </Label>
+                    <Input
+                      type="date"
+                      value={formData.specialDate}
+                      onChange={(e) => updateField("specialDate", e.target.value)}
+                      className="h-10 text-sm bg-background"
+                      disabled={formData.specialDay === "none"}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {customerSegment === "B2C" && formData.specialDay !== "none" && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-3.5 rounded-lg border border-primary/20 bg-primary/5">
+                  {formData.specialDay === "Other Special Day" ? (
+                    <div>
+                      <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                        Special Occasion Name
+                      </Label>
+                      <Input
+                        placeholder="e.g. Inauguration Day, Founders Day"
+                        value={formData.customSpecialDayName}
+                        onChange={(e) => updateField("customSpecialDayName", e.target.value)}
+                        className="h-10 text-sm bg-background"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                        Selected Occasion
+                      </Label>
+                      <Input
+                        value={formData.specialDay}
+                        disabled
+                        className="h-10 text-sm bg-background/60 font-medium"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Enter {formData.specialDay === "Other Special Day" ? "Occasion" : formData.specialDay} Date
+                    </Label>
+                    <Input
+                      type="date"
+                      value={formData.specialDate}
+                      onChange={(e) => updateField("specialDate", e.target.value)}
+                      className="h-10 text-sm bg-background"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Additional Notes */}
               <div>
                 <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                  Google Map Link
+                  {customerSegment === "B2B" ? "Enterprise Terms & Client Notes" : "Additional Servicing Notes"}
                 </Label>
-                <Input
-                  placeholder="https://maps.google.com/?q=..."
-                  value={formData.mapLink}
-                  onChange={(e) => updateField("mapLink", e.target.value)}
-                  className="h-10 text-sm bg-background"
+                <Textarea
+                  placeholder={
+                    customerSegment === "B2B"
+                      ? "Add payment terms (e.g. Net 30), PO reference, designated factory hours, or special commercial instructions..."
+                      : "Add servicing instructions, gate pass requirements, preferred calling hours, or client notes..."
+                  }
+                  value={formData.notes}
+                  onChange={(e) => updateField("notes", e.target.value)}
+                  className="min-h-[80px] text-sm bg-background resize-y"
+                  rows={3}
                 />
               </div>
             </div>
           </SectionCard>
 
-          {/* 4. Optional Attachments & Photos Card */}
+          {/* 6. Optional Attachments & Documents */}
           <SectionCard
             icon={UploadCloud}
-            title="4. Optional Attachments & Documents"
-            accentClass="bg-amber-500/5 text-amber-700"
+            title={customerSegment === "B2B" ? "5. Optional Attachments & Documents" : "6. Optional Attachments & Documents"}
+            accentClass="bg-zinc-500/5 text-zinc-700"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>

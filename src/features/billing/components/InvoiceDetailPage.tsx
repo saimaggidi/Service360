@@ -1,13 +1,34 @@
 import { Link, useLoaderData, useParams } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
-import { ArrowLeft, Printer, Loader2, Share2, Pencil } from "lucide-react";
+import {
+  ArrowLeft,
+  Printer,
+  Loader2,
+  Share2,
+  Pencil,
+  RotateCcw,
+  Receipt,
+  PackageX,
+  IndianRupee,
+  RefreshCw,
+  Wrench,
+  Coins,
+  CheckCircle2,
+  AlertCircle,
+  Calendar,
+} from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { formatDisplayDate } from "@/lib/date-utils";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useCompanyBranding } from "@/features/settings";
 import { salesService } from "@/features/sales/services/sales.service";
-import type { SalesOrderDetailDto } from "@/types/sales.types";
+import type { SalesOrderDetailDto, SalesReturnDto } from "@/types/sales.types";
 import { SalesInvoiceDocumentCard } from "./SalesInvoiceDocumentCard";
 
 const toneMap: Record<string, StatusTone> = {
@@ -19,6 +40,67 @@ const toneMap: Record<string, StatusTone> = {
   Cancelled: "destructive",
 };
 
+const resolutionStyleMap: Record<
+  string,
+  { label: string; badgeClass: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  Refund: {
+    label: "Refund",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800",
+    icon: IndianRupee,
+  },
+  Replacement: {
+    label: "Replacement",
+    badgeClass: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800",
+    icon: RefreshCw,
+  },
+  Repair: {
+    label: "Repair",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800",
+    icon: Wrench,
+  },
+  "Store Credit": {
+    label: "Store Credit",
+    badgeClass: "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800",
+    icon: Coins,
+  },
+};
+
+function getConditionBadge(cond: string) {
+  switch (cond?.toLowerCase()) {
+    case "brand new":
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300">
+          Brand New
+        </span>
+      );
+    case "good condition":
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300">
+          Good Condition
+        </span>
+      );
+    case "defective":
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300">
+          Defective
+        </span>
+      );
+    case "damaged":
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300">
+          Damaged
+        </span>
+      );
+    default:
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-muted border">
+          {cond || "Standard"}
+        </span>
+      );
+  }
+}
+
 export function InvoiceDetailPage() {
   const loaderData = useLoaderData({ strict: false }) as { invoiceId?: string } | undefined;
   const params = useParams({ strict: false }) as { id?: string } | undefined;
@@ -27,6 +109,16 @@ export function InvoiceDetailPage() {
 
   const [order, setOrder] = useState<SalesOrderDetailDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<string>("invoice");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("tab") === "returns") {
+        setActiveTab("returns");
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -54,8 +146,44 @@ export function InvoiceDetailPage() {
     };
   }, [invoiceId]);
 
+  const returns: SalesReturnDto[] = useMemo(() => order?.returns ?? [], [order?.returns]);
+  const hasReturns = returns.length > 0;
+
+  const totalReturnedItems = useMemo(() => {
+    return returns.reduce((acc: number, ret: SalesReturnDto) => {
+      const batchQty = ret.items?.reduce((iAcc: number, item) => iAcc + Number(item.quantity || 0), 0) ?? 0;
+      return acc + batchQty;
+    }, 0);
+  }, [returns]);
+
+  const totalReturnedAmount = useMemo(() => {
+    return returns.reduce((acc: number, ret: SalesReturnDto) => acc + Number(ret.totalReturnAmount || 0), 0);
+  }, [returns]);
+
+  const restockedCount = useMemo(() => {
+    return returns.reduce((acc: number, ret: SalesReturnDto) => {
+      const restocked = ret.items?.filter((it) => it.inventoryRestocked)?.length ?? 0;
+      return acc + restocked;
+    }, 0);
+  }, [returns]);
+
+  const hasRemainingReturnable = useMemo(() => {
+    if (!order?.items) return false;
+    return order.items.some((it) => {
+      const returned = it.returnedQuantity ?? 0;
+      return it.quantity > returned;
+    });
+  }, [order?.items]);
+
   const handlePrint = () => {
-    window.print();
+    if (activeTab !== "invoice") {
+      setActiveTab("invoice");
+      setTimeout(() => {
+        window.print();
+      }, 150);
+    } else {
+      window.print();
+    }
   };
 
   const handleShare = async () => {
@@ -123,12 +251,17 @@ export function InvoiceDetailPage() {
           footer,
           aside,
           .no-print,
+          [data-slot="tabs-list"],
+          [role="tablist"],
           [data-sidebar],
           [data-slot="sidebar"],
           [data-sidebar-inset] > header,
           [role="region"][aria-label*="Notifications"],
           .sonner-toaster {
             display: none !important;
+          }
+          [data-state="inactive"] {
+            display: block !important;
           }
           [data-sidebar-provider],
           [data-sidebar-inset],
@@ -218,28 +351,339 @@ export function InvoiceDetailPage() {
               Print / PDF
             </Button>
 
-            <Button
-              variant="default"
-              size="sm"
-              asChild
-              className="gap-1.5 cursor-pointer text-xs font-semibold"
-            >
-              <Link
-                to="/billing/new"
-                search={{
-                  id: order.id,
-                  editId: order.id,
-                }}
+            {order.status === "Completed" ? (
+              <Button
+                variant="default"
+                size="sm"
+                asChild
+                className="gap-1.5 cursor-pointer text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
               >
-                <Pencil className="h-4 w-4" />
-                Edit Invoice
-              </Link>
-            </Button>
+                <Link
+                  to="/billing/$id/return"
+                  params={{ id: order.code || order.id }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Return Products
+                </Link>
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                size="sm"
+                asChild
+                className="gap-1.5 cursor-pointer text-xs font-semibold"
+              >
+                <Link
+                  to="/billing/new"
+                  search={{
+                    id: order.id,
+                    editId: order.id,
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Invoice
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Invoice Printable Document Card */}
-        <SalesInvoiceDocumentCard order={order} branding={branding} />
+        {/* Tabbed Layout when Product Return History exists */}
+        {hasReturns ? (
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 no-print">
+              <TabsList className="grid grid-cols-2 w-full sm:w-auto sm:min-w-[360px] h-10 p-1 bg-muted/80 rounded-xl border shadow-xs">
+                <TabsTrigger
+                  value="invoice"
+                  className="gap-2 text-xs font-bold rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all"
+                >
+                  <Receipt className="h-3.5 w-3.5 text-primary" />
+                  Tax Invoice
+                </TabsTrigger>
+                <TabsTrigger
+                  value="returns"
+                  className="gap-2 text-xs font-bold rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-emerald-600" />
+                  Product Return History
+                  <Badge
+                    variant="secondary"
+                    className="ml-1 px-1.5 py-0 text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                  >
+                    {returns.length}
+                  </Badge>
+                </TabsTrigger>
+              </TabsList>
+
+              <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  {totalReturnedItems} {totalReturnedItems === 1 ? "Item" : "Items"} Returned
+                </span>
+                <span className="text-muted-foreground/40">•</span>
+                <span className="font-mono font-bold text-foreground">
+                  Total Reversal: ₹{totalReturnedAmount.toLocaleString("en-IN")}
+                </span>
+              </div>
+            </div>
+
+            {/* TAB 1: Tax Invoice Document */}
+            <TabsContent value="invoice" className="mt-0 focus-visible:outline-none">
+              <SalesInvoiceDocumentCard order={order} branding={branding} />
+            </TabsContent>
+
+            {/* TAB 2: Product Return History */}
+            <TabsContent value="returns" className="mt-0 space-y-5 no-print focus-visible:outline-none">
+              {/* Summary KPI Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <Card className="border shadow-2xs">
+                  <CardContent className="p-3.5 space-y-1">
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider">Return Batches</span>
+                      <RotateCcw className="h-4 w-4 text-emerald-600" />
+                    </div>
+                    <div className="text-xl font-black font-mono text-foreground">
+                      {returns.length}
+                    </div>
+                    <p className="text-[10.5px] text-muted-foreground">
+                      Processed vouchers
+                    </p>
+                  </CardContent>
+                </Card>
+
+                <Card className="border shadow-2xs">
+                  <CardContent className="p-3.5 space-y-1">
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider">Units Returned</span>
+                      <PackageX className="h-4 w-4 text-primary" />
+                    </div>
+                    <div className="text-xl font-black font-mono text-foreground">
+                      {totalReturnedItems}
+                    </div>
+                    <p className="text-[10.5px] text-muted-foreground">
+                      Total items received
+                    </p>
+                  </CardContent>
+                </Card>
+
+                <Card className="border shadow-2xs">
+                  <CardContent className="p-3.5 space-y-1">
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider">Refund / Credit</span>
+                      <IndianRupee className="h-4 w-4 text-emerald-600" />
+                    </div>
+                    <div className="text-xl font-black font-mono text-emerald-700 dark:text-emerald-400">
+                      ₹{totalReturnedAmount.toLocaleString("en-IN")}
+                    </div>
+                    <p className="text-[10.5px] text-muted-foreground">
+                      Inclusive of GST
+                    </p>
+                  </CardContent>
+                </Card>
+
+                <Card className="border shadow-2xs">
+                  <CardContent className="p-3.5 space-y-1">
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider">Restocked Units</span>
+                      <CheckCircle2 className="h-4 w-4 text-blue-600" />
+                    </div>
+                    <div className="text-xl font-black font-mono text-foreground">
+                      {restockedCount}
+                    </div>
+                    <p className="text-[10.5px] text-muted-foreground">
+                      Restored to warehouse
+                    </p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Itemized Return Batches */}
+              <div className="space-y-4">
+                {returns.map((ret) => {
+                  const resConfig = resolutionStyleMap[ret.resolution] || {
+                    label: ret.resolution,
+                    badgeClass: "bg-muted text-foreground border-border",
+                    icon: RotateCcw,
+                  };
+                  const ResIcon = resConfig.icon;
+
+                  return (
+                    <Card key={ret.id} className="border shadow-sm overflow-hidden">
+                      <CardHeader className="bg-muted/30 py-3 px-4 border-b">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <span className="font-mono font-bold text-sm text-foreground">
+                              {ret.code}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border",
+                                resConfig.badgeClass
+                              )}
+                            >
+                              <ResIcon className="h-3 w-3" />
+                              {resConfig.label}
+                            </span>
+                            <Badge variant="outline" className="text-[11px] font-mono gap-1">
+                              <Calendar className="h-3 w-3 text-muted-foreground" />
+                              {formatDisplayDate(ret.returnDate)}
+                            </Badge>
+                            {ret.refundReference && (
+                              <Badge variant="secondary" className="text-[10.5px] font-mono">
+                                Ref: {ret.refundReference}
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Return Total:</span>
+                            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-base">
+                              ₹{Number(ret.totalReturnAmount || 0).toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="p-0">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs text-left">
+                            <thead className="bg-muted/40 text-[10.5px] uppercase font-bold text-muted-foreground border-b">
+                              <tr>
+                                <th className="py-2.5 px-3 w-10 text-center">#</th>
+                                <th className="py-2.5 px-3">Returned Product / Item</th>
+                                <th className="py-2.5 px-2 text-center w-20">Return Qty</th>
+                                <th className="py-2.5 px-2 text-center w-32">Condition</th>
+                                <th className="py-2.5 px-3 min-w-[140px]">Reason</th>
+                                <th className="py-2.5 px-2 text-center w-32">Inventory Action</th>
+                                <th className="py-2.5 px-3 text-right w-28">Unit Price</th>
+                                <th className="py-2.5 px-3 text-right w-28">Total Amount</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border">
+                              {ret.items.map((it, idx) => (
+                                <tr key={it.id} className="hover:bg-muted/20">
+                                  <td className="py-2.5 px-3 text-center text-muted-foreground font-mono text-[11px]">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span className="font-semibold text-foreground block">{it.itemName}</span>
+                                    <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                      {it.sku && (
+                                        <span className="text-[10px] font-mono text-muted-foreground">
+                                          SKU: {it.sku}
+                                        </span>
+                                      )}
+                                      {it.hsn && (
+                                        <span className="text-[10px] font-mono text-muted-foreground">
+                                          HSN: {it.hsn}
+                                        </span>
+                                      )}
+                                      {it.serialNumber && (
+                                        <span className="text-[10px] font-mono bg-muted px-1.5 py-0.2 rounded text-foreground border">
+                                          SN: {it.serialNumber}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {it.inspectionRemarks && (
+                                      <p className="text-[11px] text-muted-foreground italic mt-1 bg-muted/30 px-2 py-0.5 rounded border-l-2 border-primary/40">
+                                        &ldquo;{it.inspectionRemarks}&rdquo;
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-2 text-center font-bold font-mono text-sm">
+                                    {it.quantity}
+                                  </td>
+                                  <td className="py-2.5 px-2 text-center">
+                                    {getConditionBadge(it.productCondition)}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-muted-foreground text-xs">
+                                    {it.returnReason}
+                                  </td>
+                                  <td className="py-2.5 px-2 text-center">
+                                    {it.inventoryRestocked ? (
+                                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        Restocked in Stock
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground">
+                                        <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
+                                        Quarantine / Scrap
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
+                                    <div>₹{Number(it.unitPrice || 0).toLocaleString("en-IN")}</div>
+                                    {Number(it.gstRate || 0) > 0 && (
+                                      <span className="text-[10px] text-muted-foreground/70">
+                                        +{it.gstRate}% GST
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
+                                    ₹{Number(it.returnTotal || 0).toLocaleString("en-IN")}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {ret.notes && (
+                          <div className="bg-muted/15 p-3 border-t text-xs text-muted-foreground flex items-start gap-2">
+                            <span className="font-semibold text-foreground shrink-0">Voucher Notes:</span>
+                            <span>{ret.notes}</span>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+
+              {/* Bottom Action when items still remain returnable */}
+              {hasRemainingReturnable && order.status === "Completed" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <RotateCcw className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <div>
+                      <span className="font-bold text-foreground block">
+                        Remaining items eligible for return
+                      </span>
+                      <span className="text-muted-foreground">
+                        Some products from this invoice have unreturned quantities that can still be processed.
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    asChild
+                    className="gap-1.5 cursor-pointer text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                  >
+                    <Link to="/billing/$id/return" params={{ id: order.code || order.id }}>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Process Another Return
+                    </Link>
+                  </Button>
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          /* Normal Single Document View when no returns exist yet */
+          <>
+            <SalesInvoiceDocumentCard order={order} branding={branding} />
+
+            {order.status === "Completed" && (
+              <div className="border border-dashed rounded-xl p-4 text-center space-y-1 text-muted-foreground no-print bg-muted/10">
+                <p className="text-xs font-medium">No product returns processed for this sales invoice.</p>
+                <p className="text-[11px] text-muted-foreground/80">
+                  Need to return purchased items? Click the &ldquo;Return Products&rdquo; button in the header above.
+                </p>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </AppShell>
   );

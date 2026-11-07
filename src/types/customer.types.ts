@@ -1,5 +1,7 @@
 export type CustomerStatus = "Active" | "Inactive" | "VIP" | "Blacklisted";
 
+export type CustomerSegment = "B2C" | "B2B";
+
 export type CustomerProduct = {
   id: string;
   name: string;
@@ -50,6 +52,12 @@ export type Customer = {
   sl?: string;
   code?: string;
   name: string;
+  customerSegment?: CustomerSegment;
+  tradeName?: string;
+  designation?: string;
+  pan?: string;
+  siteAddress?: string;
+  billingAddress?: string;
   contact?: string;
   contactPerson?: string;
   phone: string;
@@ -115,6 +123,11 @@ export type Customer = {
 export interface CreateCustomerApiInput {
   name: string;
   phone: string;
+  customerSegment?: CustomerSegment;
+  tradeName?: string | null;
+  designation?: string | null;
+  pan?: string | null;
+  siteAddress?: string | null;
   contactPerson?: string | null;
   email?: string | null;
   whatsapp?: string | null;
@@ -148,6 +161,11 @@ export interface CustomerApiItem {
   code?: string;
   customerId?: string;
   name: string;
+  customerSegment?: CustomerSegment;
+  tradeName?: string | null;
+  designation?: string | null;
+  pan?: string | null;
+  siteAddress?: string | null;
   contactPerson?: string | null;
   customerType?: MasterEntityRef | string | null;
   customerCategory?: MasterEntityRef | string | null;

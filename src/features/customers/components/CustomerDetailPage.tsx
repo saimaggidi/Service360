@@ -146,6 +146,11 @@ export interface ExtendedCustomer {
   code?: string;
   sl?: string;
   name: string;
+  customerSegment?: "B2C" | "B2B";
+  tradeName?: string;
+  designation?: string;
+  pan?: string;
+  siteAddress?: string;
   contact: string;
   contactPerson?: string;
   phone: string;
@@ -910,12 +915,13 @@ export function CustomerDetailPage() {
   };
 
   const derivedPan = useMemo(() => {
+    if (customer.pan) return customer.pan.toUpperCase();
     const raw = (customer.gstin || customer.gstId || "").trim().toUpperCase();
     if (raw.length === 15) {
       return raw.slice(2, 12);
     }
     return null;
-  }, [customer.gstin, customer.gstId]);
+  }, [customer.pan, customer.gstin, customer.gstId]);
 
   // Controlled ledger duration states
   const [ledgerDuration, setLedgerDuration] = useState("all");
@@ -1236,10 +1242,25 @@ export function CustomerDetailPage() {
                   <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 bg-muted/50 border-border/80 text-foreground font-semibold">
                     {customer.code || customer.sl || customer.id}
                   </Badge>
+                  <span
+                    className={cn(
+                      "inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border",
+                      customer.customerSegment === "B2B"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                        : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                    )}
+                  >
+                    {customer.customerSegment === "B2B" ? "🏢 B2B Commercial" : "👤 B2C Individual"}
+                  </span>
                   <StatusBadge tone={customer.status === "VIP" ? "warning" : customer.status === "Inactive" ? "muted" : customer.status === "Blacklisted" || customer.status === "Blocked" ? "destructive" : "success"}>
                     {customer.status}
                   </StatusBadge>
                 </div>
+                {customer.tradeName && (
+                  <p className="text-xs text-muted-foreground font-medium mt-1">
+                    Trade / Brand Name: <span className="text-foreground font-semibold">{customer.tradeName}</span>
+                  </p>
+                )}
 
                 {/* Master Badges: Type, Category, Tag, Zone, Source */}
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
@@ -1291,7 +1312,12 @@ export function CustomerDetailPage() {
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <User className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
-                    <span className="text-foreground/90 font-medium">{customer.contactPerson || customer.contact}</span>
+                    <span className="text-foreground/90 font-medium">
+                      {customer.contactPerson || customer.contact}
+                      {customer.designation && (
+                        <span className="text-muted-foreground font-normal ml-1">({customer.designation})</span>
+                      )}
+                    </span>
                   </span>
                   <a
                     href={`tel:${customer.phone}`}
@@ -1558,6 +1584,17 @@ export function CustomerDetailPage() {
                             {customer.city}
                             {customer.addressDetails?.pincode ? ` - ${customer.addressDetails.pincode}` : ""}
                           </span>
+                        </div>
+                      )}
+                      {customer.siteAddress && (
+                        <div className="col-span-full pt-2 mt-1 border-t border-border/60">
+                          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 mb-1">
+                            <MapPin className="h-3.5 w-3.5" />
+                            Delivery Site / Plant Address (B2B)
+                          </span>
+                          <p className="font-medium text-foreground text-xs leading-relaxed whitespace-pre-wrap bg-emerald-500/5 border border-emerald-500/20 p-2.5 rounded-lg">
+                            {customer.siteAddress}
+                          </p>
                         </div>
                       )}
                       {customer.address && (
