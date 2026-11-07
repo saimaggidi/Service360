@@ -925,6 +925,14 @@ export function NewBillingPage() {
         const found = await salesService.getOrderById(editId);
         if (!found || !isMounted) return;
 
+        if (found.status === "Completed") {
+          toast.error("This sales invoice is Completed and permanently locked. Only draft invoices can be edited.", {
+            description: "Redirecting to invoice details view..."
+          });
+          router.navigate({ to: "/billing/$id", params: { id: found.code || found.id || editId } });
+          return;
+        }
+
         if (found.customerId) setCustomerId(found.customerId);
         if (found.customerName) setCustomerName(found.customerName);
         if (found.customerPhone) setCustomerPhone(found.customerPhone);

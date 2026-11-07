@@ -41,6 +41,11 @@ const initialCustomers: Customer[] = (defaultCustomersData as RawMockCustomer[])
 }));
 
 export interface CreateCustomerExtraData {
+  customerSegment?: "B2C" | "B2B";
+  tradeName?: string;
+  designation?: string;
+  pan?: string;
+  siteAddress?: string;
   profileImage?: string;
   documents?: Array<{ name: string; type: string; size: string; data?: string }>;
   totalSpent?: number;
@@ -188,6 +193,11 @@ class CustomerService {
       code: customerCode,
       sl: customerCode,
       name: item.name || "Customer Profile",
+      customerSegment: item.customerSegment || (typeName.toLowerCase().includes("business") || typeName.toLowerCase().includes("dealer") || typeName.toLowerCase().includes("distributor") || Boolean(gstinValue) ? "B2B" : "B2C"),
+      tradeName: item.tradeName || undefined,
+      designation: item.designation || undefined,
+      pan: item.pan || (gstinValue.length >= 12 ? gstinValue.substring(2, 12).toUpperCase() : undefined),
+      siteAddress: item.siteAddress || undefined,
       contact: item.contactPerson || item.name || "Primary Contact",
       contactPerson: item.contactPerson || item.name || "Primary Contact",
       phone: item.phone || "",
@@ -506,6 +516,9 @@ class CustomerService {
     if (!isUuid(apiPayload.sourceLeadId)) {
       delete apiPayload.sourceLeadId;
     }
+    if (!isUuid(apiPayload.customerTypeId)) {
+      delete apiPayload.customerTypeId;
+    }
     if (!isUuid(apiPayload.customerTagId)) {
       delete apiPayload.customerTagId;
     }
@@ -514,6 +527,9 @@ class CustomerService {
     }
     if (!isUuid(apiPayload.customerSourceId)) {
       delete apiPayload.customerSourceId;
+    }
+    if (!isUuid(apiPayload.zoneId)) {
+      delete apiPayload.zoneId;
     }
 
     // Send strictly-typed and sanitized payload to the backend REST API
@@ -537,7 +553,13 @@ class CustomerService {
     const newCustomer: Customer = {
       id: resolvedId,
       name: input.name,
+      customerSegment: input.customerSegment || extraData?.customerSegment,
+      tradeName: input.tradeName || extraData?.tradeName,
+      designation: input.designation || extraData?.designation,
+      pan: input.pan || extraData?.pan,
+      siteAddress: input.siteAddress || extraData?.siteAddress,
       contact: input.contactPerson || input.name,
+      contactPerson: input.contactPerson || input.name,
       phone: input.phone,
       email: input.email || undefined,
       whatsapp: input.whatsapp || undefined,
@@ -632,6 +654,13 @@ class CustomerService {
       ...(existing || {}),
       id,
       name: input.name ?? existing?.name ?? "",
+      customerSegment: input.customerSegment ?? extraData?.customerSegment ?? existing?.customerSegment,
+      tradeName: input.tradeName ?? extraData?.tradeName ?? existing?.tradeName,
+      designation: input.designation ?? extraData?.designation ?? existing?.designation,
+      pan: input.pan ?? extraData?.pan ?? existing?.pan,
+      siteAddress: input.siteAddress ?? extraData?.siteAddress ?? existing?.siteAddress,
+      gstin: input.gstin ?? existing?.gstin,
+      gstId: input.gstin ?? existing?.gstId,
       contact: input.contactPerson ?? existing?.contact ?? "",
       contactPerson: input.contactPerson ?? existing?.contactPerson ?? "",
       phone: input.phone ?? existing?.phone ?? "",
@@ -654,8 +683,6 @@ class CustomerService {
       specialDate: input.specialDate ? formatDateISO(input.specialDate) : existing?.specialDate,
       note: input.notes ?? existing?.note,
       notes: input.notes ?? existing?.notes,
-      gstId: input.gstin ?? existing?.gstId,
-      gstin: input.gstin ?? existing?.gstin,
       status: (input.status as CustomerStatus) ?? existing?.status ?? "Active",
       joinedDate: existing?.joinedDate ?? formatDateISO(new Date()),
       addressDetails: {

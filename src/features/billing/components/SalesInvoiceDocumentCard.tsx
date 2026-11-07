@@ -234,6 +234,11 @@ export function SalesInvoiceDocumentCard({ order, branding }: SalesInvoiceDocume
                     <td className="py-2 px-3 font-semibold text-slate-900 border-r border-slate-300 leading-snug align-top">
                       {item.itemName}
                       {item.sku && <span className="block text-[10px] text-slate-400 font-mono mt-0.5">SKU: {item.sku}</span>}
+                      {item.returnedQuantity && item.returnedQuantity > 0 ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded mt-1">
+                          Returned: {item.returnedQuantity} of {item.quantity}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-2 px-2 text-center font-mono text-slate-500 text-[11px] border-r border-slate-300 align-top">
                       {item.hsn || "8421"}

@@ -65,6 +65,7 @@ import { Route as StaffListStaffIdRouteImport } from './routes/staff-list_.$staf
 import { Route as StaffListNewRouteImport } from './routes/staff-list_.new'
 import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
 import { Route as UsersIdRouteImport } from './routes/users_.$id'
+import { Route as BillingIdReturnRouteImport } from './routes/billing_.$id_.return'
 import { Route as CustomersIdAddProductRouteImport } from './routes/customers.$id_.add-product'
 import { Route as CustomersIdBillingRouteImport } from './routes/customers.$id_.billing'
 import { Route as CustomersIdNewServiceRouteImport } from './routes/customers.$id_.new-service'
@@ -350,6 +351,11 @@ const UsersIdRoute = UsersIdRouteImport.update({
   path: '/users/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingIdReturnRoute = BillingIdReturnRouteImport.update({
+  id: '/billing_/$id_/return',
+  path: '/billing/$id/return',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CustomersIdAddProductRoute = CustomersIdAddProductRouteImport.update({
   id: '/customers/$id_/add-product',
   path: '/customers/$id/add-product',
@@ -428,6 +434,7 @@ export interface FileRoutesByFullPath {
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
+  '/billing/$id/return': typeof BillingIdReturnRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
@@ -490,6 +497,7 @@ export interface FileRoutesByTo {
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers': typeof CustomersIndexRoute
+  '/billing/$id/return': typeof BillingIdReturnRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
@@ -553,6 +561,7 @@ export interface FileRoutesById {
   '/suppliers_/$id': typeof SuppliersIdRoute
   '/users_/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
+  '/billing_/$id_/return': typeof BillingIdReturnRoute
   '/customers/$id_/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id_/billing': typeof CustomersIdBillingRoute
   '/customers/$id_/new-service': typeof CustomersIdNewServiceRoute
@@ -617,6 +626,7 @@ export interface FileRouteTypes {
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers/'
+    | '/billing/$id/return'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
@@ -679,6 +689,7 @@ export interface FileRouteTypes {
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers'
+    | '/billing/$id/return'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
@@ -741,6 +752,7 @@ export interface FileRouteTypes {
     | '/suppliers_/$id'
     | '/users_/$id'
     | '/customers/'
+    | '/billing_/$id_/return'
     | '/customers/$id_/add-product'
     | '/customers/$id_/billing'
     | '/customers/$id_/new-service'
@@ -804,6 +816,7 @@ export interface RootRouteChildren {
   SuppliersIdRoute: typeof SuppliersIdRoute
   UsersIdRoute: typeof UsersIdRoute
   CustomersIndexRoute: typeof CustomersIndexRoute
+  BillingIdReturnRoute: typeof BillingIdReturnRoute
   CustomersIdAddProductRoute: typeof CustomersIdAddProductRoute
   CustomersIdBillingRoute: typeof CustomersIdBillingRoute
   CustomersIdNewServiceRoute: typeof CustomersIdNewServiceRoute
@@ -1204,6 +1217,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UsersIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/billing_/$id_/return': {
+      id: '/billing_/$id_/return'
+      path: '/billing/$id/return'
+      fullPath: '/billing/$id/return'
+      preLoaderRoute: typeof BillingIdReturnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/customers/$id_/add-product': {
       id: '/customers/$id_/add-product'
       path: '/customers/$id/add-product'
@@ -1292,6 +1312,7 @@ const rootRouteChildren: RootRouteChildren = {
   SuppliersIdRoute: SuppliersIdRoute,
   UsersIdRoute: UsersIdRoute,
   CustomersIndexRoute: CustomersIndexRoute,
+  BillingIdReturnRoute: BillingIdReturnRoute,
   CustomersIdAddProductRoute: CustomersIdAddProductRoute,
   CustomersIdBillingRoute: CustomersIdBillingRoute,
   CustomersIdNewServiceRoute: CustomersIdNewServiceRoute,

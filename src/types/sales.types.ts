@@ -25,6 +25,9 @@ export interface SalesOrderItemInput {
   taxableAmount: number;
   taxAmount: number;
   lineTotal: number;
+  id?: string;
+  returnedQuantity?: number;
+  availableReturnQuantity?: number;
 }
 
 export interface SalesOrderPaymentInput {
@@ -55,6 +58,7 @@ export interface CreateSalesOrderInput {
   notes?: string | null;
   items: SalesOrderItemInput[];
   payments?: SalesOrderPaymentInput[];
+  returns?: SalesReturnDto[];
 }
 
 export type UpdateSalesOrderInput = Partial<CreateSalesOrderInput>;
@@ -91,6 +95,7 @@ export interface SalesOrderDetailDto extends SalesOrderListDto {
   notes?: string | null;
   items?: SalesOrderItemInput[];
   payments?: SalesOrderPaymentInput[];
+  returns?: SalesReturnDto[];
 }
 
 export interface SalesOrderListResult {
@@ -126,4 +131,70 @@ export interface SaleItem {
   date: string;
   salesExecutive?: string;
   status: "Completed" | "Pending" | "Cancelled" | "Refunded" | "Draft";
+}
+
+export type SalesReturnResolution = 'Refund' | 'Replacement' | 'Repair' | 'Store Credit';
+
+export interface CreateSalesReturnItemInput {
+  salesOrderItemId: string;
+  quantity: number;
+  returnReason: string;
+  productCondition: string;
+  serialNumber?: string | null;
+  inspectionRemarks?: string | null;
+}
+
+export interface CreateSalesReturnInput {
+  returnDate?: number;
+  resolution: SalesReturnResolution;
+  paymentModeId?: string | null;
+  refundReference?: string | null;
+  notes?: string | null;
+  items: CreateSalesReturnItemInput[];
+}
+
+export interface SalesReturnItemDto {
+  id: string;
+  salesReturnId: string;
+  salesOrderItemId: string;
+  itemType: string;
+  productId: string | null;
+  sparePartId: string | null;
+  serviceTypeId: string | null;
+  itemName: string;
+  sku: string | null;
+  hsn: string | null;
+  quantity: number;
+  unitPrice: number;
+  gstRate: number;
+  taxableAmount: number;
+  taxAmount: number;
+  returnTotal: number;
+  returnReason: string;
+  productCondition: string;
+  serialNumber: string | null;
+  inspectionRemarks: string | null;
+  inventoryRestocked: boolean;
+  createdDate: number;
+}
+
+export interface SalesReturnDto {
+  id: string;
+  code: string;
+  salesOrderId: string;
+  salesOrderCode: string;
+  customerId: string | null;
+  customerName: string;
+  customerPhone: string | null;
+  returnDate: number;
+  resolution: SalesReturnResolution;
+  paymentModeId: string | null;
+  refundReference: string | null;
+  totalTaxableAmount: number;
+  totalTaxAmount: number;
+  totalReturnAmount: number;
+  status: string;
+  notes: string | null;
+  createdDate: number;
+  items: SalesReturnItemDto[];
 }

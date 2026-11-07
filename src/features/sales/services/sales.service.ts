@@ -10,6 +10,8 @@ import type {
   SalesOrderItemInput,
   SalesOrderPaymentInput,
   UpdateSalesOrderInput,
+  CreateSalesReturnInput,
+  SalesReturnDto,
 } from "@/types/sales.types";
 
 const initialSales: SaleItem[] = [
@@ -331,6 +333,61 @@ class SalesService {
   public subscribe(callback: (items: SaleItem[]) => void) {
     return this.repo.subscribe(callback);
   }
+
+  /**
+   * GET /api/sales-orders/:id/returns
+   * Fetches return history for a sales order
+   */
+  public async getReturns(
+    salesOrderId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<SalesReturnDto[]> {
+    try {
+      const res = await apiClient.get<SalesReturnDto[]>(
+        `/api/sales-orders/${encodeURIComponent(salesOrderId)}/returns`,
+        undefined,
+        options
+      );
+      return Array.isArray(res) ? res : [];
+    } catch (err: unknown) {
+      console.warn("[SalesService] getReturns failed:", err);
+      return [];
+    }
+  }
+
+  /**
+   * POST /api/sales-orders/:id/returns
+   * Records a product return against a completed sales order
+   */
+  public async createReturn(
+    salesOrderId: string,
+    input: CreateSalesReturnInput,
+    options?: { signal?: AbortSignal }
+  ): Promise<SalesReturnDto> {
+    const payload = {
+      ...input,
+      items: input.items.map((i) => ({
+        salesOrderItemId: i.salesOrderItemId,
+        quantity: Math.max(1, Number(i.quantity || 1)),
+        returnReason: i.returnReason.trim(),
+        productCondition: i.productCondition.trim(),
+        ...(i.serialNumber?.trim() ? { serialNumber: i.serialNumber.trim() } : {}),
+        ...(i.inspectionRemarks?.trim() ? { inspectionRemarks: i.inspectionRemarks.trim() } : {}),
+      })),
+      ...(input.returnDate ? { returnDate: Math.floor(input.returnDate) } : {}),
+      ...(input.paymentModeId?.trim() ? { paymentModeId: input.paymentModeId.trim() } : {}),
+      ...(input.refundReference?.trim() ? { refundReference: input.refundReference.trim() } : {}),
+      ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+    };
+
+    const res = await apiClient.post<SalesReturnDto>(
+      `/api/sales-orders/${encodeURIComponent(salesOrderId)}/returns`,
+      payload,
+      options
+    );
+    return res;
+  }
+
 }
 
 export const salesService = new SalesService();
