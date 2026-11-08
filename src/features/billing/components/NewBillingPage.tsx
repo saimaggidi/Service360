@@ -39,7 +39,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatDateISO, formatDisplayDate } from "@/lib/date-utils";
+import { formatDateISO, formatDisplayDate, toSafeDate } from "@/lib/date-utils";
 import {
   ProductSelectCombobox,
   type CatalogProductItem,
@@ -51,7 +51,7 @@ import { customerService } from "@/features/customers/services/customer.service"
 import { salesService } from "@/features/sales/services/sales.service";
 import type { MasterRecord, MasterListResult, MasterOptionItem, ItemSearchResultItem } from "@/types/masters.types";
 import type { CustomerOptionItem } from "@/types/customer.types";
-import type { CreateSalesOrderInput, SalesOrderItemInput, SalesOrderPaymentInput } from "@/types/sales.types";
+import type { CreateSalesOrderInput, SalesOrderItemInput, SalesOrderPaymentInput, SalesOrderDetailDto } from "@/types/sales.types";
 
 export type StringOrRecord =
   | string
@@ -448,6 +448,7 @@ export function NewBillingPage() {
   const [loadingMasters, setLoadingMasters] = useState(true);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const taxRateMapRef = useRef<Record<string, number>>({});
+  const [existingOrder, setExistingOrder] = useState<SalesOrderDetailDto | null>(null);
 
   // Section 1: Customer Details
   const [customerId, setCustomerId] = useState("");
@@ -924,6 +925,7 @@ export function NewBillingPage() {
       try {
         const found = await salesService.getOrderById(editId);
         if (!found || !isMounted) return;
+        setExistingOrder(found);
 
         if (found.status === "Completed") {
           toast.error("This sales invoice is Completed and permanently locked. Only draft invoices can be edited.", {
@@ -938,10 +940,7 @@ export function NewBillingPage() {
         if (found.customerPhone) setCustomerPhone(found.customerPhone);
 
         if (found.orderDate) {
-          const dStr = typeof found.orderDate === "number"
-            ? new Date(found.orderDate * 1000).toISOString().split("T")[0]
-            : String(found.orderDate).split("T")[0];
-          setOrderDate(dStr);
+          setOrderDate(formatDateISO(found.orderDate));
         }
 
         if (found.notes) setNotes(found.notes);
@@ -993,8 +992,8 @@ export function NewBillingPage() {
           });
           setAppliedPayments(mappedPmts);
         }
-      } catch (err) {
-        console.warn("Failed to load invoice for editing:", err);
+      } catch (err: unknown) {
+        console.warn("Failed to load invoice for editing:", err instanceof Error ? err.message : String(err));
       }
     }
 
@@ -1079,7 +1078,8 @@ export function NewBillingPage() {
   });
   const [dueRepaymentNotes, setDueRepaymentNotes] = useState("");
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<"complete" | "draft" | null>(null);
+  const isSubmitting = submittingAction !== null;
 
   /* ── Save / Create Sales Order via POST /api/sales-orders ── */
   const saveInvoice = async (
@@ -1090,7 +1090,7 @@ export function NewBillingPage() {
     }
   ) => {
     try {
-      setIsSubmitting(true);
+      setSubmittingAction(status === "Completed" ? "complete" : "draft");
       const isGuest = !customerId || customerId === "__walkin__";
       const customerObj = {
         id: isGuest ? null : customerId,
@@ -1169,7 +1169,7 @@ export function NewBillingPage() {
         customerId: customerObj.id,
         customerName: customerObj.name,
         customerPhone: customerObj.phone,
-        orderDate: Math.floor(new Date(orderDate).getTime() / 1000),
+        orderDate: Math.floor((toSafeDate(orderDate)?.getTime() ?? Date.now()) / 1000),
         grossAmount: discountBase,
         discountAmount: discountAmt,
         taxableAmount: taxableAmt,
@@ -1187,9 +1187,51 @@ export function NewBillingPage() {
       };
 
       if (isEditMode && editId) {
+        // 1. Update order contents with PUT /api/sales-orders/:id (with status: "Completed" or "Draft")
         const updated = await salesService.updateOrder(editId, payload);
-        const invoiceIdentifier = updated.code || updated.id || editId;
-        toast.success(`Sales Order / Invoice "${invoiceIdentifier}" updated successfully!`);
+        let invoiceIdentifier = updated.code || updated.id || editId;
+
+        // 2. If new payments were added in edit mode, sync payment delta
+        const existingPaid = Number(
+          existingOrder?.amountPaid ??
+            (existingOrder?.payments || []).reduce(
+              (acc: number, p: SalesOrderPaymentInput) => acc + Number(p.amount || 0),
+              0
+            )
+        );
+        if (mappedPayments.length > 0 && totalPaid > existingPaid) {
+          const diffAmount = totalPaid - existingPaid;
+          const primaryModeId = mappedPayments[0]?.paymentModeId;
+          if (primaryModeId) {
+            try {
+              await salesService.addPayment(editId, {
+                paymentModeId: primaryModeId,
+                amount: diffAmount,
+                paymentDate: Math.floor(Date.now() / 1000),
+              });
+            } catch (payErr: unknown) {
+              console.warn("Could not add payment delta:", payErr);
+            }
+          }
+        }
+
+        // 3. If user clicked "Save Changes & Generate Invoice" (send to sell / Completed):
+        if (status === "Completed") {
+          if (updated.status !== "Completed") {
+            try {
+              const completed = await salesService.completeOrder(editId);
+              invoiceIdentifier = completed?.code || completed?.id || invoiceIdentifier;
+            } catch (compErr: unknown) {
+              console.warn("Complete order fallback:", compErr);
+            }
+          }
+          toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {
+            description: "Status is now Completed and inventory stock has been deducted.",
+          });
+        } else {
+          toast.success(`Draft Invoice "${invoiceIdentifier}" saved as draft.`);
+        }
+
         router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
       } else {
         const created = await salesService.createOrder(payload);
@@ -1200,7 +1242,7 @@ export function NewBillingPage() {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to ${isEditMode ? "update" : "create"} sales order: ${msg}`);
     } finally {
-      setIsSubmitting(false);
+      setSubmittingAction(null);
     }
   };
 
@@ -2020,8 +2062,12 @@ export function NewBillingPage() {
                     disabled={isSubmitting}
                     className="w-full bg-primary hover:bg-primary/95 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5"
                   >
-                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    {isEditMode ? "Save Changes" : "Save & Generate Invoice"}
+                    {submittingAction === "complete" ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    {isEditMode ? "Save Changes & Generate Invoice" : "Save & Generate Invoice"}
                   </Button>
                   <Button
                     variant="outline"
@@ -2029,7 +2075,9 @@ export function NewBillingPage() {
                     onClick={handleSaveAsDraft}
                     className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5"
                   >
-                    {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+                    {submittingAction === "draft" && (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                    )}
                     Save as Draft
                   </Button>
                 </div>

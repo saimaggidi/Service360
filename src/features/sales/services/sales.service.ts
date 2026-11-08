@@ -142,8 +142,18 @@ export function cleanCreateSalesOrderInput(input: CreateSalesOrderInput): Record
 }
 
 export function cleanUpdateSalesOrderInput(input: UpdateSalesOrderInput): Record<string, unknown> {
-  const { status: _status, ...updatePayload } = cleanCreateSalesOrderInput(input as CreateSalesOrderInput);
-  return updatePayload;
+  const { payments: _payments, returns: _returns, ...updatePayload } = cleanCreateSalesOrderInput(input as CreateSalesOrderInput);
+  return {
+    ...updatePayload,
+    status: input.status === "Completed" ? "Completed" : "Draft",
+  };
+}
+
+function unwrapDto<T>(res: T | { data: T }): T {
+  if (res && typeof res === "object" && "data" in res && (res as { data: T }).data !== undefined && (res as { data: T }).data !== null) {
+    return (res as { data: T }).data;
+  }
+  return res as T;
 }
 
 class SalesService {
@@ -197,15 +207,9 @@ class SalesService {
       payload,
       options
     );
-
-    if (res && typeof res === "object") {
-      if ("data" in res && res.data && typeof res.data === "object") {
-        return res.data as SalesOrderListDto;
-      }
-      return res as SalesOrderListDto;
-    }
-
-    throw new Error("Invalid response received from create sales order API");
+    const unwrapped = unwrapDto(res);
+    if (!unwrapped) throw new Error("Invalid response received from create sales order API");
+    return unwrapped;
   }
 
   /**
@@ -223,15 +227,9 @@ class SalesService {
       payload,
       options
     );
-
-    if (res && typeof res === "object") {
-      if ("data" in res && res.data && typeof res.data === "object") {
-        return res.data as SalesOrderDetailDto;
-      }
-      return res as SalesOrderDetailDto;
-    }
-
-    throw new Error("Invalid response received from update sales order API");
+    const unwrapped = unwrapDto(res);
+    if (!unwrapped) throw new Error("Invalid response received from update sales order API");
+    return unwrapped;
   }
 
   private async fetchDirect(targetId: string, options?: { signal?: AbortSignal }): Promise<SalesOrderDetailDto | null> {
@@ -241,11 +239,7 @@ class SalesService {
         {},
         options
       );
-      if (res && typeof res === "object") {
-        return "data" in res && res.data && typeof res.data === "object"
-          ? (res.data as SalesOrderDetailDto)
-          : (res as SalesOrderDetailDto);
-      }
+      return unwrapDto(res);
     } catch {
       // ignore
     }
@@ -293,11 +287,38 @@ class SalesService {
   }
 
   /**
-   * POST /api/sales-orders/:id/complete
+   * PATCH or POST /api/sales-orders/:id/complete
    * Marks a sales order as Completed, deducting inventory and updating customer records
    */
-  public async completeOrder(id: string): Promise<void> {
-    await apiClient.post(`/api/sales-orders/${id}/complete`, {});
+  public async completeOrder(id: string): Promise<SalesOrderDetailDto> {
+    try {
+      const res = await apiClient.patch<SalesOrderDetailDto | { data: SalesOrderDetailDto }>(
+        `/api/sales-orders/${encodeURIComponent(id)}/complete`,
+        {}
+      );
+      return unwrapDto(res);
+    } catch {
+      const res = await apiClient.post<SalesOrderDetailDto | { data: SalesOrderDetailDto }>(
+        `/api/sales-orders/${encodeURIComponent(id)}/complete`,
+        {}
+      );
+      return unwrapDto(res);
+    }
+  }
+
+  /**
+   * POST /api/sales-orders/:id/payments
+   * Records a payment against a sales order
+   */
+  public async addPayment(
+    id: string,
+    payment: SalesOrderPaymentInput
+  ): Promise<SalesOrderDetailDto> {
+    const res = await apiClient.post<SalesOrderDetailDto | { data: SalesOrderDetailDto }>(
+      `/api/sales-orders/${encodeURIComponent(id)}/payments`,
+      payment
+    );
+    return unwrapDto(res);
   }
 
   /**
@@ -380,12 +401,12 @@ class SalesService {
       ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
     };
 
-    const res = await apiClient.post<SalesReturnDto>(
+    const res = await apiClient.post<SalesReturnDto | { data: SalesReturnDto }>(
       `/api/sales-orders/${encodeURIComponent(salesOrderId)}/returns`,
       payload,
       options
     );
-    return res;
+    return unwrapDto(res);
   }
 
 }
