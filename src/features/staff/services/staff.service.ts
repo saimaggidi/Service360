@@ -1,6 +1,15 @@
 import { apiClient } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
-import type { CreateStaffInput, UpdateStaffInput, StaffDto, StaffListParams, StaffListResponse, StaffStatsDto } from "@/types/staff.types";
+import type {
+  CreateStaffInput,
+  UpdateStaffInput,
+  StaffDto,
+  StaffListParams,
+  StaffListResponse,
+  StaffStatsDto,
+  StaffOption,
+  StaffType,
+} from "@/types/staff.types";
 
 export interface StaffServiceItem {
   id: string;
@@ -43,6 +52,23 @@ class StaffService {
       pageSize: 10,
       data: [],
     };
+  }
+
+  /**
+   * GET /api/staff/options
+   * Fetches lightweight staff dropdown options
+   */
+  public async getOptions(params?: {
+    staffType?: StaffType;
+    search?: string;
+    roleId?: string;
+  }): Promise<StaffOption[]> {
+    const res = await apiClient.get<StaffOption[] | { data: StaffOption[] }>("/api/staff/options", params);
+    if (Array.isArray(res)) return res;
+    if (res && typeof res === "object" && "data" in res && Array.isArray((res as { data: StaffOption[] }).data)) {
+      return (res as { data: StaffOption[] }).data;
+    }
+    return [];
   }
 
   /**

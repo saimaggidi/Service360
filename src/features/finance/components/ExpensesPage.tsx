@@ -6,10 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   StatusBadge,
-  AddDrawer,
   Field,
   type StatusTone,
 } from "@/components/data-primitives";
+import { ExpenseClaimDrawer, type ExpenseClaimInput } from "./ExpenseClaimDrawer";
+import { useAuth } from "@/features/auth";
+import { getActiveUser } from "@/lib/permissions";
 import {
   Dialog,
   DialogContent,
@@ -203,20 +205,10 @@ export function ExpensesPage() {
 
   const activeFilterCount = (statusFilter !== "All" ? 1 : 0) + (categoryFilter !== "All" ? 1 : 0);
 
-  // Form states matching user request sequence
+  // Form & modal states
+  const { user } = useAuth();
+  const currentUserName = user?.name || getActiveUser()?.name || "Administrator";
   const [isNewOpen, setIsNewOpen] = useState(false);
-  const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0]);
-  const [newCategory, setNewCategory] = useState("Travel & Fuel");
-  const [newAmount, setNewAmount] = useState("");
-  const [newPaymentMethod, setNewPaymentMethod] = useState("Cash");
-  const [newExpenseFor, setNewExpenseFor] = useState("Office");
-  const [newTechnician, setNewTechnician] = useState("Amit Sharma");
-  const [newPaidTo, setNewPaidTo] = useState("");
-  const [newSubmittedBy] = useState("Amit Kumar"); // Auto-filled with logged-in user
-  const [newDescription, setNewDescription] = useState("");
-  const [receiptAttached, setReceiptAttached] = useState<File | null>(null);
-
-  // Detail Modal states
   const [selectedExpense, setSelectedExpense] = useState<any>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -279,50 +271,16 @@ export function ExpensesPage() {
   const endIndex = Math.min(startIndex + pageSize, totalItems);
   const paginatedRows = filtered.slice(startIndex, endIndex);
 
-  const handleCreateClaim = () => {
-    if (!newAmount) {
-      toast.error("Please enter a valid expense Amount.");
-      return;
-    }
-
-    const amt = parseFloat(newAmount);
-    if (isNaN(amt) || amt <= 0) {
-      toast.error("Please enter a valid amount.");
-      return;
-    }
-
+  const handleCreateClaim = (claimInput: ExpenseClaimInput) => {
     const newClaim = {
       id: `EXP-2026-${String(expenses.length + 1).padStart(3, "0")}`,
-      date: newDate,
-      category: newCategory,
-      amount: amt,
-      submittedBy: newSubmittedBy, // Amit Kumar
-      expenseFor: newExpenseFor,
-      technician: newExpenseFor === "Technician" ? newTechnician : "",
+      ...claimInput,
       status: "Pending",
-      description: newDescription,
-      paymentMethod: newPaymentMethod,
       notes: "Submitted via expense request portal.",
-      paidTo: newPaidTo.trim(),
-      receiptAttached: receiptAttached ? receiptAttached.name : "",
-      receiptUrl: receiptAttached ? URL.createObjectURL(receiptAttached) : "",
     };
 
     const updated = [newClaim, ...expenses];
     saveToStorage(updated);
-    setIsNewOpen(false);
-
-    // Reset fields
-    setNewDate(new Date().toISOString().split("T")[0]);
-    setNewCategory("Travel & Fuel");
-    setNewAmount("");
-    setNewPaymentMethod("Cash");
-    setNewExpenseFor("Office");
-    setNewTechnician("Amit Sharma");
-    setNewPaidTo("");
-    setNewDescription("");
-    setReceiptAttached(null);
-
     toast.success("Expense claim submitted successfully!");
   };
 
@@ -375,183 +333,14 @@ export function ExpensesPage() {
       title="Expenses & Claims"
       subtitle="Track employee expense claims, travel reimbursements, and parts sourcing costs."
       actions={
-        <AddDrawer
-          title="New Expense Claim"
-          open={isNewOpen}
-          onOpenChange={setIsNewOpen}
-          onSave={handleCreateClaim}
-          onCancel={() => setIsNewOpen(false)}
-          trigger={
-            <Button size="sm" onClick={() => setIsNewOpen(true)} className="cursor-pointer">
-              <Plus className="h-4 w-4 mr-1" />
-              New Expense Claim
-            </Button>
-          }
+        <Button
+          size="sm"
+          className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs h-9"
+          onClick={() => setIsNewOpen(true)}
         >
-          <div className="space-y-4">
-            {/* Section 1: Basic Information */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                <span className="h-2 w-2 rounded-full bg-primary" />
-                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">1. Basic Information</h3>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Expense Date" required>
-                  <Input
-                    type="date"
-                    value={newDate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                  />
-                </Field>
-
-                <Field label="Payment Mode" required>
-                  <Select value={newPaymentMethod} onValueChange={setNewPaymentMethod}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Cash">Cash</SelectItem>
-                      <SelectItem value="Corporate Card">Corporate Card</SelectItem>
-                      <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
-                      <SelectItem value="Reimbursement">Reimbursement</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Expense Category" required>
-                  <Select value={newCategory} onValueChange={setNewCategory}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Travel & Fuel">Travel & Fuel</SelectItem>
-                      <SelectItem value="Spare Parts">Spare Parts</SelectItem>
-                      <SelectItem value="Consumables">Consumables</SelectItem>
-                      <SelectItem value="Operations">Operations</SelectItem>
-                      <SelectItem value="Marketing">Marketing</SelectItem>
-                      <SelectItem value="Rent & Utilities">Rent & Utilities</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                <Field label="Amount (₹)" required>
-                  <Input
-                    type="number"
-                    placeholder="0"
-                    value={newAmount}
-                    onChange={(e) => setNewAmount(e.target.value)}
-                  />
-                </Field>
-              </div>
-            </div>
-
-            {/* Section 2: Allocation & Beneficiary */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">2. Allocation & Payout</h3>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Expense For" required>
-                  <Select value={newExpenseFor} onValueChange={setNewExpenseFor}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Office">Office</SelectItem>
-                      <SelectItem value="Technician">Technician</SelectItem>
-                      <SelectItem value="Operations">Operations</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                {newExpenseFor === "Technician" ? (
-                  <Field label="Select Technician" required>
-                    <Select value={newTechnician} onValueChange={setNewTechnician}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Amit Sharma">Amit Sharma</SelectItem>
-                        <SelectItem value="Rohan Das">Rohan Das</SelectItem>
-                        <SelectItem value="Sanjay Kumar">Sanjay Kumar</SelectItem>
-                        <SelectItem value="Preeti Singh">Preeti Singh</SelectItem>
-                        <SelectItem value="Siddharth Roy">Siddharth Roy</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                ) : (
-                  <div className="flex items-center text-[10px] text-muted-foreground italic pl-1 pt-6">
-                    Billed to corporate office
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Paid To (Vendor)">
-                  <Input
-                    placeholder="Local supplier name"
-                    value={newPaidTo}
-                    onChange={(e) => setNewPaidTo(e.target.value)}
-                  />
-                </Field>
-
-                <Field label="Paid By (Logged-in User)">
-                  <Input
-                    value={newSubmittedBy}
-                    readOnly
-                    className="bg-slate-100/60 cursor-not-allowed select-none text-slate-500 font-medium"
-                  />
-                </Field>
-              </div>
-            </div>
-
-            {/* Section 3: Justification & Attachments */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
-                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">3. Proof & Remarks</h3>
-              </div>
-
-              <Field label="Remark / Justification">
-                <Textarea
-                  placeholder="Enter details or notes regarding this expense..."
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  rows={2}
-                />
-              </Field>
-
-              <Field label="Attach Bill / Receipt">
-                <div className="border border-dashed border-slate-300 rounded-lg p-4 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100/50 cursor-pointer transition-colors text-center relative">
-                  <Download className="h-5 w-5 text-slate-400 mb-1.5 rotate-180" />
-                  <span className="text-[11px] font-semibold text-slate-700">Click to upload bill file</span>
-                  <span className="text-[9px] text-slate-400 mt-0.5">PDF, PNG, JPG files up to 5MB</span>
-                  <input
-                    type="file"
-                    className="absolute inset-0 opacity-0 cursor-pointer"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files.length > 0) {
-                        setReceiptAttached(e.target.files[0]);
-                        toast.info(`Bill attached: ${e.target.files[0].name}`);
-                      }
-                    }}
-                  />
-                  {receiptAttached && (
-                    <div className="mt-2 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-semibold animate-in fade-in">
-                      <Check className="h-3 w-3" />
-                      {receiptAttached.name}
-                    </div>
-                  )}
-                </div>
-              </Field>
-            </div>
-          </div>
-        </AddDrawer>
+          <Plus className="h-4 w-4" />
+          New Expense Claim
+        </Button>
       }
     >
       {/* Stat Blocks matching Leads style */}
@@ -1252,6 +1041,14 @@ export function ExpensesPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Modular Expense Claim Drawer (loads Option APIs only when open) */}
+      <ExpenseClaimDrawer
+        open={isNewOpen}
+        onOpenChange={setIsNewOpen}
+        onSubmitClaim={handleCreateClaim}
+        defaultSubmittedBy={currentUserName}
+      />
     </AppShell>
   );
 }

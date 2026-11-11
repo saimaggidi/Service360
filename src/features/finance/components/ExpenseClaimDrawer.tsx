@@ -1,0 +1,499 @@
+import React, { useState, useEffect, useCallback } from "react";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { Field } from "@/components/data-primitives";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { mastersService } from "@/features/masters/services/masters.service";
+import { staffService } from "@/features/staff/services/staff.service";
+import { useAuth } from "@/features/auth";
+import { getActiveUser } from "@/lib/permissions";
+import type { StaffOption } from "@/types/staff.types";
+import { Download, Check, Loader2 } from "lucide-react";
+
+export interface ExpenseClaimInput {
+  date: string;
+  category: string;
+  amount: number;
+  submittedBy: string;
+  expenseFor: string;
+  technician: string;
+  description: string;
+  paymentMethod: string;
+  paidTo: string;
+  receiptAttached: string;
+  receiptUrl: string;
+}
+
+export interface ExpenseClaimDrawerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSubmitClaim: (claim: ExpenseClaimInput) => void | Promise<void>;
+  defaultSubmittedBy?: string;
+}
+
+function FormSection({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <Card className="border-border/70 p-4 shadow-[var(--shadow-elegant)]">
+      <div className="mb-3">
+        <div className="text-sm font-semibold text-foreground">{title}</div>
+        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
+      </div>
+      <div className="space-y-3">{children}</div>
+    </Card>
+  );
+}
+
+export function ExpenseClaimDrawer({
+  open,
+  onOpenChange,
+  onSubmitClaim,
+  defaultSubmittedBy,
+}: ExpenseClaimDrawerProps) {
+  const { user } = useAuth();
+  const loggedInUserName = defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator";
+
+  // Option API states
+  const [paymentModes, setPaymentModes] = useState<Array<{ id: string; name: string; isDefault?: boolean }>>([]);
+  const [loadingPaymentModes, setLoadingPaymentModes] = useState(false);
+  const [expenseCategories, setExpenseCategories] = useState<Array<{ id: string; name: string }>>([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
+  const [technicians, setTechnicians] = useState<StaffOption[]>([]);
+  const [loadingTechnicians, setLoadingTechnicians] = useState(false);
+
+  // Form states
+  const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0]);
+  const [newCategory, setNewCategory] = useState("");
+  const [newAmount, setNewAmount] = useState("");
+  const [newPaymentMethod, setNewPaymentMethod] = useState("");
+  const [newExpenseFor, setNewExpenseFor] = useState("Office");
+  const [newTechnician, setNewTechnician] = useState("");
+  const [newPaidTo, setNewPaidTo] = useState("");
+  const [paidBy, setPaidBy] = useState(loggedInUserName);
+  const [newDescription, setNewDescription] = useState("");
+  const [receiptAttached, setReceiptAttached] = useState<File | null>(null);
+
+  const resetForm = useCallback(() => {
+    setNewDate(new Date().toISOString().split("T")[0]);
+    setNewCategory("");
+    setNewAmount("");
+    setNewPaymentMethod("");
+    setNewExpenseFor("Office");
+    setNewTechnician("");
+    setNewPaidTo("");
+    setPaidBy(defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator");
+    setNewDescription("");
+    setReceiptAttached(null);
+  }, [defaultSubmittedBy, user]);
+
+  // Synchronize Paid By whenever the drawer opens or user changes
+  useEffect(() => {
+    if (open) {
+      setPaidBy(defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator");
+    }
+  }, [open, defaultSubmittedBy, user]);
+
+  // Fetch Option APIs ONLY when drawer is opened (open === true)
+  useEffect(() => {
+    if (!open) return;
+
+    let isMounted = true;
+
+    async function loadOptions() {
+      // 1. Payment Modes
+      try {
+        setLoadingPaymentModes(true);
+        const res = await mastersService.getOptions("payment-modes");
+        if (isMounted) {
+          const list = Array.isArray(res) ? res : [];
+          const mapped = list
+            .filter((m) => m.isActive !== false && Boolean(m.name))
+            .map((m) => ({
+              id: String(m.paymentModeId || m.id || m._id || m.code || m.name),
+              name: String(m.name || ""),
+              isDefault: Boolean(m.isDefault),
+            }));
+          setPaymentModes(mapped);
+        }
+      } catch (err: unknown) {
+        console.error("Failed to load payment modes:", err);
+      } finally {
+        if (isMounted) setLoadingPaymentModes(false);
+      }
+
+      // 2. Expense Categories
+      try {
+        setLoadingCategories(true);
+        const res = await mastersService.getOptions("expense-categories");
+        if (isMounted) {
+          const list = Array.isArray(res) ? res : [];
+          const mapped = list
+            .filter((c) => c.isActive !== false && Boolean(c.name))
+            .map((c) => ({
+              id: String(c.expenseCategoryId || c.id || c._id || c.code || c.name),
+              name: String(c.name || ""),
+            }));
+          setExpenseCategories(mapped);
+        }
+      } catch (err: unknown) {
+        console.error("Failed to load expense categories:", err);
+      } finally {
+        if (isMounted) setLoadingCategories(false);
+      }
+
+      // 3. Technicians
+      try {
+        setLoadingTechnicians(true);
+        let techs = await staffService.getOptions({ staffType: "Field Agent" }).catch(() => []);
+        if (!techs || techs.length === 0) {
+          techs = await staffService.getOptions().catch(() => []);
+        }
+        if (!techs || techs.length === 0) {
+          const listRes = await staffService.getStaffList().catch(() => null);
+          if (listRes && Array.isArray(listRes.data)) {
+            techs = listRes.data
+              .filter((s) => s.isActive !== false)
+              .map((s) => ({
+                id: s.id,
+                code: s.code || "",
+                name: s.name,
+                phone: s.phone,
+                staffType: s.staffType,
+                role: s.role || null,
+              }));
+          }
+        }
+        if (isMounted) {
+          setTechnicians(techs);
+        }
+      } catch (err: unknown) {
+        console.error("Failed to load technicians:", err);
+      } finally {
+        if (isMounted) setLoadingTechnicians(false);
+      }
+    }
+
+    loadOptions();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [open]);
+
+  // Declarative active dropdown values
+  const activePaymentMethod =
+    newPaymentMethod ||
+    paymentModes.find((m) => m.isDefault)?.name ||
+    paymentModes[0]?.name ||
+    "Cash";
+
+  const activeCategory =
+    newCategory ||
+    expenseCategories[0]?.name ||
+    "Travel & Fuel";
+
+  const activeTechnician =
+    newTechnician ||
+    technicians[0]?.name ||
+    "";
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+
+    if (!newAmount) {
+      toast.error("Please enter a valid expense Amount.");
+      return;
+    }
+
+    const amt = parseFloat(newAmount);
+    if (isNaN(amt) || amt <= 0) {
+      toast.error("Please enter a valid amount.");
+      return;
+    }
+
+    const resolvedPaymentMethod = newPaymentMethod || activePaymentMethod || "Cash";
+    const resolvedCategory = newCategory || activeCategory || "General";
+    const resolvedTechnician = newExpenseFor === "Technician" ? (newTechnician || activeTechnician || "") : "";
+    const resolvedPaidTo = newExpenseFor === "Technician" ? "" : newPaidTo.trim();
+    const resolvedPaidBy = paidBy.trim() || loggedInUserName;
+
+    onSubmitClaim({
+      date: newDate,
+      category: resolvedCategory,
+      amount: amt,
+      submittedBy: resolvedPaidBy,
+      expenseFor: newExpenseFor,
+      technician: resolvedTechnician,
+      description: newDescription,
+      paymentMethod: resolvedPaymentMethod,
+      paidTo: resolvedPaidTo,
+      receiptAttached: receiptAttached ? receiptAttached.name : "",
+      receiptUrl: receiptAttached ? URL.createObjectURL(receiptAttached) : "",
+    });
+
+    onOpenChange(false);
+    resetForm();
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full sm:max-w-2xl md:max-w-3xl overflow-y-auto p-0 z-50 bg-background border-l shadow-2xl">
+        {/* Sticky Header matching SupplierFormDrawer */}
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                NEW · EXPENSE CLAIM
+              </div>
+              <SheetTitle className="mt-1 text-lg font-semibold text-foreground">
+                New Expense Claim
+              </SheetTitle>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  onOpenChange(false);
+                  resetForm();
+                }}
+                className="cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => handleSubmit()}
+                className="gap-1.5 font-semibold bg-[#1e293b] text-white hover:bg-[#0f172a] dark:bg-primary dark:text-primary-foreground cursor-pointer shadow-xs"
+              >
+                Submit Claim
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* Form Content matching SupplierFormDrawer layout */}
+        <div className="px-6 py-5 space-y-6">
+          <FormSection
+            title="Basic Information"
+            hint="Expense date, payment method, category and amount"
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Expense Date" required>
+                <Input
+                  type="date"
+                  value={newDate}
+                  onChange={(e) => setNewDate(e.target.value)}
+                  className="bg-background"
+                />
+              </Field>
+
+              <Field label="Payment Mode" required>
+                <Select
+                  value={activePaymentMethod}
+                  onValueChange={setNewPaymentMethod}
+                  disabled={loadingPaymentModes && paymentModes.length === 0}
+                >
+                  <SelectTrigger className="bg-background">
+                    <SelectValue placeholder={loadingPaymentModes ? "Loading modes..." : "Select Payment Mode"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {loadingPaymentModes && paymentModes.length === 0 ? (
+                      <div className="flex items-center justify-center p-2 text-xs text-muted-foreground gap-2">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                        <span>Loading modes...</span>
+                      </div>
+                    ) : paymentModes.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">No payment modes found</div>
+                    ) : (
+                      paymentModes.map((mode) => (
+                        <SelectItem key={mode.id} value={mode.name}>
+                          {mode.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Expense Category" required>
+                <Select
+                  value={activeCategory}
+                  onValueChange={setNewCategory}
+                  disabled={loadingCategories && expenseCategories.length === 0}
+                >
+                  <SelectTrigger className="bg-background">
+                    <SelectValue placeholder={loadingCategories ? "Loading categories..." : "Select Category"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {loadingCategories && expenseCategories.length === 0 ? (
+                      <div className="flex items-center justify-center p-2 text-xs text-muted-foreground gap-2">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                        <span>Loading categories...</span>
+                      </div>
+                    ) : expenseCategories.length === 0 ? (
+                      <div className="p-2 text-xs text-muted-foreground text-center">No categories found</div>
+                    ) : (
+                      expenseCategories.map((cat) => (
+                        <SelectItem key={cat.id} value={cat.name}>
+                          {cat.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field label="Amount (₹)" required>
+                <Input
+                  type="number"
+                  placeholder="0"
+                  value={newAmount}
+                  onChange={(e) => setNewAmount(e.target.value)}
+                  className="bg-background"
+                />
+              </Field>
+            </div>
+          </FormSection>
+
+          <FormSection
+            title="Allocation & Payout"
+            hint="Beneficiary department, technician and payment routing"
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Expense For" required>
+                <Select value={newExpenseFor} onValueChange={setNewExpenseFor}>
+                  <SelectTrigger className="bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Office">Office</SelectItem>
+                    <SelectItem value="Technician">Technician</SelectItem>
+                    <SelectItem value="Operations">Operations</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              {newExpenseFor === "Technician" ? (
+                <Field label="Select Technician" required>
+                  <Select
+                    value={activeTechnician}
+                    onValueChange={setNewTechnician}
+                    disabled={loadingTechnicians && technicians.length === 0}
+                  >
+                    <SelectTrigger className="bg-background">
+                      <SelectValue placeholder={loadingTechnicians ? "Loading technicians..." : "Select Technician"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {loadingTechnicians && technicians.length === 0 ? (
+                        <div className="flex items-center justify-center p-2 text-xs text-muted-foreground gap-2">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                          <span>Loading technicians...</span>
+                        </div>
+                      ) : technicians.length === 0 ? (
+                        <div className="p-2 text-xs text-muted-foreground text-center">No technicians found</div>
+                      ) : (
+                        technicians.map((tech) => (
+                          <SelectItem key={tech.id} value={tech.name}>
+                            <div className="flex items-center justify-between gap-2 w-full">
+                              <span>{tech.name}</span>
+                              {tech.code && (
+                                <span className="text-[10px] text-muted-foreground font-mono">
+                                  {tech.code}
+                                </span>
+                              )}
+                            </div>
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              ) : (
+                <Field label="Beneficiary Details">
+                  <div className="h-9 flex items-center px-3 rounded-md bg-muted/40 text-xs text-muted-foreground border border-dashed border-border/80">
+                    Billed directly to corporate operations
+                  </div>
+                </Field>
+              )}
+            </div>
+
+            <div className={cn("grid gap-3", newExpenseFor === "Technician" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2")}>
+              {newExpenseFor !== "Technician" && (
+                <Field label="Paid To (Vendor)">
+                  <Input
+                    placeholder="e.g. Local vendor / Shell petrol station"
+                    value={newPaidTo}
+                    onChange={(e) => setNewPaidTo(e.target.value)}
+                    className="bg-background"
+                  />
+                </Field>
+              )}
+
+              <Field label="Paid By (Logged-in User)">
+                <Input
+                  value={paidBy}
+                  onChange={(e) => setPaidBy(e.target.value)}
+                  placeholder="e.g. Logged-in user name"
+                  className="bg-background"
+                />
+              </Field>
+            </div>
+          </FormSection>
+
+          <FormSection
+            title="Proof & Remarks"
+            hint="Detailed justification and supporting bill / receipt voucher"
+          >
+            <Field label="Remark / Justification">
+              <Textarea
+                placeholder="Enter details or notes regarding this expense..."
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                rows={3}
+                className="bg-background resize-none"
+              />
+            </Field>
+
+            <Field label="Attach Bill / Receipt">
+              <div className="relative flex flex-col items-center justify-center rounded-lg border border-dashed border-border/80 bg-muted/20 p-5 text-center transition-colors hover:bg-muted/40 cursor-pointer">
+                <Download className="mb-2 h-6 w-6 text-muted-foreground rotate-180" />
+                <span className="text-xs font-semibold text-foreground">Click to upload bill file</span>
+                <span className="mt-0.5 text-[11px] text-muted-foreground">PDF, PNG, JPG files up to 5MB</span>
+                <input
+                  type="file"
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      setReceiptAttached(e.target.files[0]);
+                      toast.info(`Bill attached: ${e.target.files[0].name}`);
+                    }
+                  }}
+                />
+                {receiptAttached && (
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 animate-in fade-in">
+                    <Check className="h-3.5 w-3.5" />
+                    {receiptAttached.name}
+                  </div>
+                )}
+              </div>
+            </Field>
+          </FormSection>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
