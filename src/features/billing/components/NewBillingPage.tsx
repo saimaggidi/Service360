@@ -1320,7 +1320,9 @@ export function NewBillingPage() {
               const completed = await salesService.completeOrder(editId);
               invoiceIdentifier = completed?.code || completed?.id || invoiceIdentifier;
             } catch (compErr: unknown) {
-              console.warn("Complete order fallback:", compErr);
+              const compMsg = compErr instanceof Error ? compErr.message : String(compErr);
+              console.error("Complete order failed:", compMsg);
+              throw new Error(`Invoice updated, but completing it failed: ${compMsg}`);
             }
           }
           toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {

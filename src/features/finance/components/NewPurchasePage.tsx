@@ -56,7 +56,11 @@ import { DiscountInput } from "@/components/shared";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { MasterRecord, MasterListResult, MasterOptionItem, ItemSearchResultItem } from "@/types/masters.types";
 import { purchaseService } from "@/features/finance/services/purchase.service";
-import type { CreatePurchaseOrderInput } from "@/types/purchase.types";
+import type {
+  CreatePurchaseOrderInput,
+  PurchaseOrderDto,
+  PurchaseOrderPaymentInput,
+} from "@/types/purchase.types";
 
 export type StringOrRecord =
   | string
@@ -380,8 +384,10 @@ export function NewPurchasePage() {
   /* ── Load Suppliers from GET /api/masters/suppliers/options ── */
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
   const [loadingSuppliers, setLoadingSuppliers] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<"complete" | "draft" | null>(null);
+  const isSubmitting = submittingAction !== null;
   const [isOrderCompleted, setIsOrderCompleted] = useState(false);
+  const [existingPo, setExistingPo] = useState<PurchaseOrderDto | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -934,11 +940,18 @@ export function NewPurchasePage() {
         const found = await purchaseService.getById(editId);
         if (!found || !isMounted) return;
 
+        setExistingPo(found);
+
         const isComp =
           found.deliveryStatus?.toLowerCase() === "completed" ||
-          (found as unknown as { status?: string }).status?.toLowerCase() === "completed";
+          (found as { status?: string }).status?.toLowerCase() === "completed";
         if (isComp) {
           setIsOrderCompleted(true);
+          toast.error("This purchase order is Completed and permanently locked. Only draft purchase orders can be edited.", {
+            description: "Redirecting to purchase order details view..."
+          });
+          router.navigate({ to: "/purchase/$id", params: { id: found.code || found.orderNo || found.id || editId } });
+          return;
         }
 
         if (found.supplierId) {
@@ -958,7 +971,7 @@ export function NewPurchasePage() {
 
         if (found.notes) setNotes(found.notes);
         if (found.otherCharges) setOtherCharges(found.otherCharges);
-        const poDiscount = found.discountAmt ?? (found as unknown as { discountAmount?: number }).discountAmount ?? found.discountValue;
+        const poDiscount = found.discountAmt ?? (found as { discountAmount?: number }).discountAmount ?? found.discountValue;
         if (poDiscount) {
           setBillDiscountValue(Number(poDiscount));
         }
@@ -971,7 +984,7 @@ export function NewPurchasePage() {
             const subtotal = Number(it.taxableAmount || cost * qty);
             const taxAmount = Number(it.taxAmount || (subtotal * gstRate) / 100);
             const total = Number(it.lineTotal || subtotal + taxAmount);
-            const rawItem = it as unknown as { itemId?: string; id?: string; name?: string; productName?: string };
+            const rawItem = it as { itemId?: string; id?: string; name?: string; productName?: string };
             return {
               id: rawItem.itemId || rawItem.id || `item-${Date.now()}-${idx}`,
               productId: it.productId || undefined,
@@ -1008,8 +1021,9 @@ export function NewPurchasePage() {
           });
           setAppliedPayments(mappedPmts);
         }
-      } catch (err) {
-        console.warn("Failed to load existing purchase order for editing:", err);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn("Failed to load existing purchase order for editing:", msg);
       }
     }
 
@@ -1195,29 +1209,86 @@ export function NewPurchasePage() {
         : undefined,
     };
 
-    setIsSubmitting(true);
+    setSubmittingAction(status === "Completed" ? "complete" : "draft");
     try {
       if (isEditMode && editId) {
+        // 1. Update purchase order header & items via PUT /api/purchase-orders/:id
         const updatedPo = await purchaseService.update(editId, inputPayload);
-        const poIdentifier = updatedPo.code || updatedPo.orderNo || updatedPo.id;
-        toast.success(`Purchase Order ${poIdentifier} updated successfully!`);
-        router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || editId } });
+        let poIdentifier = updatedPo.code || updatedPo.orderNo || updatedPo.id || editId;
+
+        // 2. Sync payment delta if payments were added/increased in edit mode
+        const existingPaid = Number(
+          existingPo?.amountPaid ??
+            existingPo?.totalPaid ??
+            (existingPo?.payments || []).reduce(
+              (acc: number, p: PurchaseOrderPaymentInput) => acc + Number(p.amount || 0),
+              0
+            )
+        );
+        if (appliedPayments.length > 0 && totalPaid > existingPaid) {
+          const diffAmount = totalPaid - existingPaid;
+          const primaryModeId = appliedPayments[0]?.paymentModeId;
+          if (primaryModeId) {
+            try {
+              await purchaseService.addPayment(editId, {
+                paymentModeId: primaryModeId,
+                amount: diffAmount,
+                paymentDate: poDateTimestamp,
+              });
+            } catch (payErr: unknown) {
+              const payMsg = payErr instanceof Error ? payErr.message : String(payErr);
+              console.warn("Could not add payment delta:", payMsg);
+            }
+          }
+        }
+
+        // 3. Status transition: If "Completed", move Draft -> Completed via PATCH /api/purchase-orders/:id/complete
+        if (status === "Completed") {
+          try {
+            const completedPo = await purchaseService.complete(editId);
+            poIdentifier = completedPo?.code || completedPo?.orderNo || completedPo?.id || poIdentifier;
+          } catch (compErr: unknown) {
+            const compMsg = compErr instanceof Error ? compErr.message : String(compErr);
+            console.error("Complete purchase order failed:", compMsg);
+            throw new Error(`Order updated, but completing it failed: ${compMsg}`);
+          }
+
+          toast.success(`Purchase Order "${poIdentifier}" placed and completed successfully!`, {
+            description: "Status is now Completed and inventory stock has been added.",
+          });
+          router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || editId } });
+        } else {
+          toast.success(`Draft Purchase Order "${poIdentifier}" updated as draft.`);
+          try {
+            localStorage.setItem("service360_draft_preview_id", updatedPo.id || editId);
+          } catch {
+            // ignore localStorage error
+          }
+          router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || editId } });
+        }
       } else {
         const createdPo = await purchaseService.create(inputPayload);
         const poIdentifier = createdPo.code || createdPo.orderNo || createdPo.id;
         if (status === "Draft") {
-          toast.success(`Draft Purchase Order ${poIdentifier} saved successfully!`);
+          toast.success(`Draft Purchase Order "${poIdentifier}" saved successfully!`);
+          try {
+            localStorage.setItem("service360_draft_preview_id", createdPo.id);
+          } catch {
+            // ignore localStorage error
+          }
           router.navigate({ to: "/purchase/draft" });
         } else {
-          toast.success(`Purchase Order ${poIdentifier} completed successfully!`);
+          toast.success(`Purchase Order "${poIdentifier}" placed and completed successfully!`, {
+            description: "Status is now Completed and inventory stock has been added.",
+          });
           router.navigate({ to: "/purchase" });
         }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to ${isEditMode ? "update" : "submit"} purchase order: ${msg}`);
+      toast.error(`Failed to ${isEditMode ? "update" : "create"} purchase order: ${msg}`);
     } finally {
-      setIsSubmitting(false);
+      setSubmittingAction(null);
     }
   };
 
@@ -2032,12 +2103,12 @@ export function NewPurchasePage() {
                     onClick={handlePlaceOrder}
                     className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {isSubmitting ? (
+                    {submittingAction === "complete" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
                       <Save className="h-4 w-4" />
                     )}
-                    {isEditMode ? (isOrderCompleted ? "Order Locked (Completed)" : "Save Changes") : "Save & Place Purchase Order"}
+                    {isEditMode ? (isOrderCompleted ? "Order Locked (Completed)" : "Save Changes & Place Purchase Order") : "Save & Place Purchase Order"}
                   </Button>
                   <Button
                     variant="outline"
@@ -2045,10 +2116,10 @@ export function NewPurchasePage() {
                     onClick={handleSaveAsDraft}
                     className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {isSubmitting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : null}
-                    Save as Draft
+                    {submittingAction === "draft" && (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                    )}
+                    {isEditMode ? "Update as Draft" : "Save as Draft"}
                   </Button>
                 </div>
 
