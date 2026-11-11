@@ -137,8 +137,11 @@ export function InventoryPage() {
       const m = r.meta || {};
       const stock = Number(m.stock || 0);
       const reorder = Number(m.reorder || m.reorderLevel || 0);
-      const computedStockStatus = stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock";
-      const status = stock === 0 ? "Out of Stock" : (m.status === "In Stock" || m.status === "Low Stock" || m.status === "Out of Stock") ? m.status : computedStockStatus;
+      const status = stock <= 0
+        ? "Out of Stock"
+        : reorder > 0 && stock <= reorder
+        ? "Low Stock"
+        : "In Stock";
       const code = formatCatalogCode("product", r.code || m.code, r.id);
       const { id: colorId, code: colorCode, name: colorName, hex: colorHex } = parseColorData(r.color || m.color, m);
 
@@ -196,8 +199,11 @@ export function InventoryPage() {
       const m = r.meta || {};
       const stock = Number(m.stock || 0);
       const reorder = Number(m.reorder || m.reorderLevel || 0);
-      const computedStockStatus = stock === 0 ? "Out of Stock" : stock < reorder ? "Low Stock" : "In Stock";
-      const status = stock === 0 ? "Out of Stock" : (m.status === "In Stock" || m.status === "Low Stock" || m.status === "Out of Stock") ? m.status : computedStockStatus;
+      const status = stock <= 0
+        ? "Out of Stock"
+        : reorder > 0 && stock <= reorder
+        ? "Low Stock"
+        : "In Stock";
       const code = formatCatalogCode("spare", r.code || m.code, r.id);
 
       const { id: colorId, code: colorCode, name: colorName, hex: colorHex } = parseColorData(r.color || m.color, m);
@@ -489,9 +495,9 @@ export function InventoryPage() {
       const stockVal = Number(updated.stock || 0);
       const reorderVal = Number(updated.reorder || updated.reorderLevel || 0);
 
-      if (stockVal === 0) {
+      if (stockVal <= 0) {
         newStatus = "Out of Stock";
-      } else if (reorderVal > 0 && stockVal < reorderVal) {
+      } else if (reorderVal > 0 && stockVal <= reorderVal) {
         newStatus = "Low Stock";
       }
 
@@ -554,9 +560,9 @@ export function InventoryPage() {
       const stockVal = Number(updated.stock || 0);
       const reorderVal = Number(updated.reorder || updated.reorderLevel || 0);
 
-      if (stockVal === 0) {
+      if (stockVal <= 0) {
         newStatus = "Out of Stock";
-      } else if (reorderVal > 0 && stockVal < reorderVal) {
+      } else if (reorderVal > 0 && stockVal <= reorderVal) {
         newStatus = "Low Stock";
       }
 
@@ -724,14 +730,14 @@ export function InventoryPage() {
   }, [products, spareParts]);
 
   const lowStockCount = useMemo(() => {
-    const prodLow = products.filter(p => p.status === "Low Stock" || (p.stock > 0 && p.stock < p.reorder)).length;
-    const spareLow = spareParts.filter(s => s.stock > 0 && s.stock < s.reorder).length;
+    const prodLow = products.filter(p => p.status === "Low Stock").length;
+    const spareLow = spareParts.filter(s => s.status === "Low Stock").length;
     return (prodLow + spareLow).toString();
   }, [products, spareParts]);
 
   const inStockCount = useMemo(() => {
-    const prodIn = products.filter(p => Number(p.stock || 0) > 0).length;
-    const spareIn = spareParts.filter(s => Number(s.stock || 0) > 0).length;
+    const prodIn = products.filter(p => p.status === "In Stock").length;
+    const spareIn = spareParts.filter(s => s.status === "In Stock").length;
     return (prodIn + spareIn).toString();
   }, [products, spareParts]);
 
@@ -1472,6 +1478,14 @@ export function InventoryPage() {
         onDuplicate={(itemToDup) => {
           handleDuplicateItem(viewType, itemToDup as CatalogItem);
           setViewOpen(false);
+        }}
+        onAdjustStock={(updatedItem) => {
+          setViewItem((prev) => (prev ? { ...prev, stock: Number(updatedItem.stock ?? 0) } : null));
+          if (viewType === "product") {
+            refreshProducts();
+          } else if (viewType === "spare") {
+            refreshSpares();
+          }
         }}
       />
     </AppShell>
