@@ -72,24 +72,24 @@ function extractOptionRecords(
   res: MasterOptionItem[] | MasterListResult | MasterRecord[] | { data?: MasterOptionItem[] | MasterRecord[] } | null | undefined
 ): Array<MasterOptionItem | MasterRecord> {
   if (Array.isArray(res)) return res;
-  const data = (res as { data?: unknown })?.data;
+  const data = (res as { data?: MasterOptionItem[] | MasterRecord[] })?.data;
   return Array.isArray(data) ? (data as Array<MasterOptionItem | MasterRecord>) : [];
 }
 
-function parseTaxRate(t: unknown): number {
-  const obj = t as { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string } | undefined;
-  if (!obj || typeof obj !== "object") return 0;
+function parseTaxRate(t: MasterOptionItem | MasterRecord | QuotationTaxOption | Record<string, string | number | boolean | null | undefined> | null | undefined): number {
+  if (!t || typeof t !== "object") return 0;
+  const obj = t as { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string };
   if (obj.rate !== undefined && !isNaN(Number(obj.rate))) return Number(obj.rate);
   const match = String(obj.name || obj.taxName || obj.label || obj.code || "").match(/(\d+(?:\.\d+)?)/);
   return match ? parseFloat(match[1]) : 0;
 }
 
 export function resolveProductGstRate(
-  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown>,
+  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, string | number | boolean | null | undefined>,
   taxRateMap?: Record<string, number>
 ): number | undefined {
   if (!prod || typeof prod !== "object") return undefined;
-  const p = prod as Record<string, unknown>;
+  const p = prod as Record<string, string | number | boolean | null | undefined | { rate?: number; taxRate?: number; name?: string; id?: string }>;
   const direct = p.gstRate ?? p.taxRate ?? p.rate;
   if (direct !== undefined && !isNaN(Number(direct))) return Number(direct);
 
@@ -292,10 +292,10 @@ export function calculateLineItem(
 }
 
 export function resolveItemType(
-  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown> | null | undefined
+  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, string | number | boolean | null | undefined> | null | undefined
 ): "product" | "spare_part" | "service" {
   if (!prod || typeof prod !== "object") return "product";
-  const p = prod as Record<string, unknown>;
+  const p = prod as Record<string, string | number | boolean | null | undefined>;
   const cat = String(p.category || "").toLowerCase();
   const type = String(p.itemType || p.type || "").toLowerCase();
   const code = String(p.code || p.sku || "").toLowerCase();
@@ -566,6 +566,8 @@ export function NewBillingPage() {
         }
       } catch (err: unknown) {
         if (!abortCtrl.signal.aborted) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn("[CustomerSearch] Search error:", msg);
           setIsSearchingCustomer(false);
         }
       }
@@ -1190,11 +1192,11 @@ export function NewBillingPage() {
       const isGuest = !customerId || customerId === "__walkin__";
       const customerObj = {
         id: isGuest ? null : customerId,
-        name: customerName.trim() || "Walk-in Customer",
+        name: customerName.trim() || "Customer",
         phone: customerPhone.trim() || undefined,
       };
 
-      const isUuid = (val: unknown): boolean =>
+      const isUuid = (val: string | null | undefined): boolean =>
         typeof val === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 
