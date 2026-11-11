@@ -1320,7 +1320,9 @@ export function NewBillingPage() {
               const completed = await salesService.completeOrder(editId);
               invoiceIdentifier = completed?.code || completed?.id || invoiceIdentifier;
             } catch (compErr: unknown) {
-              console.warn("Complete order fallback:", compErr);
+              const compMsg = compErr instanceof Error ? compErr.message : String(compErr);
+              console.error("Complete order failed:", compMsg);
+              throw new Error(`Invoice updated, but completing it failed: ${compMsg}`);
             }
           }
           toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {
@@ -1333,8 +1335,15 @@ export function NewBillingPage() {
         router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
       } else {
         const created = await salesService.createOrder(payload);
-        toast.success(`Sales Order / Invoice "${created.code || created.id}" created successfully!`);
-        router.navigate({ to: "/billing" });
+        const invoiceIdentifier = created.code || created.id;
+        if (status === "Draft") {
+          toast.success(`Draft Invoice "${invoiceIdentifier}" saved successfully!`);
+        } else {
+          toast.success(`Sales Invoice "${invoiceIdentifier}" created successfully!`, {
+            description: "Status is now Completed and inventory stock has been deducted.",
+          });
+        }
+        router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

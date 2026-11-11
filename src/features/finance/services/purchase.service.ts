@@ -353,9 +353,6 @@ class PurchaseService {
           : res;
 
       const normalized = normalizePurchaseOrderRecord(updated);
-      if (rawStatus) {
-        normalized.deliveryStatus = rawStatus as PurchaseOrderStatus;
-      }
       this.saveToLocalCache(normalized);
       return normalized;
     }
@@ -388,6 +385,115 @@ class PurchaseService {
       this.removeFromLocalCache(id);
       return true;
     }
+  }
+
+  /**
+   * PATCH /api/purchase-orders/:id/complete
+   * Moves a Draft purchase order to Completed and posts line quantities into stock
+   */
+  public async complete(id: string): Promise<PurchaseOrderDto> {
+    const isUuid = isValidUuid(id);
+    if (isUuid) {
+      try {
+        const res = await apiClient.patch<PurchaseOrderDto | { data: PurchaseOrderDto }>(
+          `/api/purchase-orders/${encodeURIComponent(id)}/complete`,
+          {}
+        );
+        const updated =
+          res && typeof res === "object" && "data" in res && (res as { data: PurchaseOrderDto }).data
+            ? (res as { data: PurchaseOrderDto }).data
+            : res;
+        const normalized = normalizePurchaseOrderRecord(updated);
+        normalized.deliveryStatus = "Completed";
+        this.saveToLocalCache(normalized);
+        return normalized;
+      } catch {
+        const res = await apiClient.post<PurchaseOrderDto | { data: PurchaseOrderDto }>(
+          `/api/purchase-orders/${encodeURIComponent(id)}/complete`,
+          {}
+        );
+        const updated =
+          res && typeof res === "object" && "data" in res && (res as { data: PurchaseOrderDto }).data
+            ? (res as { data: PurchaseOrderDto }).data
+            : res;
+        const normalized = normalizePurchaseOrderRecord(updated);
+        normalized.deliveryStatus = "Completed";
+        this.saveToLocalCache(normalized);
+        return normalized;
+      }
+    }
+
+    const existing = this.repo.getById(id);
+    if (existing) {
+      const merged: PurchaseOrderDto = {
+        ...existing,
+        deliveryStatus: "Completed",
+        updatedAt: new Date().toISOString(),
+      };
+      const normalized = normalizePurchaseOrderRecord(merged);
+      this.saveToLocalCache(normalized);
+      return normalized;
+    }
+    throw new Error(`Purchase order ${id} not found`);
+  }
+
+  /**
+   * POST /api/purchase-orders/:id/payments
+   * Records a payment against a purchase order
+   */
+  public async addPayment(
+    id: string,
+    payment: {
+      paymentModeId: string;
+      amount: number;
+      paymentDate?: number;
+      referenceNo?: string | null;
+      notes?: string | null;
+    }
+  ): Promise<PurchaseOrderDto> {
+    const isUuid = isValidUuid(id);
+    if (isUuid) {
+      const res = await apiClient.post<PurchaseOrderDto | { data: PurchaseOrderDto }>(
+        `/api/purchase-orders/${encodeURIComponent(id)}/payments`,
+        {
+          paymentModeId: payment.paymentModeId,
+          amount: payment.amount,
+          paymentDate: payment.paymentDate || Math.floor(Date.now() / 1000),
+          ...(payment.referenceNo ? { referenceNo: payment.referenceNo } : {}),
+          ...(payment.notes ? { notes: payment.notes } : {}),
+        }
+      );
+      const updated =
+        res && typeof res === "object" && "data" in res && (res as { data: PurchaseOrderDto }).data
+          ? (res as { data: PurchaseOrderDto }).data
+          : res;
+      const normalized = normalizePurchaseOrderRecord(updated);
+      this.saveToLocalCache(normalized);
+      return normalized;
+    }
+
+    const existing = this.repo.getById(id);
+    if (existing) {
+      const existingPayments = existing.payments || [];
+      const newPayment: PurchaseOrderPaymentInput = {
+        paymentModeId: payment.paymentModeId,
+        amount: payment.amount,
+        paymentDate: payment.paymentDate || Math.floor(Date.now() / 1000),
+        referenceNo: payment.referenceNo || undefined,
+        notes: payment.notes || undefined,
+      };
+      const merged: PurchaseOrderDto = {
+        ...existing,
+        payments: [...existingPayments, newPayment],
+        amountPaid: (existing.amountPaid || 0) + payment.amount,
+        balanceDue: Math.max(0, (existing.grandTotal || 0) - ((existing.amountPaid || 0) + payment.amount)),
+        updatedAt: new Date().toISOString(),
+      };
+      const normalized = normalizePurchaseOrderRecord(merged);
+      this.saveToLocalCache(normalized);
+      return normalized;
+    }
+    throw new Error(`Purchase order ${id} not found`);
   }
 
   /**

@@ -16,28 +16,16 @@ export default defineConfig({
     server: {
       proxy: {
         "/api": {
-          target: process.env.VITE_BACKEND_URL || "http://localhost:9000",
+          target: "https://service-api.paychey.in",
           changeOrigin: true,
           secure: false,
           configure: (proxy) => {
-            proxy.on("error", (_err: unknown, _req: unknown, res: unknown) => {
+            proxy.on("error", (err: any, _req, res: any) => {
               // Suppress noisy terminal proxy error dumps for client aborts and network resets
-              if (
-                res &&
-                typeof res === "object" &&
-                !("headersSent" in res && (res as { headersSent: boolean }).headersSent) &&
-                "writeHead" in res &&
-                typeof (res as { writeHead: (...args: unknown[]) => unknown }).writeHead === "function" &&
-                "end" in res &&
-                typeof (res as { end: (...args: unknown[]) => unknown }).end === "function"
-              ) {
+              if (res && !res.headersSent && typeof res.writeHead === "function") {
                 try {
-                  const httpRes = res as {
-                    writeHead: (status: number, headers: Record<string, string>) => void;
-                    end: (chunk?: string) => void;
-                  };
-                  httpRes.writeHead(502, { "Content-Type": "application/json" });
-                  httpRes.end(
+                  res.writeHead(502, { "Content-Type": "application/json" });
+                  res.end(
                     JSON.stringify({
                       success: false,
                       error: { message: "Service temporarily unavailable via proxy", code: "PROXY_ERROR" },
