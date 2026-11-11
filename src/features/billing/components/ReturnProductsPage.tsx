@@ -175,8 +175,8 @@ export function ReturnProductsPage() {
             setPaymentModeId(mapped[0].id);
           }
         }
-      } catch (err) {
-        console.warn("Failed to load invoice for return:", err);
+      } catch (err: unknown) {
+        console.warn("Failed to load invoice for return:", err instanceof Error ? err.message : String(err));
       } finally {
         if (isMounted) setLoading(false);
       }

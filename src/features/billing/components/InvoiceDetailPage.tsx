@@ -129,8 +129,8 @@ export function InvoiceDetailPage() {
         if (isMounted) {
           setOrder(found);
         }
-      } catch (err) {
-        console.warn("Failed to load invoice:", err);
+      } catch (err: unknown) {
+        console.warn("Failed to load invoice:", err instanceof Error ? err.message : String(err));
       } finally {
         if (isMounted) setLoading(false);
       }

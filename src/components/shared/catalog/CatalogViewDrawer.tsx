@@ -6,6 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
   ProductThumb,
   MetaTile,
   ImageGallery,
@@ -18,7 +26,23 @@ import { useMasterOptions } from "@/features/masters/hooks/useMasterOptions";
 import type { MasterAuditRecord, MasterColorRef } from "@/types/masters.types";
 import { cn } from "@/lib/utils";
 import { formatDisplayDateTime } from "@/lib/date-utils";
-import { ArrowLeft, Pencil, History, Wrench, RefreshCw, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Pencil,
+  History,
+  Wrench,
+  RefreshCw,
+  Loader2,
+  SlidersHorizontal,
+  ChevronRight,
+  PackageMinus,
+} from "lucide-react";
+import {
+  AdjustStockDrawer,
+  StockAdjustmentDetailDialog,
+  stockAdjustmentService,
+} from "@/features/inventory";
+import type { StockAdjustmentRecord } from "@/types/stock-adjustment.types";
 
 export interface CatalogViewItem {
   id: string;
@@ -90,6 +114,10 @@ export interface CatalogViewDrawerProps {
   onClose: () => void;
   onEdit: (item: CatalogViewItem) => void;
   onDuplicate?: (item: CatalogViewItem) => void;
+  onAdjustStock?: (
+    updatedItem: CatalogViewItem,
+    adjustment: StockAdjustmentRecord
+  ) => void;
   getAuditHistory?: (id: string) => Promise<MasterAuditRecord[]>;
 }
 
@@ -100,11 +128,60 @@ export function CatalogViewDrawer({
   onClose,
   onEdit,
   onDuplicate,
+  onAdjustStock,
   getAuditHistory,
 }: CatalogViewDrawerProps) {
   const { colors } = useMasterOptions(["colors"], open);
   const [auditLogs, setAuditLogs] = useState<MasterAuditRecord[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
+
+  // Stock Adjustment States
+  const [adjustStockOpen, setAdjustStockOpen] = useState(false);
+  const [selectedAdjustment, setSelectedAdjustment] =
+    useState<StockAdjustmentRecord | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [historyCategory, setHistoryCategory] = useState<
+    "adjustments" | "audit"
+  >("adjustments");
+  const [adjustments, setAdjustments] = useState<StockAdjustmentRecord[]>([]);
+
+  const loadAdjustments = useCallback(() => {
+    if (!item?.id) {
+      setAdjustments([]);
+      return;
+    }
+    const list = stockAdjustmentService.getAdjustmentsForItem(
+      item.id,
+      item.code
+    );
+    setAdjustments(list);
+  }, [item?.id, item?.code]);
+
+  useEffect(() => {
+    if (open && item?.id) {
+      loadAdjustments();
+    } else {
+      setAdjustments([]);
+    }
+  }, [open, item?.id, loadAdjustments]);
+
+  useEffect(() => {
+    return stockAdjustmentService.subscribe(() => {
+      if (open && item?.id) {
+        loadAdjustments();
+      }
+    });
+  }, [open, item?.id, loadAdjustments]);
+
+  const handleAdjustmentComplete = (
+    updatedItem: CatalogViewItem,
+    adjustment: StockAdjustmentRecord
+  ) => {
+    loadAdjustments();
+    if (onAdjustStock) {
+      onAdjustStock(updatedItem, adjustment);
+    }
+  };
 
   const fetchAuditLogs = useCallback(async () => {
     if (!item?.id || !getAuditHistory) {
@@ -248,9 +325,9 @@ export function CatalogViewDrawer({
                 </h2>
                 {(() => {
                   const stockNum = Number(item.stock || 0);
-                  const reorderNum = Number(item.reorder || 5);
-                  const isOutOfStock = stockNum === 0;
-                  const isLowStock = stockNum < reorderNum;
+                  const reorderNum = Number(item.reorder || item.reorderLevel || 0);
+                  const isOutOfStock = stockNum <= 0;
+                  const isLowStock = reorderNum > 0 && stockNum <= reorderNum;
 
                   return (
                     <StatusBadge
@@ -383,7 +460,7 @@ export function CatalogViewDrawer({
                             : "—",
                         ],
                         ["Stock", item.stock ?? "—"],
-                        ["Reorder Level", item.reorder ?? "—"],
+                        ["Reorder Level", item.reorder ?? item.reorderLevel ?? "—"],
                         ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
                         [
                           "Referral Reward Type",
@@ -456,7 +533,7 @@ export function CatalogViewDrawer({
                         ["HSN Code", item.hsn || "—"],
                         ["Unit of Measurement (UoM)", item.uom || "—"],
                         ["Stock on Hand", item.stock ?? "—"],
-                        ["Reorder Alert Level", item.reorder ?? "—"],
+                        ["Reorder Alert Level", item.reorder ?? item.reorderLevel ?? "—"],
                         ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
                         [
                           "Renewal Period",
@@ -592,7 +669,7 @@ export function CatalogViewDrawer({
 
             {/* ────────── INVENTORY STOCK TAB ────────── */}
             {isProductish && (
-              <TabsContent value="inventory" className="mt-4 space-y-3">
+              <TabsContent value="inventory" className="mt-4 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <MetaTile
                     label="On Hand"
@@ -602,8 +679,8 @@ export function CatalogViewDrawer({
                   <MetaTile
                     label="Reorder Lvl"
                     value={
-                      Number(item.reorder || 0) > 0
-                        ? `${item.reorder} ${item.uom || ""}`.trim()
+                      Number(item.reorder || item.reorderLevel || 0) > 0
+                        ? `${item.reorder || item.reorderLevel} ${item.uom || ""}`.trim()
                         : "—"
                     }
                     tone="warning"
@@ -612,7 +689,7 @@ export function CatalogViewDrawer({
                   <MetaTile label="HSN" value={item.hsn || "—"} />
                 </div>
 
-                <Card className="border border-border/70 p-4 mt-3">
+                <Card className="border border-border/70 p-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
                     Inventory Policy & Status
                   </div>
@@ -622,8 +699,8 @@ export function CatalogViewDrawer({
                       <span>
                         {Number(item.stock || 0) <= 0 ? (
                           <Badge variant="destructive" className="h-5 text-xs">Out of Stock</Badge>
-                        ) : Number(item.reorder || 0) > 0 &&
-                          Number(item.stock || 0) <= Number(item.reorder) ? (
+                        ) : Number(item.reorder || item.reorderLevel || 0) > 0 &&
+                          Number(item.stock || 0) <= Number(item.reorder || item.reorderLevel || 0) ? (
                           <Badge variant="outline" className="h-5 text-xs border-amber-500 text-amber-600 bg-amber-500/10">Low Stock</Badge>
                         ) : (
                           <Badge variant="outline" className="h-5 text-xs border-emerald-500 text-emerald-600 bg-emerald-500/10">In Stock</Badge>
@@ -648,128 +725,344 @@ export function CatalogViewDrawer({
                     )}
                   </div>
                 </Card>
+
+                {/* Adjust Stock Action Button (Bottom of Inventory Stock section) */}
+                <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-t border-border/60">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAdjustStockOpen(true)}
+                    disabled={Number(item.stock || 0) <= 0}
+                    className="w-full sm:w-auto gap-2 border-border/80 hover:bg-muted font-medium cursor-pointer"
+                  >
+                    <SlidersHorizontal className="h-4 w-4 text-primary" />
+                    Adjust Stock
+                  </Button>
+                  {Number(item.stock || 0) <= 0 ? (
+                    <span className="text-[11px] text-muted-foreground">
+                      No stock available on-hand to adjust.
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">
+                      Deduct damaged stock and update on-hand quantity.
+                    </span>
+                  )}
+                </div>
               </TabsContent>
             )}
 
-            {/* ────────── AUDIT HISTORY TAB ────────── */}
+            {/* ────────── HISTORY TAB ────────── */}
             <TabsContent value="history" className="mt-4 space-y-3">
-              <div className="flex items-center justify-between pb-1">
+              {/* Category Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b">
                 <div>
                   <h3 className="text-sm font-semibold tracking-tight text-foreground">
-                    Audit Trail
+                    Transaction History
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Live change logs & revision history for this record
+                    Stock adjustments and system audit logs for this record
                   </p>
                 </div>
-                {getAuditHistory && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={fetchAuditLogs}
-                    disabled={auditLoading}
-                    className="h-7 text-xs gap-1.5"
+
+                {/* Transaction Category Selector */}
+                <div className="inline-flex items-center rounded-lg bg-muted/60 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryCategory("adjustments")}
+                    className={cn(
+                      "px-3 py-1 rounded-md font-medium transition cursor-pointer flex items-center gap-1.5",
+                      historyCategory === "adjustments"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
                   >
-                    <RefreshCw
-                      className={cn("h-3 w-3", auditLoading && "animate-spin")}
-                    />
-                    Refresh
-                  </Button>
-                )}
+                    <span>Stock Adjustment</span>
+                    <Badge variant="secondary" className="h-4 px-1 text-[10px] font-bold">
+                      {adjustments.length}
+                    </Badge>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setHistoryCategory("audit")}
+                    className={cn(
+                      "px-3 py-1 rounded-md font-medium transition cursor-pointer flex items-center gap-1.5",
+                      historyCategory === "audit"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <span>Audit Trail</span>
+                    <Badge variant="secondary" className="h-4 px-1 text-[10px] font-bold">
+                      {auditLogs.length}
+                    </Badge>
+                  </button>
+                </div>
               </div>
 
-              {auditLoading ? (
-                <div className="flex flex-col items-center justify-center p-8 text-muted-foreground gap-2 rounded-lg border border-dashed">
-                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                  <span className="text-xs font-medium">
-                    Fetching audit logs from server...
-                  </span>
-                </div>
-              ) : auditLogs.length > 0 ? (
+              {/* 1. STOCK ADJUSTMENT VIEW */}
+              {historyCategory === "adjustments" && (
                 <div className="space-y-3">
-                  {auditLogs.map((log) => {
-                    const actionTone =
-                      log.action === "INSERT"
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400"
-                        : log.action === "UPDATE"
-                        ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
-                        : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
-
-                    const formattedDate = log.performedDate
-                      ? new Date(
-                          log.performedDate > 1e11
-                            ? log.performedDate
-                            : log.performedDate * 1000
-                        ).toLocaleString()
-                      : "Just now";
-
-                    const changes = log.fieldChanges
-                      ? Object.entries(log.fieldChanges)
-                      : [];
-                    const performedByName = resolvePerformerName(log);
-
-                    return (
-                      <Card
-                        key={log.auditId}
-                        className="p-3 border text-xs space-y-2"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                "text-[10px] font-bold uppercase",
-                                actionTone
-                              )}
+                  {adjustments.length > 0 ? (
+                    <div className="rounded-lg border border-border/70 overflow-hidden bg-card shadow-xs">
+                      <Table>
+                        <TableHeader className="bg-muted/40">
+                          <TableRow>
+                            <TableHead className="w-[95px] text-xs font-bold uppercase">
+                              Adjustment #
+                            </TableHead>
+                            <TableHead className="w-[125px] text-xs font-bold uppercase">
+                              Date & Time
+                            </TableHead>
+                            <TableHead className="text-xs font-bold uppercase">
+                              Product
+                            </TableHead>
+                            <TableHead className="text-right text-xs font-bold uppercase">
+                              Damaged
+                            </TableHead>
+                            <TableHead className="text-right text-xs font-bold uppercase">
+                              Prev Stock
+                            </TableHead>
+                            <TableHead className="text-right text-xs font-bold uppercase">
+                              Remaining
+                            </TableHead>
+                            <TableHead className="text-xs font-bold uppercase">
+                              Reason / Remarks
+                            </TableHead>
+                            <TableHead className="text-xs font-bold uppercase">
+                              Adjusted By
+                            </TableHead>
+                            <TableHead className="text-center text-xs font-bold uppercase">
+                              Status
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {adjustments.map((adj) => (
+                            <TableRow
+                              key={adj.id}
+                              onClick={() => {
+                                setSelectedAdjustment(adj);
+                                setDetailOpen(true);
+                              }}
+                              className="cursor-pointer hover:bg-muted/40 transition-colors group text-xs"
                             >
-                              {log.action}
-                            </Badge>
-                            <span className="font-medium text-foreground">
-                              {performedByName}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-muted-foreground">
-                            {formattedDate}
-                          </span>
-                        </div>
+                              {/* Adjustment Number */}
+                              <TableCell className="font-mono font-bold text-primary group-hover:underline">
+                                {adj.adjustmentNumber}
+                              </TableCell>
 
-                        {changes.length > 0 && (
-                          <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
-                            {changes.map(([field, diff]) => (
-                              <div
-                                key={field}
-                                className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0"
+                              {/* Date & Time */}
+                              <TableCell className="text-muted-foreground whitespace-nowrap">
+                                {formatDisplayDateTime(adj.createdAt)}
+                              </TableCell>
+
+                              {/* Product */}
+                              <TableCell className="font-medium text-foreground max-w-[130px] truncate">
+                                {adj.itemName}
+                              </TableCell>
+
+                              {/* Damaged Quantity */}
+                              <TableCell className="text-right font-bold text-destructive whitespace-nowrap">
+                                -{adj.damagedQuantity} {adj.uom}
+                              </TableCell>
+
+                              {/* Previous Stock */}
+                              <TableCell className="text-right text-muted-foreground whitespace-nowrap">
+                                {adj.previousStock} {adj.uom}
+                              </TableCell>
+
+                              {/* Remaining Stock */}
+                              <TableCell className="text-right font-bold text-emerald-600 whitespace-nowrap">
+                                {adj.remainingStock} {adj.uom}
+                              </TableCell>
+
+                              {/* Reason / Remarks */}
+                              <TableCell
+                                className="max-w-[180px] truncate text-muted-foreground"
+                                title={adj.reason}
                               >
-                                <span className="font-semibold text-muted-foreground shrink-0 select-none">
-                                  {field}:
-                                </span>
-                                <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
-                                  {Boolean(diff?.old) && (
-                                    <span className="line-through text-red-500 mr-2 break-words">
-                                      {String(diff.old)}
-                                    </span>
-                                  )}
-                                  <span className="text-emerald-600 font-semibold break-words">
-                                    {String(diff?.new ?? diff)}
-                                  </span>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </Card>
-                    );
-                  })}
+                                {adj.reason}
+                              </TableCell>
+
+                              {/* Adjusted By */}
+                              <TableCell className="text-muted-foreground font-medium">
+                                {adj.adjustedBy}
+                              </TableCell>
+
+                              {/* Status */}
+                              <TableCell className="text-center whitespace-nowrap">
+                                <StatusBadge tone="success">
+                                  {adj.status}
+                                </StatusBadge>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground space-y-3 bg-muted/10">
+                      <PackageMinus className="h-8 w-8 mx-auto text-muted-foreground/50" />
+                      <div>
+                        <div className="font-semibold text-foreground text-sm">
+                          No Stock Adjustments
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          No damaged stock adjustments have been recorded for this item yet.
+                        </div>
+                      </div>
+                      {Number(item.stock || 0) > 0 && (
+                        <div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAdjustStockOpen(true)}
+                            className="gap-1.5 text-xs font-semibold"
+                          >
+                            <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+                            Adjust Damaged Stock
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground space-y-2">
-                  <History className="h-8 w-8 mx-auto text-muted-foreground/50" />
-                  <div>No audit events recorded yet for this entry.</div>
+              )}
+
+              {/* 2. AUDIT TRAIL VIEW */}
+              {historyCategory === "audit" && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between pb-1">
+                    <span className="text-xs text-muted-foreground font-medium">
+                      Server Audit Log Records
+                    </span>
+                    {getAuditHistory && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={fetchAuditLogs}
+                        disabled={auditLoading}
+                        className="h-7 text-xs gap-1.5"
+                      >
+                        <RefreshCw
+                          className={cn("h-3 w-3", auditLoading && "animate-spin")}
+                        />
+                        Refresh
+                      </Button>
+                    )}
+                  </div>
+
+                  {auditLoading ? (
+                    <div className="flex flex-col items-center justify-center p-8 text-muted-foreground gap-2 rounded-lg border border-dashed">
+                      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                      <span className="text-xs font-medium">
+                        Fetching audit logs from server...
+                      </span>
+                    </div>
+                  ) : auditLogs.length > 0 ? (
+                    <div className="space-y-3">
+                      {auditLogs.map((log) => {
+                        const actionTone =
+                          log.action === "INSERT"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400"
+                            : log.action === "UPDATE"
+                            ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400"
+                            : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400";
+
+                        const formattedDate = log.performedDate
+                          ? new Date(
+                              log.performedDate > 1e11
+                                ? log.performedDate
+                                : log.performedDate * 1000
+                            ).toLocaleString()
+                          : "Just now";
+
+                        const changes = log.fieldChanges
+                          ? Object.entries(log.fieldChanges)
+                          : [];
+                        const performedByName = resolvePerformerName(log);
+
+                        return (
+                          <Card
+                            key={log.auditId}
+                            className="p-3 border text-xs space-y-2"
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <Badge
+                                  variant="outline"
+                                  className={cn(
+                                    "text-[10px] font-bold uppercase",
+                                    actionTone
+                                  )}
+                                >
+                                  {log.action}
+                                </Badge>
+                                <span className="font-medium text-foreground">
+                                  {performedByName}
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-muted-foreground">
+                                {formattedDate}
+                              </span>
+                            </div>
+
+                            {changes.length > 0 && (
+                              <div className="rounded bg-muted/40 p-2.5 space-y-1.5 font-mono text-[11px]">
+                                {changes.map(([field, diff]) => (
+                                  <div
+                                    key={field}
+                                    className="flex items-start justify-between gap-3 border-b border-border/40 pb-1.5 last:border-0 last:pb-0"
+                                  >
+                                    <span className="font-semibold text-muted-foreground shrink-0 select-none">
+                                      {field}:
+                                    </span>
+                                    <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
+                                      {Boolean(diff?.old) && (
+                                        <span className="line-through text-red-500 mr-2 break-words">
+                                          {String(diff.old)}
+                                        </span>
+                                      )}
+                                      <span className="text-emerald-600 font-semibold break-words">
+                                        {String(diff?.new ?? diff)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground space-y-2">
+                      <History className="h-8 w-8 mx-auto text-muted-foreground/50" />
+                      <div>No audit events recorded yet for this entry.</div>
+                    </div>
+                  )}
                 </div>
               )}
             </TabsContent>
           </Tabs>
         </div>
+
+        {/* Adjust Stock Drawer */}
+        <AdjustStockDrawer
+          open={adjustStockOpen}
+          item={item}
+          onClose={() => setAdjustStockOpen(false)}
+          onAdjustmentComplete={handleAdjustmentComplete}
+        />
+
+        {/* Adjustment Complete Details Modal */}
+        <StockAdjustmentDetailDialog
+          open={detailOpen}
+          adjustment={selectedAdjustment}
+          onOpenChange={setDetailOpen}
+        />
       </SheetContent>
     </Sheet>
   );

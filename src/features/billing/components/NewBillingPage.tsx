@@ -39,7 +39,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatDateISO, formatDisplayDate } from "@/lib/date-utils";
+import { formatDateISO, formatDisplayDate, toSafeDate } from "@/lib/date-utils";
 import {
   ProductSelectCombobox,
   type CatalogProductItem,
@@ -51,7 +51,7 @@ import { customerService } from "@/features/customers/services/customer.service"
 import { salesService } from "@/features/sales/services/sales.service";
 import type { MasterRecord, MasterListResult, MasterOptionItem, ItemSearchResultItem } from "@/types/masters.types";
 import type { CustomerOptionItem } from "@/types/customer.types";
-import type { CreateSalesOrderInput, SalesOrderItemInput, SalesOrderPaymentInput } from "@/types/sales.types";
+import type { CreateSalesOrderInput, SalesOrderItemInput, SalesOrderPaymentInput, SalesOrderDetailDto } from "@/types/sales.types";
 
 export type StringOrRecord =
   | string
@@ -72,24 +72,24 @@ function extractOptionRecords(
   res: MasterOptionItem[] | MasterListResult | MasterRecord[] | { data?: MasterOptionItem[] | MasterRecord[] } | null | undefined
 ): Array<MasterOptionItem | MasterRecord> {
   if (Array.isArray(res)) return res;
-  const data = (res as { data?: unknown })?.data;
+  const data = (res as { data?: MasterOptionItem[] | MasterRecord[] })?.data;
   return Array.isArray(data) ? (data as Array<MasterOptionItem | MasterRecord>) : [];
 }
 
-function parseTaxRate(t: unknown): number {
-  const obj = t as { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string } | undefined;
-  if (!obj || typeof obj !== "object") return 0;
+function parseTaxRate(t: MasterOptionItem | MasterRecord | QuotationTaxOption | Record<string, string | number | boolean | null | undefined> | null | undefined): number {
+  if (!t || typeof t !== "object") return 0;
+  const obj = t as { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string };
   if (obj.rate !== undefined && !isNaN(Number(obj.rate))) return Number(obj.rate);
   const match = String(obj.name || obj.taxName || obj.label || obj.code || "").match(/(\d+(?:\.\d+)?)/);
   return match ? parseFloat(match[1]) : 0;
 }
 
 export function resolveProductGstRate(
-  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown>,
+  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, string | number | boolean | null | undefined>,
   taxRateMap?: Record<string, number>
 ): number | undefined {
   if (!prod || typeof prod !== "object") return undefined;
-  const p = prod as Record<string, unknown>;
+  const p = prod as Record<string, string | number | boolean | null | undefined | { rate?: number; taxRate?: number; name?: string; id?: string }>;
   const direct = p.gstRate ?? p.taxRate ?? p.rate;
   if (direct !== undefined && !isNaN(Number(direct))) return Number(direct);
 
@@ -292,10 +292,10 @@ export function calculateLineItem(
 }
 
 export function resolveItemType(
-  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, unknown> | null | undefined
+  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, string | number | boolean | null | undefined> | null | undefined
 ): "product" | "spare_part" | "service" {
   if (!prod || typeof prod !== "object") return "product";
-  const p = prod as Record<string, unknown>;
+  const p = prod as Record<string, string | number | boolean | null | undefined>;
   const cat = String(p.category || "").toLowerCase();
   const type = String(p.itemType || p.type || "").toLowerCase();
   const code = String(p.code || p.sku || "").toLowerCase();
@@ -448,6 +448,7 @@ export function NewBillingPage() {
   const [loadingMasters, setLoadingMasters] = useState(true);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const taxRateMapRef = useRef<Record<string, number>>({});
+  const [existingOrder, setExistingOrder] = useState<SalesOrderDetailDto | null>(null);
 
   // Section 1: Customer Details
   const [customerId, setCustomerId] = useState("");
@@ -455,35 +456,133 @@ export function NewBillingPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [orderDate, setOrderDate] = useState(today);
 
-  // Auto-match existing customer when typing phone
+  // Debounced customer search state
+  const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
+  const [customerSuggestions, setCustomerSuggestions] = useState<CustomerOptionItem[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const mobileInputRef = useRef<HTMLInputElement>(null);
+  const customerNameInputRef = useRef<HTMLInputElement>(null);
+  const suggestionsContainerRef = useRef<HTMLDivElement>(null);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
+
+  // Click outside to dismiss customer suggestions popover
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        suggestionsContainerRef.current &&
+        !suggestionsContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowSuggestions(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  // Cleanup pending search timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      if (searchAbortRef.current) searchAbortRef.current.abort();
+    };
+  }, []);
+
+  // Customer Mobile Number change handler with 300ms debounce
   const handlePhoneChange = (val: string) => {
     setCustomerPhone(val);
-    const cleanPhone = val.replace(/\D/g, "");
-    if (cleanPhone.length >= 7) {
-      const matched = customers.find((c) => {
-        if (!c.phone) return false;
-        const cClean = c.phone.replace(/\D/g, "");
-        return cClean.endsWith(cleanPhone) || cleanPhone.endsWith(cClean) || cClean === cleanPhone;
-      });
-      if (matched && matched.name) {
-        setCustomerName(matched.name);
-        setCustomerId(matched.id);
-        toast.info(`Matched customer: "${matched.name}"`);
-      }
+
+    // Clear previous customer ID when changing the mobile number
+    if (customerId) {
+      setCustomerId("");
     }
+
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+    }
+
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setCustomerSuggestions([]);
+      setIsSearchingCustomer(false);
+      setShowSuggestions(false);
+      return;
+    }
+
+    setIsSearchingCustomer(true);
+    setShowSuggestions(true);
+
+    // Debounce search by 300ms
+    searchTimeoutRef.current = setTimeout(async () => {
+      const abortCtrl = new AbortController();
+      searchAbortRef.current = abortCtrl;
+      try {
+        const cleanQuery = trimmed.replace(/\D/g, "");
+
+        // 1. Live customer API search
+        const apiResults = await customerService.getOptions(
+          { search: trimmed, isActive: true },
+          { signal: abortCtrl.signal }
+        );
+
+        if (abortCtrl.signal.aborted) return;
+
+        // 2. Pre-fetched customer options search
+        const localMatches = customers.filter((c) => {
+          if (!c.name && !c.phone) return false;
+          const cleanPhone = (c.phone || "").replace(/\D/g, "");
+          const nameMatches = (c.name || "").toLowerCase().includes(trimmed.toLowerCase());
+          const phoneMatches =
+            cleanQuery.length > 0 &&
+            cleanPhone.length > 0 &&
+            (cleanPhone.includes(cleanQuery) || cleanQuery.includes(cleanPhone));
+          return nameMatches || phoneMatches;
+        });
+
+        // 3. Deduplicate by customer id
+        const mergedMap = new Map<string, CustomerOptionItem>();
+        [...localMatches, ...apiResults].forEach((c) => {
+          if (c && c.id && !mergedMap.has(c.id)) {
+            mergedMap.set(c.id, c);
+          }
+        });
+
+        const matches = Array.from(mergedMap.values());
+
+        if (matches.length > 0) {
+          setCustomerSuggestions(matches);
+          setIsSearchingCustomer(false);
+          setShowSuggestions(true);
+        } else {
+          setCustomerSuggestions([]);
+          setIsSearchingCustomer(false);
+          setShowSuggestions(false);
+        }
+      } catch (err: unknown) {
+        if (!abortCtrl.signal.aborted) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn("[CustomerSearch] Search error:", msg);
+          setIsSearchingCustomer(false);
+        }
+      }
+    }, 300);
   };
 
-  const handleNameChange = (val: string) => {
-    setCustomerName(val);
-    if (!customerPhone && val.trim().length >= 3) {
-      const matched = customers.find(
-        (c) => c.name.toLowerCase() === val.trim().toLowerCase()
-      );
-      if (matched) {
-        setCustomerId(matched.id);
-        if (matched.phone) setCustomerPhone(matched.phone);
-      }
+  // Select an existing customer: auto-populates name and mobile, stores customerId internally
+  const selectExistingCustomer = (c: CustomerOptionItem) => {
+    setCustomerId(c.id);
+    setCustomerName(c.name || "");
+    if (c.phone) {
+      setCustomerPhone(c.phone);
     }
+    setShowSuggestions(false);
+    setCustomerSuggestions([]);
   };
 
   // Fetch Master Taxes, Products, Payment Modes and Customers from Live Backend APIs
@@ -924,6 +1023,7 @@ export function NewBillingPage() {
       try {
         const found = await salesService.getOrderById(editId);
         if (!found || !isMounted) return;
+        setExistingOrder(found);
 
         if (found.status === "Completed") {
           toast.error("This sales invoice is Completed and permanently locked. Only draft invoices can be edited.", {
@@ -938,10 +1038,7 @@ export function NewBillingPage() {
         if (found.customerPhone) setCustomerPhone(found.customerPhone);
 
         if (found.orderDate) {
-          const dStr = typeof found.orderDate === "number"
-            ? new Date(found.orderDate * 1000).toISOString().split("T")[0]
-            : String(found.orderDate).split("T")[0];
-          setOrderDate(dStr);
+          setOrderDate(formatDateISO(found.orderDate));
         }
 
         if (found.notes) setNotes(found.notes);
@@ -993,8 +1090,8 @@ export function NewBillingPage() {
           });
           setAppliedPayments(mappedPmts);
         }
-      } catch (err) {
-        console.warn("Failed to load invoice for editing:", err);
+      } catch (err: unknown) {
+        console.warn("Failed to load invoice for editing:", err instanceof Error ? err.message : String(err));
       }
     }
 
@@ -1079,7 +1176,8 @@ export function NewBillingPage() {
   });
   const [dueRepaymentNotes, setDueRepaymentNotes] = useState("");
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<"complete" | "draft" | null>(null);
+  const isSubmitting = submittingAction !== null;
 
   /* ── Save / Create Sales Order via POST /api/sales-orders ── */
   const saveInvoice = async (
@@ -1090,15 +1188,15 @@ export function NewBillingPage() {
     }
   ) => {
     try {
-      setIsSubmitting(true);
+      setSubmittingAction(status === "Completed" ? "complete" : "draft");
       const isGuest = !customerId || customerId === "__walkin__";
       const customerObj = {
         id: isGuest ? null : customerId,
-        name: customerName.trim() || "Walk-in Customer",
+        name: customerName.trim() || "Customer",
         phone: customerPhone.trim() || undefined,
       };
 
-      const isUuid = (val: unknown): boolean =>
+      const isUuid = (val: string | null | undefined): boolean =>
         typeof val === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 
@@ -1169,7 +1267,7 @@ export function NewBillingPage() {
         customerId: customerObj.id,
         customerName: customerObj.name,
         customerPhone: customerObj.phone,
-        orderDate: Math.floor(new Date(orderDate).getTime() / 1000),
+        orderDate: Math.floor((toSafeDate(orderDate)?.getTime() ?? Date.now()) / 1000),
         grossAmount: discountBase,
         discountAmount: discountAmt,
         taxableAmount: taxableAmt,
@@ -1187,9 +1285,51 @@ export function NewBillingPage() {
       };
 
       if (isEditMode && editId) {
+        // 1. Update order contents with PUT /api/sales-orders/:id (with status: "Completed" or "Draft")
         const updated = await salesService.updateOrder(editId, payload);
-        const invoiceIdentifier = updated.code || updated.id || editId;
-        toast.success(`Sales Order / Invoice "${invoiceIdentifier}" updated successfully!`);
+        let invoiceIdentifier = updated.code || updated.id || editId;
+
+        // 2. If new payments were added in edit mode, sync payment delta
+        const existingPaid = Number(
+          existingOrder?.amountPaid ??
+            (existingOrder?.payments || []).reduce(
+              (acc: number, p: SalesOrderPaymentInput) => acc + Number(p.amount || 0),
+              0
+            )
+        );
+        if (mappedPayments.length > 0 && totalPaid > existingPaid) {
+          const diffAmount = totalPaid - existingPaid;
+          const primaryModeId = mappedPayments[0]?.paymentModeId;
+          if (primaryModeId) {
+            try {
+              await salesService.addPayment(editId, {
+                paymentModeId: primaryModeId,
+                amount: diffAmount,
+                paymentDate: Math.floor(Date.now() / 1000),
+              });
+            } catch (payErr: unknown) {
+              console.warn("Could not add payment delta:", payErr);
+            }
+          }
+        }
+
+        // 3. If user clicked "Save Changes & Generate Invoice" (send to sell / Completed):
+        if (status === "Completed") {
+          if (updated.status !== "Completed") {
+            try {
+              const completed = await salesService.completeOrder(editId);
+              invoiceIdentifier = completed?.code || completed?.id || invoiceIdentifier;
+            } catch (compErr: unknown) {
+              console.warn("Complete order fallback:", compErr);
+            }
+          }
+          toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {
+            description: "Status is now Completed and inventory stock has been deducted.",
+          });
+        } else {
+          toast.success(`Draft Invoice "${invoiceIdentifier}" saved as draft.`);
+        }
+
         router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
       } else {
         const created = await salesService.createOrder(payload);
@@ -1200,21 +1340,28 @@ export function NewBillingPage() {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to ${isEditMode ? "update" : "create"} sales order: ${msg}`);
     } finally {
-      setIsSubmitting(false);
+      setSubmittingAction(null);
     }
   };
 
   const handleSaveAsDraft = () => {
     if (!customerName.trim() && !customerPhone.trim()) {
-      toast.error("Please enter a customer name or phone number.");
+      toast.error("Please enter a customer mobile number or name.");
+      mobileInputRef.current?.focus();
       return;
     }
     void saveInvoice("Draft");
   };
 
   const handleGenerateInvoice = () => {
+    if (!customerPhone.trim()) {
+      toast.error("Please enter customer mobile number.");
+      mobileInputRef.current?.focus();
+      return;
+    }
     if (!customerName.trim()) {
       toast.error("Please enter customer name.");
+      customerNameInputRef.current?.focus();
       return;
     }
     const hasItems = items.some((i) => Boolean(i.name.trim() || i.productId || i.sparePartId || i.serviceTypeId));
@@ -1267,82 +1414,127 @@ export function NewBillingPage() {
     >
       <div className="space-y-5 pb-28">
 
-        {/* SECTION 1: Customer Details (Customer Option selection from GET /api/customers/options) */}
+        {/* SECTION 1: Customer Details */}
         <SectionCard icon={Building2} title="1. Customer & Invoice Logistics" accentClass="bg-primary/5 text-primary">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
 
-            {/* 1. Customer Select from GET /api/customers/options */}
-            <FL label="Select Customer" required>
-              <Select
-                value={customerId}
-                onValueChange={(val) => {
-                  setCustomerId(val);
-                  if (val === "__walkin__") {
-                    setCustomerName("Walk-in Customer");
-                    setCustomerPhone("");
-                  } else {
-                    const found = customers.find((c) => c.id === val);
-                    if (found) {
-                      setCustomerName(found.name || "");
-                      setCustomerPhone(found.phone || "");
-                    }
-                  }
-                }}
-                disabled={loadingCustomers}
-              >
-                <SelectTrigger className="h-10 text-xs bg-background">
-                  <SelectValue placeholder={loadingCustomers ? "Loading customers..." : "Select customer..."} />
-                </SelectTrigger>
-                <SelectContent className="max-h-72">
-                  <SelectItem value="__walkin__">
-                    <span className="font-semibold text-primary">⚡ Walk-in / Direct Customer</span>
-                  </SelectItem>
-                  {customers.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      <span className="font-medium">{c.name}</span>
-                      {c.phone ? <span className="text-muted-foreground ml-1.5 text-[10px]">({c.phone})</span> : null}
-                      {c.city ? <span className="text-muted-foreground ml-1 text-[10px]">• {c.city}</span> : null}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FL>
-
-            {/* 2. Customer Name */}
-            <FL label="Customer Name" required>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Enter customer name..."
-                  value={customerName}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  className="pl-9 h-10 text-xs font-medium"
-                />
+            {/* 1. Customer Mobile Number */}
+            <div ref={suggestionsContainerRef} className="relative space-y-1.5">
+              <div className="flex items-center justify-between min-h-[20px]">
+                <label className="text-xs font-semibold text-foreground/70">
+                  Customer Mobile Number <span className="text-destructive">*</span>
+                </label>
+                {Boolean(customerId) ? (
+                  <Badge
+                    variant="outline"
+                    className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+                  >
+                    Existing Customer
+                  </Badge>
+                ) : customerPhone.trim().length >= 7 && !isSearchingCustomer && customerSuggestions.length === 0 ? (
+                  <Badge
+                    variant="outline"
+                    className="bg-blue-50 text-blue-700 border-blue-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+                  >
+                    New Customer
+                  </Badge>
+                ) : null}
               </div>
-            </FL>
-
-            {/* 3. Customer Phone Number */}
-            <FL label="Customer Phone Number">
               <div className="relative">
                 <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Enter phone number (auto-matches)..."
+                  ref={mobileInputRef}
+                  type="tel"
+                  placeholder="Enter mobile number..."
                   value={customerPhone}
                   onChange={(e) => handlePhoneChange(e.target.value)}
-                  className="pl-9 h-10 text-xs font-medium"
+                  onFocus={() => {
+                    if (customerSuggestions.length > 0) {
+                      setShowSuggestions(true);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setShowSuggestions(false);
+                    } else if (e.key === "Enter" && customerSuggestions.length > 0) {
+                      e.preventDefault();
+                      selectExistingCustomer(customerSuggestions[0]);
+                    }
+                  }}
+                  className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
+                />
+                {isSearchingCustomer && (
+                  <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  </div>
+                )}
+              </div>
+
+              {/* Suggestions Dropdown for Existing Customers */}
+              {showSuggestions && customerSuggestions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+                  <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">
+                    Matching Customers ({customerSuggestions.length})
+                  </div>
+                  {customerSuggestions.map((c) => (
+                    <div
+                      key={c.id}
+                      onClick={() => selectExistingCustomer(c)}
+                      className="flex items-center justify-between px-3 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-b-0 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0">
+                          {(c.name || "C").charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
+                          <p className="text-[11px] text-muted-foreground font-mono">
+                            {c.phone || "No phone"}
+                          </p>
+                        </div>
+                      </div>
+                      {c.city && (
+                        <span className="text-[10px] text-muted-foreground ml-2 shrink-0">{c.city}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Customer Name */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between min-h-[20px]">
+                <label className="text-xs font-semibold text-foreground/70">
+                  Customer Name <span className="text-destructive">*</span>
+                </label>
+              </div>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  ref={customerNameInputRef}
+                  placeholder="Enter customer name..."
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="pl-9 h-10 text-xs font-medium bg-background"
                 />
               </div>
-            </FL>
+            </div>
 
-            {/* 4. Invoice Date */}
-            <FL label="Invoice Date" required>
+            {/* 3. Invoice Date */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between min-h-[20px]">
+                <label className="text-xs font-semibold text-foreground/70">
+                  Invoice Date <span className="text-destructive">*</span>
+                </label>
+              </div>
               <Input
                 type="date"
                 value={orderDate}
                 onChange={(e) => setOrderDate(e.target.value)}
-                className="h-10 text-xs font-medium"
+                className="h-10 text-xs font-medium bg-background"
               />
-            </FL>
+            </div>
 
           </div>
         </SectionCard>
@@ -2020,8 +2212,12 @@ export function NewBillingPage() {
                     disabled={isSubmitting}
                     className="w-full bg-primary hover:bg-primary/95 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5"
                   >
-                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    {isEditMode ? "Save Changes" : "Save & Generate Invoice"}
+                    {submittingAction === "complete" ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    {isEditMode ? "Save Changes & Generate Invoice" : "Save & Generate Invoice"}
                   </Button>
                   <Button
                     variant="outline"
@@ -2029,7 +2225,9 @@ export function NewBillingPage() {
                     onClick={handleSaveAsDraft}
                     className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5"
                   >
-                    {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+                    {submittingAction === "draft" && (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                    )}
                     Save as Draft
                   </Button>
                 </div>
