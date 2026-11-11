@@ -1271,17 +1271,12 @@ export function NewPurchasePage() {
         const poIdentifier = createdPo.code || createdPo.orderNo || createdPo.id;
         if (status === "Draft") {
           toast.success(`Draft Purchase Order "${poIdentifier}" saved successfully!`);
-          try {
-            localStorage.setItem("service360_draft_preview_id", createdPo.id);
-          } catch {
-            // ignore localStorage error
-          }
-          router.navigate({ to: "/purchase/draft" });
+          router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || createdPo.id } });
         } else {
           toast.success(`Purchase Order "${poIdentifier}" placed and completed successfully!`, {
             description: "Status is now Completed and inventory stock has been added.",
           });
-          router.navigate({ to: "/purchase" });
+          router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || createdPo.id } });
         }
       }
     } catch (err: unknown) {

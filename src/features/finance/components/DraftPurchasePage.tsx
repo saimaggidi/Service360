@@ -41,13 +41,24 @@ export function DraftPurchasePage() {
 
   useEffect(() => {
     const draftId = localStorage.getItem("service360_draft_preview_id");
-    const all = localStorage.getItem("service360_purchase_orders");
-    if (draftId && all) {
-      const list = JSON.parse(all);
-      const found = list.find((p: PurchaseOrderDto) => p.id === draftId);
-      if (found) setPo(found);
+    if (draftId) {
+      router.navigate({ to: "/purchase/$id", params: { id: draftId } });
+      return;
     }
-  }, []);
+    const all = localStorage.getItem("service360_purchase_orders");
+    if (all) {
+      try {
+        const list = JSON.parse(all);
+        if (Array.isArray(list) && list.length > 0 && list[0]?.id) {
+          router.navigate({ to: "/purchase/$id", params: { id: list[0].id } });
+          return;
+        }
+      } catch {
+        // ignore parse error
+      }
+    }
+    router.navigate({ to: "/purchase" });
+  }, [router]);
 
   if (!po) {
     return (
