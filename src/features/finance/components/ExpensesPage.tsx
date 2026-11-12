@@ -362,20 +362,21 @@ export function ExpensesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-3">Claim ID</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Expense For</th>
-                  <th className="px-4 py-3">Beneficiary / Vendor</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-right no-print">Action</th>
+                <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3 font-semibold">SL.No.</th>
+                  <th className="px-4 py-3 font-semibold">Claim ID</th>
+                  <th className="px-4 py-3 font-semibold">Category</th>
+                  <th className="px-4 py-3 font-semibold">Expense For</th>
+                  <th className="px-4 py-3 font-semibold">Beneficiary / Vendor</th>
+                  <th className="px-4 py-3 font-semibold">Date</th>
+                  <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                  <th className="px-4 py-3 text-right font-semibold no-print">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-muted-foreground">
+                    <td colSpan={8} className="p-12 text-center text-muted-foreground">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Loader2 className="h-6 w-6 animate-spin text-primary" />
                         <span className="text-xs">Loading expense claims...</span>
@@ -384,50 +385,59 @@ export function ExpensesPage() {
                   </tr>
                 ) : paginatedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
+                    <td colSpan={8} className="p-12 text-center text-muted-foreground text-xs italic">
                       No matching expense claims found.
                     </td>
                   </tr>
                 ) : (
-                  paginatedRows.map((e) => (
-                    <tr key={e.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
-                      <td className="px-4 py-4 font-mono text-primary font-bold">{e.code || e.id}</td>
-                      <td className="px-4 py-4 text-muted-foreground">{formatDisplayDate(e.date)}</td>
-                      <td className="px-4 py-4">
-                        <span className="inline-block px-2 py-0.5 rounded bg-muted text-foreground font-semibold border text-[10px]">
-                          {e.category}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 text-muted-foreground font-medium">{e.expenseFor || "Office"}</td>
-                      <td className="px-4 py-4 text-foreground font-semibold">
-                        {e.expenseFor === "Technician" ? (
-                          <span className="inline-flex items-center gap-1 text-primary">
-                            <HardHat className="h-3 w-3" />
-                            {e.technician || "Technician"}
+                  paginatedRows.map((e, idx) => {
+                    const serialNo = String((activePage - 1) * pageSize + idx + 1).padStart(2, "0");
+                    const dateDisplay = e.date ? formatDisplayDate(e.date) : "—";
+                    return (
+                      <tr key={e.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
+                        <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
+                        <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">{e.code || e.id}</td>
+                        <td className="px-4 py-4">
+                          <span className="inline-block px-2 py-0.5 rounded bg-muted text-foreground font-semibold border text-[10px]">
+                            {e.category}
                           </span>
-                        ) : (
-                          e.paidTo || "Office Corporate"
-                        )}
-                      </td>
-                      <td className="px-4 py-4 font-extrabold text-foreground text-right">
-                        ₹{e.amount.toLocaleString("en-IN")}
-                      </td>
-                      <td className="px-4 py-4 text-right no-print">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedExpense(e);
-                            setIsDetailOpen(true);
-                          }}
-                          className="flex items-center gap-1 cursor-pointer ml-auto"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          View
-                        </Button>
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className="px-4 py-4 text-xs font-medium text-muted-foreground">{e.expenseFor || "Office"}</td>
+                        <td className="px-4 py-4">
+                          <div className="font-semibold text-foreground">
+                            {e.expenseFor === "Technician" ? (
+                              <span className="inline-flex items-center gap-1.5 text-foreground font-semibold">
+                                <HardHat className="h-3.5 w-3.5 text-primary" />
+                                {e.technician || "Technician"}
+                              </span>
+                            ) : (
+                              e.paidTo || "Office Corporate"
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">{dateDisplay}</td>
+                        <td className="px-4 py-4 text-right">
+                          <div className="font-semibold text-foreground">
+                            ₹{e.amount.toLocaleString("en-IN")}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-right no-print">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedExpense(e);
+                              setIsDetailOpen(true);
+                            }}
+                            className="h-8 text-xs font-semibold gap-1 cursor-pointer ml-auto hover:bg-primary hover:text-primary-foreground"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -444,7 +454,7 @@ export function ExpensesPage() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                <SelectTrigger className="h-7 w-[70px] bg-background border-border text-xs">
                   <SelectValue placeholder={String(pageSize)} />
                 </SelectTrigger>
                 <SelectContent>
@@ -481,7 +491,7 @@ export function ExpensesPage() {
                   onClick={() => setCurrentPage(p)}
                   className={cn(
                     "h-8 w-8 p-0 cursor-pointer",
-                    p === activePage && "bg-primary text-primary-foreground",
+                    p === activePage && "bg-primary text-primary-foreground font-bold",
                   )}
                 >
                   {p}

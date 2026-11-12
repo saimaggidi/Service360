@@ -39,6 +39,7 @@ import {
   Package,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate } from "@/lib/date-utils";
 
 
 
@@ -311,60 +312,66 @@ export function RequestOrderPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3">Request #</th>
-                    <th className="px-4 py-3">Supplier Name</th>
-                    <th className="px-4 py-3">Order Date</th>
-                    <th className="px-4 py-3">Expected Delivery</th>
-                    <th className="px-4 py-3">Products (Qty)</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                  <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="px-4 py-3 font-semibold">SL.No.</th>
+                    <th className="px-4 py-3 font-semibold">Request #</th>
+                    <th className="px-4 py-3 font-semibold">Supplier Name</th>
+                    <th className="px-4 py-3 font-semibold">Order Date</th>
+                    <th className="px-4 py-3 font-semibold">Expected Delivery</th>
+                    <th className="px-4 py-3 font-semibold">Products (Qty)</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedRequests.map((r) => (
-                    <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30">
-                      <td className="px-4 py-4 font-mono font-bold text-primary">{r.requestNo}</td>
-                      <td className="px-4 py-4">
-                        <div className="font-bold text-foreground">{r.supplierName}</div>
-                        <div className="text-xs text-muted-foreground">{r.supplierType}</div>
-                      </td>
-                      <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.orderDate}</td>
-                      <td className="px-4 py-4 tabular-nums font-semibold text-foreground">{r.expectedDeliveryDate}</td>
-                      <td className="px-4 py-4">
-                        <div className="text-xs space-y-0.5">
-                          {r.items.map((it, idx) => (
-                            <div key={idx} className="font-medium text-foreground">
-                              • {it.productName} <span className="font-bold text-primary">(Qty: {it.qty})</span>
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <StatusBadge tone={r.status === "Converted to PO" ? "success" : "warning"}>
-                          {r.status}
-                        </StatusBadge>
-                      </td>
-                      <td className="px-4 py-4 text-right space-x-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs font-bold gap-1 cursor-pointer"
-                          onClick={() => {
-                            setSelectedReq(r);
-                            setViewMode("detail");
-                          }}
-                        >
-                          <Eye className="h-3.5 w-3.5" /> View
-                        </Button>
-
-                      </td>
-                    </tr>
-                  ))}
+                  {paginatedRequests.map((r, idx) => {
+                    const serialNo = String((activePage - 1) * pageSize + idx + 1).padStart(2, "0");
+                    const orderDateDisplay = r.orderDate ? formatDisplayDate(r.orderDate) : "—";
+                    const deliveryDateDisplay = r.expectedDeliveryDate ? formatDisplayDate(r.expectedDeliveryDate) : "—";
+                    return (
+                      <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
+                        <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
+                        <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">{r.requestNo}</td>
+                        <td className="px-4 py-4">
+                          <div className="font-semibold text-foreground">{r.supplierName}</div>
+                          <div className="text-xs text-muted-foreground mt-0.5">{r.supplierType}</div>
+                        </td>
+                        <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">{orderDateDisplay}</td>
+                        <td className="px-4 py-4 tabular-nums text-xs font-medium text-foreground">{deliveryDateDisplay}</td>
+                        <td className="px-4 py-4">
+                          <div className="text-xs space-y-0.5">
+                            {r.items.map((it, itemIdx) => (
+                              <div key={itemIdx} className="font-medium text-foreground">
+                                • {it.productName} <span className="font-semibold text-primary">(Qty: {it.qty})</span>
+                              </div>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">
+                          <StatusBadge tone={r.status === "Converted to PO" ? "success" : "warning"}>
+                            {r.status}
+                          </StatusBadge>
+                        </td>
+                        <td className="px-4 py-4 text-right space-x-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
+                            onClick={() => {
+                              setSelectedReq(r);
+                              setViewMode("detail");
+                            }}
+                          >
+                            <Eye className="h-3.5 w-3.5" /> View
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {paginatedRequests.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-10 text-center text-muted-foreground">
-                        No request orders found.
+                      <td colSpan={8} className="p-12 text-center text-muted-foreground text-xs italic">
+                        No request orders found matching current query.
                       </td>
                     </tr>
                   )}
@@ -383,7 +390,7 @@ export function RequestOrderPage() {
                     setCurrentPage(1);
                   }}
                 >
-                  <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                  <SelectTrigger className="h-7 w-[70px] bg-background border-border text-xs">
                     <SelectValue placeholder={String(pageSize)} />
                   </SelectTrigger>
                   <SelectContent>
@@ -417,7 +424,7 @@ export function RequestOrderPage() {
                     onClick={() => setCurrentPage(p)}
                     className={cn(
                       "h-8 w-8 p-0 cursor-pointer",
-                      p === activePage && "bg-primary text-primary-foreground"
+                      p === activePage && "bg-primary text-primary-foreground font-bold"
                     )}
                   >
                     {p}
