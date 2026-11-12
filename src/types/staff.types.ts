@@ -86,3 +86,12 @@ export interface StaffStatsDto {
   }>;
   newThisMonth: number;
 }
+
+export interface StaffOption {
+  id: string;
+  code?: string;
+  name: string;
+  phone?: string | null;
+  staffType?: StaffType;
+  role?: { id: string; name: string } | null;
+}

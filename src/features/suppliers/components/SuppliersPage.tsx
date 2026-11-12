@@ -467,85 +467,77 @@ export function SuppliersPage() {
 
       {/* TABLE VIEW */}
       {!loading && viewMode === "table" && (
-        <Card className="mt-4 overflow-hidden border border-border/70 rounded-xl bg-card shadow-xs">
+        <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground font-medium tracking-wide">
-                  <th className="px-4 py-3 font-medium">Supplier Name</th>
-                  <th className="px-4 py-3 font-medium">Contact Person</th>
-                  <th className="px-4 py-3 font-medium">Supplier Type</th>
-                  <th className="px-4 py-3 font-medium">Phone</th>
-                  <th className="px-4 py-3 font-medium">GSTIN</th>
-                  <th className="px-4 py-3 font-medium text-center">Status</th>
-                  <th className="px-4 py-3 font-medium text-right">Action</th>
+                <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3 font-semibold">SL.No.</th>
+                  <th className="px-4 py-3 font-semibold">Supplier Name</th>
+                  <th className="px-4 py-3 font-semibold">Contact Person</th>
+                  <th className="px-4 py-3 font-semibold">Supplier Type</th>
+                  <th className="px-4 py-3 font-semibold">Phone</th>
+                  <th className="px-4 py-3 font-semibold">GSTIN</th>
+                  <th className="px-4 py-3 font-semibold text-center">Status</th>
+                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredSuppliers.map((sup) => (
-                  <tr
-                    key={sup.id}
-                    className="border-b last:border-0 hover:bg-muted/10 transition-colors cursor-pointer"
-                    onClick={() => router.navigate({ to: `/suppliers/${sup.id}` })}
-                  >
-                    <td className="px-4 py-3 font-semibold text-foreground flex items-center gap-3 text-xs">
-                      <Avatar className="h-8 w-8">
-                        <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
-                          {sup.name.substring(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-xs flex items-center gap-1.5">
-                          {sup.name}
-                          {sup.isDefault && (
-                            <Badge variant="outline" className="text-[9px] px-1 py-0 bg-primary/5 text-primary border-primary/20">
-                              Default
-                            </Badge>
-                          )}
+                {filteredSuppliers.map((sup, idx) => {
+                  const serialNo = String((currentPage - 1) * pageSize + idx + 1).padStart(2, "0");
+                  return (
+                    <tr
+                      key={sup.id}
+                      className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors cursor-pointer"
+                      onClick={() => router.navigate({ to: `/suppliers/${sup.id}` })}
+                    >
+                      <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
+                      <td className="px-4 py-4">
+                        <div className="flex items-center gap-3">
+                          <Avatar className="h-8 w-8">
+                            <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
+                              {sup.name.substring(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <div className="font-semibold text-foreground text-xs flex items-center gap-1.5">
+                              {sup.name}
+                              {sup.isDefault && (
+                                <Badge variant="outline" className="text-[9px] px-1 py-0 bg-primary/5 text-primary border-primary/20">
+                                  Default
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground font-mono uppercase mt-0.5">{sup.code || sup.id}</div>
+                          </div>
                         </div>
-                        <div className="text-[10px] text-muted-foreground font-mono uppercase">{sup.code || sup.id}</div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">
-                      {sup.contactPerson || sup.contact || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">
-                      {sup.supplierType || sup.vendorType || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">
-                      {sup.phone ? `+91 ${sup.phone}` : "—"}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs font-mono">
-                      {sup.gstin && sup.gstin !== "—" ? sup.gstin : "—"}
-                    </td>
-                    <td className="px-4 py-3 text-center text-xs">
-                      <Badge
-                        variant="secondary"
-                        className={cn(
-                          "font-bold text-[10px] py-0.5 border",
-                          sup.isActive
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                            : "bg-muted text-muted-foreground border-border"
-                        )}
-                      >
-                        {sup.isActive ? "Active" : "Inactive"}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedSupplierForEdit(sup);
-                            setIsAddDrawerOpen(true);
-                          }}
-                          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
-                          title="Edit supplier details"
+                      </td>
+                      <td className="px-4 py-4 text-muted-foreground text-xs font-medium">
+                        {sup.contactPerson || sup.contact || "—"}
+                      </td>
+                      <td className="px-4 py-4 text-muted-foreground text-xs">
+                        {sup.supplierType || sup.vendorType || "—"}
+                      </td>
+                      <td className="px-4 py-4 text-muted-foreground text-xs font-mono">
+                        {sup.phone ? `+91 ${sup.phone}` : "—"}
+                      </td>
+                      <td className="px-4 py-4 text-muted-foreground text-xs font-mono">
+                        {sup.gstin && sup.gstin !== "—" ? sup.gstin : "—"}
+                      </td>
+                      <td className="px-4 py-4 text-center">
+                        <Badge
+                          variant="secondary"
+                          className={cn(
+                            "font-bold text-[10px] py-0.5 border",
+                            sup.isActive
+                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                              : "bg-muted text-muted-foreground border-border"
+                          )}
                         >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </Button>
+                          {sup.isActive ? "Active" : "Inactive"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-4 text-right">
                         <Button
                           variant="outline"
                           size="sm"
@@ -553,18 +545,18 @@ export function SuppliersPage() {
                             e.stopPropagation();
                             router.navigate({ to: `/suppliers/${sup.id}` });
                           }}
-                          className="h-7 gap-1 px-2.5 text-xs text-primary font-medium hover:bg-primary/10 border-primary/20 cursor-pointer"
+                          className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground ml-auto"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           View
                         </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {filteredSuppliers.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
+                    <td colSpan={8} className="p-12 text-center text-muted-foreground text-xs italic">
                       No suppliers found matching your filters.
                     </td>
                   </tr>
@@ -584,47 +576,58 @@ export function SuppliersPage() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="h-8 w-16 bg-background text-xs">
-                  <SelectValue />
+                <SelectTrigger className="h-7 w-[70px] bg-background border-border text-xs">
+                  <SelectValue placeholder={String(pageSize)} />
                 </SelectTrigger>
                 <SelectContent>
-                  {[5, 10, 20, 50].map((s) => (
-                    <SelectItem key={s} value={String(s)}>
-                      {s}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="20">20</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
                 </SelectContent>
               </Select>
-              <span>per page</span>
-              <span className="ml-2 font-medium">
-                Total: {totalElements} {totalElements === 1 ? "supplier" : "suppliers"}
-              </span>
+              <span>entries</span>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span>
-                Page {currentPage} of {totalPages}
-              </span>
-              <div className="flex items-center gap-1">
+            <span>
+              Showing {totalElements === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalElements)} of {totalElements} entries
+            </span>
+
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1 || loading}
+                className="h-8 px-2 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Prev
+              </Button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
                 <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage <= 1 || loading}
-                  className="h-8 w-8 cursor-pointer"
+                  key={p}
+                  variant={p === currentPage ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setCurrentPage(p)}
+                  className={cn(
+                    "h-8 w-8 p-0 cursor-pointer",
+                    p === currentPage && "bg-primary text-primary-foreground font-bold"
+                  )}
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  {p}
                 </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage >= totalPages || loading}
-                  className="h-8 w-8 cursor-pointer"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
+              ))}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages || loading}
+                className="h-8 px-2 cursor-pointer"
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
             </div>
           </div>
         </Card>

@@ -824,12 +824,15 @@ export function NewPurchasePage() {
             setGuestName(req.supplierName || "");
             setGuestPhone(req.guestPhone || "");
           } else {
-            const foundSup = suppliers.find((s) => s.name === req.supplierName);
+            const foundSup = suppliers.find((s) => s.name === req.supplierName || s.id === req.supplierId);
             if (foundSup) setSupplierId(foundSup.id);
+            else if (req.supplierId) setSupplierId(req.supplierId);
           }
           if (Array.isArray(req.items) && req.items.length > 0) {
             interface ReqItemInput {
               productId?: string;
+              sparePartId?: string;
+              productName?: string;
               name?: string;
               sku?: string;
               hsn?: string;
@@ -846,7 +849,8 @@ export function NewPurchasePage() {
               const taxVal = it.tax !== undefined ? Number(it.tax) : 18;
               return calculateLineItem(createEmptyLineItem(), {
                 productId: it.productId || "",
-                name: it.name || "",
+                sparePartId: it.sparePartId || "",
+                name: it.productName || it.name || "",
                 sku: it.sku || "",
                 hsn: it.hsn || "8421",
                 cost: costVal,

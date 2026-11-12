@@ -1,15 +1,10 @@
-
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  StatusBadge,
-  AddDrawer,
-  Field,
-  type StatusTone,
-} from "@/components/data-primitives";
+import { ExpenseClaimDrawer, type ExpenseClaimInput } from "./ExpenseClaimDrawer";
+import { useAuth } from "@/features/auth";
+import { getActiveUser } from "@/lib/permissions";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { formatDisplayDate } from "@/lib/date-utils";
 import {
   Plus,
   Search,
@@ -32,119 +28,24 @@ import {
   ChevronRight,
   Eye,
   Wallet,
-  IndianRupee,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
+  Receipt,
   FileText,
   Building,
   User,
   Calendar,
   Download,
-  Check,
-  X,
   LayoutGrid,
   List,
+  RefreshCw,
+  Loader2,
+  HardHat,
+  Pencil,
 } from "lucide-react";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-
-
-
-// Initial mock seed matching new columns
-const initialExpenses = [
-  {
-    id: "EXP-2026-001",
-    date: "2026-07-20",
-    category: "Travel & Fuel",
-    amount: 2450,
-    submittedBy: "Amit Kumar",
-    expenseFor: "Technician",
-    technician: "Amit Sharma",
-    status: "Approved",
-    description: "Fuel reimbursement for AC service visit at electronic city phase 2.",
-    paymentMethod: "Cash",
-    notes: "Receipt attached. Approved by Finance.",
-    paidTo: "Shell Petrol Station",
-    receiptAttached: "shell_fuel_receipt_102.pdf",
-  },
-  {
-    id: "EXP-2026-002",
-    date: "2026-07-24",
-    category: "Spare Parts",
-    amount: 18500,
-    submittedBy: "Amit Kumar",
-    expenseFor: "Technician",
-    technician: "Rohan Das",
-    status: "Pending",
-    description: "Purchase of spare HVAC compressor valves & copper tubing.",
-    paymentMethod: "Corporate Card",
-    notes: "Requires manager signature.",
-    paidTo: "Cooling Spares India Ltd",
-    receiptAttached: "compressor_valves_inv.pdf",
-  },
-  {
-    id: "EXP-2026-003",
-    date: "2026-07-25",
-    category: "Consumables",
-    amount: 3200,
-    submittedBy: "Amit Kumar",
-    expenseFor: "Technician",
-    technician: "Sanjay Kumar",
-    status: "Approved",
-    description: "Refrigerant gas cylinder (R32) refill.",
-    paymentMethod: "Cash",
-    notes: "Refilled from local vendor.",
-    paidTo: "Venkateswara Gas Supplies",
-    receiptAttached: "r32_refill_receipt.jpg",
-  },
-  {
-    id: "EXP-2026-004",
-    date: "2026-07-26",
-    category: "Operations",
-    amount: 45000,
-    submittedBy: "Amit Kumar",
-    expenseFor: "Office",
-    technician: "",
-    status: "Pending",
-    description: "Office server rack battery backup ups unit.",
-    paymentMethod: "Bank Transfer",
-    notes: "Pending manager clearance.",
-    paidTo: "APC Systems distributor",
-    receiptAttached: "ups_unit_order_spec.pdf",
-  },
-  {
-    id: "EXP-2026-005",
-    date: "2026-07-26",
-    category: "Marketing",
-    amount: 12000,
-    submittedBy: "Amit Kumar",
-    expenseFor: "Office",
-    technician: "",
-    status: "Rejected",
-    description: "Local print leaflets and service flyers.",
-    paymentMethod: "Reimbursement",
-    notes: "Rejected due to lack of standard purchase invoice.",
-    paidTo: "QuickPrint Flex Graphics",
-    receiptAttached: "",
-  },
-  {
-    id: "EXP-2026-006",
-    date: "2026-07-27",
-    category: "Rent & Utilities",
-    amount: 65000,
-    submittedBy: "Amit Kumar",
-    expenseFor: "Office",
-    technician: "",
-    status: "Approved",
-    description: "Office high-speed fiber internet & electricity bill.",
-    paymentMethod: "Bank Transfer",
-    notes: "Cleared directly.",
-    paidTo: "Bescom & Act Fibernet",
-    receiptAttached: "act_bill_july.pdf",
-  },
-];
+import { expenseService } from "../services/expense.service";
+import type { ExpenseRecord } from "@/types/expense.types";
 
 function StatBlock({
   label,
@@ -156,24 +57,23 @@ function StatBlock({
   label: string;
   value: string;
   hint: string;
-  icon: any;
-  tone: "primary" | "success" | "info" | "warning" | "destructive";
+  icon: React.ComponentType<{ className?: string }>;
+  tone: "primary" | "success" | "info" | "warning";
 }) {
   const iconTones = {
     primary: "bg-primary/10 text-primary",
-    success: "bg-success/10 text-success",
-    info: "bg-info/10 text-info",
-    warning: "bg-warning/10 text-warning-foreground",
-    destructive: "bg-destructive/10 text-destructive",
+    success: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    info: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
   };
 
   return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card">
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="mt-2 text-3xl font-bold tracking-tight">{value}</div>
+            <div className="mt-2 text-3xl font-bold tracking-tight text-foreground">{value}</div>
             <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>
           </div>
           <div className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full", iconTones[tone])}>
@@ -185,90 +85,77 @@ function StatBlock({
   );
 }
 
-const statusToneMap: Record<string, StatusTone> = {
-  Approved: "success",
-  Pending: "warning",
-  Rejected: "destructive",
-};
-
 export function ExpensesPage() {
-  const [expenses, setExpenses] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [expenseForFilter, setExpenseForFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [viewMode, setViewMode] = useState<"table" | "card">("table");
 
-  const activeFilterCount = (statusFilter !== "All" ? 1 : 0) + (categoryFilter !== "All" ? 1 : 0);
+  const activeFilterCount = (categoryFilter !== "All" ? 1 : 0) + (expenseForFilter !== "All" ? 1 : 0);
 
-  // Form states matching user request sequence
+  // Form & modal states
+  const { user } = useAuth();
+  const currentUserName = user?.name || getActiveUser()?.name || "Administrator";
   const [isNewOpen, setIsNewOpen] = useState(false);
-  const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0]);
-  const [newCategory, setNewCategory] = useState("Travel & Fuel");
-  const [newAmount, setNewAmount] = useState("");
-  const [newPaymentMethod, setNewPaymentMethod] = useState("Cash");
-  const [newExpenseFor, setNewExpenseFor] = useState("Office");
-  const [newTechnician, setNewTechnician] = useState("Amit Sharma");
-  const [newPaidTo, setNewPaidTo] = useState("");
-  const [newSubmittedBy] = useState("Amit Kumar"); // Auto-filled with logged-in user
-  const [newDescription, setNewDescription] = useState("");
-  const [receiptAttached, setReceiptAttached] = useState<File | null>(null);
-
-  // Detail Modal states
-  const [selectedExpense, setSelectedExpense] = useState<any>(null);
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
+  const [selectedExpense, setSelectedExpense] = useState<ExpenseRecord | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
-  const [showRejectInput, setShowRejectInput] = useState(false);
 
-  // Synchronize with local storage
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("expenses_list");
-      if (saved) {
-        setExpenses(JSON.parse(saved));
-      } else {
-        localStorage.setItem("expenses_list", JSON.stringify(initialExpenses));
-        setExpenses(initialExpenses);
-      }
+  // Fetch expenses from API
+  const fetchExpenses = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await expenseService.list();
+      setExpenses(res.data);
+    } catch (err: unknown) {
+      console.error("Failed to load expenses:", err);
+      toast.error("Could not fetch expense claims from server.");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  const saveToStorage = (newList: any[]) => {
-    setExpenses(newList);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("expenses_list", JSON.stringify(newList));
-    }
-  };
+  useEffect(() => {
+    fetchExpenses();
+  }, [fetchExpenses]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter, categoryFilter]);
+  }, [search, categoryFilter, expenseForFilter]);
 
-  // KPI Calculations
-  const totalAmount = expenses.reduce((acc, curr) => acc + curr.amount, 0);
-  const approvedAmount = expenses
-    .filter((e) => e.status === "Approved")
-    .reduce((acc, curr) => acc + curr.amount, 0);
-  const pendingCount = expenses.filter((e) => e.status === "Pending").length;
-  const rejectedAmount = expenses
-    .filter((e) => e.status === "Rejected")
-    .reduce((acc, curr) => acc + curr.amount, 0);
+  // Operational KPI Calculations (no approval metrics)
+  const stats = expenseService.calculateStats(expenses);
+
+  // Dynamic categories available in current records
+  const availableCategories = useMemo(() => {
+    const defaultCats = ["Travel & Fuel", "Spare Parts", "Consumables", "Operations", "Marketing", "Rent & Utilities"];
+    const set = new Set<string>(defaultCats);
+    expenses.forEach((e) => {
+      if (e.category) set.add(e.category);
+    });
+    return Array.from(set);
+  }, [expenses]);
 
   // Filtering
   const filtered = expenses.filter((row) => {
     const matchesSearch =
       !search ||
       row.id.toLowerCase().includes(search.toLowerCase()) ||
+      (row.code && row.code.toLowerCase().includes(search.toLowerCase())) ||
       row.submittedBy.toLowerCase().includes(search.toLowerCase()) ||
       (row.technician && row.technician.toLowerCase().includes(search.toLowerCase())) ||
-      row.description.toLowerCase().includes(search.toLowerCase());
+      (row.paidTo && row.paidTo.toLowerCase().includes(search.toLowerCase())) ||
+      (row.description && row.description.toLowerCase().includes(search.toLowerCase()));
 
-    const matchesStatus = statusFilter === "All" || row.status === statusFilter;
     const matchesCategory = categoryFilter === "All" || row.category === categoryFilter;
+    const matchesExpenseFor = expenseForFilter === "All" || row.expenseFor === expenseForFilter;
 
-    return matchesSearch && matchesStatus && matchesCategory;
+    return matchesSearch && matchesCategory && matchesExpenseFor;
   });
 
   const totalItems = filtered.length;
@@ -279,91 +166,25 @@ export function ExpensesPage() {
   const endIndex = Math.min(startIndex + pageSize, totalItems);
   const paginatedRows = filtered.slice(startIndex, endIndex);
 
-  const handleCreateClaim = () => {
-    if (!newAmount) {
-      toast.error("Please enter a valid expense Amount.");
-      return;
-    }
-
-    const amt = parseFloat(newAmount);
-    if (isNaN(amt) || amt <= 0) {
-      toast.error("Please enter a valid amount.");
-      return;
-    }
-
-    const newClaim = {
-      id: `EXP-2026-${String(expenses.length + 1).padStart(3, "0")}`,
-      date: newDate,
-      category: newCategory,
-      amount: amt,
-      submittedBy: newSubmittedBy, // Amit Kumar
-      expenseFor: newExpenseFor,
-      technician: newExpenseFor === "Technician" ? newTechnician : "",
-      status: "Pending",
-      description: newDescription,
-      paymentMethod: newPaymentMethod,
-      notes: "Submitted via expense request portal.",
-      paidTo: newPaidTo.trim(),
-      receiptAttached: receiptAttached ? receiptAttached.name : "",
-      receiptUrl: receiptAttached ? URL.createObjectURL(receiptAttached) : "",
-    };
-
-    const updated = [newClaim, ...expenses];
-    saveToStorage(updated);
-    setIsNewOpen(false);
-
-    // Reset fields
-    setNewDate(new Date().toISOString().split("T")[0]);
-    setNewCategory("Travel & Fuel");
-    setNewAmount("");
-    setNewPaymentMethod("Cash");
-    setNewExpenseFor("Office");
-    setNewTechnician("Amit Sharma");
-    setNewPaidTo("");
-    setNewDescription("");
-    setReceiptAttached(null);
-
-    toast.success("Expense claim submitted successfully!");
-  };
-
-  const handleApprove = (id: string) => {
-    const updated = expenses.map((e) => {
-      if (e.id === id) {
-        return {
-          ...e,
-          status: "Approved",
-          notes: `Approved on ${new Date().toLocaleDateString("en-IN")} at ${new Date().toLocaleTimeString("en-IN")}.`,
-        };
+  const handleSaveClaim = async (claimInput: ExpenseClaimInput, editId?: string) => {
+    try {
+      if (editId) {
+        const updated = await expenseService.update(editId, claimInput);
+        setExpenses((prev) => prev.map((e) => (e.id === editId ? updated : e)));
+        setSelectedExpense(updated);
+        toast.success(`Expense claim "${updated.code || editId}" updated successfully!`);
+      } else {
+        const created = await expenseService.create({
+          ...claimInput,
+          notes: "Recorded via expense request portal.",
+        });
+        setExpenses((prev) => [created, ...prev]);
+        toast.success(`Expense claim "${created.code || created.id}" recorded successfully!`);
       }
-      return e;
-    });
-    saveToStorage(updated);
-    setIsDetailOpen(false);
-    setShowRejectInput(false);
-    setRejectReason("");
-    toast.success("Expense claim approved successfully!");
-  };
-
-  const handleRejectSubmit = () => {
-    if (!rejectReason) {
-      toast.error("Please enter a rejection reason.");
-      return;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save expense claim";
+      toast.error(msg);
     }
-    const updated = expenses.map((e) => {
-      if (e.id === selectedExpense.id) {
-        return {
-          ...e,
-          status: "Rejected",
-          notes: `Rejected: ${rejectReason}`,
-        };
-      }
-      return e;
-    });
-    saveToStorage(updated);
-    setIsDetailOpen(false);
-    setShowRejectInput(false);
-    setRejectReason("");
-    toast.error("Expense claim has been rejected.");
   };
 
   const handleExportPDF = () => {
@@ -373,193 +194,65 @@ export function ExpensesPage() {
   return (
     <AppShell
       title="Expenses & Claims"
-      subtitle="Track employee expense claims, travel reimbursements, and parts sourcing costs."
+      subtitle="Track employee expense claims, technician field payouts, and operational sourcing costs."
       actions={
-        <AddDrawer
-          title="New Expense Claim"
-          open={isNewOpen}
-          onOpenChange={setIsNewOpen}
-          onSave={handleCreateClaim}
-          onCancel={() => setIsNewOpen(false)}
-          trigger={
-            <Button size="sm" onClick={() => setIsNewOpen(true)} className="cursor-pointer">
-              <Plus className="h-4 w-4 mr-1" />
-              New Expense Claim
-            </Button>
-          }
-        >
-          <div className="space-y-4">
-            {/* Section 1: Basic Information */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                <span className="h-2 w-2 rounded-full bg-primary" />
-                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">1. Basic Information</h3>
-              </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchExpenses}
+            disabled={loading}
+            className="gap-1.5 text-xs cursor-pointer h-9"
+            title="Refresh expense claims from server"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin text-primary")} />
+            <span>Refresh</span>
+          </Button>
 
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Expense Date" required>
-                  <Input
-                    type="date"
-                    value={newDate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                  />
-                </Field>
-
-                <Field label="Payment Mode" required>
-                  <Select value={newPaymentMethod} onValueChange={setNewPaymentMethod}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Cash">Cash</SelectItem>
-                      <SelectItem value="Corporate Card">Corporate Card</SelectItem>
-                      <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
-                      <SelectItem value="Reimbursement">Reimbursement</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Expense Category" required>
-                  <Select value={newCategory} onValueChange={setNewCategory}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Travel & Fuel">Travel & Fuel</SelectItem>
-                      <SelectItem value="Spare Parts">Spare Parts</SelectItem>
-                      <SelectItem value="Consumables">Consumables</SelectItem>
-                      <SelectItem value="Operations">Operations</SelectItem>
-                      <SelectItem value="Marketing">Marketing</SelectItem>
-                      <SelectItem value="Rent & Utilities">Rent & Utilities</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                <Field label="Amount (₹)" required>
-                  <Input
-                    type="number"
-                    placeholder="0"
-                    value={newAmount}
-                    onChange={(e) => setNewAmount(e.target.value)}
-                  />
-                </Field>
-              </div>
-            </div>
-
-            {/* Section 2: Allocation & Beneficiary */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">2. Allocation & Payout</h3>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Expense For" required>
-                  <Select value={newExpenseFor} onValueChange={setNewExpenseFor}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Office">Office</SelectItem>
-                      <SelectItem value="Technician">Technician</SelectItem>
-                      <SelectItem value="Operations">Operations</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                {newExpenseFor === "Technician" ? (
-                  <Field label="Select Technician" required>
-                    <Select value={newTechnician} onValueChange={setNewTechnician}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Amit Sharma">Amit Sharma</SelectItem>
-                        <SelectItem value="Rohan Das">Rohan Das</SelectItem>
-                        <SelectItem value="Sanjay Kumar">Sanjay Kumar</SelectItem>
-                        <SelectItem value="Preeti Singh">Preeti Singh</SelectItem>
-                        <SelectItem value="Siddharth Roy">Siddharth Roy</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                ) : (
-                  <div className="flex items-center text-[10px] text-muted-foreground italic pl-1 pt-6">
-                    Billed to corporate office
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Paid To (Vendor)">
-                  <Input
-                    placeholder="Local supplier name"
-                    value={newPaidTo}
-                    onChange={(e) => setNewPaidTo(e.target.value)}
-                  />
-                </Field>
-
-                <Field label="Paid By (Logged-in User)">
-                  <Input
-                    value={newSubmittedBy}
-                    readOnly
-                    className="bg-slate-100/60 cursor-not-allowed select-none text-slate-500 font-medium"
-                  />
-                </Field>
-              </div>
-            </div>
-
-            {/* Section 3: Justification & Attachments */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
-                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">3. Proof & Remarks</h3>
-              </div>
-
-              <Field label="Remark / Justification">
-                <Textarea
-                  placeholder="Enter details or notes regarding this expense..."
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  rows={2}
-                />
-              </Field>
-
-              <Field label="Attach Bill / Receipt">
-                <div className="border border-dashed border-slate-300 rounded-lg p-4 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100/50 cursor-pointer transition-colors text-center relative">
-                  <Download className="h-5 w-5 text-slate-400 mb-1.5 rotate-180" />
-                  <span className="text-[11px] font-semibold text-slate-700">Click to upload bill file</span>
-                  <span className="text-[9px] text-slate-400 mt-0.5">PDF, PNG, JPG files up to 5MB</span>
-                  <input
-                    type="file"
-                    className="absolute inset-0 opacity-0 cursor-pointer"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files.length > 0) {
-                        setReceiptAttached(e.target.files[0]);
-                        toast.info(`Bill attached: ${e.target.files[0].name}`);
-                      }
-                    }}
-                  />
-                  {receiptAttached && (
-                    <div className="mt-2 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-semibold animate-in fade-in">
-                      <Check className="h-3 w-3" />
-                      {receiptAttached.name}
-                    </div>
-                  )}
-                </div>
-              </Field>
-            </div>
-          </div>
-        </AddDrawer>
+          <Button
+            size="sm"
+            className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs h-9"
+            onClick={() => {
+              setEditingExpense(null);
+              setIsNewOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            New Expense Claim
+          </Button>
+        </div>
       }
     >
-      {/* Stat Blocks matching Leads style */}
+      {/* Operational KPI Blocks */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatBlock label="Total Logged" value={`₹${totalAmount.toLocaleString("en-IN")}`} hint={`${expenses.length} claims submitted`} icon={Wallet} tone="primary" />
-        <StatBlock label="Approved Claims" value={`₹${approvedAmount.toLocaleString("en-IN")}`} hint="Cleared for payout" icon={CheckCircle2} tone="success" />
-        <StatBlock label="Pending Claims" value={String(pendingCount)} hint="Awaiting authorization" icon={Clock} tone="warning" />
-        <StatBlock label="Rejected Claims" value={`₹${rejectedAmount.toLocaleString("en-IN")}`} hint="Rejected invoices" icon={AlertCircle} tone="destructive" />
+        <StatBlock
+          label="Total Logged"
+          value={`₹${stats.totalAmount.toLocaleString("en-IN")}`}
+          hint={`${stats.totalCount} expense claims`}
+          icon={Wallet}
+          tone="primary"
+        />
+        <StatBlock
+          label="Total Claims"
+          value={String(stats.totalCount)}
+          hint="All recorded vouchers"
+          icon={Receipt}
+          tone="info"
+        />
+        <StatBlock
+          label="Technician Expenses"
+          value={`₹${stats.technicianAmount.toLocaleString("en-IN")}`}
+          hint="Field agent claims & fuel"
+          icon={HardHat}
+          tone="success"
+        />
+        <StatBlock
+          label="Office Expenses"
+          value={`₹${stats.officeAmount.toLocaleString("en-IN")}`}
+          hint="Facility & operational costs"
+          icon={Building}
+          tone="warning"
+        />
       </div>
 
       {/* Search & Expandable Filters */}
@@ -570,7 +263,7 @@ export function ExpensesPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search employee, technician, category..."
+              placeholder="Search ID, technician, vendor, category..."
               className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
             />
           </div>
@@ -627,21 +320,20 @@ export function ExpensesPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           onReset={() => {
-            setStatusFilter("All");
             setCategoryFilter("All");
+            setExpenseForFilter("All");
           }}
           cols={2}
         >
-          <FilterField label="Status">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <FilterField label="Expense For">
+            <Select value={expenseForFilter} onValueChange={setExpenseForFilter}>
               <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
-                <SelectValue placeholder="Status" />
+                <SelectValue placeholder="Expense For" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="All">All Status</SelectItem>
-                <SelectItem value="Approved">Approved</SelectItem>
-                <SelectItem value="Pending">Pending</SelectItem>
-                <SelectItem value="Rejected">Rejected</SelectItem>
+                <SelectItem value="All">All Expenses</SelectItem>
+                <SelectItem value="Office">Office</SelectItem>
+                <SelectItem value="Technician">Technician</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
@@ -653,12 +345,11 @@ export function ExpensesPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All">All Categories</SelectItem>
-                <SelectItem value="Travel & Fuel">Travel & Fuel</SelectItem>
-                <SelectItem value="Spare Parts">Spare Parts</SelectItem>
-                <SelectItem value="Consumables">Consumables</SelectItem>
-                <SelectItem value="Operations">Operations</SelectItem>
-                <SelectItem value="Marketing">Marketing</SelectItem>
-                <SelectItem value="Rent & Utilities">Rent & Utilities</SelectItem>
+                {availableCategories.map((cat) => (
+                  <SelectItem key={cat} value={cat}>
+                    {cat}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </FilterField>
@@ -671,53 +362,82 @@ export function ExpensesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-3">Claim ID</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Expense For</th>
-                  <th className="px-4 py-3">Technician</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-right no-print">Action</th>
+                <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3 font-semibold">SL.No.</th>
+                  <th className="px-4 py-3 font-semibold">Claim ID</th>
+                  <th className="px-4 py-3 font-semibold">Category</th>
+                  <th className="px-4 py-3 font-semibold">Expense For</th>
+                  <th className="px-4 py-3 font-semibold">Beneficiary / Vendor</th>
+                  <th className="px-4 py-3 font-semibold">Date</th>
+                  <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                  <th className="px-4 py-3 text-right font-semibold no-print">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedRows.map((e) => (
-                  <tr key={e.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-4 font-mono text-primary font-bold">{e.id}</td>
-                    <td className="px-4 py-4 text-muted-foreground">{e.date}</td>
-                    <td className="px-4 py-4">
-                      <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold border text-[10px]">
-                        {e.category}
-                      </span>
-                    </td>
-                    <td className="px-4 py-4 text-slate-600 font-medium">{e.expenseFor || "Office"}</td>
-                    <td className="px-4 py-4 text-slate-800 font-semibold">{e.technician || "-"}</td>
-                    <td className="px-4 py-4 font-extrabold text-slate-900 text-right">
-                      ₹{e.amount.toLocaleString("en-IN")}
-                    </td>
-                    <td className="px-4 py-4 text-right no-print">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedExpense(e);
-                          setIsDetailOpen(true);
-                        }}
-                        className="flex items-center gap-1 cursor-pointer ml-auto"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        View
-                      </Button>
+                {loading ? (
+                  <tr>
+                    <td colSpan={8} className="p-12 text-center text-muted-foreground">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                        <span className="text-xs">Loading expense claims...</span>
+                      </div>
                     </td>
                   </tr>
-                ))}
-                {paginatedRows.length === 0 && (
+                ) : paginatedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-muted-foreground italic">
+                    <td colSpan={8} className="p-12 text-center text-muted-foreground text-xs italic">
                       No matching expense claims found.
                     </td>
                   </tr>
+                ) : (
+                  paginatedRows.map((e, idx) => {
+                    const serialNo = String((activePage - 1) * pageSize + idx + 1).padStart(2, "0");
+                    const dateDisplay = e.date ? formatDisplayDate(e.date) : "—";
+                    return (
+                      <tr key={e.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
+                        <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
+                        <td className="px-4 py-4 font-mono text-xs font-semibold text-primary">{e.code || e.id}</td>
+                        <td className="px-4 py-4">
+                          <span className="inline-block px-2 py-0.5 rounded bg-muted text-foreground font-semibold border text-[10px]">
+                            {e.category}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 text-xs font-medium text-muted-foreground">{e.expenseFor || "Office"}</td>
+                        <td className="px-4 py-4">
+                          <div className="font-semibold text-foreground">
+                            {e.expenseFor === "Technician" ? (
+                              <span className="inline-flex items-center gap-1.5 text-foreground font-semibold">
+                                <HardHat className="h-3.5 w-3.5 text-primary" />
+                                {e.technician || "Technician"}
+                              </span>
+                            ) : (
+                              e.paidTo || "Office Corporate"
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">{dateDisplay}</td>
+                        <td className="px-4 py-4 text-right">
+                          <div className="font-semibold text-foreground">
+                            ₹{e.amount.toLocaleString("en-IN")}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-right no-print">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedExpense(e);
+                              setIsDetailOpen(true);
+                            }}
+                            className="h-8 text-xs font-semibold gap-1 cursor-pointer ml-auto hover:bg-primary hover:text-primary-foreground"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -734,7 +454,7 @@ export function ExpensesPage() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                <SelectTrigger className="h-7 w-[70px] bg-background border-border text-xs">
                   <SelectValue placeholder={String(pageSize)} />
                 </SelectTrigger>
                 <SelectContent>
@@ -771,7 +491,7 @@ export function ExpensesPage() {
                   onClick={() => setCurrentPage(p)}
                   className={cn(
                     "h-8 w-8 p-0 cursor-pointer",
-                    p === activePage && "bg-primary text-primary-foreground",
+                    p === activePage && "bg-primary text-primary-foreground font-bold",
                   )}
                 >
                   {p}
@@ -797,81 +517,85 @@ export function ExpensesPage() {
       {viewMode === "card" && (
         <div className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {paginatedRows.map((e) => (
-              <Card
-                key={e.id}
-                className="overflow-hidden border border-border/70 hover:border-primary/40 transition shadow-[var(--shadow-elegant)] hover:shadow-md cursor-pointer bg-card flex flex-col justify-between"
-                onClick={() => {
-                  setSelectedExpense(e);
-                  setIsDetailOpen(true);
-                }}
-              >
-                <div>
-                  <div className="bg-muted/40 p-4 border-b border-border/50 flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-mono text-xs font-bold text-primary">{e.id}</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">{e.date}</div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-block px-2 py-0.5 rounded bg-muted text-foreground font-semibold border text-[10px]">
-                        {e.category}
-                      </span>
-                      <StatusBadge tone={e.status === "Approved" ? "success" : e.status === "Pending" ? "warning" : "destructive"}>
-                        {e.status}
-                      </StatusBadge>
-                    </div>
-                  </div>
-
-                  <div className="p-4 space-y-3">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xs text-muted-foreground">Claim Amount</span>
-                      <span className="text-lg font-black text-foreground">₹{e.amount.toLocaleString("en-IN")}</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Expense For</span>
-                        <span className="font-medium text-foreground">{e.expenseFor || "Office"}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Technician</span>
-                        <span className="font-semibold text-foreground truncate block">{e.technician || "—"}</span>
-                      </div>
-                    </div>
-
-                    {e.description && (
-                      <div className="text-xs text-muted-foreground bg-muted/20 p-2 rounded border border-border/40 line-clamp-2">
-                        {e.description}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="p-4 pt-0">
-                  <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="truncate">{e.paymentMethod || "Bank Transfer"}</span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={(evt) => {
-                        evt.stopPropagation();
-                        setSelectedExpense(e);
-                        setIsDetailOpen(true);
-                      }}
-                      className="h-7 text-xs font-semibold gap-1 cursor-pointer"
-                    >
-                      <Eye className="h-3 w-3" /> View
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            ))}
-
-            {paginatedRows.length === 0 && (
+            {loading ? (
+              <div className="col-span-full p-12 text-center text-muted-foreground border rounded-xl bg-card">
+                <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mb-2" />
+                <p className="text-xs">Loading expense claims...</p>
+              </div>
+            ) : paginatedRows.length === 0 ? (
               <div className="col-span-full p-12 text-center text-muted-foreground border rounded-xl bg-card">
                 <Wallet className="h-10 w-10 text-muted-foreground/50 mx-auto mb-2" />
                 <p className="text-sm font-medium">No matching expense claims found.</p>
               </div>
+            ) : (
+              paginatedRows.map((e) => (
+                <Card
+                  key={e.id}
+                  className="overflow-hidden border border-border/70 hover:border-primary/40 transition shadow-[var(--shadow-elegant)] hover:shadow-md cursor-pointer bg-card flex flex-col justify-between"
+                  onClick={() => {
+                    setSelectedExpense(e);
+                    setIsDetailOpen(true);
+                  }}
+                >
+                  <div>
+                    <div className="bg-muted/40 p-4 border-b border-border/50 flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-mono text-xs font-bold text-primary">{e.code || e.id}</div>
+                        <div className="text-[11px] text-muted-foreground mt-0.5">{formatDisplayDate(e.date)}</div>
+                      </div>
+                      <span className="inline-block px-2 py-0.5 rounded bg-muted text-foreground font-semibold border text-[10px]">
+                        {e.category}
+                      </span>
+                    </div>
+
+                    <div className="p-4 space-y-3">
+                      <div className="flex items-baseline justify-between">
+                        <span className="text-xs text-muted-foreground">Claim Amount</span>
+                        <span className="text-lg font-black text-foreground">₹{e.amount.toLocaleString("en-IN")}</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Expense For</span>
+                          <span className="font-medium text-foreground">{e.expenseFor || "Office"}</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">
+                            {e.expenseFor === "Technician" ? "Technician" : "Paid To"}
+                          </span>
+                          <span className="font-semibold text-foreground truncate block">
+                            {e.expenseFor === "Technician" ? (e.technician || "—") : (e.paidTo || "Corporate")}
+                          </span>
+                        </div>
+                      </div>
+
+                      {e.description && (
+                        <div className="text-xs text-muted-foreground bg-muted/20 p-2 rounded border border-border/40 line-clamp-2">
+                          {e.description}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-4 pt-0">
+                    <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="truncate">{e.paymentMethod || "Cash"}</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(evt) => {
+                          evt.stopPropagation();
+                          setSelectedExpense(e);
+                          setIsDetailOpen(true);
+                        }}
+                        className="h-7 text-xs font-semibold gap-1 cursor-pointer"
+                      >
+                        <Eye className="h-3 w-3" /> View
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ))
             )}
           </div>
 
@@ -947,27 +671,41 @@ export function ExpensesPage() {
         </div>
       )}
 
-      {/* Expense Detail dialog */}
+      {/* Expense Detail dialog (Clean, no approval/rejection buttons) */}
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
         <DialogContent className="max-w-md border-border bg-card max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+          <DialogHeader className="flex flex-row items-center justify-between pr-6">
             <DialogTitle className="text-base font-bold flex items-center gap-1.5">
               <FileText className="h-4.5 w-4.5 text-primary" />
               Expense Claim Details
             </DialogTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setIsDetailOpen(false);
+                setEditingExpense(selectedExpense);
+                setIsNewOpen(true);
+              }}
+              className="h-8 gap-1.5 text-xs font-semibold cursor-pointer border-border hover:bg-muted"
+              title="Edit Expense Claim"
+            >
+              <Pencil className="h-3.5 w-3.5 text-primary" />
+              <span>Edit</span>
+            </Button>
           </DialogHeader>
 
           {selectedExpense && (
-            <div className="space-y-4 py-1 text-slate-800 text-xs">
+            <div className="space-y-4 py-1 text-foreground text-xs">
               {/* Top Banner */}
               <div className="flex justify-between items-center rounded-lg bg-muted/40 p-3 border">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Claim Reference ID</span>
-                  <span className="font-mono font-bold block text-slate-900">{selectedExpense.id}</span>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Claim Reference ID</span>
+                  <span className="font-mono font-bold block text-foreground">{selectedExpense.code || selectedExpense.id}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Status</span>
-                  <StatusBadge tone={statusToneMap[selectedExpense.status]}>{selectedExpense.status}</StatusBadge>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">Expense Date</span>
+                  <span className="font-semibold text-foreground">{formatDisplayDate(selectedExpense.date)}</span>
                 </div>
               </div>
 
@@ -977,16 +715,16 @@ export function ExpensesPage() {
                   <div className="flex gap-2">
                     <User className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-bold text-slate-500 block">Submitted / Paid By</span>
-                      <span className="font-semibold text-slate-900">{selectedExpense.submittedBy}</span>
+                      <span className="font-bold text-muted-foreground block">Submitted / Paid By</span>
+                      <span className="font-semibold text-foreground">{selectedExpense.submittedBy}</span>
                     </div>
                   </div>
 
                   <div className="flex gap-2">
                     <Calendar className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-bold text-slate-500 block">Expense Date</span>
-                      <span className="font-semibold text-slate-900">{selectedExpense.date}</span>
+                      <span className="font-bold text-muted-foreground block">Category</span>
+                      <span className="font-semibold text-foreground">{selectedExpense.category}</span>
                     </div>
                   </div>
                 </div>
@@ -995,10 +733,10 @@ export function ExpensesPage() {
                   <div className="flex gap-2">
                     <Building className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-bold text-slate-500 block">Expense For</span>
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-bold text-muted-foreground block">Expense For</span>
+                      <span className="font-semibold text-foreground">
                         {selectedExpense.expenseFor === "Technician" ? (
-                          <span>Technician: {selectedExpense.technician}</span>
+                          <span>Technician: {selectedExpense.technician || "—"}</span>
                         ) : (
                           selectedExpense.expenseFor || "Office"
                         )}
@@ -1009,103 +747,36 @@ export function ExpensesPage() {
                   <div className="flex gap-2">
                     <Wallet className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-bold text-slate-500 block">Payment Method</span>
-                      <span className="font-semibold text-slate-900">{selectedExpense.paymentMethod}</span>
+                      <span className="font-bold text-muted-foreground block">Payment Mode</span>
+                      <span className="font-semibold text-foreground">{selectedExpense.paymentMethod || "Cash"}</span>
                     </div>
                   </div>
-                </div>
-
-                <div className="border-b pb-3">
-                  <span className="font-bold text-slate-500 block">Claim Category</span>
-                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold border text-[10px]">
-                    {selectedExpense.category}
-                  </span>
                 </div>
 
                 {selectedExpense.paidTo && (
                   <div className="border-b pb-3 animate-in fade-in">
-                    <span className="font-bold text-slate-500 block">Paid To (Vendor)</span>
-                    <span className="font-semibold text-slate-900">{selectedExpense.paidTo}</span>
-                  </div>
-                )}
-
-                {selectedExpense.receiptAttached && (
-                  <div className="border-b pb-3 animate-in fade-in">
-                    <span className="font-bold text-slate-500 block mb-2">Receipt / Bill Attachment</span>
-                    
-                    {/* Visual paper receipt layout */}
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 shadow-sm relative overflow-hidden font-mono text-[10px] text-slate-600 space-y-2">
-                      <div className="absolute top-0 right-0 bg-primary/10 text-primary px-2.5 py-1 rounded-bl-xl text-[9px] font-sans font-bold uppercase tracking-wider">
-                        Receipt
-                      </div>
-                      
-                      <div className="border-b border-dashed border-slate-300 pb-2.5">
-                        <div className="font-sans font-black text-xs text-slate-900 uppercase tracking-tight flex items-center gap-1.5">
-                          <FileText className="h-4 w-4 text-primary shrink-0" />
-                          <span>EXPENSE RECEIPT</span>
-                        </div>
-                        <div className="text-[9px] text-slate-400 font-sans mt-0.5">Date: {selectedExpense.date}</div>
-                      </div>
-
-                      <div className="space-y-1.5 font-mono">
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Claim ID:</span>
-                          <span className="font-bold text-slate-950">{selectedExpense.id}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Merchant/Vendor:</span>
-                          <span className="font-bold text-slate-950">{selectedExpense.paidTo || "Standard Cash Vendor"}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Claim Category:</span>
-                          <span className="font-bold text-slate-950">{selectedExpense.category}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Claimed By:</span>
-                          <span className="font-bold text-slate-950">{selectedExpense.submittedBy}</span>
-                        </div>
-                        {selectedExpense.technician && (
-                          <div className="flex justify-between">
-                            <span className="text-slate-400">Technician:</span>
-                            <span className="font-bold text-slate-950">{selectedExpense.technician}</span>
-                          </div>
-                        )}
-                        <div className="flex justify-between border-t border-dashed border-slate-300 pt-2 mt-2 text-slate-900 text-xs font-bold font-sans">
-                          <span>RECEIPT TOTAL:</span>
-                          <span className="text-primary">₹{selectedExpense.amount.toLocaleString("en-IN")}</span>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-center gap-1.5 bg-white border border-slate-200 p-2 rounded-lg text-slate-700 font-sans font-semibold text-[10px] shadow-sm">
-                        <FileText className="h-4 w-4 text-primary shrink-0" />
-                        <span className="truncate max-w-[200px]">{selectedExpense.receiptAttached}</span>
-                      </div>
-                    </div>
+                    <span className="font-bold text-muted-foreground block">Paid To (Vendor)</span>
+                    <span className="font-semibold text-foreground">{selectedExpense.paidTo}</span>
                   </div>
                 )}
 
                 <div className="border-b pb-3">
-                  <span className="font-bold text-slate-500 block">Remark / Justification</span>
-                  <p className="text-slate-700 leading-relaxed mt-1">{selectedExpense.description || "No description provided."}</p>
-                </div>
-
-                <div className="border-b pb-3">
-                  <span className="font-bold text-slate-500 block">Audit Logs / Remarks</span>
-                  <p className="text-slate-600 italic mt-1 font-mono text-[11px]">{selectedExpense.notes}</p>
+                  <span className="font-bold text-muted-foreground block">Remark / Justification</span>
+                  <p className="text-foreground leading-relaxed mt-1">{selectedExpense.description || "No description provided."}</p>
                 </div>
 
                 <div className="bg-primary/5 rounded-lg border border-primary/10 p-3 flex justify-between items-center text-xs">
-                  <span className="font-bold text-slate-700">Total Claim Amount</span>
+                  <span className="font-bold text-muted-foreground">Total Claim Amount</span>
                   <span className="font-black text-sm text-primary">
                     ₹{selectedExpense.amount.toLocaleString("en-IN")}
                   </span>
                 </div>
 
-                {/* Bottom Section: Bill / Receipt Image Preview */}
+                {/* Receipt Preview */}
                 {selectedExpense.receiptAttached && (
                   <div className="pt-3 border-t mt-3 animate-in fade-in">
-                    <span className="font-bold text-slate-500 block mb-2 text-xs">Bill Receipt Document Preview</span>
-                    <div className="rounded-xl border border-slate-200 bg-slate-100 p-3 flex flex-col items-center justify-center relative overflow-hidden group min-h-[160px]">
+                    <span className="font-bold text-muted-foreground block mb-2 text-xs">Bill Receipt Voucher</span>
+                    <div className="rounded-xl border border-border/80 bg-muted/30 p-3 flex flex-col items-center justify-center relative overflow-hidden group min-h-[140px]">
                       {selectedExpense.receiptUrl ? (
                         <div className="w-full text-center relative group">
                           <img
@@ -1113,91 +784,13 @@ export function ExpensesPage() {
                             alt="Uploaded Bill Receipt"
                             className="max-h-56 w-full object-contain rounded-lg shadow-sm border bg-white p-1"
                           />
-                          <span className="text-[10px] text-slate-500 font-semibold mt-2 block">{selectedExpense.receiptAttached}</span>
-                          
-                          {/* Hover overlay to update image */}
-                          <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity rounded-lg">
-                            <Button variant="secondary" size="sm" className="relative cursor-pointer">
-                              <Plus className="h-3 w-3 mr-1" />
-                              Update Bill Image
-                              <input
-                                type="file"
-                                className="absolute inset-0 opacity-0 cursor-pointer"
-                                onChange={(ev) => {
-                                  if (ev.target.files && ev.target.files.length > 0) {
-                                    const file = ev.target.files[0];
-                                    const localUrl = URL.createObjectURL(file);
-                                    
-                                    // Update state & localStorage
-                                    const updated = expenses.map(item => {
-                                      if (item.id === selectedExpense.id) {
-                                        return {
-                                          ...item,
-                                          receiptAttached: file.name,
-                                          receiptUrl: localUrl
-                                        };
-                                      }
-                                      return item;
-                                    });
-                                    saveToStorage(updated);
-                                    setSelectedExpense({
-                                      ...selectedExpense,
-                                      receiptAttached: file.name,
-                                      receiptUrl: localUrl
-                                    });
-                                    toast.success("Receipt image updated successfully!");
-                                  }
-                                }}
-                              />
-                            </Button>
-                          </div>
+                          <span className="text-[10px] text-muted-foreground font-semibold mt-2 block">{selectedExpense.receiptAttached}</span>
                         </div>
                       ) : (
-                        <div className="w-full flex flex-col items-center justify-center text-center text-slate-400">
-                          <div className="w-28 h-36 bg-white rounded-lg shadow-sm border border-slate-200 flex flex-col justify-between p-3 font-mono text-[6px] text-slate-500 hover:scale-105 transition-transform duration-150">
-                            <div className="border-b pb-1 font-sans font-black text-[7px] text-slate-800 text-center">RECEIPT</div>
-                            <div className="space-y-1 mt-2">
-                              <div className="flex justify-between"><span>CLAIM ID:</span><span className="font-sans font-bold">{selectedExpense.id}</span></div>
-                              <div className="flex justify-between"><span>TOTAL:</span><span className="font-sans font-bold">₹{selectedExpense.amount}</span></div>
-                              <div className="flex justify-between"><span>BY:</span><span className="font-sans font-bold">Amit Kumar</span></div>
-                            </div>
-                            <div className="border-t border-dashed pt-2 mt-4 font-sans font-black text-slate-800 text-center text-[7px]">NEXUS ERP SYSTEM</div>
-                          </div>
-                          <span className="text-[10px] text-slate-700 font-bold mt-3 block">{selectedExpense.receiptAttached}</span>
-                          
-                          <Button variant="outline" size="sm" className="mt-2 relative cursor-pointer text-[10px] h-7">
-                            <Plus className="h-3 w-3 mr-1" />
-                            Upload Bill Image
-                            <input
-                              type="file"
-                              className="absolute inset-0 opacity-0 cursor-pointer"
-                              onChange={(ev) => {
-                                if (ev.target.files && ev.target.files.length > 0) {
-                                  const file = ev.target.files[0];
-                                  const localUrl = URL.createObjectURL(file);
-                                  
-                                  // Update state & localStorage
-                                  const updated = expenses.map(item => {
-                                    if (item.id === selectedExpense.id) {
-                                      return {
-                                        ...item,
-                                        receiptAttached: file.name,
-                                        receiptUrl: localUrl
-                                      };
-                                    }
-                                    return item;
-                                  });
-                                  saveToStorage(updated);
-                                  setSelectedExpense({
-                                    ...selectedExpense,
-                                    receiptAttached: file.name,
-                                    receiptUrl: localUrl
-                                  });
-                                  toast.success("Receipt image uploaded successfully!");
-                                }
-                              }}
-                            />
-                          </Button>
+                        <div className="w-full flex flex-col items-center justify-center text-center text-muted-foreground">
+                          <FileText className="h-8 w-8 text-primary/70 mb-2" />
+                          <span className="text-xs font-semibold text-foreground">{selectedExpense.receiptAttached}</span>
+                          <span className="text-[10px] text-muted-foreground mt-0.5">Attached voucher document</span>
                         </div>
                       )}
                     </div>
@@ -1205,53 +798,45 @@ export function ExpensesPage() {
                 )}
               </div>
 
-              {/* Rejection input overlay */}
-              {showRejectInput && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg space-y-2">
-                  <label className="font-bold text-red-800 block">Rejection Reason *</label>
-                  <Input
-                    placeholder="Enter reason for rejecting this cost..."
-                    value={rejectReason}
-                    onChange={(e) => setRejectReason(e.target.value)}
-                    className="h-8 text-xs bg-white border-red-300"
-                  />
-                  <div className="flex justify-end gap-1.5 pt-1">
-                    <Button variant="ghost" size="sm" onClick={() => setShowRejectInput(false)} className="text-slate-500 text-[10px] cursor-pointer">
-                      Cancel
-                    </Button>
-                    <Button size="sm" onClick={handleRejectSubmit} className="bg-destructive hover:bg-destructive/90 text-white text-[10px] cursor-pointer">
-                      Confirm Rejection
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Foot actions */}
-              {!showRejectInput && selectedExpense.status === "Pending" && (
-                <DialogFooter className="flex gap-2 pt-3 border-t">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowRejectInput(true)}
-                    className="flex-1 text-xs font-bold h-9 cursor-pointer gap-1 text-destructive hover:bg-red-50"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Reject Claim
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => handleApprove(selectedExpense.id)}
-                    className="flex-1 text-xs font-bold h-9 cursor-pointer gap-1 bg-emerald-600 hover:bg-emerald-600/90 text-white"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    Approve Claim
-                  </Button>
-                </DialogFooter>
-              )}
+              <DialogFooter className="pt-3 border-t flex items-center justify-between gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setIsDetailOpen(false);
+                    setEditingExpense(selectedExpense);
+                    setIsNewOpen(true);
+                  }}
+                  className="flex-1 text-xs font-bold h-9 cursor-pointer gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit Claim
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsDetailOpen(false)}
+                  className="flex-1 text-xs font-semibold h-9 cursor-pointer"
+                >
+                  Close
+                </Button>
+              </DialogFooter>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Modular Expense Claim Drawer (Create & Edit Mode) */}
+      <ExpenseClaimDrawer
+        open={isNewOpen}
+        onOpenChange={(open) => {
+          setIsNewOpen(open);
+          if (!open) setEditingExpense(null);
+        }}
+        onSubmitClaim={handleSaveClaim}
+        defaultSubmittedBy={currentUserName}
+        initialData={editingExpense}
+      />
     </AppShell>
   );
 }

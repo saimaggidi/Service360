@@ -21,6 +21,8 @@ import {
 import { useState, useMemo, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { formatDisplayDate } from "@/lib/date-utils";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Search,
@@ -614,28 +616,28 @@ export function DuePaymentsPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
-                      <tr className="border-b bg-muted/20 text-left font-semibold text-muted-foreground uppercase">
-                        <th className="p-3">Invoice #</th>
-                        <th className="p-3">Invoice Date</th>
-                        <th className="p-3 text-right">Total Amount</th>
-                        <th className="p-3 text-right">Paid Amount</th>
-                        <th className="p-3 text-right font-bold">Due Amount</th>
-                        <th className="p-3">Expected Clearance</th>
-                        <th className="p-3">Status</th>
-                        <th className="p-3 text-right">Action</th>
+                      <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                        <th className="px-4 py-3 font-semibold">Invoice #</th>
+                        <th className="px-4 py-3 font-semibold">Invoice Date</th>
+                        <th className="px-4 py-3 text-right font-semibold">Total Amount</th>
+                        <th className="px-4 py-3 text-right font-semibold">Paid Amount</th>
+                        <th className="px-4 py-3 text-right font-semibold">Due Amount</th>
+                        <th className="px-4 py-3 font-semibold">Expected Clearance</th>
+                        <th className="px-4 py-3 font-semibold">Status</th>
+                        <th className="px-4 py-3 text-right font-semibold">Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedCustomerRecord.invoices.map((inv) => (
-                        <tr key={inv.invoiceNo} className="border-b last:border-0 hover:bg-muted/30">
-                          <td className="p-3 font-mono font-bold text-primary">{inv.invoiceNo}</td>
-                          <td className="p-3 text-muted-foreground">{inv.invoiceDate}</td>
-                          <td className="p-3 text-right font-medium">₹{inv.totalAmount.toLocaleString("en-IN")}</td>
-                          <td className="p-3 text-right text-success font-medium">₹{inv.paidAmount.toLocaleString("en-IN")}</td>
-                          <td className="p-3 text-right font-bold text-destructive text-sm">
+                        <tr key={inv.invoiceNo} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                          <td className="px-4 py-3 font-mono text-xs font-semibold text-primary">{inv.invoiceNo}</td>
+                          <td className="px-4 py-3 tabular-nums text-xs text-muted-foreground">{formatDisplayDate(inv.invoiceDate)}</td>
+                          <td className="px-4 py-3 text-right font-medium text-xs text-foreground">₹{inv.totalAmount.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-3 text-right text-xs font-medium text-emerald-600 dark:text-emerald-400">₹{inv.paidAmount.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-3 text-right text-xs font-semibold text-rose-600 dark:text-rose-400">
                             ₹{inv.dueAmount.toLocaleString("en-IN")}
                           </td>
-                          <td className="p-3 font-semibold text-foreground">
+                          <td className="px-4 py-3 text-xs font-medium text-foreground">
                             {editingInvoiceDate?.invoiceNo === inv.invoiceNo ? (
                               <div className="flex items-center gap-1">
                                 <input
@@ -871,63 +873,69 @@ export function DuePaymentsPage() {
 
           {/* Customers Table / Cards View */}
           {viewMode === "table" ? (
-            <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+            <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      <th className="px-4 py-3">SL.No</th>
-                      <th className="px-4 py-3">Customer Name</th>
-                      <th className="px-4 py-3">Contact Number</th>
-                      <th className="px-4 py-3 text-center">Active Due Invoices</th>
-                      <th className="px-4 py-3 text-right">Total Due Amount</th>
-                      <th className="px-4 py-3">Expected Clearance Date</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+                    <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="px-4 py-3 font-semibold">SL.No.</th>
+                      <th className="px-4 py-3 font-semibold">Customer Name</th>
+                      <th className="px-4 py-3 font-semibold">Contact Number</th>
+                      <th className="px-4 py-3 font-semibold text-center">Active Due Invoices</th>
+                      <th className="px-4 py-3 text-right font-semibold">Total Due Amount</th>
+                      <th className="px-4 py-3 font-semibold">Expected Clearance Date</th>
+                      <th className="px-4 py-3 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedCustomers.map((c) => (
-                      <tr key={c.id} className="border-b last:border-0 align-top hover:bg-muted/30">
-                        <td className="px-4 py-4 text-muted-foreground">{c.sl}</td>
-                        <td className="px-4 py-4 font-bold text-foreground">
-                          {c.customerName}
-                          <div className="text-xs text-muted-foreground font-normal">{c.id}</div>
-                        </td>
-                        <td className="px-4 py-4 text-muted-foreground">{c.phone}</td>
-                        <td className="px-4 py-4 text-center">
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
-                            {c.activeDueInvoicesCount} Due Invoices
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-right font-black text-destructive text-base">
-                          ₹{c.totalDueAmount.toLocaleString("en-IN")}
-                        </td>
-                        <td className="px-4 py-4 font-semibold text-foreground">
-                          <div className="flex items-center gap-1.5">
-                            <span>{c.earliestExpectedClearanceDate}</span>
-                            {c.earliestExpectedClearanceDate < todayStr && (
-                              <span className="px-1.5 py-0.5 rounded bg-destructive/10 text-destructive text-[9px] font-black uppercase tracking-wider">
-                                Overdue
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 text-xs font-bold gap-1 cursor-pointer"
-                            onClick={() => setSelectedCustId(c.id)}
-                          >
-                            <Eye className="h-3.5 w-3.5" /> View Full Details
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                    {paginatedCustomers.map((c, idx) => {
+                      const serialNo = String((activePage - 1) * pageSize + idx + 1).padStart(2, "0");
+                      const dateDisplay = c.earliestExpectedClearanceDate ? formatDisplayDate(c.earliestExpectedClearanceDate) : "—";
+                      return (
+                        <tr key={c.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
+                          <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
+                          <td className="px-4 py-4">
+                            <div className="font-semibold text-foreground">{c.customerName}</div>
+                            <div className="text-xs text-muted-foreground font-mono mt-0.5">{c.id}</div>
+                          </td>
+                          <td className="px-4 py-4 text-xs font-mono text-muted-foreground">{c.phone}</td>
+                          <td className="px-4 py-4 text-center">
+                            <Badge variant="secondary" className="font-semibold text-[10px] py-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                              {c.activeDueInvoicesCount} Due Invoices
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <div className="font-semibold text-rose-600 dark:text-rose-400">
+                              ₹{c.totalDueAmount.toLocaleString("en-IN")}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">
+                            <div className="flex items-center gap-1.5">
+                              <span>{dateDisplay}</span>
+                              {c.earliestExpectedClearanceDate < todayStr && (
+                                <span className="px-1.5 py-0.5 rounded bg-destructive/10 text-destructive text-[9px] font-bold uppercase tracking-wider">
+                                  Overdue
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground ml-auto"
+                              onClick={() => setSelectedCustId(c.id)}
+                            >
+                              <Eye className="h-3.5 w-3.5" /> View
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                     {paginatedCustomers.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="p-10 text-center text-muted-foreground">
-                          No due payment customers found.
+                        <td colSpan={7} className="p-12 text-center text-muted-foreground text-xs italic">
+                          No due payment customers found matching current query.
                         </td>
                       </tr>
                     )}
@@ -946,7 +954,7 @@ export function DuePaymentsPage() {
                       setCurrentPage(1);
                     }}
                   >
-                    <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                    <SelectTrigger className="h-7 w-[70px] bg-background border-border text-xs">
                       <SelectValue placeholder={String(pageSize)} />
                     </SelectTrigger>
                     <SelectContent>
@@ -980,7 +988,7 @@ export function DuePaymentsPage() {
                       onClick={() => setCurrentPage(p)}
                       className={cn(
                         "h-8 w-8 p-0 cursor-pointer",
-                        p === activePage && "bg-primary text-primary-foreground"
+                        p === activePage && "bg-primary text-primary-foreground font-bold"
                       )}
                     >
                       {p}
