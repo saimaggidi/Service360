@@ -9,5 +9,7 @@ export { RequestOrderPage } from "./components/RequestOrderPage";
 export { useFinance } from "./hooks/useFinance";
 export { financeService } from "./services/finance.service";
 export { purchaseService } from "./services/purchase.service";
+export { expenseService } from "./services/expense.service";
 export * from "@/types/finance.types";
 export * from "@/types/purchase.types";
+export * from "@/types/expense.types";

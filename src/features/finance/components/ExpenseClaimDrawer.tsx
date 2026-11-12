@@ -19,7 +19,8 @@ import { staffService } from "@/features/staff/services/staff.service";
 import { useAuth } from "@/features/auth";
 import { getActiveUser } from "@/lib/permissions";
 import type { StaffOption } from "@/types/staff.types";
-import { Download, Check, Loader2 } from "lucide-react";
+import type { ExpenseRecord } from "@/types/expense.types";
+import { Download, Check, Loader2, FileText } from "lucide-react";
 
 export interface ExpenseClaimInput {
   date: string;
@@ -27,7 +28,9 @@ export interface ExpenseClaimInput {
   amount: number;
   submittedBy: string;
   expenseFor: string;
-  technician: string;
+  technician?: string;
+  technicianId?: string | null;
+  technicianName?: string | null;
   description: string;
   paymentMethod: string;
   paidTo: string;
@@ -38,8 +41,9 @@ export interface ExpenseClaimInput {
 export interface ExpenseClaimDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmitClaim: (claim: ExpenseClaimInput) => void | Promise<void>;
+  onSubmitClaim: (claim: ExpenseClaimInput, editId?: string) => void | Promise<void>;
   defaultSubmittedBy?: string;
+  initialData?: ExpenseRecord | null;
 }
 
 function FormSection({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
@@ -59,7 +63,9 @@ export function ExpenseClaimDrawer({
   onOpenChange,
   onSubmitClaim,
   defaultSubmittedBy,
+  initialData,
 }: ExpenseClaimDrawerProps) {
+  const isEditMode = Boolean(initialData?.id);
   const { user } = useAuth();
   const loggedInUserName = defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator";
 
@@ -82,6 +88,8 @@ export function ExpenseClaimDrawer({
   const [paidBy, setPaidBy] = useState(loggedInUserName);
   const [newDescription, setNewDescription] = useState("");
   const [receiptAttached, setReceiptAttached] = useState<File | null>(null);
+  const [existingReceiptAttached, setExistingReceiptAttached] = useState("");
+  const [existingReceiptUrl, setExistingReceiptUrl] = useState("");
 
   const resetForm = useCallback(() => {
     setNewDate(new Date().toISOString().split("T")[0]);
@@ -94,14 +102,31 @@ export function ExpenseClaimDrawer({
     setPaidBy(defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator");
     setNewDescription("");
     setReceiptAttached(null);
+    setExistingReceiptAttached("");
+    setExistingReceiptUrl("");
   }, [defaultSubmittedBy, user]);
 
-  // Synchronize Paid By whenever the drawer opens or user changes
+  // Synchronize form values whenever drawer opens in Create or Edit mode
   useEffect(() => {
     if (open) {
-      setPaidBy(defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator");
+      if (initialData) {
+        setNewDate(initialData.date || new Date().toISOString().split("T")[0]);
+        setNewCategory(initialData.category || "");
+        setNewAmount(initialData.amount ? String(initialData.amount) : "");
+        setNewPaymentMethod(initialData.paymentMethod || "");
+        setNewExpenseFor(initialData.expenseFor || "Office");
+        setNewTechnician(initialData.technician || "");
+        setNewPaidTo(initialData.paidTo || "");
+        setPaidBy(initialData.submittedBy || loggedInUserName);
+        setNewDescription(initialData.description || "");
+        setExistingReceiptAttached(initialData.receiptAttached || "");
+        setExistingReceiptUrl(initialData.receiptUrl || "");
+        setReceiptAttached(null);
+      } else {
+        resetForm();
+      }
     }
-  }, [open, defaultSubmittedBy, user]);
+  }, [open, initialData, loggedInUserName, resetForm]);
 
   // Fetch Option APIs ONLY when drawer is opened (open === true)
   useEffect(() => {
@@ -224,22 +249,36 @@ export function ExpenseClaimDrawer({
     const resolvedPaymentMethod = newPaymentMethod || activePaymentMethod || "Cash";
     const resolvedCategory = newCategory || activeCategory || "General";
     const resolvedTechnician = newExpenseFor === "Technician" ? (newTechnician || activeTechnician || "") : "";
+    const selectedTech = newExpenseFor === "Technician" ? technicians.find((t) => t.name === resolvedTechnician) : null;
+    const resolvedTechnicianId = selectedTech?.id || null;
     const resolvedPaidTo = newExpenseFor === "Technician" ? "" : newPaidTo.trim();
     const resolvedPaidBy = paidBy.trim() || loggedInUserName;
 
-    onSubmitClaim({
-      date: newDate,
-      category: resolvedCategory,
-      amount: amt,
-      submittedBy: resolvedPaidBy,
-      expenseFor: newExpenseFor,
-      technician: resolvedTechnician,
-      description: newDescription,
-      paymentMethod: resolvedPaymentMethod,
-      paidTo: resolvedPaidTo,
-      receiptAttached: receiptAttached ? receiptAttached.name : "",
-      receiptUrl: receiptAttached ? URL.createObjectURL(receiptAttached) : "",
-    });
+    const finalReceiptName = receiptAttached
+      ? receiptAttached.name
+      : (existingReceiptAttached || "");
+    const finalReceiptUrl = receiptAttached
+      ? URL.createObjectURL(receiptAttached)
+      : (existingReceiptUrl || "");
+
+    onSubmitClaim(
+      {
+        date: newDate,
+        category: resolvedCategory,
+        amount: amt,
+        submittedBy: resolvedPaidBy,
+        expenseFor: newExpenseFor,
+        technician: resolvedTechnician,
+        technicianId: resolvedTechnicianId,
+        technicianName: resolvedTechnician || null,
+        description: newDescription,
+        paymentMethod: resolvedPaymentMethod,
+        paidTo: resolvedPaidTo,
+        receiptAttached: finalReceiptName,
+        receiptUrl: finalReceiptUrl,
+      },
+      initialData?.id
+    );
 
     onOpenChange(false);
     resetForm();
@@ -253,10 +292,10 @@ export function ExpenseClaimDrawer({
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                NEW · EXPENSE CLAIM
+                {isEditMode ? "EDIT · EXPENSE CLAIM" : "NEW · EXPENSE CLAIM"}
               </div>
               <SheetTitle className="mt-1 text-lg font-semibold text-foreground">
-                New Expense Claim
+                {isEditMode ? `Edit Expense Claim (${initialData?.code || initialData?.id})` : "New Expense Claim"}
               </SheetTitle>
             </div>
             <div className="flex items-center gap-2">
@@ -276,7 +315,7 @@ export function ExpenseClaimDrawer({
                 onClick={() => handleSubmit()}
                 className="gap-1.5 font-semibold bg-[#1e293b] text-white hover:bg-[#0f172a] dark:bg-primary dark:text-primary-foreground cursor-pointer shadow-xs"
               >
-                Submit Claim
+                {isEditMode ? "Update Claim" : "Submit Claim"}
               </Button>
             </div>
           </div>
@@ -445,9 +484,9 @@ export function ExpenseClaimDrawer({
               <Field label="Paid By (Logged-in User)">
                 <Input
                   value={paidBy}
-                  onChange={(e) => setPaidBy(e.target.value)}
-                  placeholder="e.g. Logged-in user name"
-                  className="bg-background"
+                  readOnly
+                  disabled
+                  className="bg-muted/60 text-muted-foreground cursor-not-allowed select-none font-medium"
                 />
               </Field>
             </div>
@@ -482,12 +521,17 @@ export function ExpenseClaimDrawer({
                     }
                   }}
                 />
-                {receiptAttached && (
+                {receiptAttached ? (
                   <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 animate-in fade-in">
                     <Check className="h-3.5 w-3.5" />
-                    {receiptAttached.name}
+                    <span>New file: {receiptAttached.name}</span>
                   </div>
-                )}
+                ) : existingReceiptAttached ? (
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary animate-in fade-in">
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>Attached: {existingReceiptAttached}</span>
+                  </div>
+                ) : null}
               </div>
             </Field>
           </FormSection>
