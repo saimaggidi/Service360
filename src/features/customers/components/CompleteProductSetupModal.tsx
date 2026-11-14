@@ -1,0 +1,709 @@
+import { useState, useEffect } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "sonner";
+import {
+  Wrench,
+  Package,
+  Calendar,
+  Clock,
+  User,
+  ShieldCheck,
+  CheckCircle2,
+  AlertCircle,
+  FileText,
+  Loader2,
+} from "lucide-react";
+import { customerProductService } from "../services/customer-product.service";
+import { staffService } from "@/features/staff/services/staff.service";
+import type { StaffDto } from "@/types/staff.types";
+import {
+  type CustomerProduct,
+  type InstallationStatus,
+  type RegistrationStatus,
+  type SetupOverallStatus,
+  computeOverallSetupStatus,
+} from "@/types/customer-product.types";
+import { formatDateISO } from "@/lib/date-utils";
+
+interface CompleteProductSetupModalProps {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  product: CustomerProduct | null;
+  onSuccess: (updated: CustomerProduct) => void;
+}
+
+export function CompleteProductSetupModal({
+  isOpen,
+  onOpenChange,
+  product,
+  onSuccess,
+}: CompleteProductSetupModalProps) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [staffList, setStaffList] = useState<StaffDto[]>([]);
+
+  // Section A: Installation state
+  const [installationRequired, setInstallationRequired] = useState(true);
+  const [installationDate, setInstallationDate] = useState("");
+  const [installationTimeSlot, setInstallationTimeSlot] = useState("Morning (09:00 - 12:00)");
+  const [technicianId, setTechnicianId] = useState("");
+  const [technicianName, setTechnicianName] = useState("");
+  const [installationStatus, setInstallationStatus] = useState<InstallationStatus>("Pending");
+  const [installationNote, setInstallationNote] = useState("");
+
+  // Section B: Registration state
+  const [serialNumber, setSerialNumber] = useState("");
+  const [brand, setBrand] = useState("");
+  const [modelName, setModelName] = useState("");
+  const [warrantyCode, setWarrantyCode] = useState("");
+  const [warrantyTimeline, setWarrantyTimeline] = useState("1 Year");
+  const [warrantyStartDate, setWarrantyStartDate] = useState("");
+  const [warrantyEndDate, setWarrantyEndDate] = useState("");
+  const [firstServiceDate, setFirstServiceDate] = useState("");
+  const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus>("Pending");
+  const [notes, setNotes] = useState("");
+
+  // Load technicians from Staff API
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchStaff() {
+      try {
+        const res = await staffService.getStaffList();
+        if (isMounted && res.data) {
+          setStaffList(res.data);
+        }
+      } catch (e) {
+        console.warn("Could not load staff members for product setup:", e);
+      }
+    }
+    if (isOpen) {
+      fetchStaff();
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen]);
+
+  // Pre-fill form when product changes
+  useEffect(() => {
+    if (!product) return;
+
+    const todayStr = formatDateISO(new Date());
+
+    // Installation fields
+    const isInstReq = product.installationRequired ?? true;
+    setInstallationRequired(isInstReq);
+    setInstallationDate(product.installationDate || todayStr);
+    setInstallationTimeSlot(product.installationTimeSlot || "Morning (09:00 - 12:00)");
+    setTechnicianId(product.installationTechnicianId || "");
+    setTechnicianName(product.installationTechnicianName || "");
+    setInstallationStatus(
+      !isInstReq
+        ? "Not Required"
+        : (product.installationStatus === "Completed" ? "Completed" : "Pending")
+    );
+    setInstallationNote(product.installationNote || "");
+
+    // Registration fields
+    setSerialNumber(product.serialNumber || "");
+    setBrand(product.brand || "");
+    setModelName(product.modelName || "");
+    setWarrantyCode(product.warrantyCode || "");
+    setWarrantyTimeline(product.warrantyTimeline || "1 Year");
+
+    const startD = product.warrantyStartDate || product.purchaseDate || todayStr;
+    setWarrantyStartDate(startD);
+
+    if (product.warrantyEndDate) {
+      setWarrantyEndDate(product.warrantyEndDate);
+    } else {
+      const endD = new Date(startD);
+      endD.setFullYear(endD.getFullYear() + 1);
+      setWarrantyEndDate(formatDateISO(endD));
+    }
+
+    if (product.firstServiceDate) {
+      setFirstServiceDate(product.firstServiceDate);
+    } else {
+      const fsD = new Date(startD);
+      fsD.setMonth(fsD.getMonth() + 3);
+      setFirstServiceDate(formatDateISO(fsD));
+    }
+
+    const regDone = Boolean(product.registrationStatus === "Completed" || (product.serialNumber && product.serialNumber.trim()));
+    setRegistrationStatus(regDone ? "Completed" : "Pending");
+    setNotes(product.notes || "");
+  }, [product]);
+
+  // Auto-calculate warranty end date when start date or timeline changes
+  const handleTimelineChange = (timeline: string) => {
+    setWarrantyTimeline(timeline);
+    if (!warrantyStartDate) return;
+    const base = new Date(warrantyStartDate);
+    if (isNaN(base.getTime())) return;
+
+    if (timeline === "6 Months") {
+      base.setMonth(base.getMonth() + 6);
+    } else if (timeline === "2 Years") {
+      base.setFullYear(base.getFullYear() + 2);
+    } else if (timeline === "3 Years") {
+      base.setFullYear(base.getFullYear() + 3);
+    } else if (timeline === "5 Years") {
+      base.setFullYear(base.getFullYear() + 5);
+    } else {
+      // 1 Year default
+      base.setFullYear(base.getFullYear() + 1);
+    }
+    setWarrantyEndDate(formatDateISO(base));
+  };
+
+  // Toggle installation required
+  const handleToggleInstallation = (checked: boolean) => {
+    setInstallationRequired(checked);
+    if (!checked) {
+      setInstallationStatus("Not Required");
+    } else {
+      setInstallationStatus("Pending");
+    }
+  };
+
+  // Live computed overall status preview
+  const liveOverallStatus: SetupOverallStatus = computeOverallSetupStatus(
+    installationStatus,
+    registrationStatus,
+    installationRequired
+  );
+
+  const getStatusBadgeClass = (st: SetupOverallStatus) => {
+    switch (st) {
+      case "Pending Setup":
+        return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30";
+      case "Pending Installation":
+        return "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30";
+      case "Pending Registration":
+        return "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30";
+      case "Completed":
+      case "Active":
+        return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
+      default:
+        return "bg-muted text-muted-foreground border-border";
+    }
+  };
+
+  const handleSave = async (completeAll: boolean = false) => {
+    if (!product) return;
+
+    let finalInstStatus: InstallationStatus = installationStatus;
+    let finalRegStatus: RegistrationStatus = registrationStatus;
+
+    if (completeAll) {
+      // For full completion, serial number is required
+      if (!serialNumber.trim()) {
+        toast.error("Serial Number is required to complete product registration.");
+        return;
+      }
+      finalRegStatus = "Completed";
+      if (installationRequired) {
+        finalInstStatus = "Completed";
+      } else {
+        finalInstStatus = "Not Required";
+      }
+    } else {
+      // Partial save: auto-promote registration if serial number is present
+      if (serialNumber.trim()) {
+        finalRegStatus = "Completed";
+      }
+    }
+
+    const calculatedOverallStatus = computeOverallSetupStatus(
+      finalInstStatus,
+      finalRegStatus,
+      installationRequired
+    );
+
+    try {
+      setIsSubmitting(true);
+
+      const updated = await customerProductService.update(product.id, {
+        installationRequired,
+        installationDate: installationRequired ? installationDate : null,
+        installationTimeSlot: installationRequired ? installationTimeSlot : null,
+        installationTechnicianId: installationRequired && technicianId ? technicianId : null,
+        installationTechnicianName: installationRequired && technicianName ? technicianName : null,
+        installationStatus: finalInstStatus,
+        installationNote: installationNote.trim() || null,
+        serialNumber: serialNumber.trim() || null,
+        brand: brand.trim() || null,
+        modelName: modelName.trim() || null,
+        warrantyCode: warrantyCode.trim() || null,
+        warrantyTimeline,
+        warrantyStartDate,
+        warrantyEndDate,
+        firstServiceDate,
+        registrationStatus: finalRegStatus,
+        status: calculatedOverallStatus,
+        notes: notes.trim() || null,
+      });
+
+      toast.success(
+        calculatedOverallStatus === "Completed"
+          ? "Product setup & registration completed successfully!"
+          : `Setup updated! Current status: ${calculatedOverallStatus}`
+      );
+
+      onSuccess(updated);
+      onOpenChange(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to update product setup: ${msg}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!product) return null;
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl max-h-[92vh] flex flex-col p-0 overflow-hidden border-border bg-card">
+        {/* Header */}
+        <div className="p-6 pb-4 border-b border-border/60 shrink-0 bg-muted/10">
+          <DialogHeader>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <DialogTitle className="text-lg font-bold flex items-center gap-2 text-foreground">
+                  <Package className="h-5 w-5 text-primary" />
+                  Product Setup & Registration
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground mt-1">
+                  Configure technician installation schedule and equipment registration parameters.
+                </DialogDescription>
+              </div>
+              <div className="flex flex-col items-end gap-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Overall Setup Status
+                </span>
+                <Badge
+                  variant="outline"
+                  className={`text-xs px-2.5 py-0.5 font-bold uppercase tracking-wide border shadow-xs ${getStatusBadgeClass(
+                    liveOverallStatus
+                  )}`}
+                >
+                  {liveOverallStatus}
+                </Badge>
+              </div>
+            </div>
+            {/* Appliance context banner */}
+            <div className="mt-3 p-2.5 bg-background border border-border/70 rounded-md flex flex-wrap items-center justify-between text-xs gap-2">
+              <div>
+                <span className="font-bold text-foreground">{product.productName}</span>
+                {product.unitIndex && product.unitIndex > 1 && (
+                  <span className="ml-1.5 text-muted-foreground font-mono text-[11px]">
+                    (Unit #{product.unitIndex})
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3 text-muted-foreground">
+                {product.invoiceNumber && (
+                  <span>
+                    Inv: <span className="font-mono font-semibold text-foreground">{product.invoiceNumber}</span>
+                  </span>
+                )}
+                {product.purchaseDate && (
+                  <span>
+                    Date: <span className="font-semibold text-foreground">{product.purchaseDate}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </DialogHeader>
+        </div>
+
+        {/* Scrollable Form Body */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* SECTION A: Installation Details */}
+          <div className="border border-border/80 rounded-lg p-5 bg-card/50 shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border/60">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-md bg-primary/10 text-primary">
+                  <Wrench className="h-4 w-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">
+                    Section A — Installation Details
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Schedule on-site installation and technician assignment
+                  </p>
+                </div>
+              </div>
+
+              {/* Installation Required Switch */}
+              <div className="flex items-center gap-2.5 bg-muted/40 px-3 py-1.5 rounded-full border border-border/70">
+                <label
+                  htmlFor="install-toggle"
+                  className="text-xs font-semibold text-foreground cursor-pointer select-none"
+                >
+                  Installation Required
+                </label>
+                <Switch
+                  id="install-toggle"
+                  checked={installationRequired}
+                  onCheckedChange={handleToggleInstallation}
+                />
+              </div>
+            </div>
+
+            {installationRequired ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                {/* Installation Status */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground/80 flex items-center gap-1.5">
+                    Installation Status <span className="text-destructive">*</span>
+                  </label>
+                  <Select
+                    value={installationStatus}
+                    onValueChange={(val: InstallationStatus) => setInstallationStatus(val)}
+                  >
+                    <SelectTrigger className="text-xs h-9">
+                      <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Pending">Pending (Scheduled)</SelectItem>
+                      <SelectItem value="Completed">Completed (Installed)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Installation Date */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground/80 flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                    Installation Date
+                  </label>
+                  <Input
+                    type="date"
+                    value={installationDate}
+                    onChange={(e) => setInstallationDate(e.target.value)}
+                    className="text-xs h-9"
+                  />
+                </div>
+
+                {/* Time Slot */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground/80 flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                    Preferred Time Slot
+                  </label>
+                  <Select
+                    value={installationTimeSlot}
+                    onValueChange={setInstallationTimeSlot}
+                  >
+                    <SelectTrigger className="text-xs h-9">
+                      <SelectValue placeholder="Select time slot" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                      <SelectItem value="Afternoon (12:00 - 16:00)">Afternoon (12:00 - 16:00)</SelectItem>
+                      <SelectItem value="Evening (16:00 - 20:00)">Evening (16:00 - 20:00)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Assigned Technician */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground/80 flex items-center gap-1.5">
+                    <User className="h-3.5 w-3.5 text-muted-foreground" />
+                    Assigned Technician
+                  </label>
+                  <Select
+                    value={technicianId}
+                    onValueChange={(id) => {
+                      setTechnicianId(id);
+                      const found = staffList.find((s) => s.id === id);
+                      if (found) setTechnicianName(found.name || "");
+                    }}
+                  >
+                    <SelectTrigger className="text-xs h-9">
+                      <SelectValue placeholder={technicianName || "Select technician"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {staffList.map((st) => (
+                        <SelectItem key={st.id} value={st.id}>
+                          {st.name} {st.role?.name ? `(${st.role.name})` : (st.staffType ? `(${st.staffType})` : "")}
+                        </SelectItem>
+                      ))}
+                      {staffList.length === 0 && (
+                        <SelectItem value="none" disabled>
+                          No staff found
+                        </SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Installation Remarks */}
+                <div className="col-span-1 md:col-span-2 space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground/80 flex items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                    Installation Remarks / Service Note
+                  </label>
+                  <Textarea
+                    placeholder="Enter technician notes, plumbing / electrical instructions, or location details..."
+                    rows={2}
+                    value={installationNote}
+                    onChange={(e) => setInstallationNote(e.target.value)}
+                    className="text-xs resize-none"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="p-3.5 bg-muted/30 border border-dashed border-border/80 rounded-md flex items-center gap-2.5 text-xs text-muted-foreground">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>Installation Not Required:</strong> This appliance does not require technician installation. Installation status is marked as <em>Not Required</em>.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* SECTION B: Product Registration Details */}
+          <div className="border border-border/80 rounded-lg p-5 bg-card/50 shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border/60">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">
+                    Section B — Product Registration & Warranty
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Record manufacturer serial number and warranty timeline
+                  </p>
+                </div>
+              </div>
+
+              {/* Registration Status Badge */}
+              <Badge
+                variant="outline"
+                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 ${
+                  registrationStatus === "Completed"
+                    ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30"
+                    : "bg-purple-500/15 text-purple-700 border-purple-500/30"
+                }`}
+              >
+                Registration: {registrationStatus}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              {/* Serial Number */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80 flex items-center justify-between">
+                  <span>
+                    Serial Number <span className="text-destructive">*</span>
+                  </span>
+                  <span className="text-[10px] text-muted-foreground font-normal">
+                    (Required for Complete status)
+                  </span>
+                </label>
+                <Input
+                  placeholder="e.g. SN-WP-2026-98124"
+                  value={serialNumber}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSerialNumber(val);
+                    if (val.trim()) {
+                      setRegistrationStatus("Completed");
+                    } else {
+                      setRegistrationStatus("Pending");
+                    }
+                  }}
+                  className="text-xs h-9 font-mono"
+                />
+              </div>
+
+              {/* Warranty Code */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">
+                  Warranty Code
+                </label>
+                <Input
+                  placeholder="e.g. MDL-2024-K"
+                  value={warrantyCode}
+                  onChange={(e) => setWarrantyCode(e.target.value)}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              {/* Brand */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">Brand</label>
+                <Input
+                  placeholder="e.g. Kent, Aquaguard"
+                  value={brand}
+                  onChange={(e) => setBrand(e.target.value)}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              {/* Model / Variant */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">
+                  Model / Variant Name
+                </label>
+                <Input
+                  placeholder="e.g. Grand Plus RO"
+                  value={modelName}
+                  onChange={(e) => setModelName(e.target.value)}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              {/* Warranty Timeline */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">
+                  Warranty Coverage Timeline
+                </label>
+                <Select value={warrantyTimeline} onValueChange={handleTimelineChange}>
+                  <SelectTrigger className="text-xs h-9">
+                    <SelectValue placeholder="Select timeline" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="6 Months">6 Months</SelectItem>
+                    <SelectItem value="1 Year">1 Year</SelectItem>
+                    <SelectItem value="2 Years">2 Years</SelectItem>
+                    <SelectItem value="3 Years">3 Years</SelectItem>
+                    <SelectItem value="5 Years">5 Years</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Warranty Start Date */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">
+                  Warranty Start Date
+                </label>
+                <Input
+                  type="date"
+                  value={warrantyStartDate}
+                  onChange={(e) => {
+                    setWarrantyStartDate(e.target.value);
+                    if (e.target.value) {
+                      const base = new Date(e.target.value);
+                      base.setFullYear(base.getFullYear() + 1);
+                      setWarrantyEndDate(formatDateISO(base));
+                    }
+                  }}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              {/* Warranty End Date */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">
+                  Warranty End Date
+                </label>
+                <Input
+                  type="date"
+                  value={warrantyEndDate}
+                  onChange={(e) => setWarrantyEndDate(e.target.value)}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              {/* First Free Service Date */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">
+                  1st Free Service Due Date
+                </label>
+                <Input
+                  type="date"
+                  value={firstServiceDate}
+                  onChange={(e) => setFirstServiceDate(e.target.value)}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              {/* General Notes */}
+              <div className="col-span-1 md:col-span-2 space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/80">
+                  Registration Remarks / Notes
+                </label>
+                <Textarea
+                  placeholder="Enter any additional registration notes, customer requests, or warranty terms..."
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="text-xs resize-none"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="p-4 px-6 border-t border-border/60 bg-muted/10 shrink-0 flex items-center justify-between gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => onOpenChange(false)}
+            className="text-xs font-semibold"
+          >
+            Cancel
+          </Button>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSave(false)}
+              className="text-xs font-semibold gap-1.5"
+            >
+              {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Save Progress
+            </Button>
+
+            <Button
+              size="sm"
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSave(true)}
+              className="text-xs font-bold gap-1.5 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {isSubmitting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              Complete Setup
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

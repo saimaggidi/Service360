@@ -39,7 +39,9 @@ import {
   Upload,
   Image as ImageIcon,
   Trash2,
+  Loader2,
 } from "lucide-react";
+import { customerProductService } from "@/features/customers/services/customer-product.service";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { StatusBadge } from "@/components/data-primitives";
 import {
@@ -134,6 +136,7 @@ export function AddCustomerProductPage() {
   const router = useRouter();
 
   const [activeStep, setActiveStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Helper to load draft values
   const getDraftValue = <T,>(key: string, defaultValue: T): T => {
@@ -778,7 +781,7 @@ export function AddCustomerProductPage() {
   };
 
   // Save existing product directly (bypassing billing/invoice)
-  const handleSaveExistingProduct = (e: React.FormEvent) => {
+  const handleSaveExistingProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!brand.trim()) {
       toast.error("Brand is required");
@@ -789,51 +792,75 @@ export function AddCustomerProductPage() {
       return;
     }
 
-    const newProduct = {
-      name: `${brand} ${modelName}`,
-      qty: 1,
-      purchase: `${purchaseYear}-01-01`,
-      warranty: "Active",
-      amc: "No",
-      serialNo: existingSerialNo,
-      warrantyCode: "—",
-      warrantyStartDate: `${purchaseYear}-01-01`,
-      warrantyEndDate: "—",
-      firstServiceDate: "—",
-      additionalRemark: existingRemark,
-      installationDate: "—",
-      timeSlot: "—",
-      serviceAgent: "—",
-      serviceNote: "—",
-      exchangeName: "",
-      offerPrice: "",
-    };
+    try {
+      setIsSubmitting(true);
+      await customerProductService.create({
+        customerId: customer.id,
+        productType: "existing",
+        brand: brand.trim(),
+        modelName: modelName.trim(),
+        productName: `${brand.trim()} ${modelName.trim()}`,
+        purchaseYear: purchaseYear || "2024",
+        purchaseDate: `${purchaseYear || "2024"}-01-01`,
+        serialNumber: existingSerialNo.trim() || undefined,
+        notes: existingRemark.trim() || undefined,
+        registrationStatus: "Completed",
+        installationStatus: "Not Required",
+        installationRequired: false,
+        status: "Completed",
+      });
 
-    // Update localStorage products list
-    const savedProducts = localStorage.getItem(`products_${customer.id}`);
-    const productsList = savedProducts ? JSON.parse(savedProducts) : [];
-    productsList.unshift(newProduct);
-    localStorage.setItem(`products_${customer.id}`, JSON.stringify(productsList));
+      const newProduct = {
+        name: `${brand} ${modelName}`,
+        qty: 1,
+        purchase: `${purchaseYear}-01-01`,
+        warranty: "Active",
+        amc: "No",
+        serialNo: existingSerialNo,
+        warrantyCode: "—",
+        warrantyStartDate: `${purchaseYear}-01-01`,
+        warrantyEndDate: "—",
+        firstServiceDate: "—",
+        additionalRemark: existingRemark,
+        installationDate: "—",
+        timeSlot: "—",
+        serviceAgent: "—",
+        serviceNote: "—",
+        exchangeName: "",
+        offerPrice: "",
+      };
 
-    // Update localStorage timeline
-    const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
-    const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
+      // Keep local backward compatibility
+      const savedProducts = localStorage.getItem(`products_${customer.id}`);
+      const productsList = savedProducts ? JSON.parse(savedProducts) : [];
+      productsList.unshift(newProduct);
+      localStorage.setItem(`products_${customer.id}`, JSON.stringify(productsList));
 
-    const newTimelineItem = {
-      iconName: "Package",
-      tone: "success",
-      title: "Existing Product Registered",
-      desc: `Registered existing product ${brand} ${modelName} (S/N: ${existingSerialNo || "—"}).`,
-      time: "Just now",
-    };
-    timelineList.unshift(newTimelineItem);
-    localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
+      // Update localStorage timeline
+      const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
+      const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
 
-    // Clear draft
-    localStorage.removeItem(`draft_product_${customer.id}`);
+      const newTimelineItem = {
+        iconName: "Package",
+        tone: "success",
+        title: "Existing Product Registered",
+        desc: `Registered existing product ${brand} ${modelName} (S/N: ${existingSerialNo || "—"}).`,
+        time: "Just now",
+      };
+      timelineList.unshift(newTimelineItem);
+      localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
 
-    toast.success(`Product ${brand} ${modelName} saved successfully!`);
-    router.navigate({ to: "/customers/$id", params: { id: customer.id } });
+      // Clear draft
+      localStorage.removeItem(`draft_product_${customer.id}`);
+
+      toast.success(`Product ${brand} ${modelName} saved successfully to database!`);
+      router.navigate({ to: "/customers/$id", params: { id: customer.id } });
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to register product: ${errorMsg}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Draft handlers
@@ -880,88 +907,127 @@ export function AddCustomerProductPage() {
 
 
   // Save changes and generate receipt/invoice (Step 3)
-  const handleMoveToInvoice = () => {
+  const handleMoveToInvoice = async () => {
     // Generate simulated invoice id
     const newInvoiceId = `INV-${Math.floor(9000 + Math.random() * 999)}`;
 
-    // Save multiple products to localStorage
-    const newProductsToSave = registeredProducts.map((p, idx) => {
-      const linkedInst = installationDetails.find((inst) => inst.productIndex === idx) || {
-        installationDate: "—",
-        timeSlot: "—",
-        serviceAgent: "—",
-        serviceNote: "—",
+    try {
+      setIsSubmitting(true);
+
+      // Save each registered catalog product to live backend database
+      await Promise.all(
+        registeredProducts.map(async (p, idx) => {
+          const linkedInst = installationDetails.find((inst) => inst.productIndex === idx);
+          return customerProductService.create({
+            customerId: customer.id,
+            productType: "catalog",
+            productId: p.productId || undefined,
+            productName: p.productName || "Registered Device",
+            serialNumber: p.serialNo || undefined,
+            purchaseDate: p.purchaseDate,
+            referenceBy: p.referenceBy,
+            warrantyCode: p.warrantyCode,
+            warrantyTimeline: p.serviceTimeline,
+            warrantyStartDate: p.warrantyStartDate || p.purchaseDate,
+            warrantyEndDate: p.warrantyEndDate,
+            firstServiceDate: p.firstServiceDate,
+            notes: p.additionalRemark,
+            installationRequired: Boolean(linkedInst?.installationDate),
+            installationDate: linkedInst?.installationDate,
+            installationTimeSlot: linkedInst?.timeSlot,
+            installationTechnicianName: linkedInst?.serviceAgent,
+            installationNote: linkedInst?.serviceNote,
+            installationStatus: linkedInst?.installationDate ? "Completed" : "Not Required",
+            registrationStatus: "Completed",
+            status: "Completed",
+          });
+        })
+      );
+
+      // Save multiple products to localStorage for local state
+      const newProductsToSave = registeredProducts.map((p, idx) => {
+        const linkedInst = installationDetails.find((inst) => inst.productIndex === idx) || {
+          installationDate: "—",
+          timeSlot: "—",
+          serviceAgent: "—",
+          serviceNote: "—",
+        };
+
+        return {
+          name: p.productName,
+          qty: 1,
+          purchase: p.purchaseDate,
+          warranty: "Active",
+          amc: "Yes",
+          serialNo: p.serialNo,
+          warrantyCode: p.warrantyCode,
+          warrantyStartDate: p.warrantyStartDate || p.purchaseDate,
+          warrantyEndDate: p.warrantyEndDate,
+          firstServiceDate: p.firstServiceDate,
+          additionalRemark: p.additionalRemark,
+          installationDate: linkedInst.installationDate || "—",
+          timeSlot: linkedInst.timeSlot || "—",
+          serviceAgent: linkedInst.serviceAgent || "—",
+          serviceNote: linkedInst.serviceNote || "—",
+          exchangeName: idx === 0 && isExchangeOpen ? exchangeName : "",
+          offerPrice: idx === 0 && isExchangeOpen ? offerPrice : "",
+        };
+      });
+
+      // Update localStorage products list
+      const savedProducts = localStorage.getItem(`products_${customer.id}`);
+      const productsList = savedProducts ? JSON.parse(savedProducts) : [];
+      productsList.unshift(...newProductsToSave);
+      localStorage.setItem(`products_${customer.id}`, JSON.stringify(productsList));
+
+      // Update localStorage invoices list
+      const savedInvoices = localStorage.getItem(`invoices_${customer.id}`);
+      const invoicesList = savedInvoices ? JSON.parse(savedInvoices) : [];
+      
+      const newInvoice = {
+        id: newInvoiceId,
+        customer: customer.name,
+        date: formatDateISO(new Date()),
+        amount: grandTotal,
+        paid: totalPaid,
+        status: duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partial" : "Unpaid",
+        due: duePayment > 0 ? formatDateISO(new Date(Date.now() + 15 * 86400000)) : "—",
+        notes: notes,
+        payments: appliedPayments,
+        attachment: invoiceFile?.name,
+        billDiscountType,
+        billDiscountValue,
+        discountPct: calculations.discountPct,
+        otherCharges: calculations.otherAmt,
       };
+      invoicesList.unshift(newInvoice);
+      localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(invoicesList));
 
-      return {
-        name: p.productName,
-        qty: 1,
-        purchase: p.purchaseDate,
-        warranty: "Active",
-        amc: "Yes",
-        serialNo: p.serialNo,
-        warrantyCode: p.warrantyCode,
-        warrantyStartDate: p.warrantyStartDate || p.purchaseDate,
-        warrantyEndDate: p.warrantyEndDate,
-        firstServiceDate: p.firstServiceDate,
-        additionalRemark: p.additionalRemark,
-        installationDate: linkedInst.installationDate || "—",
-        timeSlot: linkedInst.timeSlot || "—",
-        serviceAgent: linkedInst.serviceAgent || "—",
-        serviceNote: linkedInst.serviceNote || "—",
-        exchangeName: idx === 0 && isExchangeOpen ? exchangeName : "",
-        offerPrice: idx === 0 && isExchangeOpen ? offerPrice : "",
+      // Update localStorage timeline
+      const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
+      const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
+
+      const prodNames = registeredProducts.map((p) => p.productName).join(", ");
+      const newTimelineItem = {
+        iconName: "Package",
+        tone: "success",
+        title: `${registeredProducts.length} Products Registered & Billed`,
+        desc: `Registered: ${prodNames}. Created ${newInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")}. Paid: ₹${totalPaid.toLocaleString("en-IN")}, Due: ₹${duePayment.toLocaleString("en-IN")}.`,
+        time: "Just now",
       };
-    });
+      timelineList.unshift(newTimelineItem);
+      localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
 
-    // Update localStorage products list
-    const savedProducts = localStorage.getItem(`products_${customer.id}`);
-    const productsList = savedProducts ? JSON.parse(savedProducts) : [];
-    productsList.unshift(...newProductsToSave);
-    localStorage.setItem(`products_${customer.id}`, JSON.stringify(productsList));
-
-    // Update localStorage invoices list
-    const savedInvoices = localStorage.getItem(`invoices_${customer.id}`);
-    const invoicesList = savedInvoices ? JSON.parse(savedInvoices) : [];
-    
-    const newInvoice = {
-      id: newInvoiceId,
-      customer: customer.name,
-      date: formatDateISO(new Date()),
-      amount: grandTotal,
-      paid: totalPaid,
-      status: duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partial" : "Unpaid",
-      due: duePayment > 0 ? formatDateISO(new Date(Date.now() + 15 * 86400000)) : "—",
-      notes: notes,
-      payments: appliedPayments,
-      attachment: invoiceFile?.name,
-      billDiscountType,
-      billDiscountValue,
-      discountPct: calculations.discountPct,
-      otherCharges: calculations.otherAmt,
-    };
-    invoicesList.unshift(newInvoice);
-    localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(invoicesList));
-
-    // Update localStorage timeline
-    const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
-    const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
-
-    const prodNames = registeredProducts.map((p) => p.productName).join(", ");
-    const newTimelineItem = {
-      iconName: "Package",
-      tone: "success",
-      title: `${registeredProducts.length} Products Registered & Billed`,
-      desc: `Registered: ${prodNames}. Created ${newInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")}. Paid: ₹${totalPaid.toLocaleString("en-IN")}, Due: ₹${duePayment.toLocaleString("en-IN")}.`,
-      time: "Just now",
-    };
-    timelineList.unshift(newTimelineItem);
-    localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
-
-    // Transition to step 3 (Invoice Summary screen)
-    localStorage.removeItem(`draft_product_${customer.id}`);
-    setActiveStep(3);
-    toast.success(`Invoice ${newInvoiceId} generated successfully!`);
+      // Transition to step 3 (Invoice Summary screen)
+      localStorage.removeItem(`draft_product_${customer.id}`);
+      setActiveStep(3);
+      toast.success(`Invoice ${newInvoiceId} generated and products registered successfully!`);
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to register products: ${errorMsg}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -1621,10 +1687,19 @@ export function AddCustomerProductPage() {
               )}
               <Button
                 type="submit"
-                className="bg-slate-700 hover:bg-slate-800 text-white gap-2 font-bold px-5 flex items-center"
+                disabled={isSubmitting}
+                className="bg-slate-700 hover:bg-slate-800 text-white gap-2 font-bold px-5 flex items-center disabled:opacity-50"
               >
-                <Save className="h-4 w-4 text-white" />
-                {activeTab === "register" ? "Move to Billing" : "Save Product"}
+                {isSubmitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-white" />
+                ) : (
+                  <Save className="h-4 w-4 text-white" />
+                )}
+                {isSubmitting
+                  ? "Saving..."
+                  : activeTab === "register"
+                  ? "Move to Billing"
+                  : "Save Product"}
               </Button>
             </div>
 
