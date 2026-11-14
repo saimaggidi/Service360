@@ -3,21 +3,23 @@ import { AppShell } from "@/components/app-shell";
 import { StatusBadge, StatCard } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
 import {
-  customers,
-  invoices as mockInvoices,
   serviceCalls as mockServiceCalls,
   amcPlans,
   warranties,
 } from "@/lib/mock-data";
-import { initialPartRecords } from "@/routes/service-parts-tracker";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
+import { customerProductService } from "../services/customer-product.service";
+import { customerSparePartService } from "../services/customer-spare-part.service";
+import { CompleteProductSetupModal } from "./CompleteProductSetupModal";
+import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import type { Customer, CustomerStatus } from "@/types/customer.types";
 import { formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
 import {
@@ -46,6 +48,7 @@ import {
   Building2,
   Building,
   Edit,
+  Pencil,
   Plus,
   FileText,
   Receipt,
@@ -79,6 +82,8 @@ import {
   Tag,
   ArrowUpRight,
   Bookmark,
+  Settings,
+  Loader2,
 } from "lucide-react";
 
 
@@ -119,18 +124,6 @@ const timeline = [
     desc: "AMC-3301 expires in 180 days",
     time: "1 week ago",
   },
-];
-
-const products = [
-  {
-    name: "CoolBreeze 2T Split AC",
-    qty: 10,
-    purchase: "2024-08-15",
-    warranty: "Active",
-    amc: "Yes",
-  },
-  { name: "AquaPure RO X7", qty: 4, purchase: "2025-03-20", warranty: "Active", amc: "Yes" },
-  { name: "PowerSafe 5KVA UPS", qty: 2, purchase: "2023-11-10", warranty: "Expired", amc: "No" },
 ];
 
 const toneBg: Record<string, string> = {
@@ -240,7 +233,7 @@ export function CustomerDetailPage() {
             const found = parsed.find((x: { id?: string }) => x.id === baseCustomer.id);
             if (found) return found as ExtendedCustomer;
           }
-        } catch {}
+        } catch { }
       }
     }
     return (baseCustomer || {
@@ -293,17 +286,117 @@ export function CustomerDetailPage() {
     return timeline;
   });
 
-  const [productList, setProductList] = useState(() => {
-    if (typeof window === "undefined") return products;
-    const saved = localStorage.getItem(`products_${customer.id}`);
-    return saved ? JSON.parse(saved) : products;
-  });
+  const [productList, setProductList] = useState<any[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsLoaded, setProductsLoaded] = useState(false);
 
-  const [invoiceList, setInvoiceList] = useState(() => {
-    if (typeof window === "undefined") return mockInvoices.filter((inv) => inv.customer.toLowerCase() === customer.name.toLowerCase());
-    const saved = localStorage.getItem(`invoices_${customer.id}`);
-    return saved ? JSON.parse(saved) : mockInvoices.filter((inv) => inv.customer.toLowerCase() === customer.name.toLowerCase());
-  });
+  // Load live customer products from PostgreSQL API
+  const loadCustomerProducts = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown" || customer.customerSegment === "B2B") return;
+    setProductsLoading(true);
+    try {
+      const liveProducts = await customerProductService.listByCustomer(customer.id);
+      const mapped = (liveProducts || []).map((cp) => ({
+        id: cp.id,
+        raw: cp,
+        name: cp.productName || (cp.brand && cp.modelName ? `${cp.brand} ${cp.modelName}` : "Appliance"),
+        brand: cp.brand,
+        modelName: cp.modelName,
+        qty: cp.quantity || 1,
+        price: cp.price || 0,
+        sku: cp.sku || cp.serialNumber || "—",
+        invoiceNumber: cp.invoiceNumber || null,
+        purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "2024-01-01"),
+        warranty: cp.warrantyEndDate ? (new Date(cp.warrantyEndDate) >= new Date() ? "Active" : "Expired") : "Active",
+        amc: "No",
+        serialNo: cp.serialNumber || cp.sku || "—",
+        serialNumber: cp.serialNumber || null,
+        status: cp.status || "Pending Setup",
+        installationStatus: cp.installationStatus || "Pending",
+        registrationStatus: cp.registrationStatus || (cp.serialNumber ? "Completed" : "Pending"),
+        installationRequired: cp.installationRequired ?? true,
+        unitIndex: cp.unitIndex || 1,
+        warrantyCode: cp.warrantyCode || "—",
+        warrantyStartDate: cp.warrantyStartDate || cp.purchaseDate || "—",
+        warrantyEndDate: cp.warrantyEndDate || "—",
+        firstServiceDate: cp.firstServiceDate || "—",
+        additionalRemark: cp.notes || "",
+        installationDate: cp.installationDate || "—",
+        timeSlot: cp.installationTimeSlot || "—",
+        serviceAgent: cp.installationTechnicianName || "—",
+        serviceNote: cp.installationNote || "—",
+        exchangeName: "",
+        offerPrice: cp.price ? `₹${Number(cp.price).toLocaleString("en-IN")}` : "",
+        image: cp.imageUrl,
+        productType: cp.productType,
+      }));
+      setProductList(mapped);
+      setProductsLoaded(true);
+    } catch (err: unknown) {
+      console.warn("Could not load live customer products:", err);
+    } finally {
+      setProductsLoading(false);
+    }
+  }, [customer?.id, customer?.customerSegment]);
+
+  const [invoiceList, setInvoiceList] = useState<any[]>([]);
+  const [invoicesLoading, setInvoicesLoading] = useState(false);
+  const [invoicesLoaded, setInvoicesLoaded] = useState(false);
+
+  // Load live unified invoices from PostgreSQL API
+  const loadInvoices = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") return;
+    setInvoicesLoading(true);
+    try {
+      const liveInvoices = await unifiedInvoiceService.getInvoicesByCustomer(customer.id);
+      const mapped = (liveInvoices || []).map((inv) => ({
+        id: inv.invoiceNumber || inv.id,
+        customer: inv.customerName || customer.name,
+        date: inv.invoiceDate
+          ? (typeof inv.invoiceDate === "number"
+            ? new Date(inv.invoiceDate * 1000).toISOString().split("T")[0]
+            : String(inv.invoiceDate).split("T")[0])
+          : new Date().toISOString().split("T")[0],
+        dueDate: inv.dueDate
+          ? (typeof inv.dueDate === "number"
+            ? new Date(inv.dueDate * 1000).toISOString().split("T")[0]
+            : String(inv.dueDate).split("T")[0])
+          : "—",
+        amount: Number(inv.grandTotal) || 0,
+        paid: Number(inv.amountPaid) || 0,
+        balanceDue: Number(inv.balanceDue) ?? Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.amountPaid) || 0)),
+        status: inv.status || (inv.balanceDue === 0 ? "Paid" : inv.amountPaid > 0 ? "Partially Paid" : "Pending"),
+        category: inv.invoiceCategory || "General",
+        paymentMode: "Cash",
+        itemsCount: 1,
+        rawInvoiceId: inv.id || inv.invoiceId,
+      }));
+      setInvoiceList(mapped);
+      setInvoicesLoaded(true);
+    } catch (err: unknown) {
+      console.warn("Could not load unified invoices:", err);
+    } finally {
+      setInvoicesLoading(false);
+    }
+  }, [customer?.id, customer?.name]);
+
+  // Reset tab caches and states when switching customers
+  useEffect(() => {
+    setProductList([]);
+    setProductsLoaded(false);
+    setProductsLoading(false);
+    setInvoiceList([]);
+    setInvoicesLoaded(false);
+    setInvoicesLoading(false);
+    setCustomerPartsList([]);
+    setSparesLoaded(false);
+    setSparesLoading(false);
+  }, [customer?.id]);
+
+  const totalLifetimeValue = useMemo(() => {
+    if (invoiceList.length === 0) return Number(customer.totalSpent ?? customer.value ?? 0);
+    return invoiceList.reduce((sum: number, inv: any) => sum + (Number(inv.amount) || 0), 0);
+  }, [invoiceList, customer]);
 
   const totalPendingDue = useMemo(() => {
     return invoiceList.reduce(
@@ -317,6 +410,13 @@ export function CustomerDetailPage() {
       (inv: any) => Math.max(0, (inv.amount || 0) - (inv.paid || 0)) > 0
     ).length;
   }, [invoiceList]);
+
+  const [invoiceCategoryFilter, setInvoiceCategoryFilter] = useState("All");
+
+  const filteredInvoices = useMemo(() => {
+    if (invoiceCategoryFilter === "All") return invoiceList;
+    return invoiceList.filter((inv: any) => inv.category === invoiceCategoryFilter);
+  }, [invoiceList, invoiceCategoryFilter]);
 
   // Clearance popup states
   const [clearingInvoice, setClearingInvoice] = useState<{ id: string; amount: number; currentDue: number } | null>(null);
@@ -371,7 +471,7 @@ export function CustomerDetailPage() {
   };
 
   /* ────────────── Action: Clear Specific Invoice Due ────────────── */
-  const handleClearSpecificInvoice = () => {
+  const handleClearSpecificInvoice = async () => {
     if (!clearingInvoice) return;
     const amt = Number(clearAmountInput);
     if (isNaN(amt) || amt <= 0) {
@@ -383,6 +483,19 @@ export function CustomerDetailPage() {
       return;
     }
 
+    const matchingInv = invoiceList.find((i: any) => i.id === clearingInvoice.id);
+    if (matchingInv?.rawInvoiceId) {
+      try {
+        await unifiedInvoiceService.recordPayment(matchingInv.rawInvoiceId, {
+          amount: amt,
+          paymentMode: clearMethod,
+          notes: "Customer Profile cleared due",
+        });
+      } catch (e) {
+        console.warn("Unified invoice payment sync failed:", e);
+      }
+    }
+
     const updated = invoiceList.map((inv: any) => {
       if (inv.id !== clearingInvoice.id) return inv;
       const newPaid = (inv.paid || 0) + amt;
@@ -390,7 +503,7 @@ export function CustomerDetailPage() {
       return {
         ...inv,
         paid: newPaid,
-        status: newDue === 0 ? "Paid" : "Partial",
+        status: newDue === 0 ? "Paid" : "Partially Paid",
       };
     });
 
@@ -578,7 +691,7 @@ export function CustomerDetailPage() {
     }
     const newId = `CMP-${Math.floor(1000 + Math.random() * 9000)}`;
     const nowStr = formatDisplayDateTime(new Date());
-    
+
     const newComplaint: ComplaintRecord = {
       id: newId,
       complaintText: newComplaintText.trim(),
@@ -656,11 +769,29 @@ export function CustomerDetailPage() {
   const [selectedProductDetails, setSelectedProductDetails] = useState<any>(null);
   const [isProductDetailsOpen, setIsProductDetailsOpen] = useState(false);
   const [selectedProductIndex, setSelectedProductIndex] = useState<number | null>(null);
+  const [setupProduct, setSetupProduct] = useState<CustomerProduct | null>(null);
+  const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
 
   const router = useRouter();
 
   // Controlled active tab state
   const [activeTab, setActiveTab] = useState("timeline");
+  const isB2B = customer?.customerSegment === "B2B";
+
+  // Prevent active tab from remaining on hidden tabs when viewing a B2B customer profile
+  useEffect(() => {
+    if (
+      isB2B &&
+      (activeTab === "products" ||
+        activeTab === "spare-parts" ||
+        activeTab === "amc" ||
+        activeTab === "warranty" ||
+        activeTab === "complaints" ||
+        activeTab === "services")
+    ) {
+      setActiveTab("invoices");
+    }
+  }, [isB2B, activeTab]);
 
   // Controlled invoice dialog states
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
@@ -807,48 +938,98 @@ export function CustomerDetailPage() {
     ];
   }, [serviceList]);
 
-  const [customerPartsList] = useState(() => {
-    const list = initialPartRecords.filter(
-      (r) => r.customerName.toLowerCase() === customer.name.toLowerCase()
-    );
-    if (list.length > 0) return list;
-    
-    // Fallback/Mock parts for this customer
-    return [
-      {
-        id: "SPT-C101",
-        sl: "01",
-        customerCategory: "Onboarded" as const,
-        customerName: customer.name,
-        customerPhone: customer.phone,
-        customerAddress: customer.address || "Bengaluru",
-        partName: "75 GPD RO Membrane Filter",
-        partCategory: "Filters",
-        salePrice: 1850,
-        saleDate: "2025-08-15",
-        replacementDueDate: "2026-08-15",
-        status: "Overdue" as const,
-        notes: "Central unit main membrane filter",
-        isIndividualSaleWithoutProfile: false,
-      },
-      {
-        id: "SPT-C102",
-        sl: "02",
-        customerCategory: "Onboarded" as const,
-        customerName: customer.name,
-        customerPhone: customer.phone,
-        customerAddress: customer.address || "Bengaluru",
-        partName: "Carbon Block Cartridge 10-inch",
-        partCategory: "Cartridges",
-        salePrice: 650,
-        saleDate: "2026-02-10",
-        replacementDueDate: "2026-08-10",
-        status: "Installed" as const,
-        notes: "Direct pre-housing cartridge replacement",
-        isIndividualSaleWithoutProfile: false,
-      }
-    ];
-  });
+  // Helper to detect raw UUIDs or fake dummy codes so we don't display internal DB keys or dummy strings
+  const isDummyOrUuidCode = (val?: string | null): boolean =>
+    !val ||
+    val.trim() === "" ||
+    val.trim() === "—" ||
+    /^SPT-C\d+$/i.test(val.trim()) ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
+
+  const isRawUuid = (val?: string | null): boolean => isDummyOrUuidCode(val);
+
+  const getCleanPartCode = (p?: { partCode?: string | null; sku?: string | null; partId?: string | null; code?: string | null } | null): string => {
+    if (!p) return "—";
+    if (p.partCode && !isDummyOrUuidCode(p.partCode)) return p.partCode.trim();
+    if (p.sku && !isDummyOrUuidCode(p.sku)) return p.sku.trim();
+    if (p.code && !isDummyOrUuidCode(p.code)) return p.code.trim();
+    if (p.partId && !isDummyOrUuidCode(p.partId)) return p.partId.trim();
+    return "—";
+  };
+
+  const [customerPartsList, setCustomerPartsList] = useState<any[]>([]);
+  const [sparesLoading, setSparesLoading] = useState(false);
+  const [sparesLoaded, setSparesLoaded] = useState(false);
+
+  // Load live customer spare parts from PostgreSQL API
+  const loadCustomerSpareParts = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown" || customer.customerSegment === "B2B") return;
+    setSparesLoading(true);
+    try {
+      const liveSpares = await customerSparePartService.listByCustomer(customer.id);
+      const mapped = (liveSpares || []).map((sp, idx) => {
+        const cleanCode = getCleanPartCode(sp);
+
+        return {
+          id: sp.id || (sp as any).customerSparePartId || `sp-${idx}`,
+          sl: String(idx + 1).padStart(2, "0"),
+          customerCategory: "Onboarded" as const,
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          customerAddress: customer.address || "—",
+          partName: sp.partName,
+          partCategory: sp.partCategory || "General",
+          quantity: sp.quantity || 1,
+          partCode: cleanCode,
+          sku: cleanCode,
+          invoiceNumber: sp.invoiceNumber || null,
+          salePrice: sp.unitPrice ?? sp.salePrice ?? 0,
+          totalPrice: sp.totalPrice ?? ((sp.unitPrice ?? sp.salePrice ?? 0) * (sp.quantity || 1)),
+          saleDate: sp.saleDate || new Date().toISOString().split("T")[0],
+          replacementDueDate: sp.replacementDueDate || "—",
+          status: sp.status || "Installed",
+          notes: sp.notes || "",
+          isIndividualSaleWithoutProfile: false,
+        };
+      });
+      setCustomerPartsList(mapped);
+      setSparesLoaded(true);
+    } catch (err: unknown) {
+      console.warn("Could not load live customer spare parts:", err);
+    } finally {
+      setSparesLoading(false);
+    }
+  }, [customer?.id, customer?.name, customer?.phone, customer?.address, customer?.customerSegment]);
+
+  // Lazy-load API data ONLY when clicking respective tabs
+  useEffect(() => {
+    if (!customer?.id || customer.id === "unknown") return;
+
+    if (activeTab === "products" && !productsLoaded && !productsLoading && !isB2B) {
+      loadCustomerProducts();
+    } else if (
+      (activeTab === "invoices" || activeTab === "payments" || activeTab === "ledger") &&
+      !invoicesLoaded &&
+      !invoicesLoading
+    ) {
+      loadInvoices();
+    } else if (activeTab === "spare-parts" && !sparesLoaded && !sparesLoading && !isB2B) {
+      loadCustomerSpareParts();
+    }
+  }, [
+    activeTab,
+    customer?.id,
+    productsLoaded,
+    productsLoading,
+    invoicesLoaded,
+    invoicesLoading,
+    sparesLoaded,
+    sparesLoading,
+    isB2B,
+    loadCustomerProducts,
+    loadInvoices,
+    loadCustomerSpareParts,
+  ]);
 
   const [partsFilter, setPartsFilter] = useState("All");
   const [selectedPartDetails, setSelectedPartDetails] = useState<any>(null);
@@ -871,6 +1052,142 @@ export function CustomerDetailPage() {
     }
     return customerPartsList;
   }, [customerPartsList, partsFilter]);
+
+  // Add & Edit Customer Spare Part States & Handlers
+  const [isAddPartDialogOpen, setIsAddPartDialogOpen] = useState(false);
+  const [newPartForm, setNewPartForm] = useState({
+    partName: "",
+    partCode: "",
+    sku: "",
+    partCategory: "Filters",
+    quantity: 1,
+    unitPrice: 0,
+    saleDate: new Date().toISOString().split("T")[0],
+    replacementDueDate: "",
+    status: "Installed",
+    notes: "",
+  });
+
+  const [isEditPartDialogOpen, setIsEditPartDialogOpen] = useState(false);
+  const [editingPart, setEditingPart] = useState<any>(null);
+  const [editPartForm, setEditPartForm] = useState({
+    partName: "",
+    partCategory: "Filters",
+    quantity: 1,
+    unitPrice: 0,
+    replacementDueDate: "",
+    status: "Installed",
+    notes: "",
+  });
+
+  const handleSaveNewPart = async () => {
+    if (!newPartForm.partName.trim()) {
+      toast.error("Please enter a spare part name");
+      return;
+    }
+    try {
+      const userEnteredCode = newPartForm.partCode.trim();
+      const created = await customerSparePartService.create({
+        customerId: customer.id,
+        partName: newPartForm.partName.trim(),
+        partCode: userEnteredCode || undefined,
+        sku: newPartForm.sku.trim() || userEnteredCode || undefined,
+        partCategory: newPartForm.partCategory || "General",
+        quantity: Number(newPartForm.quantity) || 1,
+        unitPrice: Number(newPartForm.unitPrice) || 0,
+        salePrice: Number(newPartForm.unitPrice) || 0,
+        totalPrice: (Number(newPartForm.unitPrice) || 0) * (Number(newPartForm.quantity) || 1),
+        saleDate: newPartForm.saleDate || new Date().toISOString().split("T")[0],
+        replacementDueDate: newPartForm.replacementDueDate || null,
+        status: newPartForm.status as any,
+        notes: newPartForm.notes || undefined,
+      });
+
+      const cleanSavedCode = getCleanPartCode(created);
+
+      const mapped = {
+        id: created.id,
+        sl: String(customerPartsList.length + 1).padStart(2, "0"),
+        customerCategory: "Onboarded" as const,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        customerAddress: customer.address || "—",
+        partName: created.partName,
+        partCategory: created.partCategory,
+        quantity: created.quantity,
+        partCode: cleanSavedCode,
+        sku: cleanSavedCode,
+        salePrice: created.unitPrice,
+        totalPrice: created.totalPrice,
+        saleDate: created.saleDate,
+        replacementDueDate: created.replacementDueDate || "—",
+        status: created.status,
+        notes: created.notes || "",
+        isIndividualSaleWithoutProfile: false,
+      };
+
+      setCustomerPartsList((prev) => [mapped, ...prev]);
+      toast.success(`Spare part "${created.partName}" added successfully!`);
+      setIsAddPartDialogOpen(false);
+      setNewPartForm({
+        partName: "",
+        partCode: "",
+        sku: "",
+        partCategory: "Filters",
+        quantity: 1,
+        unitPrice: 0,
+        saleDate: new Date().toISOString().split("T")[0],
+        replacementDueDate: "",
+        status: "Installed",
+        notes: "",
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to add spare part: ${msg}`);
+    }
+  };
+
+  const handleSavePartUpdate = async () => {
+    if (!editingPart) return;
+    try {
+      await customerSparePartService.update(editingPart.id, customer.id, {
+        partName: editPartForm.partName,
+        partCategory: editPartForm.partCategory,
+        quantity: Number(editPartForm.quantity),
+        unitPrice: Number(editPartForm.unitPrice),
+        salePrice: Number(editPartForm.unitPrice),
+        totalPrice: Number(editPartForm.unitPrice) * Number(editPartForm.quantity),
+        replacementDueDate: editPartForm.replacementDueDate || null,
+        status: editPartForm.status as any,
+        notes: editPartForm.notes,
+      });
+
+      setCustomerPartsList((prev) =>
+        prev.map((p) =>
+          p.id === editingPart.id
+            ? {
+              ...p,
+              partName: editPartForm.partName,
+              partCategory: editPartForm.partCategory,
+              quantity: Number(editPartForm.quantity),
+              salePrice: Number(editPartForm.unitPrice),
+              unitPrice: Number(editPartForm.unitPrice),
+              totalPrice: Number(editPartForm.unitPrice) * Number(editPartForm.quantity),
+              replacementDueDate: editPartForm.replacementDueDate || "—",
+              status: editPartForm.status,
+              notes: editPartForm.notes,
+            }
+            : p
+        )
+      );
+      toast.success(`Spare part "${editPartForm.partName}" updated successfully!`);
+      setIsEditPartDialogOpen(false);
+      setEditingPart(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to update spare part: ${msg}`);
+    }
+  };
 
   const [viewWarranty, setViewWarranty] = useState<any>(null);
   const [isWarrantyDialogOpen, setIsWarrantyDialogOpen] = useState(false);
@@ -1047,7 +1364,7 @@ export function CustomerDetailPage() {
       "Sunrise Hospital": "Road No 2, Banjara Hills, Hyderabad",
       "Blue Star Hotels": "Plot 5, Shivaji Nagar, Mumbai",
     };
-    
+
     const expDate = toSafeDate(w.expiry);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -1123,7 +1440,7 @@ export function CustomerDetailPage() {
       updatedList[index] = { ...updatedList[index], image: base64Image };
       setProductList(updatedList);
       localStorage.setItem(`products_${customer.id}`, JSON.stringify(updatedList));
-      
+
       setSelectedProductDetails((prev: any) => ({
         ...prev,
         image: base64Image
@@ -1199,18 +1516,29 @@ export function CustomerDetailPage() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/customers/$id/new-service" params={{ id: customer?.id || baseCustomer?.id || "" }}>
-              <Wrench className="mr-1.5 h-4 w-4" />
-              New Service
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/customers/$id/add-product" params={{ id: customer?.id || baseCustomer?.id || "" }}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              Add Product
-            </Link>
-          </Button>
+          {!isB2B ? (
+            <>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/customers/$id/new-service" params={{ id: customer?.id || baseCustomer?.id || "" }}>
+                  <Wrench className="mr-1.5 h-4 w-4" />
+                  New Service
+                </Link>
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/customers/$id/add-product" params={{ id: customer?.id || baseCustomer?.id || "" }}>
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  Add Product
+                </Link>
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" className="bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 text-xs shadow-xs" asChild>
+              <Link to="/billing/new">
+                <Receipt className="h-4 w-4" />
+                New Invoice
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1219,7 +1547,7 @@ export function CustomerDetailPage() {
         <CardContent className="p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
-              <Avatar 
+              <Avatar
                 className="h-16 w-16 shrink-0 cursor-pointer hover:opacity-85 transition-opacity ring-2 ring-border/50"
                 onClick={() => setIsPhotoPreviewOpen(true)}
                 title="Click to view full-size profile photo"
@@ -1270,10 +1598,10 @@ export function CustomerDetailPage() {
                       style={
                         customer.customerTypeColor
                           ? {
-                              backgroundColor: `${customer.customerTypeColor}15`,
-                              color: customer.customerTypeColor,
-                              borderColor: `${customer.customerTypeColor}35`,
-                            }
+                            backgroundColor: `${customer.customerTypeColor}15`,
+                            color: customer.customerTypeColor,
+                            borderColor: `${customer.customerTypeColor}35`,
+                          }
                           : { backgroundColor: "rgba(59, 130, 246, 0.1)", color: "#2563eb", borderColor: "rgba(59, 130, 246, 0.2)" }
                       }
                     >
@@ -1286,10 +1614,10 @@ export function CustomerDetailPage() {
                       style={
                         customer.customerCategoryColor
                           ? {
-                              backgroundColor: `${customer.customerCategoryColor}15`,
-                              color: customer.customerCategoryColor,
-                              borderColor: `${customer.customerCategoryColor}35`,
-                            }
+                            backgroundColor: `${customer.customerCategoryColor}15`,
+                            color: customer.customerCategoryColor,
+                            borderColor: `${customer.customerCategoryColor}35`,
+                          }
                           : { backgroundColor: "rgba(245, 158, 11, 0.1)", color: "#d97706", borderColor: "rgba(245, 158, 11, 0.2)" }
                       }
                     >
@@ -1352,24 +1680,24 @@ export function CustomerDetailPage() {
                     customer.city ||
                     customer.addressDetails?.addressArea ||
                     customer.addressDetails?.mainArea) && (
-                    <span className="inline-flex items-center gap-1 text-foreground/90 font-medium">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                      <span>
-                        {customer.address ||
-                          [
-                            customer.addressDetails?.houseNumber,
-                            customer.addressDetails?.buildingName,
-                            customer.addressDetails?.landmark ? `near ${customer.addressDetails.landmark}` : undefined,
-                            customer.addressDetails?.addressArea || customer.addressDetails?.mainArea || customer.area,
-                            customer.city,
-                            customer.addressDetails?.pincode ? `PIN: ${customer.addressDetails.pincode}` : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(", ") ||
-                          customer.city}
+                      <span className="inline-flex items-center gap-1 text-foreground/90 font-medium">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span>
+                          {customer.address ||
+                            [
+                              customer.addressDetails?.houseNumber,
+                              customer.addressDetails?.buildingName,
+                              customer.addressDetails?.landmark ? `near ${customer.addressDetails.landmark}` : undefined,
+                              customer.addressDetails?.addressArea || customer.addressDetails?.mainArea || customer.area,
+                              customer.city,
+                              customer.addressDetails?.pincode ? `PIN: ${customer.addressDetails.pincode}` : undefined,
+                            ]
+                              .filter(Boolean)
+                              .join(", ") ||
+                            customer.city}
+                        </span>
                       </span>
-                    </span>
-                  )}
+                    )}
                 </div>
               </div>
             </div>
@@ -1407,7 +1735,7 @@ export function CustomerDetailPage() {
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Lifetime Value"
-          value={`₹${Number(customer.totalSpent ?? customer.value ?? 0).toLocaleString("en-IN")}`}
+          value={`₹${Number(totalLifetimeValue || customer.totalSpent || customer.value || 0).toLocaleString("en-IN")}`}
           hint="Total Revenue"
           icon={Coins}
           tone="primary"
@@ -1429,13 +1757,29 @@ export function CustomerDetailPage() {
             tone={totalPendingDue > 0 ? "warning" : "success"}
           />
         </div>
-        <StatCard
-          label="Registered Products"
-          value={`${customer.productsCount ?? productList.length ?? 0} ${Number(customer.productsCount ?? productList.length ?? 0) === 1 ? "Product" : "Products"}`}
-          hint="Active Equipment Assets"
-          icon={Package}
-          tone="success"
-        />
+        {isB2B ? (
+          <div
+            onClick={() => setActiveTab("invoices")}
+            className="cursor-pointer transition-transform hover:scale-[1.01]"
+            title="Click to view Invoices"
+          >
+            <StatCard
+              label="Total Invoices"
+              value={`${invoiceList.length} ${invoiceList.length === 1 ? "Invoice" : "Invoices"}`}
+              hint="B2B Commercial Invoices"
+              icon={Receipt}
+              tone="primary"
+            />
+          </div>
+        ) : (
+          <StatCard
+            label="Registered Products"
+            value={`${customer.productsCount ?? productList.length ?? 0} ${Number(customer.productsCount ?? productList.length ?? 0) === 1 ? "Product" : "Products"}`}
+            hint="Active Equipment Assets"
+            icon={Package}
+            tone="success"
+          />
+        )}
         <StatCard
           label="Operational Zone"
           value={customer.operationalDetails?.zone || customer.zone || "South Zone"}
@@ -1449,14 +1793,14 @@ export function CustomerDetailPage() {
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
-            <TabsTrigger value="products">Products</TabsTrigger>
+            {!isB2B && <TabsTrigger value="products">Products</TabsTrigger>}
             <TabsTrigger value="invoices">Invoices</TabsTrigger>
             <TabsTrigger value="payments">Due Payments</TabsTrigger>
-            <TabsTrigger value="amc">AMC</TabsTrigger>
-            <TabsTrigger value="warranty">Warranty</TabsTrigger>
-            <TabsTrigger value="complaints">Complaints</TabsTrigger>
-            <TabsTrigger value="services">Service History</TabsTrigger>
-            <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>
+            {!isB2B && <TabsTrigger value="amc">AMC</TabsTrigger>}
+            {!isB2B && <TabsTrigger value="warranty">Warranty</TabsTrigger>}
+            {!isB2B && <TabsTrigger value="complaints">Complaints</TabsTrigger>}
+            {!isB2B && <TabsTrigger value="services">Service History</TabsTrigger>}
+            {!isB2B && <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>}
             <TabsTrigger value="documents">Documents</TabsTrigger>
             <TabsTrigger value="ledger">Ledger</TabsTrigger>
             <TabsTrigger value="notes">Notes</TabsTrigger>
@@ -2021,239 +2365,433 @@ export function CustomerDetailPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="products" className="mt-4">
-            {productList.length === 0 ? (
-              <Card className="border-border/70 p-10 text-center text-muted-foreground">
-                No products registered for this customer.
-              </Card>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
-                {productList.slice(0, 2).map((p: any, i: number) => {
-                  const pPurchase = p.purchase || "2024-08-15";
-                  const pWarrantyEndDate = getWarrantyEndDate(pPurchase, p.warranty);
-                  const pSerialNo = p.serialNo || `KEC-4-SN-59871${i + 2}`;
-                  
-                  // Try to find matching services in mock/local services list
-                  const completedServicesCount = serviceList.filter(
-                    (s: any) => s.status === "Completed"
-                  ).length || (i === 1 ? 5 : 3);
-                  const lastServiceDate = serviceList.filter(
-                    (s: any) => s.status === "Completed"
-                  )[0]?.scheduled?.split(" ")[0] || (i === 1 ? "2026-06-02" : "2026-07-12");
-
-                  const serviceOnType = p.amc === "Yes" 
-                    ? (i === 1 ? "AMC Silver Active" : "Under AMC Gold") 
-                    : "Warranty Coverage";
-
-                  const serviceBadgeText = p.amc === "Yes" 
-                    ? `AMC • ${formatDate(pWarrantyEndDate).toUpperCase()}` 
-                    : `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}`;
-
-                  return (
-                    <Card key={i} className="overflow-hidden border border-border/70 shadow-[var(--shadow-elegant)] flex flex-col bg-card hover:shadow-md transition-shadow">
-                      {/* Image Placeholder Container */}
-                      <div className="relative h-40 w-full bg-muted/20 border-b border-border/50 flex items-center justify-center shrink-0 overflow-hidden">
-                        {p.image ? (
-                          <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <Package className="h-10 w-10 text-muted-foreground/40" />
-                        )}
-                        
-                        {/* Status Badge overlay */}
-                        <div className="absolute top-3 right-3">
-                          <span className={cn(
-                            "inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full border shadow-sm",
-                            p.warranty === "Active" 
-                              ? "bg-success/15 text-success border-success/20" 
-                              : "bg-destructive/15 text-destructive border-destructive/20"
-                          )}>
-                            <Check className="h-3 w-3 shrink-0" />
-                            {p.warranty === "Active" ? "Active" : "Expired"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Content Card Body */}
-                      <CardContent className="p-4 flex-1 flex flex-col justify-between">
-                        <div className="space-y-4">
-                          <div>
-                            <h3 className="font-bold text-base text-foreground leading-tight">{p.name}</h3>
-                            <p className="text-xs text-muted-foreground mt-1">Serial No: {pSerialNo}</p>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-x-4 gap-y-3 pt-3 border-t border-border/70">
-                            <div>
-                              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Purchased</div>
-                              <div className="text-xs font-semibold text-foreground mt-0.5">{formatDate(pPurchase)}</div>
-                            </div>
-                            <div>
-                              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Ends On</div>
-                              <div className="text-xs font-semibold text-foreground mt-0.5">{formatDate(pWarrantyEndDate)}</div>
-                            </div>
-                            <div>
-                              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Services</div>
-                              <div className="text-xs font-semibold text-foreground mt-0.5">{completedServicesCount} Completed</div>
-                            </div>
-                            <div>
-                              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Last Service</div>
-                              <div className="text-xs font-semibold text-foreground mt-0.5">{formatDate(lastServiceDate)}</div>
-                            </div>
-                            <div>
-                              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Service On</div>
-                              <div className="text-xs font-semibold text-foreground mt-0.5">{serviceOnType}</div>
-                            </div>
-                            <div className="flex items-end justify-start">
-                              <span className={cn(
-                                "inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded uppercase border",
-                                p.amc === "Yes" 
-                                  ? "bg-warning/25 text-warning-foreground border-warning/30" 
-                                  : "bg-primary/10 text-primary border-primary/20"
-                              )}>
-                                {serviceBadgeText}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Buttons Actions */}
-                        <div className="flex gap-3 pt-4 border-t border-border/70 mt-4">
-                          <Button 
-                            variant="outline" 
-                            size="sm" 
-                            className="w-[30%] text-xs font-semibold"
-                            onClick={() => {
-                              setSelectedProductDetails({
-                                ...p,
-                                serialNo: pSerialNo,
-                                purchase: pPurchase,
-                                warrantyEndDate: pWarrantyEndDate,
-                                completedServicesCount,
-                                lastServiceDate,
-                                serviceOnType
-                              });
-                              setSelectedProductIndex(i);
-                              setIsProductDetailsOpen(true);
-                            }}
-                          >
-                            View
-                          </Button>
-                          <Button size="sm" className="flex-1 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm">
-                            <Wrench className="h-3.5 w-3.5" />
-                            Schedule Service
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
+          {!isB2B && (
+            <TabsContent value="products" className="mt-4">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Registered Assets & Appliances</h3>
+                  <p className="text-xs text-muted-foreground">Equipment registered under customer account</p>
+                </div>
+                <Button
+                  size="sm"
+                  className="gap-1.5 text-xs font-semibold"
+                  onClick={() => router.navigate({ to: "/customers/$id/add-product", params: { id: customer.id } })}
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Product
+                </Button>
               </div>
-            )}
-          </TabsContent>
+
+              {productsLoading ? (
+                <Card className="border-border/70 p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="text-xs font-medium">Loading customer products...</span>
+                </Card>
+              ) : productList.length === 0 ? (
+                <Card className="border-border/70 p-10 text-center text-muted-foreground">
+                  No products registered for this customer. Click "Add Product" above to register new or existing appliances.
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+                  {productList.map((p: any, i: number) => {
+                    const pPurchase = p.purchase || "2024-08-15";
+                    const pWarrantyEndDate = getWarrantyEndDate(pPurchase, p.warranty);
+                    const pSerialNo = p.serialNo && p.serialNo !== "—" ? p.serialNo : (p.serialNumber || "—");
+
+                    const setupStatus = computeOverallSetupStatus(p.installationStatus, p.registrationStatus, p.installationRequired);
+                    const isPendingSetup = setupStatus !== "Completed" && setupStatus !== "Active";
+
+                    // Try to find matching services in mock/local services list
+                    const completedServicesCount = serviceList.filter(
+                      (s: any) => s.status === "Completed"
+                    ).length || 0;
+                    const lastServiceDate = serviceList.filter(
+                      (s: any) => s.status === "Completed"
+                    )[0]?.scheduled?.split(" ")[0] || "—";
+
+                    const serviceOnType = p.amc === "Yes"
+                      ? "Under AMC"
+                      : (p.productType === "existing" ? "Out of Warranty / Pre-Owned" : "Warranty Coverage");
+
+                    const serviceBadgeText = p.amc === "Yes"
+                      ? `AMC • ${formatDate(pWarrantyEndDate).toUpperCase()}`
+                      : (p.productType === "existing" ? "PRE-OWNED APPLIANCE" : `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}`);
+
+                    return (
+                      <Card key={i} className="overflow-hidden border border-border/70 shadow-[var(--shadow-elegant)] flex flex-col bg-card hover:shadow-md transition-shadow">
+                        {/* Image Placeholder Container */}
+                        <div className="relative h-40 w-full bg-muted/20 border-b border-border/50 flex items-center justify-center shrink-0 overflow-hidden">
+                          {p.image ? (
+                            <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <Package className="h-10 w-10 text-muted-foreground/40" />
+                          )}
+
+                          {/* Setup Status overlay (Top Left) */}
+                          <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                            <span className={cn(
+                              "inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border shadow-sm backdrop-blur-xs",
+                              setupStatus === "Pending Setup" && "bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40",
+                              setupStatus === "Pending Installation" && "bg-sky-500/20 text-sky-800 dark:text-sky-200 border-sky-500/40",
+                              setupStatus === "Pending Registration" && "bg-purple-500/20 text-purple-800 dark:text-purple-200 border-purple-500/40",
+                              (setupStatus === "Completed" || setupStatus === "Active") && "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-500/40"
+                            )}>
+                              {setupStatus}
+                            </span>
+                          </div>
+
+                          {/* Status Badge overlay (Top Right) */}
+                          <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                            {p.productType === "existing" ? (
+                              <span className="inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 shadow-sm">
+                                Existing Brand
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 shadow-sm">
+                                Catalog
+                              </span>
+                            )}
+                            <span className={cn(
+                              "inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full border shadow-sm",
+                              p.warranty === "Active"
+                                ? "bg-success/15 text-success border-success/20"
+                                : "bg-destructive/15 text-destructive border-destructive/20"
+                            )}>
+                              <Check className="h-3 w-3 shrink-0" />
+                              {p.warranty === "Active" ? "Active" : "Expired"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Content Card Body */}
+                        <CardContent className="p-4 flex-1 flex flex-col justify-between">
+                          <div className="space-y-4">
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="font-bold text-base text-foreground leading-tight">{p.name}</h3>
+                                {p.unitIndex && p.unitIndex > 1 && (
+                                  <Badge variant="outline" className="text-[10px] font-mono shrink-0">
+                                    Unit #{p.unitIndex}
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-semibold bg-muted text-foreground">
+                                  Qty: {p.qty || 1}
+                                </Badge>
+                                {p.price > 0 && (
+                                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                                    ₹{Number(p.price).toLocaleString("en-IN")}
+                                  </span>
+                                )}
+                                {p.sku && p.sku !== "—" && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono text-muted-foreground">
+                                    SKU: {p.sku}
+                                  </Badge>
+                                )}
+                                {p.invoiceNumber && (
+                                  <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                                    Inv:
+                                    <Link
+                                      to="/billing/$id"
+                                      params={{ id: p.invoiceNumber }}
+                                      className="font-mono text-primary hover:underline font-semibold"
+                                    >
+                                      {p.invoiceNumber}
+                                    </Link>
+                                  </span>
+                                )}
+                                {p.brand && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                    {p.brand}
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-muted-foreground mt-1">Serial No: {pSerialNo}</p>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-3 pt-3 border-t border-border/70">
+                              <div>
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Purchase Date</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">{formatDate(pPurchase)}</div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Warranty Ends</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">
+                                  {p.warrantyEndDate && p.warrantyEndDate !== "—" ? formatDate(p.warrantyEndDate) : (p.productType === "existing" ? "N/A" : formatDate(pWarrantyEndDate))}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Services</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">{completedServicesCount} Completed</div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Last Service</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">{lastServiceDate !== "—" ? formatDate(lastServiceDate) : "None"}</div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Coverage</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">{serviceOnType}</div>
+                              </div>
+                              <div className="flex items-end justify-start">
+                                <span className={cn(
+                                  "inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded uppercase border",
+                                  p.amc === "Yes"
+                                    ? "bg-warning/25 text-warning-foreground border-warning/30"
+                                    : (p.productType === "existing" ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20" : "bg-primary/10 text-primary border-primary/20")
+                                )}>
+                                  {serviceBadgeText}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Buttons Actions */}
+                          <div className="flex gap-2 pt-4 border-t border-border/70 mt-4">
+                            {isPendingSetup ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className="flex-1 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
+                                  onClick={() => {
+                                    setSetupProduct(p.raw || (p as any));
+                                    setIsSetupModalOpen(true);
+                                  }}
+                                >
+                                  <Settings className="h-3.5 w-3.5" />
+                                  Complete Setup
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="w-[30%] text-xs font-semibold"
+                                  onClick={() => {
+                                    setSelectedProductDetails({
+                                      ...p,
+                                      serialNo: pSerialNo,
+                                      purchase: pPurchase,
+                                      warrantyEndDate: pWarrantyEndDate,
+                                      completedServicesCount,
+                                      lastServiceDate,
+                                      serviceOnType
+                                    });
+                                    setSelectedProductIndex(i);
+                                    setIsProductDetailsOpen(true);
+                                  }}
+                                >
+                                  View
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="w-[30%] text-xs font-semibold"
+                                  onClick={() => {
+                                    setSelectedProductDetails({
+                                      ...p,
+                                      serialNo: pSerialNo,
+                                      purchase: pPurchase,
+                                      warrantyEndDate: pWarrantyEndDate,
+                                      completedServicesCount,
+                                      lastServiceDate,
+                                      serviceOnType
+                                    });
+                                    setSelectedProductIndex(i);
+                                    setIsProductDetailsOpen(true);
+                                  }}
+                                >
+                                  View
+                                </Button>
+                                <Button size="sm" className="flex-1 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm">
+                                  <Wrench className="h-3.5 w-3.5" />
+                                  Schedule Service
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </TabsContent>
+          )}
 
           {/* Invoices Tab */}
           <TabsContent value="invoices" className="mt-4">
-            <Card className="border-border/70">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5 font-medium">Invoice #</th>
-                      <th className="px-4 py-2.5 font-medium">Date</th>
-                      <th className="px-4 py-2.5 font-medium">Amount</th>
-                      <th className="px-4 py-2.5 font-medium">Paid</th>
-                      <th className="px-4 py-2.5 font-medium">Balance</th>
-                      <th className="px-4 py-2.5 font-medium">Due</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invoiceList.map((inv: any, i: number) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                        <td className="px-4 py-3 font-mono text-primary font-medium">{inv.id}</td>
-                        <td className="px-4 py-3">{inv.date}</td>
-                        <td className="px-4 py-3 font-semibold">₹{inv.amount.toLocaleString("en-IN")}</td>
-                        <td className="px-4 py-3">₹{inv.paid.toLocaleString("en-IN")}</td>
-                        <td className="px-4 py-3 text-destructive font-medium">
-                          ₹{(inv.amount - inv.paid).toLocaleString("en-IN")}
-                        </td>
-                        <td className="px-4 py-3 text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-muted-foreground">{inv.due || "—"}</span>
-                            {(() => {
-                              if (!inv.due || inv.due === "—" || inv.status === "Paid") return null;
-                              if (inv.status === "Overdue") {
-                                return (
-                                  <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
-                                    Overdue
-                                  </span>
-                                );
-                              }
-                              const dueDate = toSafeDate(inv.due);
-                              const today = new Date();
-                              today.setHours(0, 0, 0, 0);
-                              if (dueDate && dueDate < today) {
-                                return (
-                                  <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
-                                    Overdue
-                                  </span>
-                                );
-                              }
-                              return null;
-                            })()}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              inv.status === "Paid"
-                                ? "success"
-                                : inv.status === "Partial"
-                                  ? "warning"
-                                  : inv.status === "Overdue"
-                                    ? "destructive"
-                                    : "info"
-                            }
-                          >
-                            {inv.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedInvoice(inv);
-                              setIsInvoiceOpen(true);
-                            }}
-                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                            title="Open Invoice PDF"
-                          >
-                            <Receipt className="h-4 w-4 text-emerald-600" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                    {invoiceList.length === 0 && (
-                      <tr>
-                        <td colSpan={8} className="p-10 text-center text-muted-foreground">
-                          No invoices recorded for this customer.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+            <Card className="border-border/70 shadow-xs">
+              <div className="p-4 border-b flex flex-wrap justify-between items-center bg-muted/10 gap-3">
+                <div className="flex items-center gap-2">
+                  <Receipt className="h-4.5 w-4.5 text-primary" />
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                    Unified Customer Invoices
+                  </h3>
+                  <Badge variant="outline" className="text-[11px] ml-1">
+                    {filteredInvoices.length} {filteredInvoices.length === 1 ? "Invoice" : "Invoices"}
+                  </Badge>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground font-medium">Filter Category:</span>
+                  <Select value={invoiceCategoryFilter} onValueChange={setInvoiceCategoryFilter}>
+                    <SelectTrigger className="w-[190px] h-8 text-xs">
+                      <SelectValue placeholder="All Categories" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="All">All Categories</SelectItem>
+                      <SelectItem value="Product Sale">Product Sale</SelectItem>
+                      <SelectItem value="Spare Part Sale">Spare Part Sale</SelectItem>
+                      <SelectItem value="Combined Sale">Combined Sale</SelectItem>
+                      <SelectItem value="AMC Subscription">AMC Subscription</SelectItem>
+                      <SelectItem value="Warranty Service">Warranty Service</SelectItem>
+                      <SelectItem value="Service Booking">Service Booking</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
+              {invoicesLoading ? (
+                <div className="p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="text-xs font-medium">Loading customer invoices...</span>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                        <th className="px-4 py-2.5 font-medium">Invoice #</th>
+                        <th className="px-4 py-2.5 font-medium">Category</th>
+                        <th className="px-4 py-2.5 font-medium">Date</th>
+                        <th className="px-4 py-2.5 font-medium text-right">Amount</th>
+                        <th className="px-4 py-2.5 font-medium text-right">Paid</th>
+                        <th className="px-4 py-2.5 font-medium text-right">Balance</th>
+                        <th className="px-4 py-2.5 font-medium">Due Date</th>
+                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredInvoices.map((inv: any, i: number) => {
+                        const catToneClass =
+                          inv.category === "Product Sale"
+                            ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
+                            : inv.category === "Spare Part Sale"
+                              ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20"
+                              : inv.category === "Combined Sale"
+                                ? "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20"
+                                : inv.category === "AMC Subscription" || inv.category === "AMC Renewal"
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                                  : inv.category === "Warranty Service"
+                                    ? "bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20"
+                                    : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20";
+
+                        return (
+                          <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                            <td className="px-4 py-3 font-mono font-medium">
+                              <Link
+                                to="/billing/$id"
+                                params={{ id: inv.id }}
+                                className="text-primary hover:underline font-bold"
+                              >
+                                {inv.id}
+                              </Link>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className={cn("inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border", catToneClass)}>
+                                {inv.category || "General"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">{inv.date}</td>
+                            <td className="px-4 py-3 font-semibold text-right">₹{Number(inv.amount || 0).toLocaleString("en-IN")}</td>
+                            <td className="px-4 py-3 text-right text-emerald-600">₹{Number(inv.paid || 0).toLocaleString("en-IN")}</td>
+                            <td className="px-4 py-3 text-destructive font-medium text-right">
+                              ₹{Number(Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0))).toLocaleString("en-IN")}
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-muted-foreground">{inv.due || inv.dueDate || "—"}</span>
+                                {(() => {
+                                  const dueVal = inv.due || inv.dueDate;
+                                  if (!dueVal || dueVal === "—" || inv.status === "Paid") return null;
+                                  if (inv.status === "Overdue") {
+                                    return (
+                                      <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                        Overdue
+                                      </span>
+                                    );
+                                  }
+                                  const dueDate = toSafeDate(dueVal);
+                                  const today = new Date();
+                                  today.setHours(0, 0, 0, 0);
+                                  if (dueDate && dueDate < today) {
+                                    return (
+                                      <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                        Overdue
+                                      </span>
+                                    );
+                                  }
+                                  return null;
+                                })()}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <StatusBadge
+                                tone={
+                                  inv.status === "Paid"
+                                    ? "success"
+                                    : inv.status === "Partial" || inv.status === "Partially Paid"
+                                      ? "warning"
+                                      : inv.status === "Overdue"
+                                        ? "destructive"
+                                        : "info"
+                                }
+                              >
+                                {inv.status}
+                              </StatusBadge>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedInvoice(inv);
+                                  setIsInvoiceOpen(true);
+                                }}
+                                className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                                title="Open Invoice PDF"
+                              >
+                                <Receipt className="h-4 w-4 text-emerald-600" />
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {filteredInvoices.length === 0 && (
+                        <tr>
+                          <td colSpan={9} className="p-10 text-center text-muted-foreground">
+                            No invoices recorded for this customer matching filter.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </Card>
           </TabsContent>
 
           {/* Payments Tab */}
           <TabsContent value="payments" className="mt-4">
             {(() => {
-              const pendingInvoices = invoiceList.filter((inv: any) => inv.status !== "Paid");
-              const totalPending = invoiceList.reduce((sum: number, inv: any) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)), 0);
-              const totalPaid = invoiceList.reduce((sum: number, inv: any) => sum + (inv.paid || 0), 0);
-              const totalBilled = invoiceList.reduce((sum: number, inv: any) => sum + (inv.amount || 0), 0);
+              const pendingInvoices = invoiceList.filter((inv: any) => {
+                const balance = Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0)));
+                return balance > 0 || (inv.status !== "Paid" && inv.status !== "Settled");
+              });
+              const totalPending = invoiceList.reduce((sum: number, inv: any) => sum + Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0))), 0);
+              const totalPaid = invoiceList.reduce((sum: number, inv: any) => sum + Number(inv.paid || 0), 0);
+              const totalBilled = invoiceList.reduce((sum: number, inv: any) => sum + Number(inv.amount || 0), 0);
 
               const handleClearPayment = (invId: string) => {
                 const updated = invoiceList.map((inv: any) =>
@@ -2278,12 +2816,12 @@ export function CustomerDetailPage() {
                     <div className="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Amount Received</div>
                       <div className="mt-1 text-xl font-bold text-emerald-600">₹{totalPaid.toLocaleString("en-IN")}</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">{invoiceList.filter((i: any) => i.status === "Paid").length} fully paid</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{invoiceList.filter((i: any) => i.status === "Paid" || i.status === "Settled").length} fully paid</div>
                     </div>
                     <div className="col-span-2 md:col-span-1 rounded-xl border border-destructive/30 bg-destructive/5 p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-destructive/70">Pending Balance</div>
                       <div className="mt-1 text-xl font-bold text-destructive">₹{totalPending.toLocaleString("en-IN")}</div>
-                      <div className="text-[11px] text-destructive/70 mt-0.5">{pendingInvoices.length} pending invoice(s)</div>
+                      <div className="text-[11px] text-destructive/70 mt-0.5">{pendingInvoices.length} pending due invoice(s)</div>
                     </div>
                   </div>
 
@@ -2292,7 +2830,10 @@ export function CustomerDetailPage() {
                     <div className="flex items-center justify-between px-5 py-3.5 border-b bg-muted/20">
                       <div className="flex items-center gap-2">
                         <Receipt className="h-4.5 w-4.5 text-primary" />
-                        <h3 className="font-bold text-sm">Payment Ledger</h3>
+                        <h3 className="font-bold text-sm">Outstanding Due Invoices</h3>
+                        <Badge variant="outline" className="text-[10px] font-bold border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10">
+                          {pendingInvoices.length} Pending
+                        </Badge>
                       </div>
                       {totalPending > 0 && (
                         <Button
@@ -2308,100 +2849,127 @@ export function CustomerDetailPage() {
                         </Button>
                       )}
                     </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                            <th className="px-5 py-3">Invoice #</th>
-                            <th className="px-5 py-3">Date</th>
-                            <th className="px-5 py-3">Due Date</th>
-                            <th className="px-5 py-3 text-right">Billed</th>
-                            <th className="px-5 py-3 text-right">Received</th>
-                            <th className="px-5 py-3 text-right">Balance</th>
-                            <th className="px-5 py-3">Status</th>
-                            <th className="px-5 py-3 text-center">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {invoiceList.length === 0 ? (
-                            <tr>
-                              <td colSpan={8} className="px-5 py-10 text-center text-muted-foreground text-xs">
-                                No invoices found for this customer.
-                              </td>
+                    {invoicesLoading ? (
+                      <div className="p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                        <span className="text-xs font-medium">Loading due payment records...</span>
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                              <th className="px-5 py-3">Invoice #</th>
+                              <th className="px-5 py-3">Category</th>
+                              <th className="px-5 py-3">Date</th>
+                              <th className="px-5 py-3">Due Date</th>
+                              <th className="px-5 py-3 text-right">Billed</th>
+                              <th className="px-5 py-3 text-right">Received</th>
+                              <th className="px-5 py-3 text-right">Balance</th>
+                              <th className="px-5 py-3">Status</th>
+                              <th className="px-5 py-3 text-center">Action</th>
                             </tr>
-                          ) : (
-                            invoiceList.map((inv: any) => {
-                              const balance = Math.max(0, (inv.amount || 0) - (inv.paid || 0));
-                              const isPending = inv.status !== "Paid";
-                              return (
-                                <tr
-                                  key={inv.id}
-                                  className={cn(
-                                    "border-b last:border-0 transition-colors",
-                                    isPending ? "hover:bg-destructive/5" : "hover:bg-muted/10"
-                                  )}
-                                >
-                                  <td className="px-5 py-3 font-mono font-semibold text-primary text-xs">{inv.id}</td>
-                                  <td className="px-5 py-3 text-muted-foreground text-xs">{inv.date}</td>
-                                  <td className="px-5 py-3 text-xs">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="text-muted-foreground">{inv.due || "—"}</span>
-                                      {(() => {
-                                        if (!inv.due || inv.due === "—" || inv.status === "Paid") return null;
-                                        if (inv.status === "Overdue") {
-                                          return (
-                                            <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
-                                              Overdue
-                                            </span>
-                                          );
+                          </thead>
+                          <tbody>
+                            {pendingInvoices.length === 0 ? (
+                              <tr>
+                                <td colSpan={9} className="px-5 py-10 text-center text-xs">
+                                  <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2 opacity-80" />
+                                  <span className="font-semibold text-emerald-700 text-sm">All due payments cleared!</span>
+                                  <p className="text-muted-foreground mt-0.5">There are no outstanding invoices for this customer.</p>
+                                </td>
+                              </tr>
+                            ) : (
+                              pendingInvoices.map((inv: any) => {
+                                const balance = Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0)));
+                                const isPending = balance > 0 || (inv.status !== "Paid" && inv.status !== "Settled");
+                                const catToneClass =
+                                  inv.category === "Product Sale"
+                                    ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
+                                    : inv.category === "Spare Part Sale"
+                                      ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20"
+                                      : inv.category === "Combined Sale"
+                                        ? "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20"
+                                        : inv.category === "AMC Subscription" || inv.category === "AMC Renewal"
+                                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                                          : inv.category === "Warranty Service"
+                                            ? "bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20"
+                                            : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20";
+
+                                return (
+                                  <tr
+                                    key={inv.id}
+                                    className="border-b last:border-0 transition-colors hover:bg-destructive/5"
+                                  >
+                                    <td className="px-5 py-3 font-mono font-semibold text-xs">
+                                      <Link to="/billing/$id" params={{ id: inv.id }} className="text-primary hover:underline">
+                                        {inv.id}
+                                      </Link>
+                                    </td>
+                                    <td className="px-5 py-3">
+                                      <span className={cn("inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border", catToneClass)}>
+                                        {inv.category || "General"}
+                                      </span>
+                                    </td>
+                                    <td className="px-5 py-3 text-muted-foreground text-xs">{inv.date}</td>
+                                    <td className="px-5 py-3 text-xs">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-muted-foreground">{inv.due || "—"}</span>
+                                        {(() => {
+                                          if (!inv.due || inv.due === "—" || inv.status === "Paid" || inv.status === "Settled") return null;
+                                          if (inv.status === "Overdue") {
+                                            return (
+                                              <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                                Overdue
+                                              </span>
+                                            );
+                                          }
+                                          const dueDate = toSafeDate(inv.due);
+                                          const today = new Date();
+                                          today.setHours(0, 0, 0, 0);
+                                          if (dueDate && dueDate < today) {
+                                            return (
+                                              <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
+                                                Overdue
+                                              </span>
+                                            );
+                                          }
+                                          return null;
+                                        })()}
+                                      </div>
+                                    </td>
+                                    <td className="px-5 py-3 text-right font-semibold">₹{Number(inv.amount || 0).toLocaleString("en-IN")}</td>
+                                    <td className="px-5 py-3 text-right text-emerald-600 font-semibold">₹{Number(inv.paid || 0).toLocaleString("en-IN")}</td>
+                                    <td className="px-5 py-3 text-right">
+                                      <span className="font-bold text-destructive">
+                                        ₹{balance.toLocaleString("en-IN")}
+                                      </span>
+                                    </td>
+                                    <td className="px-5 py-3">
+                                      <StatusBadge
+                                        tone={
+                                          inv.status === "Paid" || inv.status === "Settled" ? "success"
+                                            : inv.status === "Partial" || inv.status === "Partially Paid" ? "warning"
+                                              : inv.status === "Overdue" ? "destructive"
+                                                : "info"
                                         }
-                                        const dueDate = toSafeDate(inv.due);
-                                        const today = new Date();
-                                        today.setHours(0, 0, 0, 0);
-                                        if (dueDate && dueDate < today) {
-                                          return (
-                                            <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
-                                              Overdue
-                                            </span>
-                                          );
-                                        }
-                                        return null;
-                                      })()}
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-3 text-right font-semibold">₹{(inv.amount || 0).toLocaleString("en-IN")}</td>
-                                  <td className="px-5 py-3 text-right text-emerald-600 font-semibold">₹{(inv.paid || 0).toLocaleString("en-IN")}</td>
-                                  <td className="px-5 py-3 text-right">
-                                    <span className={cn("font-bold", balance > 0 ? "text-destructive" : "text-muted-foreground")}>
-                                      {balance > 0 ? `₹${balance.toLocaleString("en-IN")}` : "—"}
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3">
-                                    <StatusBadge
-                                      tone={
-                                        inv.status === "Paid" ? "success"
-                                          : inv.status === "Partial" ? "warning"
-                                          : inv.status === "Overdue" ? "destructive"
-                                          : "info"
-                                      }
-                                    >
-                                      {inv.status}
-                                    </StatusBadge>
-                                  </td>
-                                  <td className="px-5 py-3 text-center flex items-center justify-center gap-1.5">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        setSelectedInvoice(inv);
-                                        setIsInvoiceOpen(true);
-                                      }}
-                                      className="h-7 w-7 p-0 hover:bg-muted rounded-full cursor-pointer shrink-0"
-                                      title="Open Invoice PDF"
-                                    >
-                                      <Receipt className="h-3.5 w-3.5 text-emerald-600" />
-                                    </Button>
-                                    {isPending ? (
+                                      >
+                                        {inv.status}
+                                      </StatusBadge>
+                                    </td>
+                                    <td className="px-5 py-3 text-center flex items-center justify-center gap-1.5">
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          setSelectedInvoice(inv);
+                                          setIsInvoiceOpen(true);
+                                        }}
+                                        className="h-7 w-7 p-0 hover:bg-muted rounded-full cursor-pointer shrink-0"
+                                        title="Open Invoice PDF"
+                                      >
+                                        <Receipt className="h-3.5 w-3.5 text-emerald-600" />
+                                      </Button>
                                       <Button
                                         size="sm"
                                         variant="outline"
@@ -2418,30 +2986,28 @@ export function CustomerDetailPage() {
                                         <CreditCard className="h-3 w-3" />
                                         Clear
                                       </Button>
-                                    ) : (
-                                      <span className="text-[11px] text-muted-foreground font-medium shrink-0">Cleared</span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                          {pendingInvoices.length > 0 && (
+                            <tfoot>
+                              <tr className="border-t bg-muted/20 font-bold text-sm">
+                                <td colSpan={4} className="px-5 py-3 text-muted-foreground text-xs uppercase tracking-wide">Total Pending Due</td>
+                                <td className="px-5 py-3 text-right">₹{pendingInvoices.reduce((s: number, i: any) => s + Number(i.amount || 0), 0).toLocaleString("en-IN")}</td>
+                                <td className="px-5 py-3 text-right text-emerald-600">₹{pendingInvoices.reduce((s: number, i: any) => s + Number(i.paid || 0), 0).toLocaleString("en-IN")}</td>
+                                <td className="px-5 py-3 text-right text-destructive font-black">
+                                  ₹{totalPending.toLocaleString("en-IN")}
+                                </td>
+                                <td colSpan={2} />
+                              </tr>
+                            </tfoot>
                           )}
-                        </tbody>
-                        {invoiceList.length > 0 && (
-                          <tfoot>
-                            <tr className="border-t bg-muted/20 font-bold text-sm">
-                              <td colSpan={3} className="px-5 py-3 text-muted-foreground text-xs uppercase tracking-wide">Total</td>
-                              <td className="px-5 py-3 text-right">₹{totalBilled.toLocaleString("en-IN")}</td>
-                              <td className="px-5 py-3 text-right text-emerald-600">₹{totalPaid.toLocaleString("en-IN")}</td>
-                              <td className="px-5 py-3 text-right text-destructive">
-                                {totalPending > 0 ? `₹${totalPending.toLocaleString("en-IN")}` : "—"}
-                              </td>
-                              <td colSpan={2} />
-                            </tr>
-                          </tfoot>
-                        )}
-                      </table>
-                    </div>
+                        </table>
+                      </div>
+                    )}
                   </Card>
 
                   {/* Single Invoice Clearance Dialog */}
@@ -2623,1099 +3189,1545 @@ export function CustomerDetailPage() {
           </TabsContent>
 
           {/* Service History Tab */}
-          <TabsContent value="services" className="mt-4">
-            <Card className="border-border/70">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5 font-medium">Service ID</th>
-                      <th className="px-4 py-2.5 font-medium">Type</th>
-                      <th className="px-4 py-2.5 font-medium">Priority</th>
-                      <th className="px-4 py-2.5 font-medium">Scheduled</th>
-                      <th className="px-4 py-2.5 font-medium">Technician</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {serviceList.map((s: any, i: number) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                        <td className="px-4 py-3 font-mono text-primary font-medium">{s.id}</td>
-                        <td className="px-4 py-3">{s.type}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              s.priority === "Critical"
-                                ? "destructive"
-                                : s.priority === "High"
-                                  ? "warning"
-                                  : s.priority === "Medium"
+          {!isB2B && (
+            <TabsContent value="services" className="mt-4">
+              <Card className="border-border/70">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                        <th className="px-4 py-2.5 font-medium">Service ID</th>
+                        <th className="px-4 py-2.5 font-medium">Type</th>
+                        <th className="px-4 py-2.5 font-medium">Priority</th>
+                        <th className="px-4 py-2.5 font-medium">Scheduled</th>
+                        <th className="px-4 py-2.5 font-medium">Technician</th>
+                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {serviceList.map((s: any, i: number) => (
+                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                          <td className="px-4 py-3 font-mono text-primary font-medium">{s.id}</td>
+                          <td className="px-4 py-3">{s.type}</td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={
+                                s.priority === "Critical"
+                                  ? "destructive"
+                                  : s.priority === "High"
+                                    ? "warning"
+                                    : s.priority === "Medium"
+                                      ? "info"
+                                      : "muted"
+                              }
+                            >
+                              {s.priority}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
+                          <td className="px-4 py-3 font-medium">{s.tech}</td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={
+                                s.status === "Completed"
+                                  ? "success"
+                                  : s.status === "In Progress"
                                     ? "info"
-                                    : "muted"
-                            }
-                          >
-                            {s.priority}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
-                        <td className="px-4 py-3 font-medium">{s.tech}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              s.status === "Completed"
-                                ? "success"
-                                : s.status === "In Progress"
-                                  ? "info"
-                                  : s.status === "Pending"
-                                    ? "muted"
-                                    : "warning"
-                            }
-                          >
-                            {s.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedServiceDetailsPopup(s);
-                            }}
-                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                            title="View Service Performance Details"
-                          >
-                            <Eye className="h-4 w-4 text-primary" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                    {serviceList.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="p-10 text-center text-muted-foreground">
-                          No service records for this customer.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                                    : s.status === "Pending"
+                                      ? "muted"
+                                      : "warning"
+                              }
+                            >
+                              {s.status}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedServiceDetailsPopup(s);
+                              }}
+                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                              title="View Service Performance Details"
+                            >
+                              <Eye className="h-4 w-4 text-primary" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                      {serviceList.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="p-10 text-center text-muted-foreground">
+                            No service records for this customer.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
 
-            {/* Service History Details Dialog */}
-            <Dialog 
-              open={!!selectedServiceDetailsPopup} 
-              onOpenChange={(open) => !open && setSelectedServiceDetailsPopup(null)}
-            >
-              <DialogContent className="sm:max-w-lg p-5 bg-card border-border max-h-[85vh] overflow-y-auto">
-                {selectedServiceDetailsPopup && (() => {
-                  const s = selectedServiceDetailsPopup;
-                  const isCompleted = s.status === "Completed";
-                  
-                  // Generate mock values based on service call details
-                  const baseDate = s.scheduled ? s.scheduled.split(" ")[0] : "2026-08-03";
-                  const startWorkTime = `${baseDate} 09:15`;
-                  const endWorkTime = `${baseDate} 11:45`;
-                  const workHours = "2.5 hours";
-                  const linkedInvoice = `INV-${s.id.split("-")[1] || "9912"}`;
-                  
-                  // Billed details
-                  const isAmcOrWarranty = s.type.includes("AMC") || s.type.includes("Warranty");
-                  const billedParts = isAmcOrWarranty ? "None (Covered under AMC)" : "RO Membrane + Carbon Filter";
-                  const billedAmount = isAmcOrWarranty ? 0 : 2500;
-                  const amountCollected = billedAmount;
-                  const collectionMethod = isAmcOrWarranty ? "N/A" : "UPI";
-                  const officeSubmitTime = isAmcOrWarranty ? "N/A" : `${baseDate} 16:30`;
+              {/* Service History Details Dialog */}
+              <Dialog
+                open={!!selectedServiceDetailsPopup}
+                onOpenChange={(open) => !open && setSelectedServiceDetailsPopup(null)}
+              >
+                <DialogContent className="sm:max-w-lg p-5 bg-card border-border max-h-[85vh] overflow-y-auto">
+                  {selectedServiceDetailsPopup && (() => {
+                    const s = selectedServiceDetailsPopup;
+                    const isCompleted = s.status === "Completed";
 
-                  return (
-                    <div className="space-y-4">
-                      <DialogHeader>
-                        <div className="flex justify-between items-start">
-                          <DialogTitle className="text-base font-bold text-foreground">
-                            Service Call Details — {s.id}
-                          </DialogTitle>
-                          <StatusBadge tone={s.status === "Completed" ? "success" : "info"}>
-                            {s.status}
-                          </StatusBadge>
-                        </div>
-                        <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                          Performance, tracking and billing report for the service ticket.
-                        </DialogDescription>
-                      </DialogHeader>
+                    // Generate mock values based on service call details
+                    const baseDate = s.scheduled ? s.scheduled.split(" ")[0] : "2026-08-03";
+                    const startWorkTime = `${baseDate} 09:15`;
+                    const endWorkTime = `${baseDate} 11:45`;
+                    const workHours = "2.5 hours";
+                    const linkedInvoice = `INV-${s.id.split("-")[1] || "9912"}`;
 
-                      {/* Service Profile Summary */}
-                      <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20 text-xs">
-                        <div>
-                          <span className="text-muted-foreground font-medium block">Service Type</span>
-                          <span className="font-bold text-foreground">{s.type}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground font-medium block">Technician</span>
-                          <span className="font-bold text-foreground">{s.tech}</span>
-                        </div>
-                        <div className="col-span-2 border-t pt-2 mt-1">
-                          <span className="text-muted-foreground font-medium block">Scheduled Date / Time</span>
-                          <span className="font-semibold text-foreground">{s.scheduled}</span>
-                        </div>
-                      </div>
+                    // Billed details
+                    const isAmcOrWarranty = s.type.includes("AMC") || s.type.includes("Warranty");
+                    const billedParts = isAmcOrWarranty ? "None (Covered under AMC)" : "RO Membrane + Carbon Filter";
+                    const billedAmount = isAmcOrWarranty ? 0 : 2500;
+                    const amountCollected = billedAmount;
+                    const collectionMethod = isAmcOrWarranty ? "N/A" : "UPI";
+                    const officeSubmitTime = isAmcOrWarranty ? "N/A" : `${baseDate} 16:30`;
 
-                      {/* Working Hours & Timeline section */}
-                      <div className="rounded-lg border p-3.5 space-y-3">
-                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                          <Wrench className="h-3.5 w-3.5 text-primary" /> Performance & Time Tracking
-                        </h4>
-                        <div className="grid grid-cols-2 gap-3 text-xs">
+                    return (
+                      <div className="space-y-4">
+                        <DialogHeader>
+                          <div className="flex justify-between items-start">
+                            <DialogTitle className="text-base font-bold text-foreground">
+                              Service Call Details — {s.id}
+                            </DialogTitle>
+                            <StatusBadge tone={s.status === "Completed" ? "success" : "info"}>
+                              {s.status}
+                            </StatusBadge>
+                          </div>
+                          <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                            Performance, tracking and billing report for the service ticket.
+                          </DialogDescription>
+                        </DialogHeader>
+
+                        {/* Service Profile Summary */}
+                        <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20 text-xs">
                           <div>
-                            <span className="text-muted-foreground font-medium block">Work Commenced</span>
-                            <span className="font-semibold text-foreground">{startWorkTime}</span>
+                            <span className="text-muted-foreground font-medium block">Service Type</span>
+                            <span className="font-bold text-foreground">{s.type}</span>
                           </div>
                           <div>
-                            <span className="text-muted-foreground font-medium block">Work Completed</span>
-                            <span className="font-semibold text-foreground">{isCompleted ? endWorkTime : "—"}</span>
+                            <span className="text-muted-foreground font-medium block">Technician</span>
+                            <span className="font-bold text-foreground">{s.tech}</span>
                           </div>
-                          <div className="col-span-2 border-t pt-2 mt-1 flex justify-between items-center">
-                            <span className="text-muted-foreground font-medium">Total Working Duration:</span>
-                            <span className="font-bold text-foreground bg-primary/10 px-2 py-0.5 rounded text-[11px]">
-                              {isCompleted ? workHours : "In Progress"}
+                          <div className="col-span-2 border-t pt-2 mt-1">
+                            <span className="text-muted-foreground font-medium block">Scheduled Date / Time</span>
+                            <span className="font-semibold text-foreground">{s.scheduled}</span>
+                          </div>
+                        </div>
+
+                        {/* Working Hours & Timeline section */}
+                        <div className="rounded-lg border p-3.5 space-y-3">
+                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                            <Wrench className="h-3.5 w-3.5 text-primary" /> Performance & Time Tracking
+                          </h4>
+                          <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div>
+                              <span className="text-muted-foreground font-medium block">Work Commenced</span>
+                              <span className="font-semibold text-foreground">{startWorkTime}</span>
+                            </div>
+                            <div>
+                              <span className="text-muted-foreground font-medium block">Work Completed</span>
+                              <span className="font-semibold text-foreground">{isCompleted ? endWorkTime : "—"}</span>
+                            </div>
+                            <div className="col-span-2 border-t pt-2 mt-1 flex justify-between items-center">
+                              <span className="text-muted-foreground font-medium">Total Working Duration:</span>
+                              <span className="font-bold text-foreground bg-primary/10 px-2 py-0.5 rounded text-[11px]">
+                                {isCompleted ? workHours : "In Progress"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Service Completed Location */}
+                        <div className="rounded-lg border p-3.5 space-y-3">
+                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-primary" /> Service Completed Location
+                          </h4>
+                          <div className="text-xs space-y-2">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <span className="text-muted-foreground font-medium block">Coordinates</span>
+                                <span className="font-mono text-foreground font-semibold">12.9716° N, 77.5946° E</span>
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[10px] gap-1 cursor-pointer font-bold border-primary/30 text-primary hover:bg-primary/5 shrink-0"
+                                onClick={() => window.open("https://www.google.com/maps/search/?api=1&query=12.9716,77.5946", "_blank")}
+                              >
+                                <MapPin className="h-3 w-3" /> View on Google Maps
+                              </Button>
+                            </div>
+                            <div className="border-t pt-2">
+                              <span className="text-muted-foreground font-medium block">Verified Completed Address</span>
+                              <span className="text-foreground leading-relaxed">Flat 302, Green Glen Layout, Bellandur, Bengaluru, Karnataka 560103</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Billing & Cash Collection Section */}
+                        <div className="rounded-lg border p-3.5 space-y-3">
+                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                            <Receipt className="h-3.5 w-3.5 text-primary" /> Billing & Cash Operations
+                          </h4>
+                          <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div>
+                              <span className="text-muted-foreground font-medium block">Billed Invoice</span>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="font-mono font-bold text-primary">{linkedInvoice}</span>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    // Find invoice or construct fallback
+                                    const matchingInv = invoiceList.find((i: any) => i.id === linkedInvoice) || invoiceList[0] || {
+                                      id: linkedInvoice,
+                                      customer: customer.name,
+                                      date: baseDate,
+                                      amount: billedAmount,
+                                      paid: billedAmount,
+                                      status: "Paid",
+                                      due: "—"
+                                    };
+                                    setSelectedServiceDetailsPopup(null);
+                                    setSelectedInvoice(matchingInv);
+                                    setIsInvoiceOpen(true);
+                                  }}
+                                  className="h-5 w-5 p-0 hover:bg-muted rounded-full cursor-pointer text-emerald-600 shrink-0"
+                                  title="Open Invoice PDF"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                            <div>
+                              <span className="text-muted-foreground font-medium block">Billed Itemized Charges</span>
+                              <span className="font-medium text-foreground">{billedParts}</span>
+                            </div>
+                            <div className="border-t pt-2 mt-1">
+                              <span className="text-muted-foreground font-medium block">Amount Collected On-site</span>
+                              <span className="font-bold text-emerald-600">₹{amountCollected.toLocaleString("en-IN")}</span>
+                            </div>
+                            <div className="border-t pt-2 mt-1">
+                              <span className="text-muted-foreground font-medium block">Collection Channel</span>
+                              <span className="font-semibold text-foreground">{collectionMethod}</span>
+                            </div>
+                            <div className="col-span-2 border-t pt-2 mt-1">
+                              <span className="text-muted-foreground font-medium block">Handover Date to Office (Cash/Receipt Submitted)</span>
+                              <span className="font-semibold text-foreground">{isCompleted ? officeSubmitTime : "Pending Handover"}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Warranty / AMC QR Scan Verification */}
+                        {isAmcOrWarranty && (
+                          <div className="rounded-lg border border-emerald-200 bg-emerald-50/20 p-3.5 space-y-2.5">
+                            <h4 className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                              <ShieldCheck className="h-4 w-4 text-emerald-600 animate-pulse" /> Warranty / AMC SLA Verification
+                            </h4>
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div>
+                                <span className="text-muted-foreground font-medium block">QR Code Status</span>
+                                <span className="font-bold text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded text-[10px]">Verified & Authenticated</span>
+                              </div>
+                              <div>
+                                <span className="text-muted-foreground font-medium block">QR SLA ID</span>
+                                <span className="font-mono font-semibold text-foreground">QR-SLA-48821</span>
+                              </div>
+                              <div className="col-span-2 border-t border-emerald-100/50 pt-2 mt-0.5 text-muted-foreground leading-relaxed text-[11px]">
+                                Approved via automated on-site hardware scan by <span className="font-semibold text-foreground">Suresh Nair (Service Lead)</span> at 09:18 AM.
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Technical Checklists & Quality Metrics */}
+                        {isCompleted && (
+                          <div className="rounded-lg border p-3.5 space-y-2 text-xs">
+                            <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 animate-pulse" /> Quality Checklist & Remarks
+                            </h4>
+                            <div className="grid grid-cols-2 gap-1.5 text-muted-foreground">
+                              <div className="flex items-center gap-1">✅ TDS Metering Checked</div>
+                              <div className="flex items-center gap-1">✅ Sediment Prefilter Cleaned</div>
+                              <div className="flex items-center gap-1">✅ Output TDS Verified</div>
+                              <div className="flex items-center gap-1">✅ Pressure Pump Checked</div>
+                            </div>
+                            <div className="border-t pt-2 mt-2 space-y-1">
+                              <span className="text-muted-foreground font-medium block">Client Feedback Note</span>
+                              <p className="italic text-muted-foreground bg-muted/30 p-2 rounded">
+                                "Technician Rahul arrived on time. The booster pump noise was fixed and RO output taste is perfect now. Highly recommended!"
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Before-Start Product Image */}
+                        <div className="rounded-lg border p-3.5 space-y-2.5">
+                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
+                            <Package className="h-3.5 w-3.5 text-primary" /> Before-Start Product Image
+                          </h4>
+                          <div className="space-y-1.5">
+                            <span className="text-muted-foreground text-xs block">Technician upload check (captured on job start):</span>
+                            <img
+                              src="/ro_filter_before_service.png"
+                              className="w-full h-40 object-cover rounded-lg border shadow-xs"
+                              alt="Before Start Product Photo"
+                            />
+                            <span className="text-[10px] text-muted-foreground block text-right font-mono italic">
+                              Uploaded by {s.tech} at {baseDate} 09:16
                             </span>
                           </div>
                         </div>
-                      </div>
 
-                      {/* Service Completed Location */}
-                      <div className="rounded-lg border p-3.5 space-y-3">
-                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-primary" /> Service Completed Location
-                        </h4>
-                        <div className="text-xs space-y-2">
-                          <div className="flex justify-between items-start">
-                            <div>
-                              <span className="text-muted-foreground font-medium block">Coordinates</span>
-                              <span className="font-mono text-foreground font-semibold">12.9716° N, 77.5946° E</span>
-                            </div>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-7 text-[10px] gap-1 cursor-pointer font-bold border-primary/30 text-primary hover:bg-primary/5 shrink-0"
-                              onClick={() => window.open("https://www.google.com/maps/search/?api=1&query=12.9716,77.5946", "_blank")}
-                            >
-                              <MapPin className="h-3 w-3" /> View on Google Maps
-                            </Button>
-                          </div>
-                          <div className="border-t pt-2">
-                            <span className="text-muted-foreground font-medium block">Verified Completed Address</span>
-                            <span className="text-foreground leading-relaxed">Flat 302, Green Glen Layout, Bellandur, Bengaluru, Karnataka 560103</span>
-                          </div>
+                        <div className="flex justify-end pt-2 border-t">
+                          <Button
+                            size="sm"
+                            onClick={() => setSelectedServiceDetailsPopup(null)}
+                            className="h-9 px-5 text-xs font-bold cursor-pointer bg-primary text-white hover:bg-primary/90"
+                          >
+                            Close Details
+                          </Button>
                         </div>
                       </div>
+                    );
+                  })()}
+                </DialogContent>
+              </Dialog>
 
-                      {/* Billing & Cash Collection Section */}
-                      <div className="rounded-lg border p-3.5 space-y-3">
-                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                          <Receipt className="h-3.5 w-3.5 text-primary" /> Billing & Cash Operations
-                        </h4>
-                        <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div>
-                            <span className="text-muted-foreground font-medium block">Billed Invoice</span>
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                              <span className="font-mono font-bold text-primary">{linkedInvoice}</span>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  // Find invoice or construct fallback
-                                  const matchingInv = invoiceList.find((i: any) => i.id === linkedInvoice) || invoiceList[0] || {
-                                    id: linkedInvoice,
-                                    customer: customer.name,
-                                    date: baseDate,
-                                    amount: billedAmount,
-                                    paid: billedAmount,
-                                    status: "Paid",
-                                    due: "—"
-                                  };
-                                  setSelectedServiceDetailsPopup(null);
-                                  setSelectedInvoice(matchingInv);
-                                  setIsInvoiceOpen(true);
-                                }}
-                                className="h-5 w-5 p-0 hover:bg-muted rounded-full cursor-pointer text-emerald-600 shrink-0"
-                                title="Open Invoice PDF"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          </div>
-                          <div>
-                            <span className="text-muted-foreground font-medium block">Billed Itemized Charges</span>
-                            <span className="font-medium text-foreground">{billedParts}</span>
-                          </div>
-                          <div className="border-t pt-2 mt-1">
-                            <span className="text-muted-foreground font-medium block">Amount Collected On-site</span>
-                            <span className="font-bold text-emerald-600">₹{amountCollected.toLocaleString("en-IN")}</span>
-                          </div>
-                          <div className="border-t pt-2 mt-1">
-                            <span className="text-muted-foreground font-medium block">Collection Channel</span>
-                            <span className="font-semibold text-foreground">{collectionMethod}</span>
-                          </div>
-                          <div className="col-span-2 border-t pt-2 mt-1">
-                            <span className="text-muted-foreground font-medium block">Handover Date to Office (Cash/Receipt Submitted)</span>
-                            <span className="font-semibold text-foreground">{isCompleted ? officeSubmitTime : "Pending Handover"}</span>
-                          </div>
-                        </div>
+
+
+              {/* Edit / Update Spare Part Dialog */}
+              <Dialog open={isEditPartDialogOpen} onOpenChange={setIsEditPartDialogOpen}>
+                <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                  <DialogHeader>
+                    <DialogTitle className="text-base font-bold text-foreground">
+                      Update Spare Part — {editingPart?.partName}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground">
+                      Update replacement schedule, status, or notes for {editingPart?.id}.
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  <div className="space-y-3.5 py-2 text-xs">
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Part Name</Label>
+                      <Input
+                        value={editPartForm.partName}
+                        onChange={(e) => setEditPartForm({ ...editPartForm, partName: e.target.value })}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Quantity</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={editPartForm.quantity}
+                          onChange={(e) => setEditPartForm({ ...editPartForm, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                          className="h-9 text-xs"
+                        />
                       </div>
-
-                      {/* Warranty / AMC QR Scan Verification */}
-                      {isAmcOrWarranty && (
-                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/20 p-3.5 space-y-2.5">
-                          <h4 className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                            <ShieldCheck className="h-4 w-4 text-emerald-600 animate-pulse" /> Warranty / AMC SLA Verification
-                          </h4>
-                          <div className="grid grid-cols-2 gap-2 text-xs">
-                            <div>
-                              <span className="text-muted-foreground font-medium block">QR Code Status</span>
-                              <span className="font-bold text-emerald-700 bg-emerald-100/60 px-1.5 py-0.5 rounded text-[10px]">Verified & Authenticated</span>
-                            </div>
-                            <div>
-                              <span className="text-muted-foreground font-medium block">QR SLA ID</span>
-                              <span className="font-mono font-semibold text-foreground">QR-SLA-48821</span>
-                            </div>
-                            <div className="col-span-2 border-t border-emerald-100/50 pt-2 mt-0.5 text-muted-foreground leading-relaxed text-[11px]">
-                              Approved via automated on-site hardware scan by <span className="font-semibold text-foreground">Suresh Nair (Service Lead)</span> at 09:18 AM.
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Technical Checklists & Quality Metrics */}
-                      {isCompleted && (
-                        <div className="rounded-lg border p-3.5 space-y-2 text-xs">
-                          <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 animate-pulse" /> Quality Checklist & Remarks
-                          </h4>
-                          <div className="grid grid-cols-2 gap-1.5 text-muted-foreground">
-                            <div className="flex items-center gap-1">✅ TDS Metering Checked</div>
-                            <div className="flex items-center gap-1">✅ Sediment Prefilter Cleaned</div>
-                            <div className="flex items-center gap-1">✅ Output TDS Verified</div>
-                            <div className="flex items-center gap-1">✅ Pressure Pump Checked</div>
-                          </div>
-                          <div className="border-t pt-2 mt-2 space-y-1">
-                            <span className="text-muted-foreground font-medium block">Client Feedback Note</span>
-                            <p className="italic text-muted-foreground bg-muted/30 p-2 rounded">
-                              "Technician Rahul arrived on time. The booster pump noise was fixed and RO output taste is perfect now. Highly recommended!"
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Before-Start Product Image */}
-                      <div className="rounded-lg border p-3.5 space-y-2.5">
-                        <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-                          <Package className="h-3.5 w-3.5 text-primary" /> Before-Start Product Image
-                        </h4>
-                        <div className="space-y-1.5">
-                          <span className="text-muted-foreground text-xs block">Technician upload check (captured on job start):</span>
-                          <img 
-                            src="/ro_filter_before_service.png" 
-                            className="w-full h-40 object-cover rounded-lg border shadow-xs" 
-                            alt="Before Start Product Photo" 
-                          />
-                          <span className="text-[10px] text-muted-foreground block text-right font-mono italic">
-                            Uploaded by {s.tech} at {baseDate} 09:16
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex justify-end pt-2 border-t">
-                        <Button
-                          size="sm"
-                          onClick={() => setSelectedServiceDetailsPopup(null)}
-                          className="h-9 px-5 text-xs font-bold cursor-pointer bg-primary text-white hover:bg-primary/90"
-                        >
-                          Close Details
-                        </Button>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={editPartForm.unitPrice}
+                          onChange={(e) => setEditPartForm({ ...editPartForm, unitPrice: Math.max(0, Number(e.target.value) || 0) })}
+                          className="h-9 text-xs"
+                        />
                       </div>
                     </div>
-                  );
-                })()}
-              </DialogContent>
-            </Dialog>
-          </TabsContent>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Replacement Due Date</Label>
+                        <Input
+                          type="date"
+                          value={editPartForm.replacementDueDate}
+                          onChange={(e) => setEditPartForm({ ...editPartForm, replacementDueDate: e.target.value })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Status</Label>
+                        <Select
+                          value={editPartForm.status}
+                          onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val })}
+                        >
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue placeholder="Status" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Installed">Installed</SelectItem>
+                            <SelectItem value="Upcoming Due">Upcoming Due</SelectItem>
+                            <SelectItem value="Due for Replacement">Due for Replacement</SelectItem>
+                            <SelectItem value="Overdue">Overdue</SelectItem>
+                            <SelectItem value="Replacement Completed">Replacement Completed</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Maintenance / Technician Notes</Label>
+                      <Textarea
+                        value={editPartForm.notes}
+                        onChange={(e) => setEditPartForm({ ...editPartForm, notes: e.target.value })}
+                        placeholder="Add inspection notes or replacement observations..."
+                        rows={3}
+                        className="text-xs resize-none"
+                      />
+                    </div>
+                  </div>
+
+                  <DialogFooter className="gap-2 sm:gap-0">
+                    <Button variant="outline" size="sm" onClick={() => setIsEditPartDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" onClick={handleSavePartUpdate} className="bg-primary hover:bg-primary/90 text-white font-bold">
+                      Update Spare Part
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </TabsContent>
+          )}
 
           {/* Spare Parts Tab Content */}
-          <TabsContent value="spare-parts" className="mt-4">
-            <Card className="border-border/70 shadow-xs">
-              <div className="p-4 border-b flex flex-wrap justify-between items-center bg-muted/10 gap-3">
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <Wrench className="h-4.5 w-4.5 text-primary" />
-                  Spare Parts Replacement Tracking
-                </h3>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground font-medium">Filter Status:</span>
-                  <Select value={partsFilter} onValueChange={setPartsFilter}>
-                    <SelectTrigger className="w-[185px] h-8 text-xs">
-                      <SelectValue placeholder="All" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="All">All Statuses</SelectItem>
-                      <SelectItem value="Overdue / Due">Overdue / Due</SelectItem>
-                      <SelectItem value="Installed / Completed">Installed / Completed</SelectItem>
-                    </SelectContent>
-                  </Select>
+          {!isB2B && (
+            <TabsContent value="spare-parts" className="mt-4">
+              <Card className="border-border/70 shadow-xs">
+                <div className="p-4 border-b flex flex-wrap justify-between items-center bg-muted/10 gap-3">
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <Wrench className="h-4.5 w-4.5 text-primary" />
+                    Spare Parts Replacement Tracking
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground font-medium">Filter Status:</span>
+                    <Select value={partsFilter} onValueChange={setPartsFilter}>
+                      <SelectTrigger className="w-[185px] h-8 text-xs">
+                        <SelectValue placeholder="All" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="All">All Statuses</SelectItem>
+                        <SelectItem value="Overdue / Due">Overdue / Due</SelectItem>
+                        <SelectItem value="Installed / Completed">Installed / Completed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      size="sm"
+                      className="h-8 gap-1 text-xs font-semibold bg-primary hover:bg-primary/90 text-white cursor-pointer"
+                      onClick={() => setIsAddPartDialogOpen(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Spare Part
+                    </Button>
+                  </div>
                 </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5 font-medium">Part ID</th>
-                      <th className="px-4 py-2.5 font-medium">Part Details</th>
-                      <th className="px-4 py-2.5 font-medium">Purchase Date</th>
-                      <th className="px-4 py-2.5 font-medium">Replacement Due</th>
-                      <th className="px-4 py-2.5 font-medium text-right">Price</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredParts.map((p: any, i: number) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                        <td className="px-4 py-3 font-mono text-primary font-bold">{p.id}</td>
-                        <td className="px-4 py-3">
-                          <span className="font-semibold text-slate-900 block">{p.partName}</span>
-                          <span className="text-xs text-muted-foreground block">{p.partCategory}</span>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{p.saleDate}</td>
-                        <td className="px-4 py-3 text-muted-foreground font-medium">{p.replacementDueDate}</td>
-                        <td className="px-4 py-3 font-extrabold text-slate-800 text-right">₹{p.salePrice.toLocaleString("en-IN")}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              p.status === "Installed" || p.status === "Replacement Completed"
-                                ? "success"
-                                : p.status === "Overdue"
-                                  ? "destructive"
-                                  : "warning"
-                            }
-                          >
-                            {p.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedPartDetails(p)}
-                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                            title="View Part Details"
-                          >
-                            <Eye className="h-4 w-4 text-primary" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                    {filteredParts.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="p-10 text-center text-muted-foreground italic">
-                          No spare parts records found matching the status filter.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                {sparesLoading ? (
+                  <div className="p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <span className="text-xs font-medium">Loading spare parts tracking records...</span>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                          <th className="px-4 py-2.5 font-medium">Part Code</th>
+                          <th className="px-4 py-2.5 font-medium">Part Details</th>
+                          <th className="px-4 py-2.5 font-medium">Purchase Date</th>
+                          <th className="px-4 py-2.5 font-medium">Replacement Due</th>
+                          <th className="px-4 py-2.5 font-medium text-right">Price</th>
+                          <th className="px-4 py-2.5 font-medium">Status</th>
+                          <th className="px-4 py-2.5 font-medium text-center">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredParts.map((p: any, i: number) => (
+                          <tr key={p.id || i} className="border-b last:border-0 hover:bg-muted/10">
+                            <td className="px-4 py-3 font-mono text-primary font-bold">
+                              {getCleanPartCode(p)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="font-semibold text-slate-900 dark:text-slate-100 block">{p.partName}</span>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                <span className="text-xs text-muted-foreground">{p.partCategory}</span>
+                                {Number(p.quantity) > 1 && (
+                                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-semibold bg-muted text-foreground">
+                                    Qty: {p.quantity}
+                                  </Badge>
+                                )}
+                                {p.invoiceNumber && (
+                                  <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                                    Inv:
+                                    <Link
+                                      to="/billing/$id"
+                                      params={{ id: p.invoiceNumber }}
+                                      className="font-mono text-primary hover:underline font-semibold"
+                                    >
+                                      {p.invoiceNumber}
+                                    </Link>
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-muted-foreground">{p.saleDate}</td>
+                            <td className="px-4 py-3 text-muted-foreground font-medium">{p.replacementDueDate}</td>
+                            <td className="px-4 py-3 font-extrabold text-slate-800 dark:text-slate-100 text-right">
+                              ₹{Number(p.salePrice || p.unitPrice || 0).toLocaleString("en-IN")}
+                              {Number(p.quantity) > 1 && (
+                                <span className="text-[10px] text-muted-foreground font-normal block">
+                                  Total: ₹{Number(p.totalPrice || ((p.salePrice || p.unitPrice || 0) * p.quantity)).toLocaleString("en-IN")}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              <StatusBadge
+                                tone={
+                                  p.status === "Installed" || p.status === "Replacement Completed"
+                                    ? "success"
+                                    : p.status === "Overdue"
+                                      ? "destructive"
+                                      : "warning"
+                                }
+                              >
+                                {p.status}
+                              </StatusBadge>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setSelectedPartDetails(p)}
+                                  className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                                  title="View Part Details"
+                                >
+                                  <Eye className="h-4 w-4 text-primary" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingPart(p);
+                                    setEditPartForm({
+                                      partName: p.partName,
+                                      partCategory: p.partCategory || "Filters",
+                                      quantity: Number(p.quantity) || 1,
+                                      unitPrice: Number(p.salePrice ?? p.unitPrice ?? 0),
+                                      replacementDueDate: p.replacementDueDate !== "—" ? p.replacementDueDate : "",
+                                      status: p.status || "Installed",
+                                      notes: p.notes || "",
+                                    });
+                                    setIsEditPartDialogOpen(true);
+                                  }}
+                                  className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer text-blue-600 dark:text-blue-400"
+                                  title="Edit / Update Spare Part"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                        {filteredParts.length === 0 && (
+                          <tr>
+                            <td colSpan={7} className="p-10 text-center text-muted-foreground italic">
+                              No spare parts records found matching the status filter.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
 
-            {/* Spare Part Details Dialog */}
-            <Dialog 
-              open={!!selectedPartDetails} 
-              onOpenChange={(open) => !open && setSelectedPartDetails(null)}
-            >
-              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
-                <DialogHeader>
-                  <DialogTitle>Spare Part Record Details</DialogTitle>
-                  <DialogDescription>
-                    Tracking and installation logs for spare part <span className="font-bold font-mono text-primary">{selectedPartDetails?.id}</span>.
-                  </DialogDescription>
-                </DialogHeader>
+              {/* Spare Part Details Dialog */}
+              <Dialog
+                open={!!selectedPartDetails}
+                onOpenChange={(open) => !open && setSelectedPartDetails(null)}
+              >
+                <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                  <DialogHeader>
+                    <DialogTitle>Spare Part Record Details</DialogTitle>
+                    <DialogDescription>
+                      Tracking and installation logs for spare part{" "}
+                      <span className="font-bold font-mono text-primary">
+                        {getCleanPartCode(selectedPartDetails)}
+                      </span>.
+                    </DialogDescription>
+                  </DialogHeader>
 
-                <div className="space-y-4 py-3 text-xs">
-                  <div className="grid grid-cols-2 gap-3 border-b pb-3">
-                    <div>
-                      <span className="text-muted-foreground block font-medium">Part Name</span>
-                      <span className="font-semibold text-slate-900 text-sm">{selectedPartDetails?.partName}</span>
+                  <div className="space-y-4 py-3 text-xs">
+                    <div className="grid grid-cols-2 gap-3 border-b pb-3">
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Part Name</span>
+                        <span className="font-semibold text-slate-900 text-sm">{selectedPartDetails?.partName}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Category</span>
+                        <span className="font-semibold text-slate-900">{selectedPartDetails?.partCategory}</span>
+                      </div>
                     </div>
+
+                    <div className="grid grid-cols-3 gap-3 border-b pb-3">
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Purchase Date</span>
+                        <span className="font-semibold text-slate-900">{selectedPartDetails?.saleDate}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Replacement Due</span>
+                        <span className="font-semibold text-slate-900">{selectedPartDetails?.replacementDueDate}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Price Paid</span>
+                        <span className="font-bold text-slate-900">₹{Number(selectedPartDetails?.salePrice || selectedPartDetails?.unitPrice || 0).toLocaleString("en-IN")}</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3 border-b pb-3">
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Quantity</span>
+                        <span className="font-semibold text-slate-900">{selectedPartDetails?.quantity || 1} unit(s)</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Invoice Number</span>
+                        {selectedPartDetails?.invoiceNumber ? (
+                          <Link
+                            to="/billing/$id"
+                            params={{ id: selectedPartDetails.invoiceNumber }}
+                            className="font-mono text-primary font-bold hover:underline"
+                          >
+                            {selectedPartDetails.invoiceNumber}
+                          </Link>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Part Code / SKU</span>
+                        <span className="font-mono font-semibold text-slate-900">
+                          {getCleanPartCode(selectedPartDetails)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 border-b pb-3">
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Status</span>
+                        <StatusBadge
+                          tone={
+                            selectedPartDetails?.status === "Installed" || selectedPartDetails?.status === "Replacement Completed"
+                              ? "success"
+                              : selectedPartDetails?.status === "Overdue"
+                                ? "destructive"
+                                : "warning"
+                          }
+                        >
+                          {selectedPartDetails?.status}
+                        </StatusBadge>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block font-medium">Customer Category</span>
+                        <span className="font-semibold text-slate-900">{selectedPartDetails?.customerCategory}</span>
+                      </div>
+                    </div>
+
                     <div>
-                      <span className="text-muted-foreground block font-medium">Category</span>
-                      <span className="font-semibold text-slate-900">{selectedPartDetails?.partCategory}</span>
+                      <span className="text-muted-foreground block font-medium">Remarks / Installation Notes</span>
+                      <p className="mt-1 bg-muted/40 p-2.5 rounded italic text-muted-foreground">
+                        {selectedPartDetails?.notes || "No additional installation remarks uploaded for this spare part."}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3 border-b pb-3">
-                    <div>
-                      <span className="text-muted-foreground block font-medium">Purchase Date</span>
-                      <span className="font-semibold text-slate-900">{selectedPartDetails?.saleDate}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block font-medium">Replacement Due</span>
-                      <span className="font-semibold text-slate-900">{selectedPartDetails?.replacementDueDate}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block font-medium">Price Paid</span>
-                      <span className="font-bold text-slate-900">₹{selectedPartDetails?.salePrice.toLocaleString("en-IN")}</span>
-                    </div>
-                  </div>
+                  <DialogFooter>
+                    <Button onClick={() => setSelectedPartDetails(null)}>Close</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
 
-                  <div className="grid grid-cols-2 gap-3 border-b pb-3">
+              {/* Add Spare Part Dialog */}
+              <Dialog open={isAddPartDialogOpen} onOpenChange={setIsAddPartDialogOpen}>
+                <DialogContent className="sm:max-w-lg p-5 bg-card border-border">
+                  <DialogHeader>
+                    <DialogTitle className="text-base font-bold text-foreground">
+                      Register Customer Spare Part
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground">
+                      Record a new spare part installed for {customer.name}.
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  <div className="space-y-3.5 py-2 text-xs">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Part Name *</Label>
+                        <Input
+                          value={newPartForm.partName}
+                          onChange={(e) => setNewPartForm({ ...newPartForm, partName: e.target.value })}
+                          placeholder="e.g. 75 GPD RO Membrane Filter"
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Category</Label>
+                        <Select
+                          value={newPartForm.partCategory}
+                          onValueChange={(val) => setNewPartForm({ ...newPartForm, partCategory: val })}
+                        >
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue placeholder="Category" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Filters">Filters</SelectItem>
+                            <SelectItem value="Cartridges">Cartridges</SelectItem>
+                            <SelectItem value="Membranes">Membranes</SelectItem>
+                            <SelectItem value="Pumps">Pumps</SelectItem>
+                            <SelectItem value="Valves">Valves</SelectItem>
+                            <SelectItem value="Electrical">Electrical</SelectItem>
+                            <SelectItem value="General">General</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Part Code / SKU</Label>
+                        <Input
+                          value={newPartForm.partCode}
+                          onChange={(e) => setNewPartForm({ ...newPartForm, partCode: e.target.value, sku: e.target.value })}
+                          placeholder="e.g. SPR-001 or SKU"
+                          className="h-9 text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Quantity</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={newPartForm.quantity}
+                          onChange={(e) => setNewPartForm({ ...newPartForm, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={newPartForm.unitPrice}
+                          onChange={(e) => setNewPartForm({ ...newPartForm, unitPrice: Math.max(0, Number(e.target.value) || 0) })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Purchase Date</Label>
+                        <Input
+                          type="date"
+                          value={newPartForm.saleDate}
+                          onChange={(e) => setNewPartForm({ ...newPartForm, saleDate: e.target.value })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Replacement Due Date</Label>
+                        <Input
+                          type="date"
+                          value={newPartForm.replacementDueDate}
+                          onChange={(e) => setNewPartForm({ ...newPartForm, replacementDueDate: e.target.value })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                    </div>
+
                     <div>
-                      <span className="text-muted-foreground block font-medium">Status</span>
-                      <StatusBadge
-                        tone={
-                          selectedPartDetails?.status === "Installed" || selectedPartDetails?.status === "Replacement Completed"
-                            ? "success"
-                            : selectedPartDetails?.status === "Overdue"
-                              ? "destructive"
-                              : "warning"
-                        }
+                      <Label className="text-xs font-semibold mb-1 block">Status</Label>
+                      <Select
+                        value={newPartForm.status}
+                        onValueChange={(val) => setNewPartForm({ ...newPartForm, status: val })}
                       >
-                        {selectedPartDetails?.status}
-                      </StatusBadge>
+                        <SelectTrigger className="h-9 text-xs">
+                          <SelectValue placeholder="Status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Installed">Installed</SelectItem>
+                          <SelectItem value="Upcoming Due">Upcoming Due</SelectItem>
+                          <SelectItem value="Due for Replacement">Due for Replacement</SelectItem>
+                          <SelectItem value="Overdue">Overdue</SelectItem>
+                          <SelectItem value="Replacement Completed">Replacement Completed</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
+
                     <div>
-                      <span className="text-muted-foreground block font-medium">Customer Category</span>
-                      <span className="font-semibold text-slate-900">{selectedPartDetails?.customerCategory}</span>
+                      <Label className="text-xs font-semibold mb-1 block">Installation / Notes</Label>
+                      <Textarea
+                        value={newPartForm.notes}
+                        onChange={(e) => setNewPartForm({ ...newPartForm, notes: e.target.value })}
+                        placeholder="Enter part serial number, technician remarks, or warranty info..."
+                        rows={2}
+                        className="text-xs resize-none"
+                      />
                     </div>
                   </div>
 
-                  <div>
-                    <span className="text-muted-foreground block font-medium">Remarks / Installation Notes</span>
-                    <p className="mt-1 bg-muted/40 p-2.5 rounded italic text-muted-foreground">
-                      {selectedPartDetails?.notes || "No additional installation remarks uploaded for this spare part."}
-                    </p>
-                  </div>
-                </div>
+                  <DialogFooter className="gap-2 sm:gap-0">
+                    <Button variant="outline" size="sm" onClick={() => setIsAddPartDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" onClick={handleSaveNewPart} className="bg-primary hover:bg-primary/90 text-white font-bold">
+                      Save Spare Part
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
 
-                <DialogFooter>
-                  <Button onClick={() => setSelectedPartDetails(null)}>Close</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </TabsContent>
+              {/* Edit / Update Spare Part Dialog */}
+              <Dialog open={isEditPartDialogOpen} onOpenChange={setIsEditPartDialogOpen}>
+                <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                  <DialogHeader>
+                    <DialogTitle className="text-base font-bold text-foreground">
+                      Update Spare Part — {editingPart?.partName}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground">
+                      Update replacement schedule, status, or notes for {editingPart?.id}.
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  <div className="space-y-3.5 py-2 text-xs">
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Part Name</Label>
+                      <Input
+                        value={editPartForm.partName}
+                        onChange={(e) => setEditPartForm({ ...editPartForm, partName: e.target.value })}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Quantity</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={editPartForm.quantity}
+                          onChange={(e) => setEditPartForm({ ...editPartForm, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={editPartForm.unitPrice}
+                          onChange={(e) => setEditPartForm({ ...editPartForm, unitPrice: Math.max(0, Number(e.target.value) || 0) })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Replacement Due Date</Label>
+                        <Input
+                          type="date"
+                          value={editPartForm.replacementDueDate}
+                          onChange={(e) => setEditPartForm({ ...editPartForm, replacementDueDate: e.target.value })}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Status</Label>
+                        <Select
+                          value={editPartForm.status}
+                          onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val })}
+                        >
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue placeholder="Status" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Installed">Installed</SelectItem>
+                            <SelectItem value="Upcoming Due">Upcoming Due</SelectItem>
+                            <SelectItem value="Due for Replacement">Due for Replacement</SelectItem>
+                            <SelectItem value="Overdue">Overdue</SelectItem>
+                            <SelectItem value="Replacement Completed">Replacement Completed</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Maintenance / Technician Notes</Label>
+                      <Textarea
+                        value={editPartForm.notes}
+                        onChange={(e) => setEditPartForm({ ...editPartForm, notes: e.target.value })}
+                        placeholder="Add inspection notes or replacement observations..."
+                        rows={3}
+                        className="text-xs resize-none"
+                      />
+                    </div>
+                  </div>
+
+                  <DialogFooter className="gap-2 sm:gap-0">
+                    <Button variant="outline" size="sm" onClick={() => setIsEditPartDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" onClick={handleSavePartUpdate} className="bg-primary hover:bg-primary/90 text-white font-bold">
+                      Update Spare Part
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </TabsContent>
+          )}
 
           {/* AMC Contracts Tab */}
-          <TabsContent value="amc" className="mt-4">
-            <Card className="border-border/70 shadow-xs">
-              <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <ShieldCheck className="h-4.5 w-4.5 text-primary" />
-                  Active SLA Contracts History
-                </h3>
-                <Button 
-                  size="sm" 
-                  onClick={handleAddNewAmcForCustomer}
-                  className="cursor-pointer gap-1.5 text-xs font-bold"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  New AMC
-                </Button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5 font-medium">Contract ID</th>
-                      <th className="px-4 py-2.5 font-medium">Plan Level</th>
-                      <th className="px-4 py-2.5 font-medium">Covered Product</th>
-                      <th className="px-4 py-2.5 font-medium">Start Date</th>
-                      <th className="px-4 py-2.5 font-medium">Expiry Date</th>
-                      <th className="px-4 py-2.5 font-medium text-right">Value</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customerAmcList.map((a: any, i: number) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                        <td className="px-4 py-3 font-mono text-primary font-bold">{a.id}</td>
-                        <td className="px-4 py-3 font-bold text-slate-900">{a.plan}</td>
-                        <td className="px-4 py-3 text-slate-600">{a.product}</td>
-                        <td className="px-4 py-3">{a.start}</td>
-                        <td className="px-4 py-3">{a.expiry}</td>
-                        <td className="px-4 py-3 font-extrabold text-slate-800 text-right">₹{a.value.toLocaleString("en-IN")}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              a.status === "Active"
-                                ? "success"
-                                : a.status === "Expiring"
-                                  ? "warning"
-                                  : "destructive"
-                            }
-                          >
-                            {a.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenInvoiceForAmc(a)}
-                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                            title="Open Invoice PDF"
-                          >
-                            <Receipt className="h-4 w-4 text-emerald-600" />
-                          </Button>
-                        </td>
+          {!isB2B && (
+            <TabsContent value="amc" className="mt-4">
+              <Card className="border-border/70 shadow-xs">
+                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <ShieldCheck className="h-4.5 w-4.5 text-primary" />
+                    Active SLA Contracts History
+                  </h3>
+                  <Button
+                    size="sm"
+                    onClick={handleAddNewAmcForCustomer}
+                    className="cursor-pointer gap-1.5 text-xs font-bold"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New AMC
+                  </Button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                        <th className="px-4 py-2.5 font-medium">Contract ID</th>
+                        <th className="px-4 py-2.5 font-medium">Plan Level</th>
+                        <th className="px-4 py-2.5 font-medium">Covered Product</th>
+                        <th className="px-4 py-2.5 font-medium">Start Date</th>
+                        <th className="px-4 py-2.5 font-medium">Expiry Date</th>
+                        <th className="px-4 py-2.5 font-medium text-right">Value</th>
+                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
                       </tr>
-                    ))}
-                    {customerAmcList.length === 0 && (
-                      <tr>
-                        <td colSpan={8} className="p-10 text-center text-muted-foreground italic">
-                          No AMC contracts registered for this customer.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                    </thead>
+                    <tbody>
+                      {customerAmcList.map((a: any, i: number) => (
+                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                          <td className="px-4 py-3 font-mono text-primary font-bold">{a.id}</td>
+                          <td className="px-4 py-3 font-bold text-slate-900">{a.plan}</td>
+                          <td className="px-4 py-3 text-slate-600">{a.product}</td>
+                          <td className="px-4 py-3">{a.start}</td>
+                          <td className="px-4 py-3">{a.expiry}</td>
+                          <td className="px-4 py-3 font-extrabold text-slate-800 text-right">
+                            ₹{Number(a.value ?? a.cost ?? a.price ?? a.amount ?? 0).toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={
+                                a.status === "Active"
+                                  ? "success"
+                                  : a.status === "Expiring"
+                                    ? "warning"
+                                    : "destructive"
+                              }
+                            >
+                              {a.status}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleOpenInvoiceForAmc(a)}
+                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                              title="Open Invoice PDF"
+                            >
+                              <Receipt className="h-4 w-4 text-emerald-600" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                      {customerAmcList.length === 0 && (
+                        <tr>
+                          <td colSpan={8} className="p-10 text-center text-muted-foreground italic">
+                            No AMC contracts registered for this customer.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
 
-            {/* AMC Services List Table */}
-            <Card className="border-border/70 shadow-xs mt-4">
-              <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <Activity className="h-4.5 w-4.5 text-primary" />
-                  Services Covered Under AMC Contract
-                </h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5 font-medium">Service ID</th>
-                      <th className="px-4 py-2.5 font-medium">Service Details</th>
-                      <th className="px-4 py-2.5 font-medium">Date of Service</th>
-                      <th className="px-4 py-2.5 font-medium">Technician</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {amcServices.map((s: any, i: number) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                        <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
-                        <td className="px-4 py-3">
-                          <span className="font-semibold text-slate-900 block">{s.type}</span>
-                          <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
-                            {s.remarks || s.problem || "No additional logs available."}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
-                        <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              s.status === "Completed"
-                                ? "success"
-                                : s.status === "In Progress"
-                                  ? "info"
-                                  : s.status === "Pending"
-                                    ? "muted"
-                                    : "warning"
-                            }
-                          >
-                            {s.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedServiceDetailsPopup(s)}
-                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                            title="View Service Details"
-                          >
-                            <Eye className="h-4 w-4 text-primary" />
-                          </Button>
-                        </td>
+              {/* AMC Services List Table */}
+              <Card className="border-border/70 shadow-xs mt-4">
+                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <Activity className="h-4.5 w-4.5 text-primary" />
+                    Services Covered Under AMC Contract
+                  </h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                        <th className="px-4 py-2.5 font-medium">Service ID</th>
+                        <th className="px-4 py-2.5 font-medium">Service Details</th>
+                        <th className="px-4 py-2.5 font-medium">Date of Service</th>
+                        <th className="px-4 py-2.5 font-medium">Technician</th>
+                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
                       </tr>
-                    ))}
-                    {amcServices.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
-                          No services found covered under AMC.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </TabsContent>
+                    </thead>
+                    <tbody>
+                      {amcServices.map((s: any, i: number) => (
+                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                          <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
+                          <td className="px-4 py-3">
+                            <span className="font-semibold text-slate-900 block">{s.type}</span>
+                            <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
+                              {s.remarks || s.problem || "No additional logs available."}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
+                          <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={
+                                s.status === "Completed"
+                                  ? "success"
+                                  : s.status === "In Progress"
+                                    ? "info"
+                                    : s.status === "Pending"
+                                      ? "muted"
+                                      : "warning"
+                              }
+                            >
+                              {s.status}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelectedServiceDetailsPopup(s)}
+                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                              title="View Service Details"
+                            >
+                              <Eye className="h-4 w-4 text-primary" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                      {amcServices.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
+                            No services found covered under AMC.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </TabsContent>
+          )}
 
           {/* Warranty History Tab */}
-          <TabsContent value="warranty" className="mt-4">
-            <Card className="border-border/70 shadow-xs">
-              <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <ShieldCheck className="h-4.5 w-4.5 text-primary" />
-                  Product Warranty Coverage History
-                </h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5 font-medium">Warranty ID</th>
-                      <th className="px-4 py-2.5 font-medium">Product Name</th>
-                      <th className="px-4 py-2.5 font-medium">Serial Number</th>
-                      <th className="px-4 py-2.5 font-medium">Purchase Date</th>
-                      <th className="px-4 py-2.5 font-medium">Expiry Date</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customerWarrantyList.map((w: any, i: number) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                        <td className="px-4 py-3 font-mono text-primary font-bold">{w.id}</td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">{w.product}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-600">{w.serial}</td>
-                        <td className="px-4 py-3">{w.purchase}</td>
-                        <td className="px-4 py-3">{w.expiry}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              w.status === "Active"
-                                ? "success"
-                                : w.status === "Expiring"
-                                  ? "warning"
-                                  : "destructive"
-                            }
-                          >
-                            {w.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenWarrantyDetails(w)}
-                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                            title="View Warranty Details"
-                          >
-                            <Eye className="h-4 w-4 text-primary" />
-                          </Button>
-                        </td>
+          {!isB2B && (
+            <TabsContent value="warranty" className="mt-4">
+              <Card className="border-border/70 shadow-xs">
+                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <ShieldCheck className="h-4.5 w-4.5 text-primary" />
+                    Product Warranty Coverage History
+                  </h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                        <th className="px-4 py-2.5 font-medium">Warranty ID</th>
+                        <th className="px-4 py-2.5 font-medium">Product Name</th>
+                        <th className="px-4 py-2.5 font-medium">Serial Number</th>
+                        <th className="px-4 py-2.5 font-medium">Purchase Date</th>
+                        <th className="px-4 py-2.5 font-medium">Expiry Date</th>
+                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
                       </tr>
-                    ))}
-                    {customerWarrantyList.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="p-10 text-center text-muted-foreground italic">
-                          No warranty records found for this customer.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                    </thead>
+                    <tbody>
+                      {customerWarrantyList.map((w: any, i: number) => (
+                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                          <td className="px-4 py-3 font-mono text-primary font-bold">{w.id}</td>
+                          <td className="px-4 py-3 font-semibold text-slate-900">{w.product}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-slate-600">{w.serial}</td>
+                          <td className="px-4 py-3">{w.purchase}</td>
+                          <td className="px-4 py-3">{w.expiry}</td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={
+                                w.status === "Active"
+                                  ? "success"
+                                  : w.status === "Expiring"
+                                    ? "warning"
+                                    : "destructive"
+                              }
+                            >
+                              {w.status}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleOpenWarrantyDetails(w)}
+                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                              title="View Warranty Details"
+                            >
+                              <Eye className="h-4 w-4 text-primary" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                      {customerWarrantyList.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="p-10 text-center text-muted-foreground italic">
+                            No warranty records found for this customer.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
 
-            {/* Warranty Services List Table */}
-            <Card className="border-border/70 shadow-xs mt-4">
-              <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <Activity className="h-4.5 w-4.5 text-primary" />
-                  Services Covered Under Product Warranty
-                </h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2.5 font-medium">Service ID</th>
-                      <th className="px-4 py-2.5 font-medium">Service Details</th>
-                      <th className="px-4 py-2.5 font-medium">Date of Service</th>
-                      <th className="px-4 py-2.5 font-medium">Technician</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {warrantyServices.map((s: any, i: number) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                        <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
-                        <td className="px-4 py-3">
-                          <span className="font-semibold text-slate-900 block">{s.type}</span>
-                          <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
-                            {s.remarks || s.problem || "No additional logs available."}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
-                        <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={
-                              s.status === "Completed"
-                                ? "success"
-                                : s.status === "In Progress"
-                                  ? "info"
-                                  : s.status === "Pending"
-                                    ? "muted"
-                                    : "warning"
-                            }
-                          >
-                            {s.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedServiceDetailsPopup(s)}
-                            className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                            title="View Service Details"
-                          >
-                            <Eye className="h-4 w-4 text-primary" />
-                          </Button>
-                        </td>
+              {/* Warranty Services List Table */}
+              <Card className="border-border/70 shadow-xs mt-4">
+                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <Activity className="h-4.5 w-4.5 text-primary" />
+                    Services Covered Under Product Warranty
+                  </h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                        <th className="px-4 py-2.5 font-medium">Service ID</th>
+                        <th className="px-4 py-2.5 font-medium">Service Details</th>
+                        <th className="px-4 py-2.5 font-medium">Date of Service</th>
+                        <th className="px-4 py-2.5 font-medium">Technician</th>
+                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
                       </tr>
-                    ))}
-                    {warrantyServices.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
-                          No services found covered under warranty.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </TabsContent>
+                    </thead>
+                    <tbody>
+                      {warrantyServices.map((s: any, i: number) => (
+                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
+                          <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
+                          <td className="px-4 py-3">
+                            <span className="font-semibold text-slate-900 block">{s.type}</span>
+                            <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
+                              {s.remarks || s.problem || "No additional logs available."}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
+                          <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={
+                                s.status === "Completed"
+                                  ? "success"
+                                  : s.status === "In Progress"
+                                    ? "info"
+                                    : s.status === "Pending"
+                                      ? "muted"
+                                      : "warning"
+                              }
+                            >
+                              {s.status}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelectedServiceDetailsPopup(s)}
+                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                              title="View Service Details"
+                            >
+                              <Eye className="h-4 w-4 text-primary" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                      {warrantyServices.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
+                            No services found covered under warranty.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </TabsContent>
+          )}
 
           {/* Complaints Tab Content */}
-          <TabsContent value="complaints" className="mt-4">
-            <div className="space-y-6">
-              {/* Top Section: Complaint Registration & Assignment (Same Card/Section) */}
-              <div className="grid gap-6 md:grid-cols-3">
-                <Card className="md:col-span-2 border-border/70 shadow-sm">
+          {!isB2B && (
+            <TabsContent value="complaints" className="mt-4">
+              <div className="space-y-6">
+                {/* Top Section: Complaint Registration & Assignment (Same Card/Section) */}
+                <div className="grid gap-6 md:grid-cols-3">
+                  <Card className="md:col-span-2 border-border/70 shadow-sm">
+                    <CardHeader className="pb-3 border-b bg-muted/20">
+                      <CardTitle className="text-base font-bold flex items-center gap-2">
+                        <MessageSquareWarning className="h-5 w-5 text-destructive" />
+                        Register & Assign New Complaint
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-5">
+                      {complaintStep === 0 ? (
+                        <div className="space-y-4">
+                          <div className="space-y-2">
+                            <label className="text-xs font-semibold text-foreground/70">
+                              Describe Customer Complaint / Issue <span className="text-destructive">*</span>
+                            </label>
+                            <Textarea
+                              placeholder="Enter the specific details of the complaint (e.g. RO water leakage, compressor noise, bad taste)..."
+                              value={newComplaintText}
+                              onChange={(e) => setNewComplaintText(e.target.value)}
+                              rows={4}
+                              className="text-xs resize-none"
+                            />
+                          </div>
+                          <div className="flex justify-end pt-2">
+                            <Button
+                              size="sm"
+                              className="bg-primary text-white hover:bg-primary/90 font-bold text-xs gap-1.5 cursor-pointer"
+                              onClick={() => {
+                                if (!newComplaintText.trim()) {
+                                  toast.error("Please enter the complaint text first");
+                                  return;
+                                }
+                                setComplaintStep(1);
+                              }}
+                            >
+                              Continue to Assignment <ChevronRight className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {/* Summary of Complaint */}
+                          <div className="p-3 rounded-lg bg-muted/40 border text-xs space-y-1.5">
+                            <div className="font-bold text-foreground">Complaint Details Preview:</div>
+                            <p className="text-muted-foreground italic leading-relaxed">"{newComplaintText}"</p>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-semibold text-foreground/70">Assign Service Technician</label>
+                              <Select value={assignTech} onValueChange={setAssignTech}>
+                                <SelectTrigger className="h-9 text-xs">
+                                  <SelectValue placeholder="Select Technician" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
+                                  <SelectItem value="Amit Patel">Amit Patel</SelectItem>
+                                  <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
+                                  <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-semibold text-foreground/70">Scheduled Visit Date</label>
+                              <Input
+                                type="date"
+                                value={assignDate}
+                                onChange={(e) => setAssignDate(e.target.value)}
+                                className="h-9 text-xs"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-semibold text-foreground/70">Visit Scheduled Time</label>
+                              <Input
+                                type="time"
+                                value={assignTime}
+                                onChange={(e) => setAssignTime(e.target.value)}
+                                className="h-9 text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex justify-between items-center pt-3 border-t">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                              onClick={() => setComplaintStep(0)}
+                            >
+                              <ChevronLeft className="h-4 w-4 mr-1" /> Edit Complaint Details
+                            </Button>
+                            <Button
+                              size="sm"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm"
+                              onClick={handleCreateComplaint}
+                            >
+                              <Check className="h-4 w-4" /> Submit & Assign Complaint
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {/* Left Side: Summary Card */}
+                  <Card className="border-border/70 shadow-sm md:col-span-1">
+                    <CardHeader className="pb-2 border-b bg-muted/20">
+                      <CardTitle className="text-sm font-bold text-foreground">Complaints Summary</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-4 space-y-3.5 text-xs">
+                      <div className="flex justify-between items-center border-b pb-2">
+                        <span className="text-muted-foreground font-medium">Total Complaints:</span>
+                        <span className="font-bold text-foreground">{complaintList.length}</span>
+                      </div>
+                      <div className="flex justify-between items-center border-b pb-2">
+                        <span className="text-muted-foreground font-medium">Open / Assigned:</span>
+                        <span className="font-bold text-amber-600">
+                          {complaintList.filter(c => c.status === "Open" || c.status === "Assigned").length}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center border-b pb-2">
+                        <span className="text-muted-foreground font-medium">In Progress:</span>
+                        <span className="font-bold text-blue-600">
+                          {complaintList.filter(c => c.status === "In Progress").length}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground font-medium">Resolved:</span>
+                        <span className="font-bold text-emerald-600">
+                          {complaintList.filter(c => c.status === "Resolved").length}
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Middle Section: Registered Complaints Table List */}
+                <Card className="border-border/70 shadow-sm">
                   <CardHeader className="pb-3 border-b bg-muted/20">
-                    <CardTitle className="text-base font-bold flex items-center gap-2">
-                      <MessageSquareWarning className="h-5 w-5 text-destructive" />
-                      Register & Assign New Complaint
-                    </CardTitle>
+                    <CardTitle className="text-base font-bold">Registered Complaint Ledger</CardTitle>
                   </CardHeader>
-                  <CardContent className="p-5">
-                    {complaintStep === 0 ? (
-                      <div className="space-y-4">
-                        <div className="space-y-2">
-                          <label className="text-xs font-semibold text-foreground/70">
-                            Describe Customer Complaint / Issue <span className="text-destructive">*</span>
-                          </label>
-                          <Textarea
-                            placeholder="Enter the specific details of the complaint (e.g. RO water leakage, compressor noise, bad taste)..."
-                            value={newComplaintText}
-                            onChange={(e) => setNewComplaintText(e.target.value)}
-                            rows={4}
-                            className="text-xs resize-none"
-                          />
-                        </div>
-                        <div className="flex justify-end pt-2">
-                          <Button
-                            size="sm"
-                            className="bg-primary text-white hover:bg-primary/90 font-bold text-xs gap-1.5 cursor-pointer"
-                            onClick={() => {
-                              if (!newComplaintText.trim()) {
-                                toast.error("Please enter the complaint text first");
-                                return;
-                              }
-                              setComplaintStep(1);
-                            }}
-                          >
-                            Continue to Assignment <ChevronRight className="h-4 w-4" />
-                          </Button>
-                        </div>
+                  <CardContent className="p-0">
+                    {complaintList.length === 0 ? (
+                      <div className="p-10 text-center text-xs text-muted-foreground">
+                        No complaints registered for this customer.
                       </div>
                     ) : (
-                      <div className="space-y-4">
-                        {/* Summary of Complaint */}
-                        <div className="p-3 rounded-lg bg-muted/40 border text-xs space-y-1.5">
-                          <div className="font-bold text-foreground">Complaint Details Preview:</div>
-                          <p className="text-muted-foreground italic leading-relaxed">"{newComplaintText}"</p>
-                        </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left border-collapse">
+                          <thead>
+                            <tr className="border-b bg-muted/30 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
+                              <th className="p-3">Complaint ID</th>
+                              <th className="p-3">Registration Date</th>
+                              <th className="p-3">Complaint Description</th>
+                              <th className="p-3">Assigned Tech</th>
+                              <th className="p-3">Schedule Date / Time</th>
+                              <th className="p-3">Status</th>
+                              <th className="p-3 text-center">Track</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {complaintList.map((cmp) => {
+                              const isSelected = selectedComplaintId === cmp.id;
+                              return (
+                                <tr
+                                  key={cmp.id}
+                                  className={cn(
+                                    "hover:bg-muted/10 transition-colors cursor-pointer",
+                                    isSelected ? "bg-primary/5 hover:bg-primary/10 border-l-4 border-l-primary" : ""
+                                  )}
+                                  onClick={() => setSelectedComplaintId(cmp.id)}
+                                >
+                                  <td className="p-3 font-mono font-bold text-primary">{cmp.id}</td>
+                                  <td className="p-3 text-muted-foreground">{cmp.createdDate}</td>
+                                  <td className="p-3 font-medium text-foreground max-w-[250px] truncate" title={cmp.complaintText}>
+                                    {cmp.complaintText}
+                                  </td>
+                                  <td className="p-3 text-foreground font-medium">{cmp.assignedTech || "—"}</td>
+                                  <td className="p-3 text-muted-foreground">
+                                    {cmp.assignedDate && cmp.assignedTime ? `${cmp.assignedDate} @ ${cmp.assignedTime}` : "—"}
+                                  </td>
+                                  <td className="p-3">
+                                    <StatusBadge
+                                      tone={
+                                        cmp.status === "Resolved" ? "success"
+                                          : cmp.status === "In Progress" ? "primary"
+                                            : cmp.status === "Assigned" ? "warning"
+                                              : "info"
+                                      }
+                                    >
+                                      {cmp.status}
+                                    </StatusBadge>
+                                  </td>
+                                  <td className="p-3 text-center">
+                                    <Button
+                                      size="sm"
+                                      variant={isSelected ? "default" : "outline"}
+                                      className="h-7 text-[10px] py-1 px-2.5 font-bold cursor-pointer shrink-0"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedComplaintId(cmp.id);
+                                      }}
+                                    >
+                                      <Clock className="h-3 w-3 mr-1" />
+                                      {isSelected ? "Tracking Active" : "Track Ticket"}
+                                    </Button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {/* Bottom Section: Dynamic Tracking Timeline & Status Updation */}
+                {selectedComplaintId && (() => {
+                  const activeCmp = complaintList.find(c => c.id === selectedComplaintId);
+                  if (!activeCmp) return null;
+
+                  return (
+                    <div className="grid gap-6 md:grid-cols-3">
+                      {/* Status Updation Form */}
+                      <Card className="border-border/70 shadow-sm md:col-span-1 h-fit">
+                        <CardHeader className="pb-3 border-b bg-muted/20">
+                          <CardTitle className="text-sm font-bold text-foreground">
+                            Log Status Update — {activeCmp.id}
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-4 space-y-4 text-xs">
                           <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">Assign Service Technician</label>
-                            <Select value={assignTech} onValueChange={setAssignTech}>
+                            <label className="text-xs font-semibold text-foreground/70">Change Status To</label>
+                            <Select
+                              value={statusUpdateVal}
+                              onValueChange={(val: any) => setStatusUpdateVal(val)}
+                            >
                               <SelectTrigger className="h-9 text-xs">
-                                <SelectValue placeholder="Select Technician" />
+                                <SelectValue placeholder="Select Status" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                                <SelectItem value="Amit Patel">Amit Patel</SelectItem>
-                                <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
-                                <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
+                                <SelectItem value="Assigned">Assigned</SelectItem>
+                                <SelectItem value="In Progress">In Progress</SelectItem>
+                                <SelectItem value="Resolved">Resolved</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">Scheduled Visit Date</label>
-                            <Input
-                              type="date"
-                              value={assignDate}
-                              onChange={(e) => setAssignDate(e.target.value)}
-                              className="h-9 text-xs"
+                            <label className="text-xs font-semibold text-foreground/70">Status Update Note</label>
+                            <Textarea
+                              placeholder="Describe visit notes, parts replaced, or diagnostic details..."
+                              value={statusUpdateNote}
+                              onChange={(e) => setStatusUpdateNote(e.target.value)}
+                              rows={3}
+                              className="text-xs resize-none"
                             />
                           </div>
 
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">Visit Scheduled Time</label>
-                            <Input
-                              type="time"
-                              value={assignTime}
-                              onChange={(e) => setAssignTime(e.target.value)}
-                              className="h-9 text-xs"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex justify-between items-center pt-3 border-t">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-                            onClick={() => setComplaintStep(0)}
-                          >
-                            <ChevronLeft className="h-4 w-4 mr-1" /> Edit Complaint Details
-                          </Button>
                           <Button
                             size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm"
-                            onClick={handleCreateComplaint}
+                            className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm mt-1"
+                            onClick={handleLogStatusUpdate}
                           >
-                            <Check className="h-4 w-4" /> Submit & Assign Complaint
+                            <Check className="h-4 w-4" /> Save Status & Update Timeline
                           </Button>
-                        </div>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                        </CardContent>
+                      </Card>
 
-                {/* Left Side: Summary Card */}
-                <Card className="border-border/70 shadow-sm md:col-span-1">
-                  <CardHeader className="pb-2 border-b bg-muted/20">
-                    <CardTitle className="text-sm font-bold text-foreground">Complaints Summary</CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-4 space-y-3.5 text-xs">
-                    <div className="flex justify-between items-center border-b pb-2">
-                      <span className="text-muted-foreground font-medium">Total Complaints:</span>
-                      <span className="font-bold text-foreground">{complaintList.length}</span>
-                    </div>
-                    <div className="flex justify-between items-center border-b pb-2">
-                      <span className="text-muted-foreground font-medium">Open / Assigned:</span>
-                      <span className="font-bold text-amber-600">
-                        {complaintList.filter(c => c.status === "Open" || c.status === "Assigned").length}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center border-b pb-2">
-                      <span className="text-muted-foreground font-medium">In Progress:</span>
-                      <span className="font-bold text-blue-600">
-                        {complaintList.filter(c => c.status === "In Progress").length}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-muted-foreground font-medium">Resolved:</span>
-                      <span className="font-bold text-emerald-600">
-                        {complaintList.filter(c => c.status === "Resolved").length}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Middle Section: Registered Complaints Table List */}
-              <Card className="border-border/70 shadow-sm">
-                <CardHeader className="pb-3 border-b bg-muted/20">
-                  <CardTitle className="text-base font-bold">Registered Complaint Ledger</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  {complaintList.length === 0 ? (
-                    <div className="p-10 text-center text-xs text-muted-foreground">
-                      No complaints registered for this customer.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-left border-collapse">
-                        <thead>
-                          <tr className="border-b bg-muted/30 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
-                            <th className="p-3">Complaint ID</th>
-                            <th className="p-3">Registration Date</th>
-                            <th className="p-3">Complaint Description</th>
-                            <th className="p-3">Assigned Tech</th>
-                            <th className="p-3">Schedule Date / Time</th>
-                            <th className="p-3">Status</th>
-                            <th className="p-3 text-center">Track</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                          {complaintList.map((cmp) => {
-                            const isSelected = selectedComplaintId === cmp.id;
-                            return (
-                              <tr
-                                key={cmp.id}
-                                className={cn(
-                                  "hover:bg-muted/10 transition-colors cursor-pointer",
-                                  isSelected ? "bg-primary/5 hover:bg-primary/10 border-l-4 border-l-primary" : ""
-                                )}
-                                onClick={() => setSelectedComplaintId(cmp.id)}
-                              >
-                                <td className="p-3 font-mono font-bold text-primary">{cmp.id}</td>
-                                <td className="p-3 text-muted-foreground">{cmp.createdDate}</td>
-                                <td className="p-3 font-medium text-foreground max-w-[250px] truncate" title={cmp.complaintText}>
-                                  {cmp.complaintText}
-                                </td>
-                                <td className="p-3 text-foreground font-medium">{cmp.assignedTech || "—"}</td>
-                                <td className="p-3 text-muted-foreground">
-                                  {cmp.assignedDate && cmp.assignedTime ? `${cmp.assignedDate} @ ${cmp.assignedTime}` : "—"}
-                                </td>
-                                <td className="p-3">
-                                  <StatusBadge
-                                    tone={
-                                      cmp.status === "Resolved" ? "success"
-                                        : cmp.status === "In Progress" ? "primary"
-                                        : cmp.status === "Assigned" ? "warning"
-                                        : "info"
-                                    }
+                      {/* Interactive Tracking Timeline */}
+                      <Card className="border-border/70 shadow-sm md:col-span-2">
+                        <CardHeader className="pb-3 border-b bg-muted/20">
+                          <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                            <Clock className="h-4 w-4 text-muted-foreground" />
+                            Complaint Tracking Timeline — {activeCmp.id}
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-5">
+                          <div className="relative ml-3 space-y-4 border-l pl-6">
+                            {activeCmp.history.map((h, index) => {
+                              const isLast = index === activeCmp.history.length - 1;
+                              return (
+                                <div key={index} className="relative">
+                                  <div
+                                    className={cn(
+                                      "absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background text-white shadow-sm font-bold text-[9px]",
+                                      h.status === "Resolved" ? "bg-emerald-500"
+                                        : h.status === "In Progress" ? "bg-blue-500"
+                                          : h.status === "Assigned" ? "bg-amber-500"
+                                            : "bg-info"
+                                    )}
                                   >
-                                    {cmp.status}
-                                  </StatusBadge>
-                                </td>
-                                <td className="p-3 text-center">
-                                  <Button
-                                    size="sm"
-                                    variant={isSelected ? "default" : "outline"}
-                                    className="h-7 text-[10px] py-1 px-2.5 font-bold cursor-pointer shrink-0"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedComplaintId(cmp.id);
-                                    }}
-                                  >
-                                    <Clock className="h-3 w-3 mr-1" />
-                                    {isSelected ? "Tracking Active" : "Track Ticket"}
-                                  </Button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Bottom Section: Dynamic Tracking Timeline & Status Updation */}
-              {selectedComplaintId && (() => {
-                const activeCmp = complaintList.find(c => c.id === selectedComplaintId);
-                if (!activeCmp) return null;
-
-                return (
-                  <div className="grid gap-6 md:grid-cols-3">
-                    {/* Status Updation Form */}
-                    <Card className="border-border/70 shadow-sm md:col-span-1 h-fit">
-                      <CardHeader className="pb-3 border-b bg-muted/20">
-                        <CardTitle className="text-sm font-bold text-foreground">
-                          Log Status Update — {activeCmp.id}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="p-4 space-y-4 text-xs">
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-foreground/70">Change Status To</label>
-                          <Select
-                            value={statusUpdateVal}
-                            onValueChange={(val: any) => setStatusUpdateVal(val)}
-                          >
-                            <SelectTrigger className="h-9 text-xs">
-                              <SelectValue placeholder="Select Status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Assigned">Assigned</SelectItem>
-                              <SelectItem value="In Progress">In Progress</SelectItem>
-                              <SelectItem value="Resolved">Resolved</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-foreground/70">Status Update Note</label>
-                          <Textarea
-                            placeholder="Describe visit notes, parts replaced, or diagnostic details..."
-                            value={statusUpdateNote}
-                            onChange={(e) => setStatusUpdateNote(e.target.value)}
-                            rows={3}
-                            className="text-xs resize-none"
-                          />
-                        </div>
-
-                        <Button
-                          size="sm"
-                          className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm mt-1"
-                          onClick={handleLogStatusUpdate}
-                        >
-                          <Check className="h-4 w-4" /> Save Status & Update Timeline
-                        </Button>
-                      </CardContent>
-                    </Card>
-
-                    {/* Interactive Tracking Timeline */}
-                    <Card className="border-border/70 shadow-sm md:col-span-2">
-                      <CardHeader className="pb-3 border-b bg-muted/20">
-                        <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                          <Clock className="h-4 w-4 text-muted-foreground" />
-                          Complaint Tracking Timeline — {activeCmp.id}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="p-5">
-                        <div className="relative ml-3 space-y-4 border-l pl-6">
-                          {activeCmp.history.map((h, index) => {
-                            const isLast = index === activeCmp.history.length - 1;
-                            return (
-                              <div key={index} className="relative">
-                                <div
-                                  className={cn(
-                                    "absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background text-white shadow-sm font-bold text-[9px]",
-                                    h.status === "Resolved" ? "bg-emerald-500"
-                                      : h.status === "In Progress" ? "bg-blue-500"
-                                      : h.status === "Assigned" ? "bg-amber-500"
-                                      : "bg-info"
-                                  )}
-                                >
-                                  {h.status === "Resolved" ? <Check className="h-3 w-3" />
-                                    : h.status === "In Progress" ? <Clock className="h-3 w-3" />
-                                    : h.status === "Assigned" ? <User className="h-3 w-3" />
-                                    : <Receipt className="h-3 w-3" />}
-                                </div>
-                                <div className={cn("rounded-lg border bg-card p-3 shadow-xs", isLast ? "border-primary/45 bg-primary/2" : "")}>
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="font-bold text-xs text-foreground">
-                                      Status: {h.status}
-                                    </div>
-                                    <span className="text-[10px] text-muted-foreground font-mono">{h.date}</span>
+                                    {h.status === "Resolved" ? <Check className="h-3 w-3" />
+                                      : h.status === "In Progress" ? <Clock className="h-3 w-3" />
+                                        : h.status === "Assigned" ? <User className="h-3 w-3" />
+                                          : <Receipt className="h-3 w-3" />}
                                   </div>
-                                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{h.note}</p>
+                                  <div className={cn("rounded-lg border bg-card p-3 shadow-xs", isLast ? "border-primary/45 bg-primary/2" : "")}>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="font-bold text-xs text-foreground">
+                                        Status: {h.status}
+                                      </div>
+                                      <span className="text-[10px] text-muted-foreground font-mono">{h.date}</span>
+                                    </div>
+                                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{h.note}</p>
+                                  </div>
                                 </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-                );
-              })()}
-            </div>
-          </TabsContent>
+                              );
+                            })}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  );
+                })()}
+              </div>
+            </TabsContent>
+          )}
 
           {/* Documents Tab Content */}
           <TabsContent value="documents" className="mt-4">
@@ -3726,8 +4738,8 @@ export function CustomerDetailPage() {
                     <FileText className="h-4.5 w-4.5 text-primary" />
                     Customer Administrative Documents
                   </h3>
-                  <Button 
-                    size="sm" 
+                  <Button
+                    size="sm"
                     onClick={() => setIsUploadDocOpen(true)}
                     className="cursor-pointer gap-1.5 text-xs font-bold bg-primary text-white"
                   >
@@ -3937,6 +4949,106 @@ export function CustomerDetailPage() {
                 )}
               </DialogContent>
             </Dialog>
+
+
+
+            {/* Edit / Update Spare Part Dialog */}
+            <Dialog open={isEditPartDialogOpen} onOpenChange={setIsEditPartDialogOpen}>
+              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                <DialogHeader>
+                  <DialogTitle className="text-base font-bold text-foreground">
+                    Update Spare Part — {editingPart?.partName}
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground">
+                    Update replacement schedule, status, or notes for {editingPart?.id}.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-3.5 py-2 text-xs">
+                  <div>
+                    <Label className="text-xs font-semibold mb-1 block">Part Name</Label>
+                    <Input
+                      value={editPartForm.partName}
+                      onChange={(e) => setEditPartForm({ ...editPartForm, partName: e.target.value })}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Quantity</Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={editPartForm.quantity}
+                        onChange={(e) => setEditPartForm({ ...editPartForm, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={editPartForm.unitPrice}
+                        onChange={(e) => setEditPartForm({ ...editPartForm, unitPrice: Math.max(0, Number(e.target.value) || 0) })}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Replacement Due Date</Label>
+                      <Input
+                        type="date"
+                        value={editPartForm.replacementDueDate}
+                        onChange={(e) => setEditPartForm({ ...editPartForm, replacementDueDate: e.target.value })}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Status</Label>
+                      <Select
+                        value={editPartForm.status}
+                        onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val })}
+                      >
+                        <SelectTrigger className="h-9 text-xs">
+                          <SelectValue placeholder="Status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Installed">Installed</SelectItem>
+                          <SelectItem value="Upcoming Due">Upcoming Due</SelectItem>
+                          <SelectItem value="Due for Replacement">Due for Replacement</SelectItem>
+                          <SelectItem value="Overdue">Overdue</SelectItem>
+                          <SelectItem value="Replacement Completed">Replacement Completed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs font-semibold mb-1 block">Maintenance / Technician Notes</Label>
+                    <Textarea
+                      value={editPartForm.notes}
+                      onChange={(e) => setEditPartForm({ ...editPartForm, notes: e.target.value })}
+                      placeholder="Add inspection notes or replacement observations..."
+                      rows={3}
+                      className="text-xs resize-none"
+                    />
+                  </div>
+                </div>
+
+                <DialogFooter className="gap-2 sm:gap-0">
+                  <Button variant="outline" size="sm" onClick={() => setIsEditPartDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={handleSavePartUpdate} className="bg-primary hover:bg-primary/90 text-white font-bold">
+                    Update Spare Part
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </TabsContent>
 
           <TabsContent value="ledger" className="mt-4">
@@ -3995,9 +5107,9 @@ export function CustomerDetailPage() {
                   </div>
 
                   {ledgerDuration !== "all" && (
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       className="h-8 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer px-2"
                       onClick={() => {
                         setLedgerDuration("all");
@@ -4014,16 +5126,16 @@ export function CustomerDetailPage() {
                 <div className="grid grid-cols-3 gap-4 p-4 rounded-lg bg-muted/20 border text-xs">
                   <div>
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Invoiced (Credits)</span>
-                    <span className="text-base font-bold text-foreground">₹{ledgerSummary.totalCredit.toLocaleString("en-IN")}</span>
+                    <span className="text-base font-bold text-foreground">₹{Number(ledgerSummary?.totalCredit || 0).toLocaleString("en-IN")}</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Cleared (Debits)</span>
-                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">₹{ledgerSummary.totalDebit.toLocaleString("en-IN")}</span>
+                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">₹{Number(ledgerSummary?.totalDebit || 0).toLocaleString("en-IN")}</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold">Current Balance Due</span>
-                    <span className={`text-base font-bold ${ledgerSummary.balance > 0 ? "text-destructive" : "text-emerald-600"}`}>
-                      ₹{ledgerSummary.balance.toLocaleString("en-IN")}
+                    <span className={`text-base font-bold ${(ledgerSummary?.balance || 0) > 0 ? "text-destructive" : "text-emerald-600"}`}>
+                      ₹{Number(ledgerSummary?.balance || 0).toLocaleString("en-IN")}
                     </span>
                   </div>
                 </div>
@@ -4048,13 +5160,13 @@ export function CustomerDetailPage() {
                           <td className="px-4 py-3 font-mono text-xs font-bold text-primary">{r.ref}</td>
                           <td className="px-4 py-3 text-xs text-foreground/80 truncate max-w-[240px]">{r.description}</td>
                           <td className="px-4 py-3 text-right font-bold text-emerald-600">
-                            {r.debit > 0 ? `₹${r.debit.toLocaleString("en-IN")}` : "—"}
+                            {r.debit > 0 ? `₹${Number(r.debit || 0).toLocaleString("en-IN")}` : "—"}
                           </td>
                           <td className="px-4 py-3 text-right font-bold text-rose-600">
-                            {r.credit > 0 ? `₹${r.credit.toLocaleString("en-IN")}` : "—"}
+                            {r.credit > 0 ? `₹${Number(r.credit || 0).toLocaleString("en-IN")}` : "—"}
                           </td>
                           <td className="px-4 py-3 text-right font-extrabold text-foreground">
-                            ₹{r.runningBalance.toLocaleString("en-IN")}
+                            ₹{Number(r.runningBalance || 0).toLocaleString("en-IN")}
                           </td>
                         </tr>
                       ))}
@@ -4281,7 +5393,7 @@ export function CustomerDetailPage() {
                         <Package className="h-12 w-12 text-muted-foreground/30" />
                       )}
                     </div>
-                    
+
                     {/* Image re-upload option */}
                     <div className="flex flex-col items-center w-full gap-2 mt-2">
                       <input
@@ -4318,7 +5430,7 @@ export function CustomerDetailPage() {
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
                       Product QR Code
                     </span>
-                    
+
                     <div className="bg-white p-3 rounded-lg border border-border/70 shadow-xs">
                       <svg
                         width="120"
@@ -4327,31 +5439,31 @@ export function CustomerDetailPage() {
                         className="text-black"
                       >
                         <rect width="100" height="100" fill="white" />
-                        
+
                         {/* Top Left Finder Pattern */}
                         <rect x="5" y="5" width="25" height="25" fill="currentColor" />
                         <rect x="10" y="10" width="15" height="15" fill="white" />
                         <rect x="13" y="13" width="9" height="9" fill="currentColor" />
-                        
+
                         {/* Top Right Finder Pattern */}
                         <rect x="70" y="5" width="25" height="25" fill="currentColor" />
                         <rect x="75" y="10" width="15" height="15" fill="white" />
                         <rect x="78" y="13" width="9" height="9" fill="currentColor" />
-                        
+
                         {/* Bottom Left Finder Pattern */}
                         <rect x="5" y="70" width="25" height="25" fill="currentColor" />
                         <rect x="10" y="75" width="15" height="15" fill="white" />
                         <rect x="13" y="78" width="9" height="9" fill="currentColor" />
-                        
+
                         {/* Small Alignment Pattern */}
                         <rect x="75" y="75" width="10" height="10" fill="currentColor" />
                         <rect x="78" y="78" width="4" height="4" fill="white" />
                         <rect x="79" y="79" width="2" height="2" fill="currentColor" />
-                        
+
                         {/* Mock QR timing lines and random pixels Timing */}
                         <line x1="30" y1="13" x2="70" y2="13" stroke="currentColor" strokeDasharray="3,3" strokeWidth="2" />
                         <line x1="13" y1="30" x2="13" y2="70" stroke="currentColor" strokeDasharray="3,3" strokeWidth="2" />
-                        
+
                         <rect x="35" y="25" width="5" height="5" fill="currentColor" />
                         <rect x="45" y="25" width="10" height="5" fill="currentColor" />
                         <rect x="60" y="25" width="5" height="5" fill="currentColor" />
@@ -4383,7 +5495,7 @@ export function CustomerDetailPage() {
           </div>
 
           <div className="p-6 pt-4 border-t border-border/50 shrink-0">
-            <DialogFooter className="mt-0">
+            <DialogFooter className="mt-0 flex items-center justify-between gap-2 sm:justify-between">
               <Button
                 variant="outline"
                 size="sm"
@@ -4391,10 +5503,36 @@ export function CustomerDetailPage() {
               >
                 Close
               </Button>
+              <Button
+                size="sm"
+                className="gap-1.5 text-xs font-semibold"
+                onClick={() => {
+                  setIsProductDetailsOpen(false);
+                  if (selectedProductDetails?.raw) {
+                    setSetupProduct(selectedProductDetails.raw);
+                  } else {
+                    setSetupProduct(selectedProductDetails as any);
+                  }
+                  setIsSetupModalOpen(true);
+                }}
+              >
+                <Settings className="h-3.5 w-3.5" />
+                Edit Setup & Registration
+              </Button>
             </DialogFooter>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Complete Product Setup & Registration Modal */}
+      <CompleteProductSetupModal
+        isOpen={isSetupModalOpen}
+        onOpenChange={setIsSetupModalOpen}
+        product={setupProduct}
+        onSuccess={() => {
+          loadCustomerProducts();
+        }}
+      />
 
       {/* Invoice Details Dialog */}
       <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
@@ -4478,7 +5616,7 @@ export function CustomerDetailPage() {
                       <div className="text-[10px] text-slate-500 mt-0.5">Coverage Reference Ref: {selectedInvoice?.id}</div>
                     </td>
                     <td className="p-2.5 text-right font-semibold">
-                      ₹{selectedInvoice?.amount?.toLocaleString("en-IN")}
+                      ₹{Number(selectedInvoice?.amount || 0).toLocaleString("en-IN")}
                     </td>
                   </tr>
                 </tbody>
@@ -4490,24 +5628,24 @@ export function CustomerDetailPage() {
               <div className="w-64 space-y-2 font-medium text-slate-600">
                 <div className="flex justify-between items-center">
                   <span>Subtotal:</span>
-                  <span>₹{selectedInvoice?.amount?.toLocaleString("en-IN")}</span>
+                  <span>₹{Number(selectedInvoice?.amount || 0).toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between items-center text-slate-400">
                   <span>GST (18% Included):</span>
-                  <span>₹{((selectedInvoice?.amount || 0) * 18 / 118).toFixed(2)}</span>
+                  <span>₹{((Number(selectedInvoice?.amount || 0)) * 18 / 118).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between items-center border-t pt-1.5 font-bold text-slate-900">
                   <span>Grand Total:</span>
-                  <span>₹{selectedInvoice?.amount?.toLocaleString("en-IN")}</span>
+                  <span>₹{Number(selectedInvoice?.amount || 0).toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between items-center text-emerald-600 font-bold">
                   <span>Amount Paid:</span>
-                  <span>₹{selectedInvoice?.paid?.toLocaleString("en-IN")}</span>
+                  <span>₹{Number(selectedInvoice?.paid || 0).toLocaleString("en-IN")}</span>
                 </div>
-                {(selectedInvoice?.amount - selectedInvoice?.paid) > 0 && (
+                {(Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0)) > 0 && (
                   <div className="flex justify-between items-center text-destructive font-bold border-t border-red-100 bg-red-50 p-1.5 rounded">
                     <span>Balance Due:</span>
-                    <span>₹{(selectedInvoice?.amount - selectedInvoice?.paid)?.toLocaleString("en-IN")}</span>
+                    <span>₹{Number(Math.max(0, Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0))).toLocaleString("en-IN")}</span>
                   </div>
                 )}
               </div>
@@ -4611,13 +5749,12 @@ export function CustomerDetailPage() {
                 {/* Days pill */}
                 <div className="bg-primary/5 border border-primary/10 rounded-lg p-3 flex justify-between items-center">
                   <span className="font-bold text-slate-700">Days Remaining</span>
-                  <span className={`font-black text-sm ${
-                    viewWarranty.days <= 0
+                  <span className={`font-black text-sm ${viewWarranty.days <= 0
                       ? "text-destructive"
                       : viewWarranty.days <= 30
                         ? "text-amber-600"
                         : "text-primary"
-                  }`}>
+                    }`}>
                     {viewWarranty.days > 0
                       ? `${viewWarranty.days} days`
                       : `${Math.abs(viewWarranty.days)} days ago (Expired)`
@@ -4631,7 +5768,7 @@ export function CustomerDetailPage() {
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-green-800 flex items-center gap-1.5 text-[11px]">
                         <svg className="h-4 w-4 fill-green-600 shrink-0" viewBox="0 0 24 24">
-                          <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.262 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.457L0 24zm6.59-4.846c1.6.95 3.498 1.453 5.418 1.454 5.761 0 10.449-4.686 10.453-10.448.002-2.792-1.08-5.415-3.048-7.387C17.495 1.792 14.887.712 12.1.712 6.342.712 1.655 5.399 1.65 11.162c-.001 1.951.509 3.858 1.478 5.484L2.14 20.88l4.507-1.726zM17.486 14.4c-.299-.149-1.768-.872-2.04-.971-.272-.099-.471-.148-.67.15-.199.297-.768.97-.942 1.168-.173.199-.347.223-.646.074-.3-.149-1.264-.465-2.41-1.487-.892-.795-1.493-1.777-1.668-2.075-.173-.299-.018-.461.13-.61.135-.133.3-.347.449-.52.149-.173.199-.297.298-.495.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.569-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.768-.722 2.016-1.42.248-.699.248-1.299.173-1.42-.075-.122-.272-.196-.57-.345z"/>
+                          <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.262 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.457L0 24zm6.59-4.846c1.6.95 3.498 1.453 5.418 1.454 5.761 0 10.449-4.686 10.453-10.448.002-2.792-1.08-5.415-3.048-7.387C17.495 1.792 14.887.712 12.1.712 6.342.712 1.655 5.399 1.65 11.162c-.001 1.951.509 3.858 1.478 5.484L2.14 20.88l4.507-1.726zM17.486 14.4c-.299-.149-1.768-.872-2.04-.971-.272-.099-.471-.148-.67.15-.199.297-.768.97-.942 1.168-.173.199-.347.223-.646.074-.3-.149-1.264-.465-2.41-1.487-.892-.795-1.493-1.777-1.668-2.075-.173-.299-.018-.461.13-.61.135-.133.3-.347.449-.52.149-.173.199-.297.298-.495.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.569-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.768-.722 2.016-1.42.248-.699.248-1.299.173-1.42-.075-.122-.272-.196-.57-.345z" />
                         </svg>
                         WhatsApp Reminder
                       </span>
@@ -4645,7 +5782,7 @@ export function CustomerDetailPage() {
                       className="w-full h-8 border-green-300 bg-white text-green-800 hover:bg-green-50 font-bold text-xs gap-1.5 cursor-pointer"
                     >
                       <svg className="h-3.5 w-3.5 fill-green-600" viewBox="0 0 24 24">
-                        <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.262 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.457L0 24zm6.59-4.846c1.6.95 3.498 1.453 5.418 1.454 5.761 0 10.449-4.686 10.453-10.448.002-2.792-1.08-5.415-3.048-7.387C17.495 1.792 14.887.712 12.1.712 6.342.712 1.655 5.399 1.65 11.162c-.001 1.951.509 3.858 1.478 5.484L2.14 20.88l4.507-1.726zM17.486 14.4c-.299-.149-1.768-.872-2.04-.971-.272-.099-.471-.148-.67.15-.199.297-.768.97-.942 1.168-.173.199-.347.223-.646.074-.3-.149-1.264-.465-2.41-1.487-.892-.795-1.493-1.777-1.668-2.075-.173-.299-.018-.461.13-.61.135-.133.3-.347.449-.52.149-.173.199-.297.298-.495.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.569-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.768-.722 2.016-1.42.248-.699.248-1.299.173-1.42-.075-.122-.272-.196-.57-.345z"/>
+                        <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.262 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.457L0 24zm6.59-4.846c1.6.95 3.498 1.453 5.418 1.454 5.761 0 10.449-4.686 10.453-10.448.002-2.792-1.08-5.415-3.048-7.387C17.495 1.792 14.887.712 12.1.712 6.342.712 1.655 5.399 1.65 11.162c-.001 1.951.509 3.858 1.478 5.484L2.14 20.88l4.507-1.726zM17.486 14.4c-.299-.149-1.768-.872-2.04-.971-.272-.099-.471-.148-.67.15-.199.297-.768.97-.942 1.168-.173.199-.347.223-.646.074-.3-.149-1.264-.465-2.41-1.487-.892-.795-1.493-1.777-1.668-2.075-.173-.299-.018-.461.13-.61.135-.133.3-.347.449-.52.149-.173.199-.297.298-.495.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.569-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.768-.722 2.016-1.42.248-.699.248-1.299.173-1.42-.075-.122-.272-.196-.57-.345z" />
                       </svg>
                       Send Reminder on WhatsApp
                     </Button>

@@ -23,6 +23,8 @@ import {
   Save,
   FileText,
   Building2,
+  Building,
+  Check,
   ClipboardList,
   MessageSquare,
   CreditCard,
@@ -48,6 +50,10 @@ import {
 import { DiscountInput } from "@/components/shared";
 import { mastersService } from "@/features/masters/services/masters.service";
 import { customerService } from "@/features/customers/services/customer.service";
+import { customerProductService } from "@/features/customers/services/customer-product.service";
+import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import type { InvoiceCategory } from "@/types/invoice.types";
 import { salesService } from "@/features/sales/services/sales.service";
 import type { MasterRecord, MasterListResult, MasterOptionItem, ItemSearchResultItem } from "@/types/masters.types";
 import type { CustomerOptionItem } from "@/types/customer.types";
@@ -129,6 +135,7 @@ export interface LineItem {
   sparePartId?: string;
   serviceTypeId?: string;
   itemType?: "product" | "spare_part" | "service" | string;
+  category?: string;
   name: string;
   sku: string;
   hsn: string;
@@ -456,6 +463,15 @@ export function NewBillingPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [orderDate, setOrderDate] = useState(today);
 
+  // Phase 3 Flow Orchestration: B2C vs B2B & Cart Item Discrimination
+  const [customerSegment, setCustomerSegment] = useState<"B2C" | "B2B">("B2C");
+  const [tradeName, setTradeName] = useState("");
+  const [contactPerson, setContactPerson] = useState("");
+  const [customerGstin, setCustomerGstin] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerCity, setCustomerCity] = useState("");
+  const [createCustomerProfileForSpares, setCreateCustomerProfileForSpares] = useState(false);
+
   // Debounced customer search state
   const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
   const [customerSuggestions, setCustomerSuggestions] = useState<CustomerOptionItem[]>([]);
@@ -575,7 +591,7 @@ export function NewBillingPage() {
   };
 
   // Select an existing customer: auto-populates name and mobile, stores customerId internally
-  const selectExistingCustomer = (c: CustomerOptionItem) => {
+  const selectExistingCustomer = async (c: CustomerOptionItem) => {
     setCustomerId(c.id);
     setCustomerName(c.name || "");
     if (c.phone) {
@@ -583,6 +599,24 @@ export function NewBillingPage() {
     }
     setShowSuggestions(false);
     setCustomerSuggestions([]);
+
+    try {
+      const full = await customerService.resolveCustomer(c.id);
+      if (full) {
+        if (full.customerSegment === "B2B" || full.customerSegment === "B2C") {
+          setCustomerSegment(full.customerSegment);
+        } else if (full.gstin || full.tradeName) {
+          setCustomerSegment("B2B");
+        }
+        if (full.tradeName) setTradeName(full.tradeName);
+        if (full.contactPerson) setContactPerson(full.contactPerson);
+        if (full.gstin) setCustomerGstin(full.gstin);
+        if (full.email) setCustomerEmail(full.email);
+        if (full.city) setCustomerCity(full.city);
+      }
+    } catch {
+      // ignore
+    }
   };
 
   // Fetch Master Taxes, Products, Payment Modes and Customers from Live Backend APIs
@@ -726,6 +760,14 @@ export function NewBillingPage() {
   /* ── Section 2: Line Items ── */
   const [items, setItems] = useState<LineItem[]>([createEmptyLineItem()]);
   const [gstOption, setGstOption] = useState<"Included" | "Excluded">("Included");
+
+  // Discriminator: Detect whether any physical product is present in the line items
+  const hasProducts = useMemo(() => {
+    return items.some((i) => {
+      const type = resolveItemType(i);
+      return type === "product" && Boolean(i.productId || i.name.trim());
+    });
+  }, [items]);
 
   const handleToggleGstOption = (newOption: "Included" | "Excluded") => {
     setGstOption(newOption);
@@ -1189,11 +1231,67 @@ export function NewBillingPage() {
   ) => {
     try {
       setSubmittingAction(status === "Completed" ? "complete" : "draft");
-      const isGuest = !customerId || customerId === "__walkin__";
+
+      let finalCustomerId: string | null = (customerId && customerId !== "__walkin__") ? customerId : null;
+      let finalCustomerName = customerName.trim();
+      let finalCustomerPhone = customerPhone.trim();
+
+      // Phase 3 Orchestration: Auto-create Customer Profile if New & Applicable
+      const shouldCreateProfile =
+        !finalCustomerId && (
+          customerSegment === "B2B" ||
+          (customerSegment === "B2C" && (hasProducts || createCustomerProfileForSpares))
+        );
+
+      if (shouldCreateProfile) {
+        if (customerSegment === "B2B") {
+          const b2bTrade = tradeName.trim() || finalCustomerName;
+          if (!b2bTrade) {
+            toast.error("Please enter Business / Trade Name for B2B billing.");
+            setSubmittingAction(null);
+            return;
+          }
+          finalCustomerName = b2bTrade;
+        }
+
+        if (!finalCustomerPhone) {
+          toast.error("Please enter customer mobile number to create profile.");
+          setSubmittingAction(null);
+          return;
+        }
+
+        try {
+          const newCust = await customerService.createCustomer({
+            name: finalCustomerName || (customerSegment === "B2B" ? "Business Customer" : "Customer"),
+            phone: finalCustomerPhone,
+            customerSegment: customerSegment,
+            tradeName: customerSegment === "B2B" ? (tradeName.trim() || finalCustomerName) : null,
+            contactPerson: customerSegment === "B2B" ? (contactPerson.trim() || finalCustomerName) : finalCustomerName,
+            gstin: customerGstin.trim() || null,
+            email: customerEmail.trim() || null,
+            city: customerCity.trim() || null,
+          });
+
+          if (newCust && newCust.id) {
+            finalCustomerId = newCust.id;
+            setCustomerId(newCust.id);
+            toast.success(
+              customerSegment === "B2B"
+                ? `B2B Profile "${finalCustomerName}" automatically created!`
+                : `Customer Profile "${finalCustomerName}" automatically created!`
+            );
+          }
+        } catch (custCreateErr: unknown) {
+          const cMsg = custCreateErr instanceof Error ? custCreateErr.message : String(custCreateErr);
+          console.warn("[Billing] Auto-create customer profile fallback:", cMsg);
+        }
+      }
+
+      const isGuest = !finalCustomerId;
       const customerObj = {
-        id: isGuest ? null : customerId,
-        name: customerName.trim() || "Customer",
-        phone: customerPhone.trim() || undefined,
+        id: isGuest ? null : finalCustomerId,
+        name: finalCustomerName || (isGuest ? "Guest Customer" : "Customer"),
+        phone: finalCustomerPhone || undefined,
       };
 
       const isUuid = (val: string | null | undefined): boolean =>
@@ -1284,6 +1382,171 @@ export function NewBillingPage() {
         payments: mappedPayments.length > 0 ? mappedPayments : undefined,
       };
 
+      const recordCustomerPurchasesAndInvoice = async (
+        orderIdentifier: string,
+        salesOrderId: string | null,
+        custTargetId: string,
+        dueInfo?: { dueDate?: string; dueNotes?: string }
+      ) => {
+        const hasProd = items.some((i) => resolveItemType(i) === "product" && Boolean(i.productId || i.name.trim()));
+        const hasSpare = items.some((i) => resolveItemType(i) === "spare_part" && Boolean(i.sparePartId || i.productId || i.name.trim()));
+
+        let invCategory: InvoiceCategory = "General";
+        if (hasProd && hasSpare) {
+          invCategory = "Combined Sale";
+        } else if (hasProd) {
+          invCategory = "Product Sale";
+        } else if (hasSpare) {
+          invCategory = "Spare Part Sale";
+        } else if (items.some((i) => resolveItemType(i) === "service")) {
+          invCategory = "Service Booking";
+        }
+
+        // For B2C: Auto-link sold products and spare parts to individual Customer Profile upon Completed invoice
+        // For B2B: Invoice-only tracking. Strictly skip individual product/spare part asset creation.
+        const isB2BSale = customerSegment === "B2B";
+
+        if (!isB2BSale && status === "Completed") {
+          // 1. Auto-link sold products to Customer Profile (B2C)
+          // When salesOrderId is present, backend applyCompletion automatically generated the Pending Setup units atomically.
+          // Only if salesOrderId was not generated (e.g. offline fallback) do we create client-side records.
+          if (!salesOrderId || !isUuid(salesOrderId)) {
+            const productItems = items.filter(
+              (i) => resolveItemType(i) === "product" && Boolean(i.productId || i.name.trim())
+            );
+            if (productItems.length > 0) {
+              try {
+                const rows: Parameters<typeof customerProductService.create>[0][] = [];
+                productItems.forEach((prod) => {
+                  const qty = Math.max(1, prod.qty || 1);
+                  for (let u = 1; u <= qty; u++) {
+                    rows.push({
+                      customerId: custTargetId,
+                      productType: "catalog",
+                      productId: isUuid(prod.productId) ? prod.productId : null,
+                      productName: prod.name.trim() || "Purchased Equipment",
+                      sku: prod.sku || undefined,
+                      unitIndex: u,
+                      quantity: 1,
+                      price: prod.offerPrice || prod.cost || prod.mrp || 0,
+                      invoiceNumber: orderIdentifier,
+                      salesOrderId: null,
+                      purchaseDate: formatDateISO(new Date()),
+                      status: "Pending Setup",
+                      installationRequired: true,
+                      installationStatus: "Pending",
+                      registrationStatus: "Pending",
+                      warrantyTimeline: "1 Year",
+                      warrantyStartDate: formatDateISO(new Date()),
+                    });
+                  }
+                });
+                await Promise.all(rows.map((r) => customerProductService.create(r)));
+                toast.success(`Registered ${rows.length} purchased equipment asset(s) to customer profile!`);
+              } catch (linkErr: unknown) {
+                const lMsg = linkErr instanceof Error ? linkErr.message : String(linkErr);
+                console.warn("[Billing] Could not link equipment to customer profile:", lMsg);
+              }
+            }
+          }
+
+          // 2. Auto-link sold spare parts to Customer Profile (B2C)
+          const spareItems = items.filter(
+            (i) => resolveItemType(i) === "spare_part" && Boolean(i.sparePartId || i.productId || i.name.trim())
+          );
+          if (spareItems.length > 0) {
+            try {
+              const repDueDate = new Date();
+              repDueDate.setMonth(repDueDate.getMonth() + 6);
+              const repDueStr = formatDateISO(repDueDate);
+
+              await Promise.all(
+                spareItems.map((part) => {
+                  const cleanPartCode =
+                    part.sku && !isUuid(part.sku)
+                      ? part.sku
+                      : (part as any).code && !isUuid((part as any).code)
+                        ? (part as any).code
+                        : undefined;
+
+                  return customerSparePartService.create({
+                    customerId: custTargetId,
+                    sparePartId: isUuid(part.sparePartId) ? part.sparePartId : (isUuid(part.productId) ? part.productId : null),
+                    salesOrderId: salesOrderId && isUuid(salesOrderId) ? salesOrderId : null,
+                    invoiceNumber: orderIdentifier,
+                    partName: part.name.trim() || "Spare Part",
+                    partCode: cleanPartCode,
+                    sku: cleanPartCode,
+                    partCategory: part.category || "Filters",
+                    quantity: Math.max(1, part.qty || 1),
+                    unitPrice: part.offerPrice || part.cost || part.mrp || 0,
+                    salePrice: part.offerPrice || part.cost || part.mrp || 0,
+                    totalPrice: part.total || ((part.offerPrice || part.cost || part.mrp || 0) * (part.qty || 1)),
+                    saleDate: formatDateISO(new Date()),
+                    replacementDueDate: repDueStr,
+                    status: "Installed",
+                    notes: `Purchased via Invoice ${orderIdentifier}`,
+                  });
+                })
+              );
+              toast.success(`Registered ${spareItems.length} purchased spare part(s) to customer profile!`);
+            } catch (spareErr: unknown) {
+              const sMsg = spareErr instanceof Error ? spareErr.message : String(spareErr);
+              console.warn("[Billing] Could not link spare parts to customer profile:", sMsg);
+            }
+          }
+        } else {
+          console.info(`[Billing] B2B bulk invoice ${orderIdentifier} for ${finalCustomerName}. Invoice-only tracking: central stock and financial ledgers updated, individual asset rows omitted.`);
+        }
+
+        // 3. Centralized Unified Invoice & Due Payment
+        try {
+          const selectedModeName = mappedPayments[0]?.paymentModeId
+            ? (paymentModes.find((m) => m.id === mappedPayments[0].paymentModeId)?.name || "Cash")
+            : "Cash";
+
+          await unifiedInvoiceService.createInvoice({
+            invoiceNumber: orderIdentifier,
+            customerId: custTargetId,
+            customerName: finalCustomerName,
+            customerPhone: finalCustomerPhone || null,
+            customerEmail: customerEmail.trim() || null,
+            customerAddress: customerCity.trim() || null,
+            invoiceCategory: invCategory,
+            sourceType: "sales_order",
+            sourceId: salesOrderId && isUuid(salesOrderId) ? salesOrderId : null,
+            dueDate: dueInfo?.dueDate || null,
+            subtotal: taxableAmt,
+            taxAmount: gstAmt,
+            discountAmount: discountAmt,
+            grandTotal: grandTotal,
+            amountPaid: totalPaid,
+            paymentMode: selectedModeName,
+            notes: (notes + (dueInfo?.dueNotes ? `\n[Due: ₹${duePayment.toLocaleString("en-IN")} on ${dueInfo.dueDate || "—"} - ${dueInfo.dueNotes}]` : "")).trim() || null,
+          });
+
+          // Also populate local invoice mirror for Customer Profile Instant UI
+          const localInv = {
+            id: orderIdentifier,
+            customer: finalCustomerName,
+            date: formatDateISO(new Date()),
+            dueDate: dueInfo?.dueDate || formatDateISO(new Date(Date.now() + 15 * 86400000)),
+            amount: grandTotal,
+            paid: totalPaid,
+            balanceDue: Math.max(0, grandTotal - totalPaid),
+            status: totalPaid >= grandTotal ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Pending",
+            category: invCategory,
+            paymentMode: selectedModeName,
+            itemsCount: mappedItems.length,
+          };
+          const key = `invoices_${custTargetId}`;
+          const curr = JSON.parse(localStorage.getItem(key) || "[]");
+          localStorage.setItem(key, JSON.stringify([localInv, ...curr.filter((x: any) => x.id !== orderIdentifier)]));
+        } catch (invErr: unknown) {
+          console.warn("[Billing] Unified invoice sync error:", invErr);
+        }
+      };
+
       if (isEditMode && editId) {
         // 1. Update order contents with PUT /api/sales-orders/:id (with status: "Completed" or "Draft")
         const updated = await salesService.updateOrder(editId, payload);
@@ -1325,6 +1588,9 @@ export function NewBillingPage() {
               throw new Error(`Invoice updated, but completing it failed: ${compMsg}`);
             }
           }
+          if (finalCustomerId) {
+            await recordCustomerPurchasesAndInvoice(invoiceIdentifier, editId, finalCustomerId, dueDetails);
+          }
           toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {
             description: "Status is now Completed and inventory stock has been deducted.",
           });
@@ -1336,6 +1602,12 @@ export function NewBillingPage() {
       } else {
         const created = await salesService.createOrder(payload);
         const invoiceIdentifier = created.code || created.id;
+
+        // Auto-link sold products, spare parts, and unified invoice to Customer Profile
+        if (status === "Completed" && finalCustomerId) {
+          await recordCustomerPurchasesAndInvoice(invoiceIdentifier, created.id, finalCustomerId, dueDetails);
+        }
+
         if (status === "Draft") {
           toast.success(`Draft Invoice "${invoiceIdentifier}" saved successfully!`);
         } else {
@@ -1354,8 +1626,10 @@ export function NewBillingPage() {
   };
 
   const handleSaveAsDraft = () => {
-    if (!customerName.trim() && !customerPhone.trim()) {
-      toast.error("Please enter a customer mobile number or name.");
+    const isB2B = customerSegment === "B2B";
+    const primaryName = isB2B ? (tradeName.trim() || customerName.trim()) : customerName.trim();
+    if (!primaryName && !customerPhone.trim()) {
+      toast.error(isB2B ? "Please enter business trade name or mobile number." : "Please enter a customer mobile number or name.");
       mobileInputRef.current?.focus();
       return;
     }
@@ -1363,14 +1637,23 @@ export function NewBillingPage() {
   };
 
   const handleGenerateInvoice = () => {
+    const isB2B = customerSegment === "B2B";
+    if (isB2B) {
+      if (!tradeName.trim() && !customerName.trim()) {
+        toast.error("Please enter Business / Trade Name for B2B billing.");
+        return;
+      }
+    } else {
+      if (!customerName.trim() && (hasProducts || createCustomerProfileForSpares)) {
+        toast.error("Please enter customer name to create customer profile.");
+        customerNameInputRef.current?.focus();
+        return;
+      }
+    }
+
     if (!customerPhone.trim()) {
       toast.error("Please enter customer mobile number.");
       mobileInputRef.current?.focus();
-      return;
-    }
-    if (!customerName.trim()) {
-      toast.error("Please enter customer name.");
-      customerNameInputRef.current?.focus();
       return;
     }
     const hasItems = items.some((i) => Boolean(i.name.trim() || i.productId || i.sparePartId || i.serviceTypeId));
@@ -1425,126 +1708,362 @@ export function NewBillingPage() {
 
         {/* SECTION 1: Customer Details */}
         <SectionCard icon={Building2} title="1. Customer & Invoice Logistics" accentClass="bg-primary/5 text-primary">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-
-            {/* 1. Customer Mobile Number */}
-            <div ref={suggestionsContainerRef} className="relative space-y-1.5">
-              <div className="flex items-center justify-between min-h-[20px]">
-                <label className="text-xs font-semibold text-foreground/70">
-                  Customer Mobile Number <span className="text-destructive">*</span>
-                </label>
-                {Boolean(customerId) ? (
-                  <Badge
-                    variant="outline"
-                    className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+          <div className="space-y-4">
+            {/* Top Segmented Control: Customer Type (B2C vs B2B) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/60">
+              <div className="flex items-center gap-2.5">
+                <span className="text-xs font-bold text-foreground">Customer Segment:</span>
+                <div className="inline-flex rounded-lg border border-input p-0.5 bg-muted/60 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerSegment("B2C");
+                      if (customerSegment === "B2B") {
+                        setCustomerId("");
+                        setCustomerName("");
+                        setCustomerPhone("");
+                      }
+                    }}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded transition-all cursor-pointer",
+                      customerSegment === "B2C"
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
                   >
-                    Existing Customer
-                  </Badge>
-                ) : customerPhone.trim().length >= 7 && !isSearchingCustomer && customerSuggestions.length === 0 ? (
-                  <Badge
-                    variant="outline"
-                    className="bg-blue-50 text-blue-700 border-blue-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+                    <User className="h-3.5 w-3.5" />
+                    B2C (Retail Customer)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerSegment("B2B");
+                      if (customerSegment === "B2C") {
+                        setCustomerId("");
+                        setCustomerName("");
+                        setCustomerPhone("");
+                      }
+                    }}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded transition-all cursor-pointer",
+                      customerSegment === "B2B"
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
                   >
-                    New Customer
-                  </Badge>
-                ) : null}
+                    <Building className="h-3.5 w-3.5" />
+                    B2B (Corporate / Business)
+                  </button>
+                </div>
               </div>
-              <div className="relative">
-                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  ref={mobileInputRef}
-                  type="tel"
-                  placeholder="Enter mobile number..."
-                  value={customerPhone}
-                  onChange={(e) => handlePhoneChange(e.target.value)}
-                  onFocus={() => {
-                    if (customerSuggestions.length > 0) {
-                      setShowSuggestions(true);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      setShowSuggestions(false);
-                    } else if (e.key === "Enter" && customerSuggestions.length > 0) {
-                      e.preventDefault();
-                      selectExistingCustomer(customerSuggestions[0]);
-                    }
-                  }}
-                  className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
-                />
-                {isSearchingCustomer && (
-                  <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+
+              {/* Segment guidance indicator */}
+              <div className="text-[11px] text-muted-foreground">
+                {customerSegment === "B2C" ? (
+                  hasProducts ? (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                      <Check className="h-3.5 w-3.5" /> Products detected • Customer profile will be auto-created & equipment linked
+                    </span>
+                  ) : (
+                    <span>Spare parts / Services sale • Optional customer profile</span>
+                  )
+                ) : (
+                  <span className="text-primary font-semibold flex items-center gap-1">
+                    <Building className="h-3.5 w-3.5" /> GST B2B Invoice • Business Profile Auto-Sync
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Input Grid: B2C Mode */}
+            {customerSegment === "B2C" ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                {/* 1. Customer Mobile Number */}
+                <div ref={suggestionsContainerRef} className="relative space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Customer Mobile Number <span className="text-destructive">*</span>
+                    </label>
+                    {Boolean(customerId) ? (
+                      <Badge
+                        variant="outline"
+                        className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+                      >
+                        Existing Customer
+                      </Badge>
+                    ) : customerPhone.trim().length >= 7 && !isSearchingCustomer && customerSuggestions.length === 0 ? (
+                      <Badge
+                        variant="outline"
+                        className="bg-blue-50 text-blue-700 border-blue-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+                      >
+                        New Customer
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      ref={mobileInputRef}
+                      type="tel"
+                      placeholder="Enter mobile number..."
+                      value={customerPhone}
+                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onFocus={() => {
+                        if (customerSuggestions.length > 0) {
+                          setShowSuggestions(true);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setShowSuggestions(false);
+                        } else if (e.key === "Enter" && customerSuggestions.length > 0) {
+                          e.preventDefault();
+                          selectExistingCustomer(customerSuggestions[0]);
+                        }
+                      }}
+                      className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
+                    />
+                    {isSearchingCustomer && (
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Suggestions Dropdown for Existing Customers */}
+                  {showSuggestions && customerSuggestions.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+                      <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">
+                        Matching Customers ({customerSuggestions.length})
+                      </div>
+                      {customerSuggestions.map((c) => (
+                        <div
+                          key={c.id}
+                          onClick={() => selectExistingCustomer(c)}
+                          className="flex items-center justify-between px-3 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-b-0 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0">
+                              {(c.name || "C").charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
+                              <p className="text-[11px] text-muted-foreground font-mono">
+                                {c.phone || "No phone"}
+                              </p>
+                            </div>
+                          </div>
+                          {c.city && (
+                            <span className="text-[10px] text-muted-foreground ml-2 shrink-0">{c.city}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Customer Name */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Customer Name <span className="text-destructive">*</span>
+                    </label>
+                  </div>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      ref={customerNameInputRef}
+                      placeholder="Enter customer name..."
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      className="pl-9 h-10 text-xs font-medium bg-background"
+                    />
+                  </div>
+                </div>
+
+                {/* 3. Invoice Date */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Invoice Date <span className="text-destructive">*</span>
+                    </label>
+                  </div>
+                  <Input
+                    type="date"
+                    value={orderDate}
+                    onChange={(e) => setOrderDate(e.target.value)}
+                    className="h-10 text-xs font-medium bg-background"
+                  />
+                </div>
+
+                {/* Checkbox when Spare Parts only (Flow Diagram Branch) */}
+                {!hasProducts && (
+                  <div className="col-span-full pt-1">
+                    <div className="flex items-center gap-2.5 p-3 rounded-lg border border-border/80 bg-muted/20">
+                      <input
+                        type="checkbox"
+                        id="createCustProfileSpares"
+                        checked={createCustomerProfileForSpares}
+                        onChange={(e) => setCreateCustomerProfileForSpares(e.target.checked)}
+                        className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                      />
+                      <label htmlFor="createCustProfileSpares" className="text-xs font-medium text-foreground cursor-pointer select-none">
+                        Create Customer Profile for this spare parts / services sale?
+                        <span className="text-muted-foreground ml-1.5 block sm:inline">
+                          (If unchecked, this will be saved as a quick Guest Invoice without creating a profile)
+                        </span>
+                      </label>
+                    </div>
                   </div>
                 )}
               </div>
-
-              {/* Suggestions Dropdown for Existing Customers */}
-              {showSuggestions && customerSuggestions.length > 0 && (
-                <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
-                  <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">
-                    Matching Customers ({customerSuggestions.length})
+            ) : (
+              /* Input Grid: B2B Mode */
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-start">
+                {/* Business / Trade Name */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Company / Trade Name <span className="text-destructive">*</span>
+                    </label>
+                    {Boolean(customerId) ? (
+                      <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
+                        Existing B2B
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
+                        Auto-Create B2B
+                      </Badge>
+                    )}
                   </div>
-                  {customerSuggestions.map((c) => (
-                    <div
-                      key={c.id}
-                      onClick={() => selectExistingCustomer(c)}
-                      className="flex items-center justify-between px-3 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-b-0 transition-colors"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0">
-                          {(c.name || "C").charAt(0).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
-                          <p className="text-[11px] text-muted-foreground font-mono">
-                            {c.phone || "No phone"}
-                          </p>
-                        </div>
-                      </div>
-                      {c.city && (
-                        <span className="text-[10px] text-muted-foreground ml-2 shrink-0">{c.city}</span>
-                      )}
-                    </div>
-                  ))}
+                  <div className="relative">
+                    <Building className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="e.g. Apex Industrial Solutions Pvt Ltd"
+                      value={tradeName}
+                      onChange={(e) => {
+                        setTradeName(e.target.value);
+                        setCustomerName(e.target.value);
+                      }}
+                      className="pl-9 h-10 text-xs font-medium bg-background"
+                    />
+                  </div>
                 </div>
-              )}
-            </div>
 
-            {/* 2. Customer Name */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between min-h-[20px]">
-                <label className="text-xs font-semibold text-foreground/70">
-                  Customer Name <span className="text-destructive">*</span>
-                </label>
-              </div>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  ref={customerNameInputRef}
-                  placeholder="Enter customer name..."
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="pl-9 h-10 text-xs font-medium bg-background"
-                />
-              </div>
-            </div>
+                {/* GSTIN */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Business GSTIN
+                    </label>
+                  </div>
+                  <Input
+                    placeholder="e.g. 29ABCDE1234F1Z5"
+                    value={customerGstin}
+                    onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())}
+                    className="h-10 text-xs font-medium bg-background font-mono uppercase"
+                  />
+                </div>
 
-            {/* 3. Invoice Date */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between min-h-[20px]">
-                <label className="text-xs font-semibold text-foreground/70">
-                  Invoice Date <span className="text-destructive">*</span>
-                </label>
-              </div>
-              <Input
-                type="date"
-                value={orderDate}
-                onChange={(e) => setOrderDate(e.target.value)}
-                className="h-10 text-xs font-medium bg-background"
-              />
-            </div>
+                {/* Contact Person */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Contact Person
+                    </label>
+                  </div>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="e.g. Ramesh Chandra (Manager)"
+                      value={contactPerson}
+                      onChange={(e) => setContactPerson(e.target.value)}
+                      className="pl-9 h-10 text-xs font-medium bg-background"
+                    />
+                  </div>
+                </div>
 
+                {/* Mobile / Phone */}
+                <div ref={suggestionsContainerRef} className="relative space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Business Mobile / Phone <span className="text-destructive">*</span>
+                    </label>
+                  </div>
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      ref={mobileInputRef}
+                      type="tel"
+                      placeholder="Enter phone number..."
+                      value={customerPhone}
+                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
+                    />
+                  </div>
+                  {/* Suggestions for B2B */}
+                  {showSuggestions && customerSuggestions.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+                      <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">
+                        Matching B2B Customers ({customerSuggestions.length})
+                      </div>
+                      {customerSuggestions.map((c) => (
+                        <div
+                          key={c.id}
+                          onClick={() => {
+                            selectExistingCustomer(c);
+                            if (c.name) setTradeName(c.name);
+                          }}
+                          className="flex items-center justify-between px-3 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-b-0 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0">
+                              {(c.name || "B").charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
+                              <p className="text-[11px] text-muted-foreground font-mono">{c.phone || "No phone"}</p>
+                            </div>
+                          </div>
+                          {c.city && <span className="text-[10px] text-muted-foreground ml-2 shrink-0">{c.city}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Email */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Business Email
+                    </label>
+                  </div>
+                  <Input
+                    type="email"
+                    placeholder="accounts@company.com"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    className="h-10 text-xs font-medium bg-background"
+                  />
+                </div>
+
+                {/* Invoice Date */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Invoice Date <span className="text-destructive">*</span>
+                    </label>
+                  </div>
+                  <Input
+                    type="date"
+                    value={orderDate}
+                    onChange={(e) => setOrderDate(e.target.value)}
+                    className="h-10 text-xs font-medium bg-background"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </SectionCard>
 

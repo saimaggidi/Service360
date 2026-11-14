@@ -17,7 +17,11 @@ import {
   Clock,
   Users,
   X,
+  Receipt,
+  CreditCard,
 } from "lucide-react";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import type { InvoiceCategory } from "@/types/invoice.types";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import {
   Select,
@@ -144,6 +148,18 @@ export function NewCustomerServicePage() {
   );
   const [serviceCategory, setServiceCategory] = useState("Repair");
   const [serviceType, setServiceType] = useState<"Warranty" | "Out-of-Warranty" | "AMC">("Warranty");
+  const [serviceFee, setServiceFee] = useState<number>(0);
+  const [paymentStatus, setPaymentStatus] = useState<"Unpaid" | "Paid">("Unpaid");
+  const [paymentMode, setPaymentMode] = useState("Cash");
+
+  const handleServiceTypeChange = (val: "Warranty" | "Out-of-Warranty" | "AMC") => {
+    setServiceType(val);
+    if (val === "Out-of-Warranty") {
+      setServiceFee(650);
+    } else {
+      setServiceFee(0);
+    }
+  };
   const [serviceLocation, setServiceLocation] = useState(
     customer.address || "124, Rose Garden Apartments, Sector 45"
   );
@@ -226,6 +242,51 @@ export function NewCustomerServicePage() {
     localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
 
     toast.success(`Service request ${newServiceId} created successfully!`);
+
+    // Unified Invoicing & Due Payment Automation
+    if (serviceFee > 0 && customer.id && customer.id !== "unknown") {
+      const isPaid = paymentStatus === "Paid";
+      const invCat: InvoiceCategory =
+        serviceType === "Warranty" ? "Warranty Service" : "Service Booking";
+      const invNumber = `INV-SRV-${Math.floor(10000 + Math.random() * 90000)}`;
+
+      void unifiedInvoiceService.createInvoice({
+        invoiceNumber: invNumber,
+        customerId: customer.id,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        invoiceCategory: invCat,
+        sourceType: "service_booking",
+        sourceId: newServiceId,
+        grandTotal: serviceFee,
+        amountPaid: isPaid ? serviceFee : 0,
+        dueDate: scheduledDate,
+        notes: `Service Fee for ${serviceCategory} (${serviceType}) - Request ${newServiceId}`,
+        paymentMode: isPaid ? paymentMode : "Cash",
+      });
+
+      const localInv = {
+        id: invNumber,
+        customer: customer.name,
+        date: scheduledDate || new Date().toISOString().split("T")[0],
+        dueDate: scheduledDate || new Date().toISOString().split("T")[0],
+        amount: serviceFee,
+        paid: isPaid ? serviceFee : 0,
+        balanceDue: isPaid ? 0 : serviceFee,
+        status: isPaid ? "Paid" : "Pending",
+        category: invCat,
+        paymentMode: isPaid ? paymentMode : "Cash",
+        itemsCount: 1,
+      };
+      const key = `invoices_${customer.id}`;
+      const curr = JSON.parse(localStorage.getItem(key) || "[]");
+      localStorage.setItem(key, JSON.stringify([localInv, ...curr.filter((x: any) => x.id !== invNumber)]));
+
+      if (!isPaid) {
+        toast.info(`Due amount of ₹${serviceFee.toLocaleString("en-IN")} recorded in Due Payments.`);
+      }
+    }
+
     router.navigate({ to: "/customers/$id", params: { id: customer.id } });
   };
 
@@ -345,7 +406,7 @@ export function NewCustomerServicePage() {
                         <button
                           key={type}
                           type="button"
-                          onClick={() => setServiceType(type)}
+                          onClick={() => handleServiceTypeChange(type)}
                           className={cn(
                             "px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer",
                             serviceType === type
@@ -481,10 +542,105 @@ export function NewCustomerServicePage() {
                       value={internalNote}
                       onChange={(e) => setInternalNote(e.target.value)}
                       placeholder="Add internal note or part kits for the field technician..."
-                      rows={5}
+                      rows={4}
                       className="text-sm bg-background resize-none"
                     />
                   </div>
+                </div>
+              </SectionCard>
+
+              {/* Service Charge & Invoicing Card */}
+              <SectionCard
+                icon={Receipt}
+                title="3. Service Charge & Billing"
+                accentClass="bg-amber-500/5 text-amber-600 dark:text-amber-400"
+              >
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
+                      <span>Service / Visit Fee (₹)</span>
+                      {serviceType === "Warranty" && (
+                        <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded">
+                          Covered Under Warranty
+                        </span>
+                      )}
+                      {serviceType === "AMC" && (
+                        <span className="text-[10px] text-blue-600 font-bold bg-blue-50 dark:bg-blue-950/30 px-1.5 py-0.5 rounded">
+                          Covered Under AMC
+                        </span>
+                      )}
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={serviceFee}
+                      onChange={(e) => setServiceFee(Math.max(0, Number(e.target.value) || 0))}
+                      className="h-10 text-sm font-semibold bg-background"
+                      placeholder="0"
+                    />
+                  </div>
+
+                  {serviceFee > 0 && (
+                    <>
+                      <div>
+                        <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                          <CreditCard className="h-3.5 w-3.5 text-primary" />
+                          <span>Payment Collection Status</span>
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPaymentStatus("Unpaid")}
+                            className={cn(
+                              "px-3 py-2 text-xs font-semibold rounded-lg border text-center transition-all cursor-pointer",
+                              paymentStatus === "Unpaid"
+                                ? "bg-amber-500/10 border-amber-500 text-amber-600 dark:text-amber-400 font-bold shadow-2xs"
+                                : "bg-background border-border text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            Unpaid / Bill Later (Add to Due)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPaymentStatus("Paid")}
+                            className={cn(
+                              "px-3 py-2 text-xs font-semibold rounded-lg border text-center transition-all cursor-pointer",
+                              paymentStatus === "Paid"
+                                ? "bg-emerald-500/10 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold shadow-2xs"
+                                : "bg-background border-border text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            Paid Instantly
+                          </button>
+                        </div>
+                      </div>
+
+                      {paymentStatus === "Paid" && (
+                        <div>
+                          <label className="text-xs font-semibold text-foreground mb-1.5 block">
+                            Payment Mode
+                          </label>
+                          <Select value={paymentMode} onValueChange={setPaymentMode}>
+                            <SelectTrigger className="h-9 text-xs bg-background">
+                              <SelectValue placeholder="Select Mode" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Cash">Cash</SelectItem>
+                              <SelectItem value="UPI">UPI / QR Code</SelectItem>
+                              <SelectItem value="Credit Card">Credit / Debit Card</SelectItem>
+                              <SelectItem value="Net Banking">Net Banking</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+
+                      {paymentStatus === "Unpaid" && (
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-50/50 dark:bg-amber-950/20 p-2 rounded-lg border border-amber-200/50">
+                          <strong>Note:</strong> Outstanding amount of ₹{serviceFee.toLocaleString("en-IN")} will automatically appear in Customer Profile Due Payments and Global Due Payments.
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
               </SectionCard>
             </div>

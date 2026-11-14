@@ -52,8 +52,7 @@ import {
   List,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-
-
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 
 /* ─────────────────── Types & Mock Data ─────────────────── */
 export interface DueInvoice {
@@ -64,6 +63,7 @@ export interface DueInvoice {
   dueAmount: number;
   expectedClearanceDate: string;
   status: "Overdue" | "Partially Paid" | "Pending Clearance";
+  category?: string;
 }
 
 export interface FeedbackNote {
@@ -88,156 +88,6 @@ export interface CustomerDueRecord {
   notes?: FeedbackNote[];
 }
 
-const initialDueCustomers: CustomerDueRecord[] = [
-  {
-    id: "CUS-1001",
-    sl: "01",
-    customerName: "Acme Manufacturing",
-    phone: "+91 98450 12345",
-    email: "rajesh.gupta@acmemfg.com",
-    address: "Plot 42, Peenya Industrial Area 2nd Stage",
-    city: "Bengaluru",
-    activeDueInvoicesCount: 2,
-    totalDueAmount: 239000,
-    earliestExpectedClearanceDate: "2026-08-05",
-    invoices: [
-      {
-        invoiceNo: "INV-9911",
-        invoiceDate: "2026-06-15",
-        totalAmount: 484000,
-        paidAmount: 245000,
-        dueAmount: 239000,
-        expectedClearanceDate: "2026-08-05",
-        status: "Partially Paid",
-      },
-    ],
-  },
-  {
-    id: "CUS-1002",
-    sl: "02",
-    customerName: "Green Valley Apartments",
-    phone: "+91 98765 43210",
-    email: "society@greenvalleyapts.com",
-    address: "Sy No 88, Borewell Road, Whitefield",
-    city: "Bengaluru",
-    activeDueInvoicesCount: 2,
-    totalDueAmount: 94500,
-    earliestExpectedClearanceDate: "2026-08-02",
-    invoices: [
-      {
-        invoiceNo: "INV-9912",
-        invoiceDate: "2026-06-20",
-        totalAmount: 128500,
-        paidAmount: 34000,
-        dueAmount: 94500,
-        expectedClearanceDate: "2026-08-02",
-        status: "Partially Paid",
-      },
-    ],
-  },
-  {
-    id: "CUS-1003",
-    sl: "03",
-    customerName: "Sunrise Hospital",
-    phone: "+91 99887 65432",
-    email: "billing@sunrisehospitals.org",
-    address: "Outer Ring Road, Marathahalli",
-    city: "Bengaluru",
-    activeDueInvoicesCount: 3,
-    totalDueAmount: 848000,
-    earliestExpectedClearanceDate: "2026-08-10",
-    invoices: [
-      {
-        invoiceNo: "INV-9913",
-        invoiceDate: "2026-05-10",
-        totalAmount: 640000,
-        paidAmount: 300000,
-        dueAmount: 340000,
-        expectedClearanceDate: "2026-08-10",
-        status: "Overdue",
-      },
-      {
-        invoiceNo: "INV-9920",
-        invoiceDate: "2026-07-01",
-        totalAmount: 600000,
-        paidAmount: 92000,
-        dueAmount: 508000,
-        expectedClearanceDate: "2026-08-18",
-        status: "Partially Paid",
-      },
-    ],
-  },
-  {
-    id: "CUS-1004",
-    sl: "04",
-    customerName: "Blue Star Hotels",
-    phone: "+91 90080 11223",
-    email: "accounts@bluestarhotels.in",
-    address: "100 Feet Road, Indiranagar",
-    city: "Bengaluru",
-    activeDueInvoicesCount: 1,
-    totalDueAmount: 370000,
-    earliestExpectedClearanceDate: "2026-08-04",
-    invoices: [
-      {
-        invoiceNo: "INV-9914",
-        invoiceDate: "2026-06-28",
-        totalAmount: 762000,
-        paidAmount: 392000,
-        dueAmount: 370000,
-        expectedClearanceDate: "2026-08-04",
-        status: "Partially Paid",
-      },
-    ],
-  },
-  {
-    id: "CUS-1005",
-    sl: "05",
-    customerName: "Metro Residency",
-    phone: "+91 98450 99876",
-    email: "admin@metroresidency.com",
-    address: "1st Block, Koramangala",
-    city: "Bengaluru",
-    activeDueInvoicesCount: 1,
-    totalDueAmount: 96500,
-    earliestExpectedClearanceDate: "2026-07-28",
-    invoices: [
-      {
-        invoiceNo: "INV-9915",
-        invoiceDate: "2026-06-01",
-        totalAmount: 96500,
-        paidAmount: 0,
-        dueAmount: 96500,
-        expectedClearanceDate: "2026-07-28",
-        status: "Overdue",
-      },
-    ],
-  },
-  {
-    id: "CUS-1007",
-    sl: "06",
-    customerName: "Sai Baba Medical",
-    phone: "+91 90080 55443",
-    email: "info@saibabamedical.com",
-    address: "4th Main, Jayanagar 5th Block",
-    city: "Bengaluru",
-    activeDueInvoicesCount: 2,
-    totalDueAmount: 180000,
-    earliestExpectedClearanceDate: "2026-08-12",
-    invoices: [
-      {
-        invoiceNo: "INV-9918",
-        invoiceDate: "2026-06-18",
-        totalAmount: 356000,
-        paidAmount: 176000,
-        dueAmount: 180000,
-        expectedClearanceDate: "2026-08-12",
-        status: "Pending Clearance",
-      },
-    ],
-  },
-];
-
 /* ─────────────────── Helper tone mapper ─────────────────── */
 function getInvoiceStatusTone(status: string): StatusTone {
   if (status === "Overdue") return "destructive";
@@ -248,14 +98,19 @@ function getInvoiceStatusTone(status: string): StatusTone {
 /* ─────────────────── Main Page ─────────────────── */
 export function DuePaymentsPage() {
   const [customers, setCustomers] = useState<CustomerDueRecord[]>(() => {
-    if (typeof window === "undefined") return initialDueCustomers;
+    if (typeof window === "undefined") return [];
     const saved = localStorage.getItem("due_payments_customers_list");
-    return saved ? JSON.parse(saved) : initialDueCustomers;
+    try {
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [q, setQ] = useState("");
   const [viewMode, setViewMode] = useState<"table" | "card">("table");
   const [filterType, setFilterType] = useState<"all" | "overdue">("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -286,7 +141,80 @@ export function DuePaymentsPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [q, filterType]);
+  }, [q, filterType, categoryFilter]);
+
+  // Load live due invoices from API across all transaction categories
+  useEffect(() => {
+    let isMounted = true;
+    async function loadDueInvoices() {
+      try {
+        const liveDues = await unifiedInvoiceService.getDueInvoices();
+        if (isMounted) {
+          const customerMap = new Map<string, DueInvoice[]>();
+          const customerMeta = new Map<string, { name: string; phone?: string; email?: string }>();
+
+          (liveDues || []).forEach((inv) => {
+            const custId = inv.customerId || "walkin";
+            if (!customerMap.has(custId)) {
+              customerMap.set(custId, []);
+              customerMeta.set(custId, {
+                name: inv.customerName || "Customer",
+                phone: inv.customerPhone || "",
+                email: inv.customerEmail || "",
+              });
+            }
+            const dateStr = inv.invoiceDate
+              ? (typeof inv.invoiceDate === "number" ? new Date(inv.invoiceDate * 1000).toISOString().split("T")[0] : String(inv.invoiceDate).split("T")[0])
+              : new Date().toISOString().split("T")[0];
+            const dueStr = inv.dueDate
+              ? (typeof inv.dueDate === "number" ? new Date(inv.dueDate * 1000).toISOString().split("T")[0] : String(inv.dueDate).split("T")[0])
+              : dateStr;
+
+            customerMap.get(custId)!.push({
+              invoiceNo: inv.invoiceNumber || inv.id,
+              invoiceDate: dateStr,
+              totalAmount: Number(inv.grandTotal) || 0,
+              paidAmount: Number(inv.amountPaid) || 0,
+              dueAmount: Number(inv.balanceDue) || 0,
+              expectedClearanceDate: dueStr,
+              status: inv.status === "Overdue" ? "Overdue" : inv.amountPaid > 0 ? "Partially Paid" : "Pending Clearance",
+              category: inv.invoiceCategory,
+            });
+          });
+
+          const freshCustomers: CustomerDueRecord[] = [];
+          let sl = 1;
+          customerMap.forEach((invoices, custId) => {
+            const meta = customerMeta.get(custId)!;
+            const totalDue = invoices.reduce((s, i) => s + i.dueAmount, 0);
+            freshCustomers.push({
+              id: custId,
+              sl: String(sl++).padStart(2, "0"),
+              customerName: meta.name,
+              phone: meta.phone || "+91 98450 00000",
+              email: meta.email || "",
+              address: "Registered Address",
+              city: "Bengaluru",
+              activeDueInvoicesCount: invoices.length,
+              totalDueAmount: totalDue,
+              earliestExpectedClearanceDate: invoices[0]?.expectedClearanceDate || new Date().toISOString().split("T")[0],
+              invoices,
+            });
+          });
+          setCustomers(freshCustomers);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("due_payments_customers_list", JSON.stringify(freshCustomers));
+          }
+        }
+      } catch (err) {
+        console.warn("Could not load live due invoices:", err);
+      }
+    }
+    loadDueInvoices();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Overall Stats
   const stats = useMemo(() => {
@@ -324,6 +252,12 @@ export function DuePaymentsPage() {
       if (filterType === "overdue") {
         return c.earliestExpectedClearanceDate < todayStr;
       }
+
+      if (categoryFilter !== "all") {
+        const hasCategory = c.invoices.some((inv) => (inv.category || "General") === categoryFilter);
+        if (!hasCategory) return false;
+      }
+
       return true;
     });
 
@@ -334,7 +268,7 @@ export function DuePaymentsPage() {
       if (!aOverdue && bOverdue) return 1;
       return a.earliestExpectedClearanceDate.localeCompare(b.earliestExpectedClearanceDate);
     });
-  }, [customers, q, filterType]);
+  }, [customers, q, filterType, categoryFilter]);
 
   // Pagination
   const totalItems = filteredCustomers.length;
@@ -389,6 +323,12 @@ export function DuePaymentsPage() {
         };
       })
     );
+
+    void unifiedInvoiceService.recordPayment(clearingInvoice.invoiceNo, {
+      amount: amt,
+      paymentMode: clearMethod,
+      notes: "Due payments module clearance",
+    }).catch((e) => console.warn("Failed recording payment via API:", e));
 
     toast.success(`Cleared ₹${amt.toLocaleString("en-IN")} for Invoice ${clearingInvoice.invoiceNo}`);
     setClearingInvoice(null);
@@ -618,6 +558,7 @@ export function DuePaymentsPage() {
                     <thead>
                       <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
                         <th className="px-4 py-3 font-semibold">Invoice #</th>
+                        <th className="px-4 py-3 font-semibold">Category</th>
                         <th className="px-4 py-3 font-semibold">Invoice Date</th>
                         <th className="px-4 py-3 text-right font-semibold">Total Amount</th>
                         <th className="px-4 py-3 text-right font-semibold">Paid Amount</th>
@@ -631,6 +572,11 @@ export function DuePaymentsPage() {
                       {selectedCustomerRecord.invoices.map((inv) => (
                         <tr key={inv.invoiceNo} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                           <td className="px-4 py-3 font-mono text-xs font-semibold text-primary">{inv.invoiceNo}</td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border bg-muted text-foreground">
+                              {inv.category || "General"}
+                            </span>
+                          </td>
                           <td className="px-4 py-3 tabular-nums text-xs text-muted-foreground">{formatDisplayDate(inv.invoiceDate)}</td>
                           <td className="px-4 py-3 text-right font-medium text-xs text-foreground">₹{inv.totalAmount.toLocaleString("en-IN")}</td>
                           <td className="px-4 py-3 text-right text-xs font-medium text-emerald-600 dark:text-emerald-400">₹{inv.paidAmount.toLocaleString("en-IN")}</td>
@@ -822,6 +768,27 @@ export function DuePaymentsPage() {
                 />
               </div>
               <div className="flex items-center gap-2 flex-wrap justify-end">
+                <Select
+                  value={categoryFilter}
+                  onValueChange={(val) => {
+                    setCategoryFilter(val);
+                    setCurrentPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-10 w-48 bg-background text-xs">
+                    <SelectValue placeholder="Category Filter" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    <SelectItem value="Product Sale">Product Sales</SelectItem>
+                    <SelectItem value="Spare Part Sale">Spare Part Sales</SelectItem>
+                    <SelectItem value="Combined Sale">Combined Sales</SelectItem>
+                    <SelectItem value="AMC Subscription">AMC Subscriptions</SelectItem>
+                    <SelectItem value="Warranty Service">Warranty Services</SelectItem>
+                    <SelectItem value="Service Booking">Service Bookings</SelectItem>
+                  </SelectContent>
+                </Select>
+
                 <Select
                   value={filterType}
                   onValueChange={(val) => {
