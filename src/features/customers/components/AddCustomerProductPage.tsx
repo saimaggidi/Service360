@@ -42,6 +42,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
+import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
+import { getCatalogMetaOverride } from "@/features/masters/services/masters.service";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { StatusBadge } from "@/components/data-primitives";
 import {
@@ -915,7 +917,7 @@ export function AddCustomerProductPage() {
       setIsSubmitting(true);
 
       // Save each registered catalog product to live backend database
-      await Promise.all(
+      const createdCustomerProducts = await Promise.all(
         registeredProducts.map(async (p, idx) => {
           const linkedInst = installationDetails.find((inst) => inst.productIndex === idx);
           return customerProductService.create({
@@ -943,6 +945,62 @@ export function AddCustomerProductPage() {
           });
         })
       );
+
+      // Auto-map compatible spares for each registered product if present in metadata/overrides
+      for (const cp of createdCustomerProducts) {
+        if (!cp.productId) continue;
+        const matched = registeredProducts.find((rp) => rp.productId === cp.productId || rp.productName === cp.productName);
+        const rawSpares =
+          getCatalogMetaOverride(cp.productId)?.spares ||
+          (matched?.productId ? getCatalogMetaOverride(matched.productId)?.spares : null);
+
+        if (Array.isArray(rawSpares) && rawSpares.length > 0) {
+          for (const sp of rawSpares) {
+            let spName = "";
+            let spQty = 1;
+            let spWarranty: number | null = null;
+            if (Array.isArray(sp)) {
+              spName = String(sp[0] || "").trim();
+              spQty = Math.max(1, Number(sp[1]) || 1);
+              spWarranty = sp[2] !== undefined && sp[2] !== null && sp[2] !== "" ? Number(sp[2]) : null;
+            } else if (sp && typeof sp === "object") {
+              const spObj = sp as Record<string, unknown>;
+              spName = String(spObj.partName || spObj.name || spObj.spareName || "").trim();
+              spQty = Math.max(1, Number(spObj.quantity || spObj.qty) || 1);
+              spWarranty = spObj.warrantyMonths !== undefined && spObj.warrantyMonths !== null ? Number(spObj.warrantyMonths) : null;
+            }
+            if (!spName) continue;
+
+            let repDueStr: string | null = null;
+            if (spWarranty && spWarranty > 0) {
+              const d = new Date();
+              d.setMonth(d.getMonth() + spWarranty);
+              repDueStr = formatDateISO(d);
+            }
+
+            try {
+              await customerSparePartService.create({
+                customerId: customer.id,
+                customerProductId: cp.id,
+                partName: spName,
+                partCategory: "Component",
+                quantity: spQty,
+                unitPrice: null,
+                salePrice: null,
+                totalPrice: null,
+                warrantyMonths: spWarranty,
+                mappingType: "PRODUCT_MAPPED",
+                parentProductName: cp.productName,
+                saleDate: cp.purchaseDate || formatDateISO(new Date()),
+                replacementDueDate: repDueStr,
+                status: cp.installationStatus === "Completed" ? "Installed" : "Included with Product",
+              });
+            } catch (spErr) {
+              console.warn("Could not auto-map spare part:", spErr);
+            }
+          }
+        }
+      }
 
       // Save multiple products to localStorage for local state
       const newProductsToSave = registeredProducts.map((p, idx) => {

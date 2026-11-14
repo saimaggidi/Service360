@@ -34,16 +34,24 @@ class CustomerSparePartService {
    * POST /api/customer-spares
    */
   async create(input: CreateCustomerSparePartInput): Promise<CustomerSparePart> {
-    const effUnitPrice = input.unitPrice !== undefined ? input.unitPrice : input.salePrice || 0;
+    const effUnitPrice =
+      input.unitPrice !== undefined ? input.unitPrice : input.salePrice !== undefined ? input.salePrice : null;
     const effQty = Math.max(1, input.quantity || 1);
-    const effTotal = input.totalPrice !== undefined ? input.totalPrice : effUnitPrice * effQty;
+    const effTotal =
+      input.totalPrice !== undefined
+        ? input.totalPrice
+        : effUnitPrice !== null
+        ? effUnitPrice * effQty
+        : null;
 
     // Optimistic / fallback record
     const localRecord: CustomerSparePart = {
       id: `SPT-${Math.floor(1000 + Math.random() * 9000)}`,
       customerId: input.customerId,
+      customerProductId: input.customerProductId || null,
       sparePartId: input.sparePartId || null,
       salesOrderId: input.salesOrderId || null,
+      salesOrderItemId: input.salesOrderItemId || null,
       invoiceNumber: input.invoiceNumber || null,
       partName: input.partName,
       partCode: input.partCode || input.sku || null,
@@ -53,6 +61,9 @@ class CustomerSparePartService {
       unitPrice: effUnitPrice,
       salePrice: effUnitPrice,
       totalPrice: effTotal,
+      warrantyMonths: input.warrantyMonths || null,
+      mappingType: input.mappingType || "DIRECT_SALE",
+      parentProductName: input.parentProductName || null,
       saleDate: input.saleDate || new Date().toISOString().split("T")[0],
       replacementDueDate: input.replacementDueDate || null,
       status: input.status || "Installed",
@@ -72,7 +83,9 @@ class CustomerSparePartService {
         ...localRecord,
         ...saved,
         id: saved.id || (saved as { customerSparePartId?: string }).customerSparePartId || localRecord.id,
-        salePrice: saved.unitPrice || effUnitPrice,
+        unitPrice: saved.unitPrice !== undefined ? saved.unitPrice : effUnitPrice,
+        salePrice: saved.unitPrice !== undefined ? saved.unitPrice : effUnitPrice,
+        totalPrice: saved.totalPrice !== undefined ? saved.totalPrice : effTotal,
       };
 
       const existing = this.getLocalSpares(input.customerId);
@@ -101,7 +114,9 @@ class CustomerSparePartService {
         const normalized = list.map((item) => ({
           ...item,
           id: item.id || (item as { customerSparePartId?: string }).customerSparePartId || `SPT-${item.partCode || "PART"}`,
-          salePrice: item.unitPrice ?? item.salePrice ?? 0,
+          unitPrice: item.unitPrice !== undefined ? item.unitPrice : null,
+          salePrice: item.unitPrice !== undefined ? item.unitPrice : null,
+          totalPrice: item.totalPrice !== undefined ? item.totalPrice : null,
         }));
         // Update local cache
         this.saveLocalSpares(customerId, normalized);

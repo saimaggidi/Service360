@@ -827,6 +827,7 @@ export function masterRowToApiInput(
           ? { negativeStockAllowed: Boolean(meta.allowNegative) }
           : {}),
         ...(cleanSpecs !== undefined ? { specs: cleanSpecs } : {}),
+        ...(cleanSpares !== undefined ? { spares: cleanSpares } : {}),
         ...(meta.warrantyMonths !== undefined && meta.warrantyMonths !== null && meta.warrantyMonths !== ""
           ? { warrantyMonths: Number(meta.warrantyMonths) }
           : {}),

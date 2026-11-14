@@ -68,6 +68,7 @@ import {
   IndianRupee,
   CalendarClock,
   Coins,
+  RotateCw,
   Crown,
   Check,
   CheckCircle2,
@@ -292,7 +293,8 @@ export function CustomerDetailPage() {
 
   // Load live customer products from PostgreSQL API
   const loadCustomerProducts = useCallback(async () => {
-    if (!customer?.id || customer.id === "unknown" || customer.customerSegment === "B2B") return;
+    const isSegmentB2B = (customer?.customerSegment || (customer as any)?.customer_segment || "").toString().toUpperCase() === "B2B";
+    if (!customer?.id || customer.id === "unknown" || isSegmentB2B) return;
     setProductsLoading(true);
     try {
       const liveProducts = await customerProductService.listByCustomer(customer.id);
@@ -776,7 +778,16 @@ export function CustomerDetailPage() {
 
   // Controlled active tab state
   const [activeTab, setActiveTab] = useState("timeline");
-  const isB2B = customer?.customerSegment === "B2B";
+  // Robust B2B detection across customerSegment, customer_segment, master type, and GSTIN
+  const isB2B = useMemo(() => {
+    const seg = (customer?.customerSegment || (customer as any)?.customer_segment || "").toString().toUpperCase().trim();
+    if (seg === "B2B") return true;
+    if (seg === "B2C") return false;
+    const type = (customer?.customerType || customer?.type || "").toString().toLowerCase();
+    if (type.includes("corporate") || type.includes("business") || type.includes("dealer") || type.includes("distributor")) return true;
+    if (customer?.gstin && customer.gstin.trim().length >= 10) return true;
+    return false;
+  }, [customer?.customerSegment, (customer as any)?.customer_segment, customer?.customerType, customer?.type, customer?.gstin]);
 
   // Prevent active tab from remaining on hidden tabs when viewing a B2B customer profile
   useEffect(() => {
@@ -963,12 +974,17 @@ export function CustomerDetailPage() {
 
   // Load live customer spare parts from PostgreSQL API
   const loadCustomerSpareParts = useCallback(async () => {
-    if (!customer?.id || customer.id === "unknown" || customer.customerSegment === "B2B") return;
+    const isSegmentB2B = (customer?.customerSegment || (customer as any)?.customer_segment || "").toString().toUpperCase() === "B2B";
+    if (!customer?.id || customer.id === "unknown" || isSegmentB2B) return;
     setSparesLoading(true);
     try {
       const liveSpares = await customerSparePartService.listByCustomer(customer.id);
       const mapped = (liveSpares || []).map((sp, idx) => {
         const cleanCode = getCleanPartCode(sp);
+        const isMapped = sp.mappingType === "PRODUCT_MAPPED";
+        const isNullPrice = sp.unitPrice === null || sp.unitPrice === undefined;
+        const effectivePrice = isNullPrice ? null : Number(sp.unitPrice ?? sp.salePrice ?? 0);
+        const effectiveTotal = isNullPrice ? null : Number(sp.totalPrice ?? (effectivePrice! * (sp.quantity || 1)));
 
         return {
           id: sp.id || (sp as any).customerSparePartId || `sp-${idx}`,
@@ -983,11 +999,16 @@ export function CustomerDetailPage() {
           partCode: cleanCode,
           sku: cleanCode,
           invoiceNumber: sp.invoiceNumber || null,
-          salePrice: sp.unitPrice ?? sp.salePrice ?? 0,
-          totalPrice: sp.totalPrice ?? ((sp.unitPrice ?? sp.salePrice ?? 0) * (sp.quantity || 1)),
+          unitPrice: effectivePrice,
+          salePrice: effectivePrice,
+          totalPrice: effectiveTotal,
+          mappingType: sp.mappingType || (isNullPrice ? "PRODUCT_MAPPED" : "DIRECT_SALE"),
+          customerProductId: sp.customerProductId || null,
+          parentProductName: sp.parentProductName || null,
+          warrantyMonths: sp.warrantyMonths || null,
           saleDate: sp.saleDate || new Date().toISOString().split("T")[0],
           replacementDueDate: sp.replacementDueDate || "—",
-          status: sp.status || "Installed",
+          status: sp.status || (isMapped ? "Included with Product" : "Installed"),
           notes: sp.notes || "",
           isIndividualSaleWithoutProfile: false,
         };
@@ -2372,14 +2393,26 @@ export function CustomerDetailPage() {
                   <h3 className="text-sm font-bold text-foreground">Registered Assets & Appliances</h3>
                   <p className="text-xs text-muted-foreground">Equipment registered under customer account</p>
                 </div>
-                <Button
-                  size="sm"
-                  className="gap-1.5 text-xs font-semibold"
-                  onClick={() => router.navigate({ to: "/customers/$id/add-product", params: { id: customer.id } })}
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Product
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    onClick={() => loadCustomerProducts()}
+                    title="Refresh Products"
+                    disabled={productsLoading}
+                  >
+                    <RotateCw className={cn("h-3.5 w-3.5", productsLoading && "animate-spin")} />
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="gap-1.5 text-xs font-semibold"
+                    onClick={() => router.navigate({ to: "/customers/$id/add-product", params: { id: customer.id } })}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Product
+                  </Button>
+                </div>
               </div>
 
               {productsLoading ? (
@@ -3630,6 +3663,16 @@ export function CustomerDetailPage() {
                       </SelectContent>
                     </Select>
                     <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 w-8 p-0"
+                      onClick={() => loadCustomerSpareParts()}
+                      title="Refresh Spare Parts"
+                      disabled={sparesLoading}
+                    >
+                      <RotateCw className={cn("h-3.5 w-3.5", sparesLoading && "animate-spin")} />
+                    </Button>
+                    <Button
                       size="sm"
                       className="h-8 gap-1 text-xs font-semibold bg-primary hover:bg-primary/90 text-white cursor-pointer"
                       onClick={() => setIsAddPartDialogOpen(true)}
@@ -3673,6 +3716,18 @@ export function CustomerDetailPage() {
                                     Qty: {p.quantity}
                                   </Badge>
                                 )}
+                                {p.parentProductName && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-blue-50/70 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800 flex items-center gap-1">
+                                    <Package className="h-3 w-3" />
+                                    Part of: {p.parentProductName}
+                                  </Badge>
+                                )}
+                                {p.warrantyMonths && (
+                                  <span className="text-[10px] text-muted-foreground flex items-center gap-1 font-medium">
+                                    <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                                    {p.warrantyMonths} Mo Warranty
+                                  </span>
+                                )}
                                 {p.invoiceNumber && (
                                   <span className="text-[10px] text-muted-foreground flex items-center gap-1">
                                     Inv:
@@ -3690,11 +3745,22 @@ export function CustomerDetailPage() {
                             <td className="px-4 py-3 text-muted-foreground">{p.saleDate}</td>
                             <td className="px-4 py-3 text-muted-foreground font-medium">{p.replacementDueDate}</td>
                             <td className="px-4 py-3 font-extrabold text-slate-800 dark:text-slate-100 text-right">
-                              ₹{Number(p.salePrice || p.unitPrice || 0).toLocaleString("en-IN")}
-                              {Number(p.quantity) > 1 && (
-                                <span className="text-[10px] text-muted-foreground font-normal block">
-                                  Total: ₹{Number(p.totalPrice || ((p.salePrice || p.unitPrice || 0) * p.quantity)).toLocaleString("en-IN")}
-                                </span>
+                              {p.unitPrice === null || p.salePrice === null || p.mappingType === "PRODUCT_MAPPED" ? (
+                                <div className="flex flex-col items-end gap-1">
+                                  <span className="text-muted-foreground text-sm font-semibold">—</span>
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-400">
+                                    Included with Equipment
+                                  </Badge>
+                                </div>
+                              ) : (
+                                <div>
+                                  ₹{Number(p.salePrice || p.unitPrice || 0).toLocaleString("en-IN")}
+                                  {Number(p.quantity) > 1 && (
+                                    <span className="text-[10px] text-muted-foreground font-normal block">
+                                      Total: ₹{Number(p.totalPrice || ((p.salePrice || p.unitPrice || 0) * p.quantity)).toLocaleString("en-IN")}
+                                    </span>
+                                  )}
+                                </div>
                               )}
                             </td>
                             <td className="px-4 py-3">
@@ -3702,9 +3768,11 @@ export function CustomerDetailPage() {
                                 tone={
                                   p.status === "Installed" || p.status === "Replacement Completed"
                                     ? "success"
-                                    : p.status === "Overdue"
-                                      ? "destructive"
-                                      : "warning"
+                                    : p.status === "Included with Product"
+                                      ? "info"
+                                      : p.status === "Overdue"
+                                        ? "destructive"
+                                        : "warning"
                                 }
                               >
                                 {p.status}
@@ -3798,7 +3866,15 @@ export function CustomerDetailPage() {
                       </div>
                       <div>
                         <span className="text-muted-foreground block font-medium">Price Paid</span>
-                        <span className="font-bold text-slate-900">₹{Number(selectedPartDetails?.salePrice || selectedPartDetails?.unitPrice || 0).toLocaleString("en-IN")}</span>
+                        {selectedPartDetails?.unitPrice === null || selectedPartDetails?.mappingType === "PRODUCT_MAPPED" ? (
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            — <span className="text-xs text-muted-foreground font-normal">(Included with Product)</span>
+                          </span>
+                        ) : (
+                          <span className="font-bold text-slate-900 dark:text-slate-100">
+                            ₹{Number(selectedPartDetails?.salePrice || selectedPartDetails?.unitPrice || 0).toLocaleString("en-IN")}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -3828,6 +3904,23 @@ export function CustomerDetailPage() {
                         </span>
                       </div>
                     </div>
+
+                    {(selectedPartDetails?.parentProductName || selectedPartDetails?.warrantyMonths) && (
+                      <div className="grid grid-cols-2 gap-3 border-b pb-3">
+                        {selectedPartDetails?.parentProductName && (
+                          <div>
+                            <span className="text-muted-foreground block font-medium">Associated Equipment</span>
+                            <span className="font-semibold text-primary">{selectedPartDetails.parentProductName}</span>
+                          </div>
+                        )}
+                        {selectedPartDetails?.warrantyMonths && (
+                          <div>
+                            <span className="text-muted-foreground block font-medium">Warranty Coverage</span>
+                            <span className="font-semibold text-slate-900">{selectedPartDetails.warrantyMonths} Months</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 gap-3 border-b pb-3">
                       <div>
