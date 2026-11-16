@@ -43,6 +43,8 @@ import {
 } from "lucide-react";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
 import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import type { CreateUnifiedInvoiceInput } from "@/types/invoice.types";
 import { getCatalogMetaOverride } from "@/features/masters/services/masters.service";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { StatusBadge } from "@/components/data-primitives";
@@ -63,7 +65,9 @@ import {
 } from "@/features/quotations/components/NewQuotationPage";
 import type { AppliedPayment, BillingPaymentMode } from "@/features/billing/components/NewBillingPage";
 import { mastersService } from "@/features/masters/services/masters.service";
+import { staffService } from "@/features/staff/services/staff.service";
 import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
+import type { StaffOption } from "@/types/staff.types";
 import { formatDateISO } from "@/lib/date-utils";
 
 /** Pure helper to extract MasterRecord array from API responses safely without any or unknown */
@@ -315,6 +319,13 @@ export function AddCustomerProductPage() {
     additionalRemark: string;
     warrantyMonths?: number | null;
     warrantyName?: string | null;
+    price?: number;
+    mrp?: number;
+    brand?: string | null;
+    modelName?: string | null;
+    sku?: string | null;
+    image?: string | null;
+    product?: CatalogProductItem | null;
   }
 
   interface InstallationDetail {
@@ -322,6 +333,7 @@ export function AddCustomerProductPage() {
     installationDate: string;
     timeSlot: string;
     serviceAgent: string;
+    serviceAgentId?: string;
     serviceNote: string;
   }
 
@@ -347,6 +359,7 @@ export function AddCustomerProductPage() {
     installationDate: "",
     timeSlot: "",
     serviceAgent: "",
+    serviceAgentId: "",
     serviceNote: "",
   });
 
@@ -469,19 +482,21 @@ export function AddCustomerProductPage() {
   const [products, setProducts] = useState<CatalogProductItem[]>([]);
   const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
   const [warrantyOptions, setWarrantyOptions] = useState<MasterOptionItem[]>([]);
+  const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(false);
   const taxRateMapRef = useRef<Record<string, number>>({});
 
-  // Load Taxes, Payment Modes & Warranties from Live Options APIs
+  // Load Taxes, Payment Modes, Warranties & Staff from Live Options APIs
   useEffect(() => {
     let isMounted = true;
     async function loadMasters() {
       try {
         setLoadingMasters(true);
-        const [taxesRes, paymentModesRes, warrantiesRes] = await Promise.allSettled([
+        const [taxesRes, paymentModesRes, warrantiesRes, staffRes] = await Promise.allSettled([
           mastersService.getOptions("taxes"),
           mastersService.getOptions("payment-modes"),
           mastersService.getOptions("warranties"),
+          staffService.getOptions(),
         ]);
 
         if (!isMounted) return;
@@ -550,6 +565,10 @@ export function AddCustomerProductPage() {
             })
           );
         }
+
+        if (staffRes.status === "fulfilled" && Array.isArray(staffRes.value)) {
+          setStaffOptions(staffRes.value);
+        }
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
         console.error("Failed to load options", errorMsg);
@@ -607,6 +626,7 @@ export function AddCustomerProductPage() {
   );
 
   // Attachment upload states
+  const [createdInvoiceNumber, setCreatedInvoiceNumber] = useState("");
   const [invoiceFile, setInvoiceFile] = useState<{ name: string; url: string; type: string } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -650,21 +670,22 @@ export function AddCustomerProductPage() {
       toast.error("Unsupported file format. Please upload JPG, PNG, or PDF.");
       return;
     }
-    const url = URL.createObjectURL(file);
-    setInvoiceFile({
-      name: file.name,
-      url: url,
-      type: file.type,
-    });
-    toast.success(`File "${file.name}" uploaded successfully.`);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      setInvoiceFile({
+        name: file.name,
+        url: base64,
+        type: file.type,
+      });
+      toast.success(`File "${file.name}" uploaded successfully.`);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleRemoveFile = () => {
-    if (invoiceFile) {
-      URL.revokeObjectURL(invoiceFile.url);
-      setInvoiceFile(null);
-      toast.info("Invoice attachment file removed.");
-    }
+    setInvoiceFile(null);
+    toast.info("Invoice attachment file removed.");
   };
 
   const handleReplaceFile = () => {
@@ -861,18 +882,19 @@ export function AddCustomerProductPage() {
       const found = products.find(
         (pr) => (p.productId && pr.id === p.productId) || pr.name.toLowerCase() === p.productName.toLowerCase()
       );
-      const mrp = found?.mrp || found?.price || 0;
+      const mrp = Number(p.mrp || p.price || found?.mrp || found?.price || found?.sellPrice || 0);
+      const gstRate = found?.gstRate ?? p.product?.gstRate ?? 18;
       return calculateRow(
         {
           productId: found?.id || p.productId,
           product: p.productName,
-          hsn: found?.hsn || "8421",
+          hsn: found?.hsn || p.product?.hsn || "8421",
           quantity: 1,
           mrp,
           offerPrice: mrp,
           discountType: "amount",
           discountValue: 0,
-          gstRate: found?.gstRate ?? 18,
+          gstRate,
         },
         gstOption
       );
@@ -1020,21 +1042,68 @@ export function AddCustomerProductPage() {
 
   // Save changes and generate receipt/invoice (Step 3)
   const handleMoveToInvoice = async () => {
-    // Generate simulated invoice id
-    const newInvoiceId = `INV-${Math.floor(9000 + Math.random() * 999)}`;
-
     try {
       setIsSubmitting(true);
 
-      // Save each registered catalog product to live backend database
+      // 1. Build line items summary for invoice
+      const itemsSummary = items
+        .map((it) => `${it.product} (x${it.quantity}) @ ₹${Number(it.offerPrice || it.mrp || 0).toLocaleString("en-IN")}`)
+        .join(", ");
+
+      const notesPayload = JSON.stringify({
+        remark: notes?.trim() || "",
+        items: itemsSummary || registeredProducts.map((p) => p.productName).join(", "),
+        attachmentUrl: invoiceFile?.url || null,
+        attachmentName: invoiceFile?.name || null,
+      });
+
+      // 2. Call backend API to create live Unified Invoice in PostgreSQL
+      const invoicePayload: CreateUnifiedInvoiceInput = {
+        invoiceNumber: `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        customerId: customer.id,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        customerEmail: customer.email,
+        customerAddress: customer.address,
+        invoiceCategory: "Product Sale",
+        sourceType: "sales_order",
+        dueDate: duePayment > 0 ? formatDateISO(new Date(Date.now() + 15 * 86400000)) : undefined,
+        subtotal: calculations.netTaxableSubtotal || calculations.totalGrossMrp || grandTotal,
+        taxAmount: calculations.totalTax || 0,
+        discountAmount: (calculations.totalItemDiscounts || 0) + (calculations.billDiscountAmount || 0) + (calculations.extraDiscountAmount || 0),
+        grandTotal: grandTotal,
+        amountPaid: totalPaid,
+        initialPayment: totalPaid,
+        paymentMode: activePayMethod || "Cash",
+        notes: notesPayload,
+      };
+
+      const createdInvoice = await unifiedInvoiceService.createInvoice(invoicePayload);
+      const actualInvoiceNo = createdInvoice.invoiceNumber || createdInvoice.id;
+      setCreatedInvoiceNumber(actualInvoiceNo);
+
+      // 3. Save each registered catalog product to live backend database with real price, quantity, invoiceNumber and image
       const createdCustomerProducts = await Promise.all(
         registeredProducts.map(async (p, idx) => {
           const linkedInst = installationDetails.find((inst) => inst.productIndex === idx);
+          const matchingItem = items.find(
+            (it) => (p.productId && it.productId === p.productId) || it.product.toLowerCase() === p.productName.toLowerCase()
+          );
+          const prodPrice = matchingItem ? matchingItem.offerPrice : (p.price || 0);
+          const prodQty = matchingItem ? matchingItem.quantity : 1;
+
           return customerProductService.create({
             customerId: customer.id,
             productType: "catalog",
             productId: p.productId || undefined,
             productName: p.productName || "Registered Device",
+            brand: p.brand || p.product?.brand || undefined,
+            modelName: p.modelName || p.product?.modelNumber || undefined,
+            sku: p.sku || p.product?.sku || p.serialNo || undefined,
+            price: prodPrice,
+            quantity: prodQty,
+            invoiceNumber: actualInvoiceNo,
+            imageUrl: p.image || p.product?.imageUrl || p.product?.image || (invoiceFile?.type?.startsWith("image/") ? invoiceFile.url : undefined),
             serialNumber: p.serialNo || undefined,
             purchaseDate: p.purchaseDate,
             referenceBy: p.referenceBy,
@@ -1047,7 +1116,8 @@ export function AddCustomerProductPage() {
             installationRequired: Boolean(linkedInst?.installationDate),
             installationDate: linkedInst?.installationDate,
             installationTimeSlot: linkedInst?.timeSlot,
-            installationTechnicianName: linkedInst?.serviceAgent,
+            installationTechnicianId: linkedInst?.serviceAgentId || undefined,
+            installationTechnicianName: linkedInst?.serviceAgent && linkedInst.serviceAgent !== "Unassigned" ? linkedInst.serviceAgent : undefined,
             installationNote: linkedInst?.serviceNote,
             installationStatus: linkedInst?.installationDate ? "Completed" : "Not Required",
             registrationStatus: "Completed",
@@ -1148,28 +1218,8 @@ export function AddCustomerProductPage() {
       productsList.unshift(...newProductsToSave);
       localStorage.setItem(`products_${customer.id}`, JSON.stringify(productsList));
 
-      // Update localStorage invoices list
-      const savedInvoices = localStorage.getItem(`invoices_${customer.id}`);
-      const invoicesList = savedInvoices ? JSON.parse(savedInvoices) : [];
-      
-      const newInvoice = {
-        id: newInvoiceId,
-        customer: customer.name,
-        date: formatDateISO(new Date()),
-        amount: grandTotal,
-        paid: totalPaid,
-        status: duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partial" : "Unpaid",
-        due: duePayment > 0 ? formatDateISO(new Date(Date.now() + 15 * 86400000)) : "—",
-        notes: notes,
-        payments: appliedPayments,
-        attachment: invoiceFile?.name,
-        billDiscountType,
-        billDiscountValue,
-        discountPct: calculations.discountPct,
-        otherCharges: calculations.otherAmt,
-      };
-      invoicesList.unshift(newInvoice);
-      localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(invoicesList));
+      // Clean up local invoice drafts so live API takes precedence
+      localStorage.removeItem(`invoices_${customer.id}`);
 
       // Update localStorage timeline
       const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
@@ -1180,7 +1230,7 @@ export function AddCustomerProductPage() {
         iconName: "Package",
         tone: "success",
         title: `${registeredProducts.length} Products Registered & Billed`,
-        desc: `Registered: ${prodNames}. Created ${newInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")}. Paid: ₹${totalPaid.toLocaleString("en-IN")}, Due: ₹${duePayment.toLocaleString("en-IN")}.`,
+        desc: `Registered: ${prodNames}. Created ${actualInvoiceNo} for ₹${grandTotal.toLocaleString("en-IN")}. Paid: ₹${totalPaid.toLocaleString("en-IN")}, Due: ₹${duePayment.toLocaleString("en-IN")}.`,
         time: "Just now",
       };
       timelineList.unshift(newTimelineItem);
@@ -1189,7 +1239,7 @@ export function AddCustomerProductPage() {
       // Transition to step 3 (Invoice Summary screen)
       localStorage.removeItem(`draft_product_${customer.id}`);
       setActiveStep(3);
-      toast.success(`Invoice ${newInvoiceId} generated and products registered successfully!`);
+      toast.success(`Invoice ${actualInvoiceNo} generated and products registered successfully!`);
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to register products: ${errorMsg}`);
@@ -1377,6 +1427,7 @@ export function AddCustomerProductPage() {
                             valueName={prod.productName}
                             context="sales"
                             onlyProducts={true}
+                            taxRateMap={taxRateMapRef.current}
                             placeholder="Select product from catalog..."
                             searchPlaceholder="Search product by name, SKU, or category..."
                             allowClear={true}
@@ -1419,16 +1470,25 @@ export function AddCustomerProductPage() {
                               const resolvedMonths = months ?? resolveMonthsFromTimeline(timeline, warrantyOptions);
                               const endDate = calculateWarrantyEndDate(startDate, resolvedMonths);
 
+                              const prodImg = selectedProd.imageUrl || selectedProd.image || selectedProd.photo || null;
+
                               updated[index] = {
                                 ...current,
                                 productId: selectedProd.id,
                                 productName: selectedProd.name,
+                                brand: selectedProd.brand || null,
+                                modelName: selectedProd.modelNumber || selectedProd.modelName || null,
+                                sku: selectedProd.sku || selectedProd.code || null,
+                                price: Number(selectedProd.sellPrice || selectedProd.price || selectedProd.mrp || 0),
+                                mrp: Number(selectedProd.mrp || selectedProd.price || selectedProd.sellPrice || 0),
+                                image: current.image || prodImg,
                                 warrantyMonths: resolvedMonths,
                                 warrantyName: warrantyName,
                                 warrantyCode: selectedProd.code || current.warrantyCode,
                                 serviceTimeline: timeline,
                                 warrantyStartDate: startDate,
                                 warrantyEndDate: endDate || current.warrantyEndDate,
+                                product: selectedProd,
                               };
                               setRegisteredProducts(updated);
                             }}
@@ -1513,7 +1573,7 @@ export function AddCustomerProductPage() {
                         </div>
 
                         <div className="space-y-2">
-                          <label className="text-sm font-semibold text-foreground">Service Timeline</label>
+                          <label className="text-sm font-semibold text-foreground">Warranty Timeline</label>
                           <Select 
                             value={prod.serviceTimeline} 
                             onValueChange={(val) => {
@@ -1620,6 +1680,54 @@ export function AddCustomerProductPage() {
                             rows={2}
                             className="bg-background"
                           />
+                        </div>
+
+                        <div className="sm:col-span-2 space-y-2">
+                          <label className="text-sm font-semibold text-foreground flex items-center justify-between">
+                            <span>Product Photo / Attachment (Optional)</span>
+                            {prod.image && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = [...registeredProducts];
+                                  updated[index] = { ...updated[index], image: null };
+                                  setRegisteredProducts(updated);
+                                }}
+                                className="text-xs text-destructive hover:underline cursor-pointer"
+                              >
+                                Remove Photo
+                              </button>
+                            )}
+                          </label>
+                          <div className="flex items-center gap-4">
+                            {prod.image ? (
+                              <div className="relative h-14 w-14 rounded-md border overflow-hidden shrink-0 bg-muted/20">
+                                <img
+                                  src={prod.image}
+                                  alt={prod.productName}
+                                  className="h-full w-full object-cover"
+                                />
+                              </div>
+                            ) : null}
+                            <Input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              className="bg-background text-xs cursor-pointer"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  const reader = new FileReader();
+                                  reader.onload = (event) => {
+                                    const base64Data = event.target?.result as string;
+                                    const updated = [...registeredProducts];
+                                    updated[index] = { ...updated[index], image: base64Data };
+                                    setRegisteredProducts(updated);
+                                  };
+                                  reader.readAsDataURL(file);
+                                }
+                              }}
+                            />
+                          </div>
                         </div>
                       </CardContent>
                     </Card>
@@ -1731,7 +1839,12 @@ export function AddCustomerProductPage() {
                             value={inst.serviceAgent}
                             onValueChange={(val) => {
                               const updated = [...installationDetails];
-                              updated[index] = { ...updated[index], serviceAgent: val };
+                              const matched = staffOptions.find((s) => s.name === val || s.id === val);
+                              updated[index] = {
+                                ...updated[index],
+                                serviceAgent: val,
+                                serviceAgentId: matched?.id || "",
+                              };
                               setInstallationDetails(updated);
                             }}
                           >
@@ -1739,13 +1852,27 @@ export function AddCustomerProductPage() {
                               <SelectValue placeholder="Select technician" />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                              <SelectItem value="Priya Nair">Priya Nair</SelectItem>
-                              <SelectItem value="Ahmed Khan">Ahmed Khan</SelectItem>
-                              <SelectItem value="Sneha Iyer">Sneha Iyer</SelectItem>
-                              <SelectItem value="Vikram Rao">Vikram Rao</SelectItem>
-                              <SelectItem value="Anita Desai">Anita Desai</SelectItem>
-                              <SelectItem value="Unassigned">Unassigned</SelectItem>
+                              {staffOptions.length > 0 ? (
+                                <>
+                                  {staffOptions.map((staff) => (
+                                    <SelectItem key={staff.id} value={staff.name}>
+                                      {staff.name} {staff.code ? `(${staff.code})` : ""}
+                                    </SelectItem>
+                                  ))}
+                                  <SelectItem value="Unassigned">Unassigned</SelectItem>
+                                </>
+                              ) : (
+                                <>
+                                  <SelectItem value="Unassigned">Unassigned</SelectItem>
+                                </>
+                              )}
+                              {inst.serviceAgent &&
+                                inst.serviceAgent !== "Unassigned" &&
+                                !staffOptions.some((s) => s.name === inst.serviceAgent) && (
+                                  <SelectItem value={inst.serviceAgent}>
+                                    {inst.serviceAgent}
+                                  </SelectItem>
+                              )}
                             </SelectContent>
                           </Select>
                         </div>
@@ -2582,6 +2709,13 @@ export function AddCustomerProductPage() {
                     <span className="text-muted-foreground font-semibold">Customer</span>
                     <span className="font-bold text-foreground">{customer.name}</span>
                   </div>
+
+                  {createdInvoiceNumber && (
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground font-semibold">Invoice Number</span>
+                      <span className="font-mono font-bold text-primary">{createdInvoiceNumber}</span>
+                    </div>
+                  )}
                   
                   <div className="border-t pt-3 space-y-2">
                     <span className="text-muted-foreground font-semibold text-sm block">Registered Products</span>

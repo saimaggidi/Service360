@@ -51,8 +51,12 @@ export interface CustomerProduct {
   purchaseYear: string | null;
   purchaseDate: string | null;
   referenceBy: string | null;
+  reference_by?: string | null;
   warrantyCode: string | null;
+  warranty_code?: string | null;
   warrantyTimeline: string | null;
+  warranty_timeline?: string | null;
+  serviceTimeline?: string | null;
   warrantyStartDate: string | null;
   warrantyEndDate: string | null;
   firstServiceDate: string | null;

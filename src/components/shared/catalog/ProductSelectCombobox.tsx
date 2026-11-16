@@ -45,6 +45,13 @@ export interface CatalogProductItem {
   negativeStockAllowed?: boolean;
   warrantyMonths?: number | null;
   warrantyName?: string | null;
+  brand?: string | null;
+  modelName?: string | null;
+  modelNumber?: string | null;
+  sku?: string | null;
+  imageUrl?: string | null;
+  image?: string | null;
+  photo?: string | null;
 }
 
 export interface ProductSelectComboboxProps {
@@ -94,6 +101,8 @@ export interface ProductSelectComboboxProps {
   onlyProducts?: boolean;
   /** Whether to show product code / SKU tag */
   showCode?: boolean;
+  /** Optional pre-loaded tax rate mapping (id/code/name -> rate) to avoid duplicate tax option API calls */
+  taxRateMap?: Record<string, number>;
 }
 
 function parseMasterProductRecords(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
@@ -134,6 +143,7 @@ export function ProductSelectCombobox({
   showCode = true,
   context,
   onlyProducts = false,
+  taxRateMap: parentTaxRateMap,
 }: ProductSelectComboboxProps) {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -151,13 +161,14 @@ export function ProductSelectCombobox({
     async function fetchProducts() {
       try {
         setInternalLoading(true);
+        const shouldFetchTaxes = !parentTaxRateMap;
         const [prodRes, taxRes] = await Promise.allSettled([
           mastersService.itemSearch({ context: context || "purchase", limit: 100, onlyProducts }),
-          mastersService.getOptions("taxes"),
+          shouldFetchTaxes ? mastersService.getOptions("taxes") : Promise.resolve([]),
         ]);
         if (!isMounted) return;
 
-        const taxRateMap: Record<string, number> = {};
+        const taxRateMap: Record<string, number> = { ...(parentTaxRateMap || {}) };
         if (taxRes.status === "fulfilled") {
           const rawTaxes = Array.isArray(taxRes.value) ? taxRes.value : [];
           rawTaxes.forEach((t) => {
@@ -231,7 +242,7 @@ export function ProductSelectCombobox({
     return () => {
       isMounted = false;
     };
-  }, [isAutonomous, context, onlyProducts]);
+  }, [isAutonomous, context, onlyProducts, parentTaxRateMap]);
 
   const rawProducts = parentProducts ?? internalProducts;
   const allProducts = useMemo(() => {

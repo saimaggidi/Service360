@@ -53,6 +53,7 @@ export type Customer = {
   code?: string;
   name: string;
   customerSegment?: CustomerSegment;
+  customer_segment?: CustomerSegment;
   tradeName?: string;
   designation?: string;
   pan?: string;
@@ -124,6 +125,7 @@ export interface CreateCustomerApiInput {
   name: string;
   phone: string;
   customerSegment?: CustomerSegment;
+  customer_segment?: CustomerSegment;
   tradeName?: string | null;
   designation?: string | null;
   pan?: string | null;
@@ -162,6 +164,7 @@ export interface CustomerApiItem {
   customerId?: string;
   name: string;
   customerSegment?: CustomerSegment;
+  customer_segment?: CustomerSegment;
   tradeName?: string | null;
   designation?: string | null;
   pan?: string | null;

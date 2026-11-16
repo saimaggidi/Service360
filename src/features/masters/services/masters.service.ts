@@ -1096,6 +1096,8 @@ class MastersService {
     return promise;
   }
 
+  private optionsInFlightCache = new Map<string, Promise<MasterOptionItem[]>>();
+
   /**
    * GET /api/masters/{resource}/options
    * Fetches lightweight, unpaginated dropdown options for a master resource
@@ -1103,29 +1105,45 @@ class MastersService {
   public async getOptions(
     resource: MasterResourceKey | string,
     params?: { search?: string; isActive?: boolean },
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; force?: boolean }
   ): Promise<MasterOptionItem[]> {
-    if (resource === "roles" || resource === "role") {
-      const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
-      const list = Array.isArray(roles) ? roles : [];
-      return list
-        .filter((r) => params?.isActive === undefined || r.isActive === params.isActive)
-        .map((r) => ({
-          id: r.id,
-          name: r.name,
-          code: r.id,
-          isDefault: false,
-          displayOrder: 10,
-          isActive: r.isActive,
-          isSystem: r.isSystem,
-        }));
+    const key = `${resource}:${JSON.stringify(params || {})}`;
+    if (!options?.force && this.optionsInFlightCache.has(key)) {
+      return this.optionsInFlightCache.get(key)!;
     }
 
-    return apiClient.get<MasterOptionItem[]>(
-      `/api/masters/${resource}/options`,
-      params,
-      options
-    );
+    const promise = (async () => {
+      try {
+        if (resource === "roles" || resource === "role") {
+          const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
+          const list = Array.isArray(roles) ? roles : [];
+          return list
+            .filter((r) => params?.isActive === undefined || r.isActive === params.isActive)
+            .map((r) => ({
+              id: r.id,
+              name: r.name,
+              code: r.id,
+              isDefault: false,
+              displayOrder: 10,
+              isActive: r.isActive,
+              isSystem: r.isSystem,
+            }));
+        }
+
+        return await apiClient.get<MasterOptionItem[]>(
+          `/api/masters/${resource}/options`,
+          params,
+          options
+        );
+      } finally {
+        setTimeout(() => {
+          this.optionsInFlightCache.delete(key);
+        }, 5000);
+      }
+    })();
+
+    this.optionsInFlightCache.set(key, promise);
+    return promise;
   }
 
   /**
