@@ -411,76 +411,145 @@ export function SpecsManager({
   );
 }
 
+export type SpareTupleRow = [string, number | string, number | string];
+
 export function SparesManager({
   value,
   spareOptions,
   loadingOptions,
   onChange,
 }: {
-  value: Array<[string, number, number]>;
+  value: SpareTupleRow[];
   spareOptions: SearchableOption[];
   loadingOptions?: boolean;
-  onChange: (val: Array<[string, number, number]>) => void;
+  onChange: (val: SpareTupleRow[]) => void;
 }) {
-  const spares = value && value.length > 0 ? value : [["", 1, 12]];
-  const updateSpare = (idx: number, colIdx: number, val: string | number) => {
-    const next = spares.map((s, i) => {
+  const spares: SpareTupleRow[] = value && value.length > 0 ? value : [["", "", ""]];
+
+  const handleSelectSpare = (idx: number, val: string, opt?: SearchableOption) => {
+    const next: SpareTupleRow[] = spares.map((s, i): SpareTupleRow => {
       if (i === idx) {
-        const item = [...s];
-        item[colIdx] = val;
-        return item as [string, number, number];
+        const trimmed = (val || "").trim();
+        if (!trimmed) {
+          return ["", "", ""];
+        }
+
+        const currentQty = s[1];
+        const hasValidQty =
+          currentQty !== "" &&
+          currentQty !== undefined &&
+          currentQty !== null &&
+          Number(currentQty) > 0;
+        const newQty = hasValidQty ? currentQty : 1;
+
+        const currentWarranty = s[2];
+        const hasValidWarranty =
+          currentWarranty !== "" &&
+          currentWarranty !== undefined &&
+          currentWarranty !== null;
+        let newWarranty: number | string = currentWarranty;
+        if (!hasValidWarranty) {
+          const optMeta = opt?.meta as Record<string, unknown> | undefined;
+          const optWarranty =
+            optMeta?.warrantyMonths ??
+            optMeta?.warrantyPeriod ??
+            optMeta?.warranty;
+          newWarranty =
+            optWarranty !== undefined &&
+            optWarranty !== null &&
+            !isNaN(Number(optWarranty))
+              ? Number(optWarranty)
+              : 12;
+        }
+
+        return [trimmed, newQty, newWarranty];
       }
       return s;
     });
-    onChange(next as Array<[string, number, number]>);
+    onChange(next);
   };
+
+  const updateSpareCol = (idx: number, colIdx: 1 | 2, val: string | number) => {
+    const next: SpareTupleRow[] = spares.map((s, i): SpareTupleRow => {
+      if (i === idx) {
+        const item: SpareTupleRow = [...s];
+        item[colIdx] = val;
+        return item;
+      }
+      return s;
+    });
+    onChange(next);
+  };
+
   return (
     <div className="space-y-3">
-      {spares.map((sp, i) => (
-        <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
-          <Field label="Spare Part">
-            <SearchableSelect
-              value={(sp[0] as string) || ""}
-              placeholder={loadingOptions ? "Loading spares..." : "Select spare part"}
-              searchPlaceholder="Search spare part name, SKU..."
-              options={spareOptions}
-              allowClear
-              onChange={(val) => updateSpare(i, 0, val)}
-            />
-          </Field>
-          <Field label="Quantity">
-            <Input
-              type="number"
-              min="1"
-              placeholder="Qty"
-              value={sp[1]}
-              onChange={(e) => updateSpare(i, 1, Number(e.target.value))}
-            />
-          </Field>
-          <Field label="Warranty (Months)">
-            <Input
-              type="number"
-              min="0"
-              placeholder="Warranty (Months)"
-              value={sp[2]}
-              onChange={(e) => updateSpare(i, 2, Number(e.target.value))}
-            />
-          </Field>
-          <div className="pb-1.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => onChange(spares.filter((_, j) => j !== i) as Array<[string, number, number]>)}
-            >
-              <Trash2 className="h-4 w-4 text-destructive" />
-            </Button>
+      {spares.map((sp, i) => {
+        const hasSpare = Boolean(sp[0] && String(sp[0]).trim());
+        return (
+          <div key={i} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
+            <Field label="Spare Part">
+              <SearchableSelect
+                value={(sp[0] as string) || ""}
+                placeholder={loadingOptions ? "Loading spares..." : "Select spare part"}
+                searchPlaceholder="Search spare part name, SKU..."
+                options={spareOptions}
+                allowClear
+                onChange={(val, opt) => handleSelectSpare(i, val, opt)}
+              />
+            </Field>
+            <Field label="Quantity">
+              <Input
+                type="number"
+                min="1"
+                placeholder="Qty"
+                value={!hasSpare ? "" : (sp[1] === "" || sp[1] === undefined || sp[1] === null ? "" : sp[1])}
+                disabled={!hasSpare}
+                onChange={(e) =>
+                  updateSpareCol(
+                    i,
+                    1,
+                    e.target.value === "" ? "" : Number(e.target.value)
+                  )
+                }
+              />
+            </Field>
+            <Field label="Warranty (Months)">
+              <Input
+                type="number"
+                min="0"
+                placeholder="Warranty (Months)"
+                value={!hasSpare ? "" : (sp[2] === "" || sp[2] === undefined || sp[2] === null ? "" : sp[2])}
+                disabled={!hasSpare}
+                onChange={(e) =>
+                  updateSpareCol(
+                    i,
+                    2,
+                    e.target.value === "" ? "" : Number(e.target.value)
+                  )
+                }
+              />
+            </Field>
+            <div className="pb-1.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() =>
+                  onChange(spares.filter((_, j) => j !== i))
+                }
+              >
+                <Trash2 className="h-4 w-4 text-destructive" />
+              </Button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
       <Button
         variant="outline"
         size="sm"
-        onClick={() => onChange([...spares, ["", 1, 12]] as Array<[string, number, number]>)}
+        onClick={() => {
+          const emptyRow: SpareTupleRow = ["", "", ""];
+          onChange([...spares, emptyRow]);
+        }}
         className="text-xs font-semibold"
       >
         <Plus className="h-4 w-4 mr-1" /> Add spare part

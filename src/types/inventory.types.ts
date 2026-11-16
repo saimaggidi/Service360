@@ -169,7 +169,7 @@ export interface CatalogFormData {
   barcode?: string;
   barcodeOption?: "auto" | "manual" | string;
   specs?: Array<[string, string]>;
-  spares?: Array<[string, number, number]>;
+  spares?: Array<[string, number | string, number | string]>;
   image?: string;
   images?: string[];
   referralRewardType?: string;

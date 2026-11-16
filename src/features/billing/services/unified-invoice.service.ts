@@ -132,24 +132,21 @@ class UnifiedInvoiceService {
    * GET /api/invoices/customer/:customerId
    */
   async getInvoicesByCustomer(customerId: string): Promise<UnifiedInvoice[]> {
-    const local = this.getLocalCustomerInvoices(customerId);
     try {
       const res = await apiClient.get<UnifiedInvoice[] | { success: boolean; data: UnifiedInvoice[] }>(
         `/api/invoices/customer/${customerId}`
       );
       const list = Array.isArray(res) ? res : (res && "data" in res && Array.isArray(res.data) ? res.data : []);
-      if (list.length > 0) {
-        const normalized = list.map((inv) => ({
-          ...inv,
-          id: inv.id || (inv as { invoiceId?: string }).invoiceId || inv.invoiceNumber,
-        }));
-        this.saveLocalCustomerInvoices(customerId, normalized);
-        return normalized;
-      }
+      const normalized = list.map((inv) => ({
+        ...inv,
+        id: inv.id || (inv as { invoiceId?: string }).invoiceId || inv.invoiceNumber,
+      }));
+      this.saveLocalCustomerInvoices(customerId, normalized);
+      return normalized;
     } catch (err: unknown) {
       console.warn(`[UnifiedInvoiceService] Failed to load invoices for customer ${customerId}:`, err);
+      return this.getLocalCustomerInvoices(customerId);
     }
-    return local;
   }
 
   /**

@@ -17,9 +17,11 @@ import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
 import { customerProductService } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
+import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import { CompleteProductSetupModal } from "./CompleteProductSetupModal";
 import { CustomerWarrantyTab } from "./CustomerWarrantyTab";
 import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
+import type { ReplacementStatus } from "@/types/customer-spare-part.types";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import type { Customer, CustomerStatus } from "@/types/customer.types";
 import { formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
@@ -136,12 +138,130 @@ const toneBg: Record<string, string> = {
   warning: "bg-warning/25 text-warning-foreground",
 };
 
-export interface ExtendedCustomer {
+export interface CustomerProductViewModel {
+  id: string;
+  raw: CustomerProduct;
+  name: string;
+  brand: string | null;
+  modelName: string | null;
+  qty: number;
+  price: number;
+  sku: string;
+  invoiceNumber: string | null;
+  purchase: string;
+  purchaseDate: string;
+  warranty: string;
+  amc: string;
+  serialNo: string;
+  serialNumber: string | null;
+  status: string;
+  installationStatus: string;
+  registrationStatus: string;
+  installationRequired: boolean;
+  unitIndex: number;
+  referenceBy: string;
+  warrantyCode: string;
+  warrantyTimeline: string;
+  serviceTimeline: string;
+  warrantyStartDate: string;
+  warrantyEndDate: string;
+  firstServiceDate: string;
+  additionalRemark: string;
+  notes: string;
+  installationDate: string;
+  timeSlot: string;
+  serviceAgent: string;
+  serviceNote: string;
+  exchangeName: string;
+  offerPrice: string;
+  image: string | null;
+  productType: string;
+  completedServicesCount?: number;
+  lastServiceDate?: string;
+  nextServiceDate?: string;
+  serviceOnType?: string;
+}
+
+export interface CustomerInvoiceViewModel {
+  id: string;
+  customer: string;
+  date: string;
+  dueDate: string;
+  amount: number;
+  paid: number;
+  balanceDue: number;
+  status: string;
+  category: string;
+  paymentMode: string;
+  itemsCount: number;
+  rawInvoiceId?: string;
+  notes?: string | null;
+  subtotal: number;
+  taxAmount: number;
+  discountAmount: number;
+  itemDetails: string;
+  attachmentUrl: string | null;
+  attachmentName: string | null;
+  due?: string;
+}
+
+export interface CustomerSparePartViewModel {
+  id: string;
+  sl: string;
+  customerCategory: "Onboarded";
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  partName: string;
+  partCategory: string;
+  quantity: number;
+  partCode: string;
+  sku: string;
+  unitPrice?: number | null;
+  salePrice: number | null;
+  totalPrice: number | null;
+  saleDate: string;
+  replacementDueDate: string;
+  status: ReplacementStatus | string;
+  notes: string;
+  isIndividualSaleWithoutProfile: boolean;
+  warrantyMonths?: number | null;
+  mappingType?: string;
+  parentProductName?: string | null;
+  invoiceNumber?: string | null;
+}
+
+export interface ServiceCallItem {
+  id: string;
+  customer?: string;
+  phone?: string;
+  type: string;
+  priority?: string;
+  status: string;
+  tech?: string;
+  scheduled?: string;
+  city?: string;
+  remarks?: string;
+  problem?: string;
+  dateStr?: string;
+}
+
+export interface TimelineItem {
+  icon: React.ComponentType<{ className?: string }>;
+  iconName?: string;
+  tone: "info" | "success" | "destructive" | "primary" | "warning";
+  title: string;
+  desc: string;
+  time: string;
+}
+
+export interface ExtendedCustomer extends Omit<Partial<Customer>, "status"> {
   id: string;
   code?: string;
   sl?: string;
   name: string;
   customerSegment?: "B2C" | "B2B";
+  customer_segment?: "B2C" | "B2B";
   tradeName?: string;
   designation?: string;
   pan?: string;
@@ -162,7 +282,7 @@ export interface ExtendedCustomer {
   totalSpent?: number;
   productsCount?: number;
   amc: string;
-  status: string;
+  status: CustomerStatus | string;
   whatsapp?: string;
   email?: string;
   note?: string;
@@ -224,7 +344,7 @@ export function CustomerDetailPage() {
   const [customer, setCustomer] = useState<ExtendedCustomer>(() => {
     if (baseCustomer?.id) {
       const fromService = customerService.getCustomerById(baseCustomer.id);
-      if (fromService) return fromService as unknown as ExtendedCustomer;
+      if (fromService) return fromService as ExtendedCustomer;
     }
     if (typeof window !== "undefined" && baseCustomer?.id) {
       const saved = localStorage.getItem("customers_list") || localStorage.getItem("customers");
@@ -258,11 +378,11 @@ export function CustomerDetailPage() {
     if (baseCustomer?.id) {
       const existing = customerService.getCustomerById(baseCustomer.id);
       if (existing) {
-        setCustomer(existing as unknown as ExtendedCustomer);
+        setCustomer(existing as ExtendedCustomer);
       } else {
         customerService.fetchCustomerById(baseCustomer.id).then((fresh) => {
           if (fresh) {
-            setCustomer(fresh as unknown as ExtendedCustomer);
+            setCustomer(fresh as ExtendedCustomer);
           }
         });
       }
@@ -275,7 +395,7 @@ export function CustomerDetailPage() {
     const saved = localStorage.getItem(`timeline_${customer.id}`);
     if (saved) {
       const parsed = JSON.parse(saved);
-      return parsed.map((item: any) => {
+      return parsed.map((item: { iconName?: string; tone: "info" | "success" | "destructive" | "primary" | "warning"; title: string; desc: string; time: string }) => {
         let icon = Wrench;
         if (item.iconName === "Receipt") icon = Receipt;
         else if (item.iconName === "MessageSquareWarning") icon = MessageSquareWarning;
@@ -288,18 +408,18 @@ export function CustomerDetailPage() {
     return timeline;
   });
 
-  const [productList, setProductList] = useState<any[]>([]);
+  const [productList, setProductList] = useState<CustomerProductViewModel[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productsLoaded, setProductsLoaded] = useState(false);
 
   // Load live customer products from PostgreSQL API
   const loadCustomerProducts = useCallback(async () => {
-    const isSegmentB2B = (customer?.customerSegment || (customer as any)?.customer_segment || "").toString().toUpperCase() === "B2B";
+    const isSegmentB2B = (customer?.customerSegment || customer?.customer_segment || "").toString().toUpperCase() === "B2B";
     if (!customer?.id || customer.id === "unknown" || isSegmentB2B) return;
     setProductsLoading(true);
     try {
       const liveProducts = await customerProductService.listByCustomer(customer.id);
-      const mapped = (liveProducts || []).map((cp) => ({
+      const mapped: CustomerProductViewModel[] = (liveProducts || []).map((cp) => ({
         id: cp.id,
         raw: cp,
         name: cp.productName || (cp.brand && cp.modelName ? `${cp.brand} ${cp.modelName}` : "Appliance"),
@@ -309,7 +429,8 @@ export function CustomerDetailPage() {
         price: cp.price || 0,
         sku: cp.sku || cp.serialNumber || "—",
         invoiceNumber: cp.invoiceNumber || null,
-        purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "2024-01-01"),
+        purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
+        purchaseDate: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
         warranty: cp.warrantyEndDate ? (new Date(cp.warrantyEndDate) >= new Date() ? "Active" : "Expired") : "Active",
         amc: "No",
         serialNo: cp.serialNumber || cp.sku || "—",
@@ -319,11 +440,15 @@ export function CustomerDetailPage() {
         registrationStatus: cp.registrationStatus || (cp.serialNumber ? "Completed" : "Pending"),
         installationRequired: cp.installationRequired ?? true,
         unitIndex: cp.unitIndex || 1,
-        warrantyCode: cp.warrantyCode || "—",
+        referenceBy: cp.referenceBy || cp.reference_by || "—",
+        warrantyCode: cp.warrantyCode || cp.warranty_code || "—",
+        warrantyTimeline: cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—",
+        serviceTimeline: cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—",
         warrantyStartDate: cp.warrantyStartDate || cp.purchaseDate || "—",
         warrantyEndDate: cp.warrantyEndDate || "—",
         firstServiceDate: cp.firstServiceDate || "—",
-        additionalRemark: cp.notes || "",
+        additionalRemark: cp.notes || "—",
+        notes: cp.notes || "—",
         installationDate: cp.installationDate || "—",
         timeSlot: cp.installationTimeSlot || "—",
         serviceAgent: cp.installationTechnicianName || "—",
@@ -342,7 +467,7 @@ export function CustomerDetailPage() {
     }
   }, [customer?.id, customer?.customerSegment]);
 
-  const [invoiceList, setInvoiceList] = useState<any[]>([]);
+  const [invoiceList, setInvoiceList] = useState<CustomerInvoiceViewModel[]>([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);
   const [invoicesLoaded, setInvoicesLoaded] = useState(false);
 
@@ -352,28 +477,48 @@ export function CustomerDetailPage() {
     setInvoicesLoading(true);
     try {
       const liveInvoices = await unifiedInvoiceService.getInvoicesByCustomer(customer.id);
-      const mapped = (liveInvoices || []).map((inv) => ({
-        id: inv.invoiceNumber || inv.id,
-        customer: inv.customerName || customer.name,
-        date: inv.invoiceDate
-          ? (typeof inv.invoiceDate === "number"
-            ? new Date(inv.invoiceDate * 1000).toISOString().split("T")[0]
-            : String(inv.invoiceDate).split("T")[0])
-          : new Date().toISOString().split("T")[0],
-        dueDate: inv.dueDate
-          ? (typeof inv.dueDate === "number"
-            ? new Date(inv.dueDate * 1000).toISOString().split("T")[0]
-            : String(inv.dueDate).split("T")[0])
-          : "—",
-        amount: Number(inv.grandTotal) || 0,
-        paid: Number(inv.amountPaid) || 0,
-        balanceDue: Number(inv.balanceDue) ?? Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.amountPaid) || 0)),
-        status: inv.status || (inv.balanceDue === 0 ? "Paid" : inv.amountPaid > 0 ? "Partially Paid" : "Pending"),
-        category: inv.invoiceCategory || "General",
-        paymentMode: "Cash",
-        itemsCount: 1,
-        rawInvoiceId: inv.id || inv.invoiceId,
-      }));
+      const mapped: CustomerInvoiceViewModel[] = (liveInvoices || []).map((inv) => {
+        let parsedNote: { remark?: string; items?: string; attachmentUrl?: string; attachmentName?: string } | null = null;
+        try {
+          if (inv.notes && (inv.notes.startsWith("{") || inv.notes.startsWith("["))) {
+            parsedNote = JSON.parse(inv.notes);
+          }
+        } catch {}
+
+        const itemDesc = parsedNote?.items || inv.notes || `Product Sale / Equipment charge for ${customer.name}`;
+        const attachment = parsedNote?.attachmentUrl || null;
+        const attachmentName = parsedNote?.attachmentName || null;
+
+        return {
+          id: inv.invoiceNumber || inv.id,
+          customer: inv.customerName || customer.name,
+          date: inv.invoiceDate
+            ? (typeof inv.invoiceDate === "number"
+              ? new Date(inv.invoiceDate * 1000).toISOString().split("T")[0]
+              : String(inv.invoiceDate).split("T")[0])
+            : new Date().toISOString().split("T")[0],
+          dueDate: inv.dueDate
+            ? (typeof inv.dueDate === "number"
+              ? new Date(inv.dueDate * 1000).toISOString().split("T")[0]
+              : String(inv.dueDate).split("T")[0])
+            : "—",
+          amount: Number(inv.grandTotal) || 0,
+          paid: Number(inv.amountPaid) || 0,
+          balanceDue: Number(inv.balanceDue) ?? Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.amountPaid) || 0)),
+          status: inv.status || (inv.balanceDue === 0 ? "Paid" : inv.amountPaid > 0 ? "Partially Paid" : "Pending"),
+          category: inv.invoiceCategory || "Product Sale",
+          paymentMode: "Cash",
+          itemsCount: 1,
+          rawInvoiceId: inv.id || inv.invoiceId,
+          notes: parsedNote?.remark || inv.notes,
+          subtotal: Number(inv.subtotal) || Number(inv.grandTotal) || 0,
+          taxAmount: Number(inv.taxAmount) || 0,
+          discountAmount: Number(inv.discountAmount) || 0,
+          itemDetails: itemDesc,
+          attachmentUrl: attachment,
+          attachmentName,
+        };
+      });
       setInvoiceList(mapped);
       setInvoicesLoaded(true);
     } catch (err: unknown) {
@@ -398,19 +543,19 @@ export function CustomerDetailPage() {
 
   const totalLifetimeValue = useMemo(() => {
     if (invoiceList.length === 0) return Number(customer.totalSpent ?? customer.value ?? 0);
-    return invoiceList.reduce((sum: number, inv: any) => sum + (Number(inv.amount) || 0), 0);
+    return invoiceList.reduce((sum: number, inv: CustomerInvoiceViewModel) => sum + (Number(inv.amount) || 0), 0);
   }, [invoiceList, customer]);
 
   const totalPendingDue = useMemo(() => {
     return invoiceList.reduce(
-      (sum: number, inv: any) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)),
+      (sum: number, inv: CustomerInvoiceViewModel) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)),
       0
     );
   }, [invoiceList]);
 
   const pendingInvoicesCount = useMemo(() => {
     return invoiceList.filter(
-      (inv: any) => Math.max(0, (inv.amount || 0) - (inv.paid || 0)) > 0
+      (inv: CustomerInvoiceViewModel) => Math.max(0, (inv.amount || 0) - (inv.paid || 0)) > 0
     ).length;
   }, [invoiceList]);
 
@@ -418,7 +563,7 @@ export function CustomerDetailPage() {
 
   const filteredInvoices = useMemo(() => {
     if (invoiceCategoryFilter === "All") return invoiceList;
-    return invoiceList.filter((inv: any) => inv.category === invoiceCategoryFilter);
+    return invoiceList.filter((inv: CustomerInvoiceViewModel) => inv.category === invoiceCategoryFilter);
   }, [invoiceList, invoiceCategoryFilter]);
 
   // Clearance popup states
@@ -432,18 +577,18 @@ export function CustomerDetailPage() {
   const [globalPaymentMethod, setGlobalPaymentMethod] = useState("Bank Transfer");
 
   // Sync profile-level invoice changes with global due_payments_customers_list in localStorage
-  const syncWithDuePaymentsList = (updatedInvoices: any[]) => {
+  const syncWithDuePaymentsList = (updatedInvoices: CustomerInvoiceViewModel[]) => {
     if (typeof window === "undefined") return;
     const savedDueCustomers = localStorage.getItem("due_payments_customers_list");
     if (!savedDueCustomers) return;
 
     try {
       const parsedDueCustomers = JSON.parse(savedDueCustomers);
-      const updatedDueCustomers = parsedDueCustomers.map((cust: any) => {
+      const updatedDueCustomers = parsedDueCustomers.map((cust: { id: string; invoices: Array<{ invoiceNo: string; paidAmount: number; dueAmount: number; expectedClearanceDate?: string; status: string }> }) => {
         if (cust.id !== customer.id) return cust;
 
         // Map updated invoices to the invoices list in due customer record
-        const updatedCustInvoices = cust.invoices.map((dueInv: any) => {
+        const updatedCustInvoices = cust.invoices.map((dueInv) => {
           const matchingProfileInv = updatedInvoices.find((i) => i.id === dueInv.invoiceNo);
           if (!matchingProfileInv) return dueInv;
 
@@ -452,12 +597,12 @@ export function CustomerDetailPage() {
             ...dueInv,
             paidAmount: matchingProfileInv.paid,
             dueAmount: newDue,
-            expectedClearanceDate: matchingProfileInv.due || dueInv.expectedClearanceDate,
+            expectedClearanceDate: matchingProfileInv.dueDate || dueInv.expectedClearanceDate,
             status: newDue === 0 ? "Pending Clearance" : "Partially Paid"
           };
-        }).filter((dueInv: any) => dueInv.dueAmount > 0);
+        }).filter((dueInv) => dueInv.dueAmount > 0);
 
-        const newTotalDue = updatedCustInvoices.reduce((sum: number, i: any) => sum + i.dueAmount, 0);
+        const newTotalDue = updatedCustInvoices.reduce((sum: number, i) => sum + i.dueAmount, 0);
 
         return {
           ...cust,
@@ -486,7 +631,7 @@ export function CustomerDetailPage() {
       return;
     }
 
-    const matchingInv = invoiceList.find((i: any) => i.id === clearingInvoice.id);
+    const matchingInv = invoiceList.find((i) => i.id === clearingInvoice.id);
     if (matchingInv?.rawInvoiceId) {
       try {
         await unifiedInvoiceService.recordPayment(matchingInv.rawInvoiceId, {
@@ -499,7 +644,7 @@ export function CustomerDetailPage() {
       }
     }
 
-    const updated = invoiceList.map((inv: any) => {
+    const updated = invoiceList.map((inv) => {
       if (inv.id !== clearingInvoice.id) return inv;
       const newPaid = (inv.paid || 0) + amt;
       const newDue = (inv.amount || 0) - newPaid;
@@ -522,7 +667,7 @@ export function CustomerDetailPage() {
 
   /* ────────────── Action: Global Irrespective Invoices Payment ────────────── */
   const handleGlobalPaymentClearance = () => {
-    const totalPending = invoiceList.reduce((sum: number, inv: any) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)), 0);
+    const totalPending = invoiceList.reduce((sum: number, inv) => sum + Math.max(0, (inv.amount || 0) - (inv.paid || 0)), 0);
     const amt = Number(globalClearAmount);
     if (isNaN(amt) || amt <= 0) {
       toast.error("Please enter a valid payment clearance amount");
@@ -535,7 +680,7 @@ export function CustomerDetailPage() {
 
     let remainingPaymentToDistribute = amt;
 
-    const updated = invoiceList.map((inv: any) => {
+    const updated = invoiceList.map((inv) => {
       if (inv.status === "Paid") return inv;
       const currentDue = Math.max(0, (inv.amount || 0) - (inv.paid || 0));
       if (remainingPaymentToDistribute <= 0) return inv;
@@ -549,7 +694,7 @@ export function CustomerDetailPage() {
       return {
         ...inv,
         paid: newPaid,
-        due: globalNextPaymentDate || inv.due,
+        due: globalNextPaymentDate || inv.due || inv.dueDate,
         status: newDue === 0 ? "Paid" : "Partial",
       };
     });
@@ -761,7 +906,7 @@ export function CustomerDetailPage() {
     setStatusUpdateNote("");
   };
 
-  const [serviceList, setServiceList] = useState(() => {
+  const [serviceList, setServiceList] = useState<ServiceCallItem[]>(() => {
     if (typeof window === "undefined") return mockServiceCalls.filter((s) => s.customer.toLowerCase() === customer.name.toLowerCase());
     const saved = localStorage.getItem(`services_${customer.id}`);
     return saved ? JSON.parse(saved) : mockServiceCalls.filter((s) => s.customer.toLowerCase() === customer.name.toLowerCase());
@@ -769,7 +914,7 @@ export function CustomerDetailPage() {
 
   // Dialog open states
   const [isNewServiceOpen, setIsNewServiceOpen] = useState(false);
-  const [selectedProductDetails, setSelectedProductDetails] = useState<any>(null);
+  const [selectedProductDetails, setSelectedProductDetails] = useState<CustomerProductViewModel | null>(null);
   const [isProductDetailsOpen, setIsProductDetailsOpen] = useState(false);
   const [selectedProductIndex, setSelectedProductIndex] = useState<number | null>(null);
   const [setupProduct, setSetupProduct] = useState<CustomerProduct | null>(null);
@@ -781,14 +926,14 @@ export function CustomerDetailPage() {
   const [activeTab, setActiveTab] = useState("timeline");
   // Robust B2B detection across customerSegment, customer_segment, master type, and GSTIN
   const isB2B = useMemo(() => {
-    const seg = (customer?.customerSegment || (customer as any)?.customer_segment || "").toString().toUpperCase().trim();
+    const seg = (customer?.customerSegment || customer?.customer_segment || "").toString().toUpperCase().trim();
     if (seg === "B2B") return true;
     if (seg === "B2C") return false;
     const type = (customer?.customerType || customer?.type || "").toString().toLowerCase();
     if (type.includes("corporate") || type.includes("business") || type.includes("dealer") || type.includes("distributor")) return true;
     if (customer?.gstin && customer.gstin.trim().length >= 10) return true;
     return false;
-  }, [customer?.customerSegment, (customer as any)?.customer_segment, customer?.customerType, customer?.type, customer?.gstin]);
+  }, [customer?.customerSegment, customer?.customer_segment, customer?.customerType, customer?.type, customer?.gstin]);
 
   // Prevent active tab from remaining on hidden tabs when viewing a B2B customer profile
   useEffect(() => {
@@ -806,11 +951,11 @@ export function CustomerDetailPage() {
   }, [isB2B, activeTab]);
 
   // Controlled invoice dialog states
-  const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<CustomerInvoiceViewModel | null>(null);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<any>(null);
 
-  const [customerAmcList] = useState<any[]>(() => {
+  const [customerAmcList] = useState<typeof amcPlans>(() => {
     let allPlans = [...amcPlans];
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("amc_plans_list");
@@ -838,7 +983,7 @@ export function CustomerDetailPage() {
 
   const warrantyServices = useMemo(() => {
     const list = serviceList.filter(
-      (s: any) =>
+      (s) =>
         s.type === "Warranty" || s.type.toLowerCase().includes("warranty")
     );
     if (list.length > 0) return list;
@@ -886,7 +1031,7 @@ export function CustomerDetailPage() {
 
   const amcServices = useMemo(() => {
     const list = serviceList.filter(
-      (s: any) =>
+      (s) =>
         s.type === "AMC Visit" || s.type.toLowerCase().includes("amc")
     );
     if (list.length > 0) return list;
@@ -955,7 +1100,7 @@ export function CustomerDetailPage() {
     !val ||
     val.trim() === "" ||
     val.trim() === "—" ||
-    /^SPT-C\d+$/i.test(val.trim()) ||
+    /^SPT-C?\d+$/i.test(val.trim()) ||
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 
   const isRawUuid = (val?: string | null): boolean => isDummyOrUuidCode(val);
@@ -969,18 +1114,41 @@ export function CustomerDetailPage() {
     return "—";
   };
 
-  const [customerPartsList, setCustomerPartsList] = useState<any[]>([]);
+  const [customerPartsList, setCustomerPartsList] = useState<CustomerSparePartViewModel[]>([]);
   const [sparesLoading, setSparesLoading] = useState(false);
   const [sparesLoaded, setSparesLoaded] = useState(false);
 
   // Load live customer spare parts from PostgreSQL API
   const loadCustomerSpareParts = useCallback(async () => {
-    const isSegmentB2B = (customer?.customerSegment || (customer as any)?.customer_segment || "").toString().toUpperCase() === "B2B";
+    const isSegmentB2B = (customer?.customerSegment || customer?.customer_segment || "").toString().toUpperCase() === "B2B";
     if (!customer?.id || customer.id === "unknown" || isSegmentB2B) return;
     setSparesLoading(true);
     try {
       const liveSpares = await customerSparePartService.listByCustomer(customer.id);
-      const mapped = (liveSpares || []).map((sp, idx) => {
+
+      // Deduplicate to guard against legacy duplicate database entries
+      const sparesMap = new Map<string, CustomerSparePart>();
+      for (const sp of liveSpares || []) {
+        const prodKey = sp.customerProductId || sp.parentProductName || "direct";
+        const partKey = (sp.partName || "").toLowerCase().trim();
+        const key =
+          sp.mappingType === "PRODUCT_MAPPED"
+            ? `${prodKey}::${partKey}`
+            : (sp.id || sp.customerSparePartId || `${prodKey}::${partKey}::${sp.invoiceNumber || ""}`);
+
+        const existing = sparesMap.get(key);
+        if (existing) {
+          // If duplicate exists, prefer the record with valid invoiceNumber
+          if (!existing.invoiceNumber && sp.invoiceNumber) {
+            sparesMap.set(key, sp);
+          }
+        } else {
+          sparesMap.set(key, sp);
+        }
+      }
+      const dedupedLiveSpares = Array.from(sparesMap.values());
+
+      const mapped: CustomerSparePartViewModel[] = dedupedLiveSpares.map((sp, idx) => {
         const cleanCode = getCleanPartCode(sp);
         const isMapped = sp.mappingType === "PRODUCT_MAPPED";
         const isNullPrice = sp.unitPrice === null || sp.unitPrice === undefined;
@@ -988,7 +1156,7 @@ export function CustomerDetailPage() {
         const effectiveTotal = isNullPrice ? null : Number(sp.totalPrice ?? (effectivePrice! * (sp.quantity || 1)));
 
         return {
-          id: sp.id || (sp as any).customerSparePartId || `sp-${idx}`,
+          id: sp.id || sp.customerSparePartId || `sp-${idx}`,
           sl: String(idx + 1).padStart(2, "0"),
           customerCategory: "Onboarded" as const,
           customerName: customer.name,
@@ -1077,7 +1245,18 @@ export function CustomerDetailPage() {
 
   // Add & Edit Customer Spare Part States & Handlers
   const [isAddPartDialogOpen, setIsAddPartDialogOpen] = useState(false);
-  const [newPartForm, setNewPartForm] = useState({
+  const [newPartForm, setNewPartForm] = useState<{
+    partName: string;
+    partCode: string;
+    sku: string;
+    partCategory: string;
+    quantity: number;
+    unitPrice: number;
+    saleDate: string;
+    replacementDueDate: string;
+    status: ReplacementStatus;
+    notes: string;
+  }>({
     partName: "",
     partCode: "",
     sku: "",
@@ -1091,8 +1270,16 @@ export function CustomerDetailPage() {
   });
 
   const [isEditPartDialogOpen, setIsEditPartDialogOpen] = useState(false);
-  const [editingPart, setEditingPart] = useState<any>(null);
-  const [editPartForm, setEditPartForm] = useState({
+  const [editingPart, setEditingPart] = useState<CustomerSparePartViewModel | null>(null);
+  const [editPartForm, setEditPartForm] = useState<{
+    partName: string;
+    partCategory: string;
+    quantity: number;
+    unitPrice: number;
+    replacementDueDate: string;
+    status: ReplacementStatus;
+    notes: string;
+  }>({
     partName: "",
     partCategory: "Filters",
     quantity: 1,
@@ -1121,7 +1308,7 @@ export function CustomerDetailPage() {
         totalPrice: (Number(newPartForm.unitPrice) || 0) * (Number(newPartForm.quantity) || 1),
         saleDate: newPartForm.saleDate || new Date().toISOString().split("T")[0],
         replacementDueDate: newPartForm.replacementDueDate || null,
-        status: newPartForm.status as any,
+        status: newPartForm.status,
         notes: newPartForm.notes || undefined,
       });
 
@@ -1180,7 +1367,7 @@ export function CustomerDetailPage() {
         salePrice: Number(editPartForm.unitPrice),
         totalPrice: Number(editPartForm.unitPrice) * Number(editPartForm.quantity),
         replacementDueDate: editPartForm.replacementDueDate || null,
-        status: editPartForm.status as any,
+        status: editPartForm.status,
         notes: editPartForm.notes,
       });
 
@@ -1280,7 +1467,7 @@ export function CustomerDetailPage() {
   const ledgerRows = useMemo<LedgerRow[]>(() => {
     const rows: LedgerRow[] = [];
 
-    invoiceList.forEach((inv: any) => {
+    invoiceList.forEach((inv) => {
       rows.push({
         date: inv.date,
         ref: inv.id,
@@ -1371,7 +1558,7 @@ export function CustomerDetailPage() {
     return { totalCredit, totalDebit, balance };
   }, [filteredLedgerRows]);
 
-  const handleOpenWarrantyDetails = (w: any) => {
+  const handleOpenWarrantyDetails = (w: (typeof warranties)[number]) => {
     const phoneMap: Record<string, string> = {
       "Acme Manufacturing": "+91 98450 12345",
       "Green Valley Apts": "+91 98765 43210",
@@ -1402,7 +1589,7 @@ export function CustomerDetailPage() {
     setIsWarrantyDialogOpen(true);
   };
 
-  const handleConvertToAMC = (row: any) => {
+  const handleConvertToAMC = (row: (typeof warranties)[number]) => {
     if (typeof window !== "undefined") {
       sessionStorage.setItem("amc_prefill_customer", row.customer);
       sessionStorage.setItem("amc_prefill_product", row.product);
@@ -1425,17 +1612,17 @@ export function CustomerDetailPage() {
     router.navigate({ to: "/amc/new" });
   };
 
-  const handleWhatsAppReminder = (row: any) => {
+  const handleWhatsAppReminder = (row: (typeof warranties)[number]) => {
     const message = `Hello ${row.customer},\n\nThis is a friendly reminder from Synergy Sales & Service that the warranty for your product (${row.product}) registered under ID ${row.id} is expiring on ${row.expiry}.\n\nWe recommend renewing your coverage or converting to an Annual Maintenance Contract (AMC) to ensure uninterrupted service support.\n\nPlease let us know if you would like to proceed.\n\nThank you!`;
-    const rawPhone = row.phone?.replace(/[^0-9]/g, "") || "";
+    const rawPhone = (row as { phone?: string }).phone?.replace(/[^0-9]/g, "") || "";
     const finalPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
     const url = `https://api.whatsapp.com/send?phone=${finalPhone}&text=${encodeURIComponent(message)}`;
     window.open(url, "_blank");
   };
 
-  const handleOpenInvoiceForAmc = (amc: any) => {
+  const handleOpenInvoiceForAmc = (amc: (typeof amcPlans)[number]) => {
     let foundInvoice = invoiceList.find(
-      (inv: any) =>
+      (inv) =>
         inv.amount === amc.value ||
         (inv.itemDetails && inv.itemDetails.includes(amc.id))
     );
@@ -1443,12 +1630,22 @@ export function CustomerDetailPage() {
     if (!foundInvoice) {
       foundInvoice = {
         id: `INV-AMC-${amc.id.split("-")[1] || "MOCK"}`,
+        customer: customer.name,
         date: amc.start,
+        dueDate: "—",
         amount: amc.value,
         paid: amc.value,
+        balanceDue: 0,
         status: "Paid",
-        due: "—",
+        category: "AMC Subscription",
+        paymentMode: "Cash",
+        itemsCount: 1,
+        subtotal: amc.value,
+        taxAmount: 0,
+        discountAmount: 0,
         itemDetails: `${amc.plan} covering ${amc.product}`,
+        attachmentUrl: null,
+        attachmentName: null,
       };
     }
 
@@ -1456,17 +1653,27 @@ export function CustomerDetailPage() {
     setIsInvoiceOpen(true);
   };
 
-  const handleImageUpdate = (index: number, base64Image: string) => {
+  const handleImageUpdate = async (index: number, base64Image: string) => {
     if (index >= 0 && index < productList.length) {
+      const targetProd = productList[index];
       const updatedList = [...productList];
       updatedList[index] = { ...updatedList[index], image: base64Image };
       setProductList(updatedList);
-      localStorage.setItem(`products_${customer.id}`, JSON.stringify(updatedList));
 
-      setSelectedProductDetails((prev: any) => ({
+      setSelectedProductDetails((prev) => (prev ? {
         ...prev,
         image: base64Image
-      }));
+      } : null));
+
+      if (targetProd?.id && targetProd.id !== "temp") {
+        try {
+          await customerProductService.update(targetProd.id, { imageUrl: base64Image });
+          toast.success("Product image updated and saved to database!");
+          return;
+        } catch (err) {
+          console.error("Failed to persist product image to API:", err);
+        }
+      }
       toast.success("Product image updated successfully!");
     } else {
       toast.error("Failed to update product image");
@@ -1505,7 +1712,7 @@ export function CustomerDetailPage() {
     // Append to timeline
     const newTimelineItem = {
       iconName: "Wrench",
-      tone: (servicePriority === "Critical" ? "destructive" : servicePriority === "High" ? "warning" : "info") as any,
+      tone: (servicePriority === "Critical" ? "destructive" : servicePriority === "High" ? "warning" : "info") as "info" | "warning" | "destructive",
       title: `Service scheduled (${serviceType})`,
       desc: `${newId} · Assigned to ${serviceTech} · ${serviceNotes || "No notes"}`,
       time: "Just now",
@@ -1840,7 +2047,7 @@ export function CustomerDetailPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="relative ml-3 space-y-4 border-l pl-6">
-                    {timelineList.map((t: any, i: number) => (
+                    {timelineList.map((t: TimelineItem, i: number) => (
                       <div key={i} className="relative">
                         <div
                           className={`absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background ${toneBg[t.tone]}`}
@@ -2427,9 +2634,9 @@ export function CustomerDetailPage() {
                 </Card>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
-                  {productList.map((p: any, i: number) => {
-                    const pPurchase = p.purchase || "2024-08-15";
-                    const pWarrantyEndDate = getWarrantyEndDate(pPurchase, p.warranty);
+                  {productList.map((p, i: number) => {
+                    const pPurchase = (p.purchase && p.purchase !== "—") ? p.purchase : (p.purchaseDate && p.purchaseDate !== "—" ? p.purchaseDate : "—");
+                    const pWarrantyEndDate = (p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : getWarrantyEndDate(pPurchase, p.warranty);
                     const pSerialNo = p.serialNo && p.serialNo !== "—" ? p.serialNo : (p.serialNumber || "—");
 
                     const setupStatus = computeOverallSetupStatus(p.installationStatus, p.registrationStatus, p.installationRequired);
@@ -2437,10 +2644,10 @@ export function CustomerDetailPage() {
 
                     // Try to find matching services in mock/local services list
                     const completedServicesCount = serviceList.filter(
-                      (s: any) => s.status === "Completed"
+                      (s) => s.status === "Completed"
                     ).length || 0;
                     const lastServiceDate = serviceList.filter(
-                      (s: any) => s.status === "Completed"
+                      (s) => s.status === "Completed"
                     )[0]?.scheduled?.split(" ")[0] || "—";
 
                     const serviceOnType = p.amc === "Yes"
@@ -2588,7 +2795,7 @@ export function CustomerDetailPage() {
                                   size="sm"
                                   className="flex-1 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
                                   onClick={() => {
-                                    setSetupProduct(p.raw || (p as any));
+                                    setSetupProduct(p.raw);
                                     setIsSetupModalOpen(true);
                                   }}
                                 >
@@ -2707,7 +2914,7 @@ export function CustomerDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredInvoices.map((inv: any, i: number) => {
+                      {filteredInvoices.map((inv, i: number) => {
                         const catToneClass =
                           inv.category === "Product Sale"
                             ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
@@ -2819,16 +3026,16 @@ export function CustomerDetailPage() {
           {/* Payments Tab */}
           <TabsContent value="payments" className="mt-4">
             {(() => {
-              const pendingInvoices = invoiceList.filter((inv: any) => {
+              const pendingInvoices = invoiceList.filter((inv) => {
                 const balance = Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0)));
                 return balance > 0 || (inv.status !== "Paid" && inv.status !== "Settled");
               });
-              const totalPending = invoiceList.reduce((sum: number, inv: any) => sum + Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0))), 0);
-              const totalPaid = invoiceList.reduce((sum: number, inv: any) => sum + Number(inv.paid || 0), 0);
-              const totalBilled = invoiceList.reduce((sum: number, inv: any) => sum + Number(inv.amount || 0), 0);
+              const totalPending = invoiceList.reduce((sum: number, inv) => sum + Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0))), 0);
+              const totalPaid = invoiceList.reduce((sum: number, inv) => sum + Number(inv.paid || 0), 0);
+              const totalBilled = invoiceList.reduce((sum: number, inv) => sum + Number(inv.amount || 0), 0);
 
               const handleClearPayment = (invId: string) => {
-                const updated = invoiceList.map((inv: any) =>
+                const updated = invoiceList.map((inv) =>
                   inv.id === invId ? { ...inv, paid: inv.amount, status: "Paid" } : inv
                 );
                 setInvoiceList(updated);
@@ -2850,7 +3057,7 @@ export function CustomerDetailPage() {
                     <div className="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Amount Received</div>
                       <div className="mt-1 text-xl font-bold text-emerald-600">₹{totalPaid.toLocaleString("en-IN")}</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">{invoiceList.filter((i: any) => i.status === "Paid" || i.status === "Settled").length} fully paid</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{invoiceList.filter((i) => i.status === "Paid" || i.status === "Settled").length} fully paid</div>
                     </div>
                     <div className="col-span-2 md:col-span-1 rounded-xl border border-destructive/30 bg-destructive/5 p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-destructive/70">Pending Balance</div>
@@ -2914,7 +3121,7 @@ export function CustomerDetailPage() {
                                 </td>
                               </tr>
                             ) : (
-                              pendingInvoices.map((inv: any) => {
+                              pendingInvoices.map((inv) => {
                                 const balance = Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0)));
                                 const isPending = balance > 0 || (inv.status !== "Paid" && inv.status !== "Settled");
                                 const catToneClass =
@@ -3030,8 +3237,8 @@ export function CustomerDetailPage() {
                             <tfoot>
                               <tr className="border-t bg-muted/20 font-bold text-sm">
                                 <td colSpan={4} className="px-5 py-3 text-muted-foreground text-xs uppercase tracking-wide">Total Pending Due</td>
-                                <td className="px-5 py-3 text-right">₹{pendingInvoices.reduce((s: number, i: any) => s + Number(i.amount || 0), 0).toLocaleString("en-IN")}</td>
-                                <td className="px-5 py-3 text-right text-emerald-600">₹{pendingInvoices.reduce((s: number, i: any) => s + Number(i.paid || 0), 0).toLocaleString("en-IN")}</td>
+                                <td className="px-5 py-3 text-right">₹{pendingInvoices.reduce((s: number, i) => s + Number(i.amount || 0), 0).toLocaleString("en-IN")}</td>
+                                <td className="px-5 py-3 text-right text-emerald-600">₹{pendingInvoices.reduce((s: number, i) => s + Number(i.paid || 0), 0).toLocaleString("en-IN")}</td>
                                 <td className="px-5 py-3 text-right text-destructive font-black">
                                   ₹{totalPending.toLocaleString("en-IN")}
                                 </td>
@@ -3240,7 +3447,7 @@ export function CustomerDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {serviceList.map((s: any, i: number) => (
+                      {serviceList.map((s, i: number) => (
                         <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
                           <td className="px-4 py-3 font-mono text-primary font-medium">{s.id}</td>
                           <td className="px-4 py-3">{s.type}</td>
@@ -3425,13 +3632,24 @@ export function CustomerDetailPage() {
                                   size="sm"
                                   onClick={() => {
                                     // Find invoice or construct fallback
-                                    const matchingInv = invoiceList.find((i: any) => i.id === linkedInvoice) || invoiceList[0] || {
+                                    const matchingInv: CustomerInvoiceViewModel = invoiceList.find((i) => i.id === linkedInvoice) || invoiceList[0] || {
                                       id: linkedInvoice,
                                       customer: customer.name,
                                       date: baseDate,
+                                      dueDate: "—",
                                       amount: billedAmount,
                                       paid: billedAmount,
+                                      balanceDue: 0,
                                       status: "Paid",
+                                      category: "Service Booking",
+                                      paymentMode: "Cash",
+                                      itemsCount: 1,
+                                      subtotal: billedAmount,
+                                      taxAmount: 0,
+                                      discountAmount: 0,
+                                      itemDetails: `Service Visit ${selectedServiceDetailsPopup?.id || ""}`,
+                                      attachmentUrl: null,
+                                      attachmentName: null,
                                       due: "—"
                                     };
                                     setSelectedServiceDetailsPopup(null);
@@ -3601,7 +3819,7 @@ export function CustomerDetailPage() {
                         <Label className="text-xs font-semibold mb-1 block">Status</Label>
                         <Select
                           value={editPartForm.status}
-                          onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val })}
+                          onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val as ReplacementStatus })}
                         >
                           <SelectTrigger className="h-9 text-xs">
                             <SelectValue placeholder="Status" />
@@ -3703,7 +3921,7 @@ export function CustomerDetailPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredParts.map((p: any, i: number) => (
+                        {filteredParts.map((p, i: number) => (
                           <tr key={p.id || i} className="border-b last:border-0 hover:bg-muted/10">
                             <td className="px-4 py-3 font-mono text-primary font-bold">
                               {getCleanPartCode(p)}
@@ -3801,7 +4019,7 @@ export function CustomerDetailPage() {
                                       quantity: Number(p.quantity) || 1,
                                       unitPrice: Number(p.salePrice ?? p.unitPrice ?? 0),
                                       replacementDueDate: p.replacementDueDate !== "—" ? p.replacementDueDate : "",
-                                      status: p.status || "Installed",
+                                      status: (p.status as ReplacementStatus) || "Installed",
                                       notes: p.notes || "",
                                     });
                                     setIsEditPartDialogOpen(true);
@@ -4060,7 +4278,7 @@ export function CustomerDetailPage() {
                       <Label className="text-xs font-semibold mb-1 block">Status</Label>
                       <Select
                         value={newPartForm.status}
-                        onValueChange={(val) => setNewPartForm({ ...newPartForm, status: val })}
+                        onValueChange={(val) => setNewPartForm({ ...newPartForm, status: val as ReplacementStatus })}
                       >
                         <SelectTrigger className="h-9 text-xs">
                           <SelectValue placeholder="Status" />
@@ -4157,7 +4375,7 @@ export function CustomerDetailPage() {
                         <Label className="text-xs font-semibold mb-1 block">Status</Label>
                         <Select
                           value={editPartForm.status}
-                          onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val })}
+                          onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val as ReplacementStatus })}
                         >
                           <SelectTrigger className="h-9 text-xs">
                             <SelectValue placeholder="Status" />
@@ -4231,7 +4449,7 @@ export function CustomerDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {customerAmcList.map((a: any, i: number) => (
+                      {customerAmcList.map((a, i: number) => (
                         <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
                           <td className="px-4 py-3 font-mono text-primary font-bold">{a.id}</td>
                           <td className="px-4 py-3 font-bold text-slate-900">{a.plan}</td>
@@ -4239,7 +4457,7 @@ export function CustomerDetailPage() {
                           <td className="px-4 py-3">{a.start}</td>
                           <td className="px-4 py-3">{a.expiry}</td>
                           <td className="px-4 py-3 font-extrabold text-slate-800 text-right">
-                            ₹{Number(a.value ?? a.cost ?? a.price ?? a.amount ?? 0).toLocaleString("en-IN")}
+                            ₹{Number(a.value ?? 0).toLocaleString("en-IN")}
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge
@@ -4300,7 +4518,7 @@ export function CustomerDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {amcServices.map((s: any, i: number) => (
+                      {amcServices.map((s, i: number) => (
                         <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
                           <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
                           <td className="px-4 py-3">
@@ -4603,7 +4821,7 @@ export function CustomerDetailPage() {
                             <label className="text-xs font-semibold text-foreground/70">Change Status To</label>
                             <Select
                               value={statusUpdateVal}
-                              onValueChange={(val: any) => setStatusUpdateVal(val)}
+                              onValueChange={(val) => setStatusUpdateVal(val as "Assigned" | "In Progress" | "Open" | "Resolved")}
                             >
                               <SelectTrigger className="h-9 text-xs">
                                 <SelectValue placeholder="Select Status" />
@@ -4969,7 +5187,7 @@ export function CustomerDetailPage() {
                       <Label className="text-xs font-semibold mb-1 block">Status</Label>
                       <Select
                         value={editPartForm.status}
-                        onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val })}
+                        onValueChange={(val) => setEditPartForm({ ...editPartForm, status: val as ReplacementStatus })}
                       >
                         <SelectTrigger className="h-9 text-xs">
                           <SelectValue placeholder="Status" />
@@ -5237,45 +5455,51 @@ export function CustomerDetailPage() {
                       </span>
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Reference Source</span>
+                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Reference By</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.referenceBy || "Website Form"}
+                        {(selectedProductDetails.referenceBy && selectedProductDetails.referenceBy !== "—")
+                          ? selectedProductDetails.referenceBy
+                          : (selectedProductDetails.raw?.referenceBy || selectedProductDetails.raw?.reference_by || "—")}
                       </span>
                     </div>
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Code</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.warrantyCode || "MDL-2024-K"}
+                        {selectedProductDetails.warrantyCode && selectedProductDetails.warrantyCode !== "—" ? selectedProductDetails.warrantyCode : "—"}
                       </span>
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Service Timeline</span>
+                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Timeline</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.serviceTimeline || "1 Year"}
+                        {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "—")
+                          ? selectedProductDetails.warrantyTimeline
+                          : ((selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "—")
+                              ? selectedProductDetails.serviceTimeline
+                              : (selectedProductDetails.raw?.warrantyTimeline || selectedProductDetails.raw?.warranty_timeline || "—"))}
                       </span>
                     </div>
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Start</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {formatDate(selectedProductDetails.warrantyStartDate || selectedProductDetails.purchase)}
+                        {selectedProductDetails.warrantyStartDate && selectedProductDetails.warrantyStartDate !== "—"
+                          ? formatDate(selectedProductDetails.warrantyStartDate)
+                          : (selectedProductDetails.purchase && selectedProductDetails.purchase !== "—" ? formatDate(selectedProductDetails.purchase) : "—")}
                       </span>
                     </div>
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty End</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {formatDate(selectedProductDetails.warrantyEndDate)}
+                        {selectedProductDetails.warrantyEndDate && selectedProductDetails.warrantyEndDate !== "—"
+                          ? formatDate(selectedProductDetails.warrantyEndDate)
+                          : "—"}
                       </span>
                     </div>
-                    <div>
-                      <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">1st Free Service</span>
-                      <span className="text-sm font-bold text-foreground mt-1 block">
-                        {formatDate(selectedProductDetails.firstServiceDate || "2024-11-15")}
-                      </span>
-                    </div>
-                    <div>
+                    <div className="col-span-2">
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Additional Remark</span>
                       <span className="text-sm font-medium text-foreground mt-1 block max-h-16 overflow-y-auto whitespace-pre-wrap">
-                        {selectedProductDetails.additionalRemark || "—"}
+                        {selectedProductDetails.additionalRemark && selectedProductDetails.additionalRemark !== "—"
+                          ? selectedProductDetails.additionalRemark
+                          : (selectedProductDetails.notes && selectedProductDetails.notes !== "—" ? selectedProductDetails.notes : "—")}
                       </span>
                     </div>
                   </div>
@@ -5299,7 +5523,9 @@ export function CustomerDetailPage() {
                       <div className="bg-muted/30 p-2.5 rounded-lg border border-border/50 text-center">
                         <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Next Service</span>
                         <span className="text-xs font-bold text-foreground block mt-1">
-                          {formatDate(selectedProductDetails.firstServiceDate || "2026-10-15")}
+                          {selectedProductDetails.nextServiceDate
+                            ? formatDate(selectedProductDetails.nextServiceDate)
+                            : (selectedProductDetails.firstServiceDate && selectedProductDetails.firstServiceDate !== "—" ? formatDate(selectedProductDetails.firstServiceDate) : "—")}
                         </span>
                       </div>
                     </div>
@@ -5444,7 +5670,9 @@ export function CustomerDetailPage() {
                       </svg>
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono">
-                      {selectedProductDetails.serialNo || "KEC4-SN-99812A"}
+                      {selectedProductDetails.serialNo && selectedProductDetails.serialNo !== "—"
+                        ? selectedProductDetails.serialNo
+                        : (selectedProductDetails.serialNumber || "—")}
                     </span>
                   </div>
                 </div>
@@ -5468,8 +5696,6 @@ export function CustomerDetailPage() {
                   setIsProductDetailsOpen(false);
                   if (selectedProductDetails?.raw) {
                     setSetupProduct(selectedProductDetails.raw);
-                  } else {
-                    setSetupProduct(selectedProductDetails as any);
                   }
                   setIsSetupModalOpen(true);
                 }}
@@ -5569,29 +5795,73 @@ export function CustomerDetailPage() {
                   <tr className="border-b font-medium">
                     <td className="p-2.5">
                       <div className="font-bold text-slate-900">
-                        {selectedInvoice?.itemDetails || `Service/Contract Invoice charge for ${customer.name}`}
+                        {selectedInvoice?.itemDetails || `Product Sale / Service invoice for ${customer.name}`}
                       </div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">Coverage Reference Ref: {selectedInvoice?.id}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Coverage Reference: {selectedInvoice?.id}</div>
                     </td>
                     <td className="p-2.5 text-right font-semibold">
-                      ₹{Number(selectedInvoice?.amount || 0).toLocaleString("en-IN")}
+                      ₹{Number(selectedInvoice?.subtotal || selectedInvoice?.amount || 0).toLocaleString("en-IN")}
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
+            {/* Attached Proof / Challan / Invoice Document */}
+            {selectedInvoice?.attachmentUrl && (
+              <div className="border rounded-lg p-3 bg-slate-50/70 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-700 uppercase text-[10px] tracking-wider">
+                    Attached Dispatch / Challan / Invoice Proof
+                  </span>
+                  {selectedInvoice.attachmentName && (
+                    <span className="text-[11px] text-slate-500 font-mono">
+                      {selectedInvoice.attachmentName}
+                    </span>
+                  )}
+                </div>
+                {selectedInvoice.attachmentUrl.startsWith("data:image/") ||
+                /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(selectedInvoice.attachmentUrl) ? (
+                  <div className="relative max-h-56 overflow-hidden rounded border bg-white flex items-center justify-center p-1">
+                    <img
+                      src={selectedInvoice.attachmentUrl}
+                      alt="Invoice Attachment"
+                      className="max-h-52 object-contain rounded"
+                    />
+                  </div>
+                ) : (
+                  <a
+                    href={selectedInvoice.attachmentUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <FileText className="h-4 w-4" />
+                    Open / Download Attached File
+                  </a>
+                )}
+              </div>
+            )}
+
             {/* Total breakdown */}
             <div className="flex justify-end pt-2 text-xs">
               <div className="w-64 space-y-2 font-medium text-slate-600">
                 <div className="flex justify-between items-center">
                   <span>Subtotal:</span>
-                  <span>₹{Number(selectedInvoice?.amount || 0).toLocaleString("en-IN")}</span>
+                  <span>₹{Number(selectedInvoice?.subtotal || selectedInvoice?.amount || 0).toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between items-center text-slate-400">
-                  <span>GST (18% Included):</span>
-                  <span>₹{((Number(selectedInvoice?.amount || 0)) * 18 / 118).toFixed(2)}</span>
-                </div>
+                {Number(selectedInvoice?.taxAmount || 0) > 0 && (
+                  <div className="flex justify-between items-center text-slate-500">
+                    <span>Tax / GST:</span>
+                    <span>₹{Number(selectedInvoice?.taxAmount || 0).toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                {Number(selectedInvoice?.discountAmount || 0) > 0 && (
+                  <div className="flex justify-between items-center text-emerald-600">
+                    <span>Discount:</span>
+                    <span>-₹{Number(selectedInvoice?.discountAmount || 0).toLocaleString("en-IN")}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center border-t pt-1.5 font-bold text-slate-900">
                   <span>Grand Total:</span>
                   <span>₹{Number(selectedInvoice?.amount || 0).toLocaleString("en-IN")}</span>
@@ -5600,10 +5870,10 @@ export function CustomerDetailPage() {
                   <span>Amount Paid:</span>
                   <span>₹{Number(selectedInvoice?.paid || 0).toLocaleString("en-IN")}</span>
                 </div>
-                {(Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0)) > 0 && (
+                {(Number(selectedInvoice?.balanceDue ?? (Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0)))) > 0 && (
                   <div className="flex justify-between items-center text-destructive font-bold border-t border-red-100 bg-red-50 p-1.5 rounded">
                     <span>Balance Due:</span>
-                    <span>₹{Number(Math.max(0, Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0))).toLocaleString("en-IN")}</span>
+                    <span>₹{Number(selectedInvoice?.balanceDue ?? Math.max(0, Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0))).toLocaleString("en-IN")}</span>
                   </div>
                 )}
               </div>

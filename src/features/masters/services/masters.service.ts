@@ -414,20 +414,22 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
     (record.meta?.spares as MasterSpares | undefined) ||
     (record.meta?.spareParts as MasterSpares | undefined);
   if (Array.isArray(rawSpares)) {
-    meta.spares = rawSpares.map((sp: unknown) => {
-      if (Array.isArray(sp)) {
-        return [extractStringValue(sp[0]) || "", Number(sp[1]) || 1, Number(sp[2]) || 12] as MasterSpareTuple;
-      }
-      if (sp && typeof sp === "object") {
-        const spObj = sp as Record<string, unknown>;
-        return [
-          extractStringValue(spObj.name || spObj.sparePartName || spObj.label || spObj.code) || "",
-          Number(spObj.quantity || spObj.qty || 1),
-          Number(spObj.warrantyMonths || spObj.warranty || 12),
-        ] as MasterSpareTuple;
-      }
-      return [extractStringValue(sp) || "", 1, 12] as MasterSpareTuple;
-    });
+    meta.spares = (rawSpares as Array<unknown>)
+      .map((sp: unknown) => {
+        if (Array.isArray(sp)) {
+          return [extractStringValue(sp[0]) || "", Number(sp[1]) || 1, Number(sp[2]) || 12] as MasterSpareTuple;
+        }
+        if (sp && typeof sp === "object") {
+          const spObj = sp as Record<string, unknown>;
+          return [
+            extractStringValue(spObj.name || spObj.sparePartName || spObj.label || spObj.code) || "",
+            Number(spObj.quantity || spObj.qty || 1),
+            Number(spObj.warrantyMonths || spObj.warranty || 12),
+          ] as MasterSpareTuple;
+        }
+        return [extractStringValue(sp) || "", 1, 12] as MasterSpareTuple;
+      })
+      .filter((sp) => sp[0].trim() !== "");
   }
 
   const rawImage =
@@ -1096,6 +1098,8 @@ class MastersService {
     return promise;
   }
 
+  private optionsInFlightCache = new Map<string, Promise<MasterOptionItem[]>>();
+
   /**
    * GET /api/masters/{resource}/options
    * Fetches lightweight, unpaginated dropdown options for a master resource
@@ -1103,29 +1107,52 @@ class MastersService {
   public async getOptions(
     resource: MasterResourceKey | string,
     params?: { search?: string; isActive?: boolean },
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; force?: boolean }
   ): Promise<MasterOptionItem[]> {
-    if (resource === "roles" || resource === "role") {
-      const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
-      const list = Array.isArray(roles) ? roles : [];
-      return list
-        .filter((r) => params?.isActive === undefined || r.isActive === params.isActive)
-        .map((r) => ({
-          id: r.id,
-          name: r.name,
-          code: r.id,
-          isDefault: false,
-          displayOrder: 10,
-          isActive: r.isActive,
-          isSystem: r.isSystem,
-        }));
+    const key = `${resource}:${JSON.stringify(params || {})}`;
+    if (!options?.force && this.optionsInFlightCache.has(key)) {
+      return this.optionsInFlightCache.get(key)!;
     }
 
-    return apiClient.get<MasterOptionItem[]>(
-      `/api/masters/${resource}/options`,
-      params,
-      options
-    );
+    const promise = (async () => {
+      try {
+        if (resource === "roles" || resource === "role") {
+          const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
+          const list = Array.isArray(roles) ? roles : [];
+          return list
+            .filter((r) => params?.isActive === undefined || r.isActive === params.isActive)
+            .map((r) => ({
+              id: r.id,
+              name: r.name,
+              code: r.id,
+              isDefault: false,
+              displayOrder: 10,
+              isActive: r.isActive,
+              isSystem: r.isSystem,
+            }));
+        }
+
+        return await apiClient.get<MasterOptionItem[]>(
+          `/api/masters/${resource}/options`,
+          params,
+          options
+        );
+      } finally {
+        setTimeout(() => {
+          this.optionsInFlightCache.delete(key);
+        }, 5000);
+      }
+    })();
+
+    this.optionsInFlightCache.set(key, promise);
+    return promise;
+  }
+
+  /**
+   * Clears in-flight and short-lived options cache so stock updates reflect immediately
+   */
+  public clearOptionsCache(): void {
+    this.optionsInFlightCache.clear();
   }
 
   /**
@@ -1344,21 +1371,18 @@ class MastersService {
   }
 
   /**
-   * GET /api/masters/item-search?q=<text>&context=purchase|sales&limit=10
+   * GET /api/masters/item-search?q=<text>&context=purchase|sales&limit=100
    * Common item search across products & spare parts tailored for purchase or sales
    */
   public async itemSearch(
     params?: ItemSearchParams,
     options?: { signal?: AbortSignal }
   ): Promise<ItemSearchResultItem[]> {
-    const q = params?.q?.trim();
-    if (!q) {
-      return [];
-    }
+    const q = params?.q?.trim() || "";
     const queryParams: Record<string, string | number> = {
       q,
-      context: params?.context || "purchase",
-      limit: params?.limit || 10,
+      context: params?.context || "sales",
+      limit: params?.limit || 100,
     };
 
     try {
@@ -1394,6 +1418,8 @@ class MastersService {
               category: (p as { category?: string }).category || "Product",
               warrantyMonths: (p as { warrantyMonths?: number | null }).warrantyMonths ?? null,
               warrantyName: (p as { warrantyName?: string | null }).warrantyName ?? null,
+              stock: (p as { stock?: number }).stock !== undefined ? Number((p as { stock?: number }).stock) : undefined,
+              negativeStockAllowed: Boolean((p as { negativeStockAllowed?: boolean }).negativeStockAllowed),
             });
           }
         });
@@ -1409,6 +1435,8 @@ class MastersService {
               ...item,
               type: (s as { type?: string }).type || "Spare Part",
               category: (s as { category?: string }).category || "Spare Part",
+              stock: (s as { stock?: number }).stock !== undefined ? Number((s as { stock?: number }).stock) : undefined,
+              negativeStockAllowed: Boolean((s as { negativeStockAllowed?: boolean }).negativeStockAllowed),
             });
           }
         });

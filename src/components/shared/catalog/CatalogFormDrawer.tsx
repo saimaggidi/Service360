@@ -114,22 +114,33 @@ export function CatalogFormDrawer({
         }
 
         const rawSpares = item.spares;
-        let formattedSpares: Array<[string, number, number]> = [["", 1, 12]];
+        let formattedSpares: Array<[string, number | string, number | string]> = [["", "", ""]];
         if (Array.isArray(rawSpares) && rawSpares.length > 0) {
-          formattedSpares = (rawSpares as Array<MasterSpareTuple | MasterSpareItem | string>).map((sp) => {
+          const parsed = (rawSpares as Array<MasterSpareTuple | MasterSpareItem | string | [string, number | string, number | string]>).map((sp) => {
             if (Array.isArray(sp)) {
-              return [String(sp[0] || ""), Number(sp[1]) || 1, Number(sp[2]) || 12];
+              const name = String(sp[0] || "");
+              if (!name.trim()) return ["", "", ""] as [string, number | string, number | string];
+              return [
+                name,
+                sp[1] !== undefined && sp[1] !== "" ? Number(sp[1]) : 1,
+                sp[2] !== undefined && sp[2] !== "" ? Number(sp[2]) : 12,
+              ] as [string, number | string, number | string];
             }
             if (sp && typeof sp === "object") {
               const spObj = sp as MasterSpareItem;
+              const name = String(spObj.name || spObj.sparePartName || spObj.label || "");
+              if (!name.trim()) return ["", "", ""] as [string, number | string, number | string];
               return [
-                String(spObj.name || spObj.sparePartName || spObj.label || ""),
-                Number(spObj.quantity || spObj.qty || 1),
-                Number(spObj.warrantyMonths || spObj.warranty || 12),
-              ];
+                name,
+                spObj.quantity !== undefined ? Number(spObj.quantity) : (spObj.qty !== undefined ? Number(spObj.qty) : 1),
+                spObj.warrantyMonths !== undefined ? Number(spObj.warrantyMonths) : (spObj.warranty !== undefined ? Number(spObj.warranty) : 12),
+              ] as [string, number | string, number | string];
             }
-            return [String(sp || ""), 1, 12];
+            const name = String(sp || "");
+            if (!name.trim()) return ["", "", ""] as [string, number | string, number | string];
+            return [name, 1, 12] as [string, number | string, number | string];
           });
+          formattedSpares = parsed.length > 0 ? parsed : [["", "", ""]];
         }
 
         // Color resolution
@@ -316,7 +327,7 @@ export function CatalogFormDrawer({
             reorderLevel: "",
             allowNegative: false,
             specs: [["", ""]],
-            spares: [["", 1, 12]],
+            spares: [["", "", ""]],
             warranty: "",
             warrantyId: "",
             warrantyMonths: "",
@@ -416,16 +427,20 @@ export function CatalogFormDrawer({
     const reorderVal = Number(formData.reorder || formData.reorderLevel || 0);
 
     const cleanSpares: Array<[string, number, number]> = Array.isArray(formData.spares)
-      ? (formData.spares as Array<MasterSpareTuple | MasterSpareItem>)
+      ? (formData.spares as Array<MasterSpareTuple | MasterSpareItem | [string, number | string, number | string]>)
           .map((sp): [string, number, number] => {
             if (Array.isArray(sp)) {
-              return [String(sp[0] || ""), Number(sp[1]) || 1, Number(sp[2]) || 12];
+              return [
+                String(sp[0] || ""),
+                sp[1] !== "" && sp[1] !== undefined && sp[1] !== null ? Number(sp[1]) || 1 : 1,
+                sp[2] !== "" && sp[2] !== undefined && sp[2] !== null ? Number(sp[2]) || 0 : 0,
+              ];
             }
             const spObj = sp as MasterSpareItem;
             return [
               String(spObj.name || spObj.sparePartName || spObj.label || ""),
-              Number(spObj.quantity || spObj.qty || 1),
-              Number(spObj.warrantyMonths || spObj.warranty || 12),
+              spObj.quantity !== undefined ? Number(spObj.quantity) : (spObj.qty !== undefined ? Number(spObj.qty) : 1),
+              spObj.warrantyMonths !== undefined ? Number(spObj.warrantyMonths) : (spObj.warranty !== undefined ? Number(spObj.warranty) : 0),
             ];
           })
           .filter((sp) => sp[0].trim() !== "")

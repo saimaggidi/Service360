@@ -3,6 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { Search, ChevronDown, Check, X, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { MasterRecord, MasterListResult, ItemSearchResultItem } from "@/types/masters.types";
 
@@ -45,6 +46,13 @@ export interface CatalogProductItem {
   negativeStockAllowed?: boolean;
   warrantyMonths?: number | null;
   warrantyName?: string | null;
+  brand?: string | null;
+  modelName?: string | null;
+  modelNumber?: string | null;
+  sku?: string | null;
+  imageUrl?: string | null;
+  image?: string | null;
+  photo?: string | null;
 }
 
 export interface ProductSelectComboboxProps {
@@ -94,6 +102,8 @@ export interface ProductSelectComboboxProps {
   onlyProducts?: boolean;
   /** Whether to show product code / SKU tag */
   showCode?: boolean;
+  /** Optional pre-loaded tax rate mapping (id/code/name -> rate) to avoid duplicate tax option API calls */
+  taxRateMap?: Record<string, number>;
 }
 
 function parseMasterProductRecords(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
@@ -101,6 +111,55 @@ function parseMasterProductRecords(res: MasterListResult | MasterRecord[] | null
   if (Array.isArray(res)) return res;
   if (Array.isArray(res.data)) return res.data;
   return [];
+}
+
+/**
+ * Determines whether an inventory item is considered out of stock for billing/sales operations
+ */
+export function isItemOutOfStock(stock?: number | null, negativeStockAllowed?: boolean): boolean {
+  const isUnavailable = stock === undefined || stock === null;
+  const isZeroOrNegative = stock !== undefined && stock !== null && stock <= 0;
+  return (isUnavailable || isZeroOrNegative) && !negativeStockAllowed;
+}
+
+/**
+ * Reusable badge displaying live stock status without nested JSX conditionals
+ */
+export function StockBadge({
+  stock,
+  negativeStockAllowed,
+}: {
+  stock?: number | null;
+  negativeStockAllowed?: boolean;
+}) {
+  if (stock === undefined || stock === null) {
+    return (
+      <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20 shrink-0">
+        Out of Stock
+      </span>
+    );
+  }
+
+  if (stock <= 0) {
+    if (negativeStockAllowed) {
+      return (
+        <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 font-semibold border border-amber-500/20 shrink-0">
+          Stock: {stock} (Backorder)
+        </span>
+      );
+    }
+    return (
+      <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20 shrink-0">
+        Out of Stock
+      </span>
+    );
+  }
+
+  return (
+    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20 shrink-0">
+      Stock: {stock}
+    </span>
+  );
 }
 
 /**
@@ -134,6 +193,7 @@ export function ProductSelectCombobox({
   showCode = true,
   context,
   onlyProducts = false,
+  taxRateMap: parentTaxRateMap,
 }: ProductSelectComboboxProps) {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -151,13 +211,14 @@ export function ProductSelectCombobox({
     async function fetchProducts() {
       try {
         setInternalLoading(true);
+        const shouldFetchTaxes = !parentTaxRateMap;
         const [prodRes, taxRes] = await Promise.allSettled([
           mastersService.itemSearch({ context: context || "purchase", limit: 100, onlyProducts }),
-          mastersService.getOptions("taxes"),
+          shouldFetchTaxes ? mastersService.getOptions("taxes") : Promise.resolve([]),
         ]);
         if (!isMounted) return;
 
-        const taxRateMap: Record<string, number> = {};
+        const taxRateMap: Record<string, number> = { ...(parentTaxRateMap || {}) };
         if (taxRes.status === "fulfilled") {
           const rawTaxes = Array.isArray(taxRes.value) ? taxRes.value : [];
           rawTaxes.forEach((t) => {
@@ -170,8 +231,32 @@ export function ProductSelectCombobox({
           });
         }
 
-        const rawProds: ItemSearchResultItem[] =
+        let rawProds: ItemSearchResultItem[] =
           prodRes.status === "fulfilled" && Array.isArray(prodRes.value) ? prodRes.value : [];
+
+        // Fallback to options if itemSearch returned empty
+        if (rawProds.length === 0) {
+          try {
+            const optRes = await mastersService.getOptions("products");
+            if (Array.isArray(optRes) && optRes.length > 0) {
+              rawProds = optRes.map((o) => ({
+                id: String(o.id || o.code || ""),
+                code: o.code ? String(o.code) : undefined,
+                name: String(o.name || o.code || ""),
+                stock: (o as { stock?: number }).stock,
+                negativeStockAllowed: (o as { negativeStockAllowed?: boolean }).negativeStockAllowed,
+                sku: (o as { sku?: string }).sku,
+                sellPrice: (o as { sellPrice?: number }).sellPrice,
+                mrp: (o as { mrp?: number }).mrp,
+                cost: (o as { cost?: number }).cost,
+                warrantyMonths: (o as { warrantyMonths?: number | null }).warrantyMonths,
+                taxId: (o as { taxId?: string | null }).taxId ?? undefined,
+                isActive: true,
+              }));
+            }
+          } catch {}
+        }
+
         const mapped: CatalogProductItem[] = rawProds
           .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
           .map((r) => {
@@ -231,7 +316,7 @@ export function ProductSelectCombobox({
     return () => {
       isMounted = false;
     };
-  }, [isAutonomous, context, onlyProducts]);
+  }, [isAutonomous, context, onlyProducts, parentTaxRateMap]);
 
   const rawProducts = parentProducts ?? internalProducts;
   const allProducts = useMemo(() => {
@@ -382,6 +467,13 @@ export function ProductSelectCombobox({
 
   const handleItemClick = useCallback(
     (product: CatalogProductItem) => {
+      const isOutOfStock = isItemOutOfStock(product.stock, product.negativeStockAllowed);
+
+      if (context === "sales" && isOutOfStock) {
+        toast.error(`"${product.name}" is currently Out of Stock (${product.stock ?? 0} available) and cannot be selected for billing.`);
+        return;
+      }
+
       if (multiple) {
         const currentIds = values || [];
         const nextIds = currentIds.includes(product.id)
@@ -399,7 +491,7 @@ export function ProductSelectCombobox({
         setSearchQuery("");
       }
     },
-    [allProducts, multiple, onChangeMultiple, onSelect, values]
+    [allProducts, context, multiple, onChangeMultiple, onSelect, values]
   );
 
   const handleClear = useCallback(
@@ -594,23 +686,30 @@ export function ProductSelectCombobox({
                     (value && p.id === value) ||
                     (valueName && p.name.toLowerCase() === valueName.toLowerCase())
               );
+              const isOutOfStock = isItemOutOfStock(p.stock, p.negativeStockAllowed);
+              const isBlocked = context === "sales" && isOutOfStock;
 
               return (
                 <div
                   key={p.id}
                   onClick={() => handleItemClick(p)}
                   className={cn(
-                    "flex items-center justify-between px-2.5 py-2 rounded-md text-xs cursor-pointer transition-colors",
+                    "flex items-center justify-between px-2.5 py-2 rounded-md text-xs transition-colors",
+                    isBlocked
+                      ? "opacity-60 cursor-not-allowed hover:bg-rose-500/5"
+                      : "cursor-pointer hover:bg-muted",
                     isSelected
                       ? "bg-primary/10 text-primary font-bold"
-                      : "hover:bg-muted text-foreground"
+                      : "text-foreground"
                   )}
+                  title={isBlocked ? `${p.name} is Out of Stock (${p.stock ?? 0} available)` : undefined}
                 >
                   <div className="flex items-center gap-2 min-w-0 pr-2 flex-1">
                     {multiple && (
                       <input
                         type="checkbox"
                         checked={isSelected}
+                        disabled={isBlocked}
                         readOnly
                         className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer pointer-events-none shrink-0"
                       />
@@ -627,17 +726,7 @@ export function ProductSelectCombobox({
                           {extractSafeProductString(p.category as SafePrimitiveOrRecord)}
                         </span>
                       )}
-                      {p.stock !== undefined && (
-                        p.stock <= 0 ? (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20 shrink-0">
-                            Out of Stock
-                          </span>
-                        ) : (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20 shrink-0">
-                            Stock: {p.stock}
-                          </span>
-                        )
-                      )}
+                      <StockBadge stock={p.stock} negativeStockAllowed={p.negativeStockAllowed} />
                     </div>
                   </div>
 

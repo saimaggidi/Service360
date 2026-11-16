@@ -8,6 +8,7 @@ export type ReplacementStatus =
 
 export interface CustomerSparePart {
   id: string;
+  customerSparePartId?: string;
   customerId: string;
   customerProductId?: string | null;
   sparePartId?: string | null;
