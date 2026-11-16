@@ -43,6 +43,8 @@ export interface CatalogProductItem {
   taxId?: string;
   stock?: number;
   negativeStockAllowed?: boolean;
+  warrantyMonths?: number | null;
+  warrantyName?: string | null;
 }
 
 export interface ProductSelectComboboxProps {
@@ -88,6 +90,8 @@ export interface ProductSelectComboboxProps {
   showCategory?: boolean;
   /** Search context for live /api/masters/item-search (e.g. "purchase" | "sales") */
   context?: "purchase" | "sales";
+  /** Whether to only show and search products (omits spare parts) */
+  onlyProducts?: boolean;
   /** Whether to show product code / SKU tag */
   showCode?: boolean;
 }
@@ -129,6 +133,7 @@ export function ProductSelectCombobox({
   showCategory = true,
   showCode = true,
   context,
+  onlyProducts = false,
 }: ProductSelectComboboxProps) {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -147,20 +152,19 @@ export function ProductSelectCombobox({
       try {
         setInternalLoading(true);
         const [prodRes, taxRes] = await Promise.allSettled([
-          mastersService.itemSearch({ context: context || "purchase", limit: 100 }),
-          mastersService.list("taxes", { limit: 100, isActive: true }),
+          mastersService.itemSearch({ context: context || "purchase", limit: 100, onlyProducts }),
+          mastersService.getOptions("taxes"),
         ]);
         if (!isMounted) return;
 
         const taxRateMap: Record<string, number> = {};
         if (taxRes.status === "fulfilled") {
-          const rawTaxes = parseMasterProductRecords(taxRes.value);
+          const rawTaxes = Array.isArray(taxRes.value) ? taxRes.value : [];
           rawTaxes.forEach((t) => {
             const rateVal = t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate)) ? Number(t.rate) : undefined;
             if (rateVal !== undefined) {
-              if (t.taxId) taxRateMap[t.taxId] = rateVal;
               if (t.id) taxRateMap[t.id] = rateVal;
-              if (t._id) taxRateMap[String(t._id)] = rateVal;
+              if (t.code) taxRateMap[t.code] = rateVal;
               if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
             }
           });
@@ -209,6 +213,8 @@ export function ProductSelectCombobox({
               taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
               stock: r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined,
               negativeStockAllowed: Boolean(r.negativeStockAllowed),
+              warrantyMonths: r.warrantyMonths ?? null,
+              warrantyName: r.warrantyName ?? null,
             };
           });
         setInternalProducts(mapped);
@@ -225,9 +231,17 @@ export function ProductSelectCombobox({
     return () => {
       isMounted = false;
     };
-  }, [isAutonomous]);
+  }, [isAutonomous, context, onlyProducts]);
 
-  const allProducts = parentProducts ?? internalProducts;
+  const rawProducts = parentProducts ?? internalProducts;
+  const allProducts = useMemo(() => {
+    if (!onlyProducts) return rawProducts;
+    return rawProducts.filter((p) => {
+      const cat = (p.category || "").toLowerCase();
+      const type = ((p as { type?: string }).type || "").toLowerCase();
+      return !cat.includes("spare") && !type.includes("spare") && !cat.includes("service") && !type.includes("service");
+    });
+  }, [rawProducts, onlyProducts]);
   const isLoading = parentLoading ?? internalLoading;
 
   // Normalized exclusion set
@@ -283,6 +297,7 @@ export function ProductSelectCombobox({
           q,
           context,
           limit: 10,
+          onlyProducts,
         });
 
         if (Array.isArray(results) && results.length > 0) {
@@ -311,6 +326,8 @@ export function ProductSelectCombobox({
               taxId: item.taxId ? String(item.taxId) : undefined,
               stock: item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined,
               negativeStockAllowed: Boolean(item.negativeStockAllowed),
+              warrantyMonths: item.warrantyMonths ?? null,
+              warrantyName: item.warrantyName ?? null,
             };
           });
           setLiveSearchResults(mapped);
@@ -325,7 +342,7 @@ export function ProductSelectCombobox({
     }, 200);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, context]);
+  }, [searchQuery, context, onlyProducts]);
 
   // Filter available products by search query and merge live results
   const filteredProducts = useMemo(() => {

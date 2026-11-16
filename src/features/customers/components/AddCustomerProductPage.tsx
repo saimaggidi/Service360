@@ -42,6 +42,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
+import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
+import { getCatalogMetaOverride } from "@/features/masters/services/masters.service";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { StatusBadge } from "@/components/data-primitives";
 import {
@@ -61,7 +63,7 @@ import {
 } from "@/features/quotations/components/NewQuotationPage";
 import type { AppliedPayment, BillingPaymentMode } from "@/features/billing/components/NewBillingPage";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { MasterRecord, MasterListResult } from "@/types/masters.types";
+import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
 import { formatDateISO } from "@/lib/date-utils";
 
 /** Pure helper to extract MasterRecord array from API responses safely without any or unknown */
@@ -70,6 +72,142 @@ function extractMasterRecords(res: MasterListResult | MasterRecord[] | null | un
   if (Array.isArray(res)) return res;
   if (Array.isArray(res.data)) return res.data;
   return [];
+}
+
+/** Calculate warranty end date from start date and duration in months */
+function calculateWarrantyEndDate(startDateStr: string, months: number | null | undefined): string {
+  if (!startDateStr || months === null || months === undefined || months <= 0) {
+    return months === 0 ? startDateStr : "";
+  }
+  const parts = startDateStr.split("-").map(Number);
+  if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+    const targetDate = new Date(parts[0], parts[1] - 1 + months, parts[2]);
+    return formatDateISO(targetDate);
+  }
+  const d = new Date(startDateStr);
+  if (isNaN(d.getTime())) return "";
+  d.setMonth(d.getMonth() + months);
+  return formatDateISO(d);
+}
+
+/** Resolve human-readable Service Timeline option from months or warranty name and options */
+function resolveServiceTimeline(
+  months: number | null | undefined,
+  fallbackName?: string | null,
+  warrantyOptions: MasterOptionItem[] = []
+): string {
+  // If explicitly 0, return "None"
+  if (months !== null && months !== undefined && months <= 0) {
+    return "None";
+  }
+
+  // If warranty options are loaded from GET /api/masters/warranties/options, match against them:
+  if (warrantyOptions && warrantyOptions.length > 0) {
+    // 1. Exact match by name, duration, or code
+    if (fallbackName && String(fallbackName).trim()) {
+      const trimmedFallback = String(fallbackName).trim().toLowerCase();
+      const exactMatch = warrantyOptions.find((w) => {
+        const wName = w.name ? String(w.name).trim().toLowerCase() : "";
+        const wDur = w.duration ? String(w.duration).trim().toLowerCase() : "";
+        const wCode = w.code ? String(w.code).trim().toLowerCase() : "";
+        return wName === trimmedFallback || wDur === trimmedFallback || wCode === trimmedFallback;
+      });
+      if (exactMatch) {
+        return String(exactMatch.name || exactMatch.duration || exactMatch.id || "");
+      }
+    }
+
+    // 2. Match by months / duration
+    if (months !== null && months !== undefined && months > 0) {
+      const matchByMonths = warrantyOptions.find((w) => {
+        const d = String(w.duration || w.name || "");
+        const yMatch = d.match(/(\d+)\s*(year|yr)/i);
+        if (yMatch && parseInt(yMatch[1], 10) * 12 === months) return true;
+        const mMatch = d.match(/(\d+)\s*(month|mo)/i);
+        if (mMatch && parseInt(mMatch[1], 10) === months) return true;
+        return false;
+      });
+      if (matchByMonths) {
+        return String(matchByMonths.name || matchByMonths.duration || matchByMonths.id || "");
+      }
+    }
+
+    // 3. Substring / fuzzy match by fallbackName
+    if (fallbackName && String(fallbackName).trim()) {
+      const trimmed = String(fallbackName).trim().toLowerCase();
+      const partialMatch = warrantyOptions.find((w) => {
+        const wName = w.name ? String(w.name).toLowerCase() : "";
+        const wDur = w.duration ? String(w.duration).toLowerCase() : "";
+        return (
+          (wName && (wName.includes(trimmed) || trimmed.includes(wName))) ||
+          (wDur && (wDur.includes(trimmed) || trimmed.includes(wDur)))
+        );
+      });
+      if (partialMatch) {
+        return String(partialMatch.name || partialMatch.duration || partialMatch.id || "");
+      }
+    }
+
+    // 4. Default to standard 1 Year warranty option or first available option
+    const oneYearOption = warrantyOptions.find((w) => {
+      const cand = `${String(w.name || "")} ${String(w.duration || "")}`.toLowerCase();
+      return cand.includes("1 year") || cand.includes("12 month");
+    });
+    if (oneYearOption) {
+      return String(oneYearOption.name || oneYearOption.duration || oneYearOption.id || "");
+    }
+    return String(warrantyOptions[0]?.name || warrantyOptions[0]?.duration || warrantyOptions[0]?.id || "1 Year");
+  }
+
+  // Fallback when warranty options are not yet loaded:
+  if (months !== null && months !== undefined) {
+    if (months <= 0) return "None";
+    if (months === 12) return "1 Year";
+    if (months === 24) return "2 Years";
+    if (months === 36) return "3 Years";
+    if (months === 60) return "5 Years";
+    if (months % 12 === 0) {
+      const yrs = months / 12;
+      return `${yrs} Year${yrs > 1 ? "s" : ""}`;
+    }
+    return `${months} Months`;
+  }
+
+  if (fallbackName && String(fallbackName).trim()) {
+    const fnStr = String(fallbackName).trim();
+    if (/1\s*year/i.test(fnStr)) return "1 Year";
+    if (/2\s*year/i.test(fnStr)) return "2 Years";
+    if (/3\s*year/i.test(fnStr)) return "3 Years";
+    if (/5\s*year/i.test(fnStr)) return "5 Years";
+    if (/none/i.test(fnStr)) return "None";
+    return fnStr;
+  }
+
+  return "1 Year";
+}
+
+/** Resolve numeric months from selected service timeline string or warranty options */
+function resolveMonthsFromTimeline(timeline: string, warrantyOptions?: MasterOptionItem[]): number | null {
+  if (!timeline || timeline === "None") return 0;
+  if (warrantyOptions && warrantyOptions.length > 0) {
+    const found = warrantyOptions.find((w) => w.name === timeline || w.duration === timeline || w.code === timeline);
+    if (found) {
+      const cand = String(found.duration || found.name || "");
+      const dMatch = cand.match(/(\d+)\s*(year|yr)/i);
+      if (dMatch) return parseInt(dMatch[1], 10) * 12;
+      const mMatch = cand.match(/(\d+)\s*(month|mo)/i);
+      if (mMatch) return parseInt(mMatch[1], 10);
+    }
+  }
+  if (timeline === "1 Year") return 12;
+  if (timeline === "2 Years") return 24;
+  if (timeline === "3 Years") return 36;
+  if (timeline === "5 Years") return 60;
+  const matchYears = timeline.match(/(\d+)\s*(year|yr)/i);
+  if (matchYears) return parseInt(matchYears[1], 10) * 12;
+  const matchMonths = timeline.match(/(\d+)\s*(month|mo)/i);
+  if (matchMonths) return parseInt(matchMonths[1], 10);
+  return null;
 }
 
 function FL({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
@@ -173,8 +311,10 @@ export function AddCustomerProductPage() {
     serviceTimeline: string;
     warrantyStartDate: string;
     warrantyEndDate: string;
-    firstServiceDate: string;
+    firstServiceDate?: string;
     additionalRemark: string;
+    warrantyMonths?: number | null;
+    warrantyName?: string | null;
   }
 
   interface InstallationDetail {
@@ -187,31 +327,26 @@ export function AddCustomerProductPage() {
 
   const createDefaultProduct = (_index: number = 0): RegisteredProduct => {
     const today = new Date();
-    const oneYearLater = new Date(today);
-    oneYearLater.setFullYear(oneYearLater.getFullYear() + 1);
-    const threeMonthsLater = new Date(today);
-    threeMonthsLater.setMonth(threeMonthsLater.getMonth() + 3);
 
     return {
       productId: "",
       productName: "",
       serialNo: "",
       purchaseDate: formatDateISO(today),
-      referenceBy: "Website Form",
-      warrantyCode: "MDL-2024-K",
-      serviceTimeline: "1 Year",
-      warrantyStartDate: formatDateISO(today),
-      warrantyEndDate: formatDateISO(oneYearLater),
-      firstServiceDate: formatDateISO(threeMonthsLater),
+      referenceBy: "",
+      warrantyCode: "",
+      serviceTimeline: "",
+      warrantyStartDate: "",
+      warrantyEndDate: "",
       additionalRemark: "",
     };
   };
 
   const createDefaultInstallation = (productIndex: number = 0): InstallationDetail => ({
     productIndex,
-    installationDate: formatDateISO(new Date()),
-    timeSlot: "Morning (09:00 - 12:00)",
-    serviceAgent: "Rahul Sharma",
+    installationDate: "",
+    timeSlot: "",
+    serviceAgent: "",
     serviceNote: "",
   });
 
@@ -225,21 +360,16 @@ export function AddCustomerProductPage() {
     const legacyProductName = getDraftValue<string | null>("productName", null);
     if (legacyProductName) {
       const today = new Date();
-      const oneYearLater = new Date(today);
-      oneYearLater.setFullYear(oneYearLater.getFullYear() + 1);
-      const threeMonthsLater = new Date(today);
-      threeMonthsLater.setMonth(threeMonthsLater.getMonth() + 3);
 
       return [{
         productName: legacyProductName,
         serialNo: getDraftValue("serialNo", ""),
         purchaseDate: getDraftValue("purchaseDate", formatDateISO(today)),
-        referenceBy: getDraftValue("referenceBy", "Website Form"),
-        warrantyCode: getDraftValue("warrantyCode", "MDL-2024-K"),
-        serviceTimeline: getDraftValue("serviceTimeline", "1 Year"),
-        warrantyStartDate: getDraftValue("warrantyStartDate", formatDateISO(today)),
-        warrantyEndDate: getDraftValue("warrantyEndDate", formatDateISO(oneYearLater)),
-        firstServiceDate: getDraftValue("firstServiceDate", formatDateISO(threeMonthsLater)),
+        referenceBy: getDraftValue("referenceBy", ""),
+        warrantyCode: getDraftValue("warrantyCode", ""),
+        serviceTimeline: getDraftValue("serviceTimeline", ""),
+        warrantyStartDate: getDraftValue("warrantyStartDate", ""),
+        warrantyEndDate: getDraftValue("warrantyEndDate", ""),
         additionalRemark: getDraftValue("additionalRemark", ""),
       }];
     }
@@ -257,8 +387,8 @@ export function AddCustomerProductPage() {
       return [{
         productIndex: 0,
         installationDate: legacyInstallationDate,
-        timeSlot: getDraftValue("timeSlot", "Morning (09:00 - 12:00)"),
-        serviceAgent: getDraftValue("serviceAgent", "Rahul Sharma"),
+        timeSlot: getDraftValue("timeSlot", ""),
+        serviceAgent: getDraftValue("serviceAgent", ""),
         serviceNote: getDraftValue("serviceNote", ""),
       }];
     }
@@ -338,42 +468,41 @@ export function AddCustomerProductPage() {
   // Master Catalog & Live Taxes
   const [products, setProducts] = useState<CatalogProductItem[]>([]);
   const [taxOptions, setTaxOptions] = useState<QuotationTaxOption[]>([]);
+  const [warrantyOptions, setWarrantyOptions] = useState<MasterOptionItem[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(false);
   const taxRateMapRef = useRef<Record<string, number>>({});
 
-  // Load Products, Taxes & Payment Modes from Live Masters API
+  // Load Taxes, Payment Modes & Warranties from Live Options APIs
   useEffect(() => {
     let isMounted = true;
     async function loadMasters() {
       try {
         setLoadingMasters(true);
-        const [productsRes, taxesRes, paymentModesRes] = await Promise.allSettled([
-          mastersService.list("products", { limit: 100, isActive: true }),
-          mastersService.list("taxes", { page: 1, limit: 20 }),
-          mastersService.list("payment-modes", { page: 1, limit: 50 }),
+        const [taxesRes, paymentModesRes, warrantiesRes] = await Promise.allSettled([
+          mastersService.getOptions("taxes"),
+          mastersService.getOptions("payment-modes"),
+          mastersService.getOptions("warranties"),
         ]);
 
         if (!isMounted) return;
 
         const taxRateMap: Record<string, number> = {};
-        if (taxesRes.status === "fulfilled") {
-          const rawTaxes = extractMasterRecords(taxesRes.value);
+        if (taxesRes.status === "fulfilled" && Array.isArray(taxesRes.value)) {
+          const rawTaxes = taxesRes.value;
           rawTaxes.forEach((t) => {
             const rateVal = t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate)) ? Number(t.rate) : undefined;
             if (rateVal !== undefined) {
-              if (t.taxId) taxRateMap[String(t.taxId)] = rateVal;
               if (t.id) taxRateMap[String(t.id)] = rateVal;
-              if (t._id) taxRateMap[String(t._id)] = rateVal;
+              if (t.code) taxRateMap[String(t.code)] = rateVal;
               if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
             }
           });
 
           const mappedTaxes: QuotationTaxOption[] = rawTaxes
-            .filter((t) => t.isActive !== false)
             .map((t) => {
               const rateVal = t.rate !== undefined && t.rate !== null && !isNaN(Number(t.rate)) ? Number(t.rate) : 0;
-              const nameVal = extractSafeString((t.name || t.taxName) as StringOrRecord, `GST ${rateVal}%`);
-              const id = String(t.taxId || t.id || t._id || t.code || nameVal);
+              const nameVal = extractSafeString((t.name || t.code) as StringOrRecord, `GST ${rateVal}%`);
+              const id = String(t.id || t.code || nameVal);
               const label = nameVal.toLowerCase().includes("gst")
                 ? (nameVal.includes("%") ? nameVal : `${nameVal} (${rateVal}%)`)
                 : `${rateVal}% GST (${nameVal})`;
@@ -387,12 +516,12 @@ export function AddCustomerProductPage() {
         }
         taxRateMapRef.current = taxRateMap;
 
-        if (paymentModesRes.status === "fulfilled") {
-          const rawModes = extractMasterRecords(paymentModesRes.value);
+        if (paymentModesRes.status === "fulfilled" && Array.isArray(paymentModesRes.value)) {
+          const rawModes = paymentModesRes.value;
           const mappedModes: BillingPaymentMode[] = rawModes
-            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
+            .filter((r) => Boolean(r.name || r.code))
             .map((r) => ({
-              id: String(r.id || r._id || r.code || r.name),
+              id: String(r.id || r.code || r.name),
               name: extractSafeString((r.name || r.code) as StringOrRecord, "Payment Mode"),
               code: extractSafeString(r.code as StringOrRecord, "") || undefined,
               isDefault: Boolean(r.isDefault),
@@ -403,44 +532,27 @@ export function AddCustomerProductPage() {
           }
         }
 
-        if (productsRes.status === "fulfilled") {
-          const rawRecords = extractMasterRecords(productsRes.value);
-          const mappedProducts: CatalogProductItem[] = rawRecords
-            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
-            .map((r) => {
-              const mrpVal = Number(r.mrp ?? r.sellPrice ?? r.price ?? 0);
-              const priceVal = Number(r.sellPrice ?? r.price ?? r.mrp ?? 0);
-              const nameVal = extractSafeString((r.name || r.code) as StringOrRecord, "Product");
-              const codeVal = extractSafeString((r.code || r.sku) as StringOrRecord, "") || undefined;
-              const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
-              const categoryVal = extractSafeString((r.category || r.categoryId) as StringOrRecord, "") || undefined;
-              let gstRateVal = 18;
-              if (r.rate !== undefined && r.rate !== null && !isNaN(Number(r.rate))) {
-                gstRateVal = Number(r.rate);
-              } else if (r.gstRate !== undefined && r.gstRate !== null && !isNaN(Number(r.gstRate))) {
-                gstRateVal = Number(r.gstRate);
-              } else if (r.taxRate !== undefined && r.taxRate !== null && !isNaN(Number(r.taxRate))) {
-                gstRateVal = Number(r.taxRate);
-              } else if (r.taxId && taxRateMap[String(r.taxId)] !== undefined) {
-                gstRateVal = taxRateMap[String(r.taxId)];
+        if (warrantiesRes.status === "fulfilled" && Array.isArray(warrantiesRes.value)) {
+          const opts = warrantiesRes.value;
+          setWarrantyOptions(opts);
+          setRegisteredProducts((prev) =>
+            prev.map((prod) => {
+              if (!prod.productId && !prod.productName) return prod;
+              const matched = resolveServiceTimeline(prod.warrantyMonths, prod.warrantyName, opts);
+              if (matched && (!prod.serviceTimeline || prod.serviceTimeline !== matched)) {
+                return {
+                  ...prod,
+                  serviceTimeline: matched,
+                  warrantyMonths: prod.warrantyMonths ?? resolveMonthsFromTimeline(matched, opts),
+                };
               }
-              return {
-                id: String(r.productId || r.id || r._id || r.code || r.name),
-                name: nameVal,
-                code: codeVal,
-                mrp: mrpVal,
-                price: priceVal,
-                hsn: hsnVal,
-                category: categoryVal,
-                gstRate: gstRateVal,
-                taxId: r.taxId ? String(r.taxId) : undefined,
-              };
-            });
-          setProducts(mappedProducts);
+              return prod;
+            })
+          );
         }
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
-        console.error("Failed to load catalog products/taxes", errorMsg);
+        console.error("Failed to load options", errorMsg);
       } finally {
         if (isMounted) setLoadingMasters(false);
       }
@@ -915,7 +1027,7 @@ export function AddCustomerProductPage() {
       setIsSubmitting(true);
 
       // Save each registered catalog product to live backend database
-      await Promise.all(
+      const createdCustomerProducts = await Promise.all(
         registeredProducts.map(async (p, idx) => {
           const linkedInst = installationDetails.find((inst) => inst.productIndex === idx);
           return customerProductService.create({
@@ -943,6 +1055,62 @@ export function AddCustomerProductPage() {
           });
         })
       );
+
+      // Auto-map compatible spares for each registered product if present in metadata/overrides
+      for (const cp of createdCustomerProducts) {
+        if (!cp.productId) continue;
+        const matched = registeredProducts.find((rp) => rp.productId === cp.productId || rp.productName === cp.productName);
+        const rawSpares =
+          getCatalogMetaOverride(cp.productId)?.spares ||
+          (matched?.productId ? getCatalogMetaOverride(matched.productId)?.spares : null);
+
+        if (Array.isArray(rawSpares) && rawSpares.length > 0) {
+          for (const sp of rawSpares) {
+            let spName = "";
+            let spQty = 1;
+            let spWarranty: number | null = null;
+            if (Array.isArray(sp)) {
+              spName = String(sp[0] || "").trim();
+              spQty = Math.max(1, Number(sp[1]) || 1);
+              spWarranty = sp[2] !== undefined && sp[2] !== null && sp[2] !== "" ? Number(sp[2]) : null;
+            } else if (sp && typeof sp === "object") {
+              const spObj = sp as Record<string, unknown>;
+              spName = String(spObj.partName || spObj.name || spObj.spareName || "").trim();
+              spQty = Math.max(1, Number(spObj.quantity || spObj.qty) || 1);
+              spWarranty = spObj.warrantyMonths !== undefined && spObj.warrantyMonths !== null ? Number(spObj.warrantyMonths) : null;
+            }
+            if (!spName) continue;
+
+            let repDueStr: string | null = null;
+            if (spWarranty && spWarranty > 0) {
+              const d = new Date();
+              d.setMonth(d.getMonth() + spWarranty);
+              repDueStr = formatDateISO(d);
+            }
+
+            try {
+              await customerSparePartService.create({
+                customerId: customer.id,
+                customerProductId: cp.id,
+                partName: spName,
+                partCategory: "Component",
+                quantity: spQty,
+                unitPrice: null,
+                salePrice: null,
+                totalPrice: null,
+                warrantyMonths: spWarranty,
+                mappingType: "PRODUCT_MAPPED",
+                parentProductName: cp.productName,
+                saleDate: cp.purchaseDate || formatDateISO(new Date()),
+                replacementDueDate: repDueStr,
+                status: cp.installationStatus === "Completed" ? "Installed" : "Included with Product",
+              });
+            } catch (spErr) {
+              console.warn("Could not auto-map spare part:", spErr);
+            }
+          }
+        }
+      }
 
       // Save multiple products to localStorage for local state
       const newProductsToSave = registeredProducts.map((p, idx) => {
@@ -1205,10 +1373,10 @@ export function AddCustomerProductPage() {
                         <div className="space-y-2">
                           <label className="text-sm font-semibold text-foreground">Select Product</label>
                           <ProductSelectCombobox
-                            value={prod.productId || products.find((p) => p.name === prod.productName)?.id}
+                            value={prod.productId}
                             valueName={prod.productName}
-                            products={products}
-                            loading={loadingMasters}
+                            context="sales"
+                            onlyProducts={true}
                             placeholder="Select product from catalog..."
                             searchPlaceholder="Search product by name, SKU, or category..."
                             allowClear={true}
@@ -1222,15 +1390,45 @@ export function AddCustomerProductPage() {
                                 ...updated[index],
                                 productId: "",
                                 productName: "",
+                                warrantyMonths: null,
+                                warrantyName: null,
+                                serviceTimeline: "",
+                                warrantyStartDate: "",
+                                warrantyEndDate: "",
                               };
                               setRegisteredProducts(updated);
                             }}
                             onSelect={(selectedProd) => {
                               const updated = [...registeredProducts];
+                              const current = updated[index];
+                              if (!current) return;
+
+                              // Keep selected product in local cache for billing calculations
+                              setProducts((prev) => {
+                                if (prev.some((p) => p.id === selectedProd.id)) return prev;
+                                return [...prev, selectedProd];
+                              });
+
+                              const startDate = current.purchaseDate || current.warrantyStartDate || formatDateISO(new Date());
+                              const months =
+                                selectedProd.warrantyMonths !== undefined && selectedProd.warrantyMonths !== null
+                                  ? Number(selectedProd.warrantyMonths)
+                                  : null;
+                              const warrantyName = selectedProd.warrantyName || null;
+                              const timeline = resolveServiceTimeline(months, warrantyName, warrantyOptions);
+                              const resolvedMonths = months ?? resolveMonthsFromTimeline(timeline, warrantyOptions);
+                              const endDate = calculateWarrantyEndDate(startDate, resolvedMonths);
+
                               updated[index] = {
-                                ...updated[index],
+                                ...current,
                                 productId: selectedProd.id,
                                 productName: selectedProd.name,
+                                warrantyMonths: resolvedMonths,
+                                warrantyName: warrantyName,
+                                warrantyCode: selectedProd.code || current.warrantyCode,
+                                serviceTimeline: timeline,
+                                warrantyStartDate: startDate,
+                                warrantyEndDate: endDate || current.warrantyEndDate,
                               };
                               setRegisteredProducts(updated);
                             }}
@@ -1258,8 +1456,18 @@ export function AddCustomerProductPage() {
                             type="date"
                             value={prod.purchaseDate}
                             onChange={(e) => {
+                              const newPurchaseDate = e.target.value;
                               const updated = [...registeredProducts];
-                              updated[index] = { ...updated[index], purchaseDate: e.target.value };
+                              const current = updated[index];
+                              const months = current.warrantyMonths ?? resolveMonthsFromTimeline(current.serviceTimeline, warrantyOptions);
+                              const newEndDate = calculateWarrantyEndDate(newPurchaseDate, months);
+
+                              updated[index] = {
+                                ...current,
+                                purchaseDate: newPurchaseDate,
+                                warrantyStartDate: newPurchaseDate,
+                                warrantyEndDate: newEndDate || current.warrantyEndDate,
+                              };
                               setRegisteredProducts(updated);
                             }}
                             className="bg-background"
@@ -1310,7 +1518,17 @@ export function AddCustomerProductPage() {
                             value={prod.serviceTimeline} 
                             onValueChange={(val) => {
                               const updated = [...registeredProducts];
-                              updated[index] = { ...updated[index], serviceTimeline: val };
+                              const current = updated[index];
+                              const months = resolveMonthsFromTimeline(val, warrantyOptions);
+                              const startDate = current.warrantyStartDate || current.purchaseDate || formatDateISO(new Date());
+                              const newEndDate = calculateWarrantyEndDate(startDate, months);
+
+                              updated[index] = {
+                                ...current,
+                                serviceTimeline: val,
+                                warrantyMonths: months,
+                                warrantyEndDate: newEndDate || current.warrantyEndDate,
+                              };
                               setRegisteredProducts(updated);
                             }}
                           >
@@ -1318,11 +1536,36 @@ export function AddCustomerProductPage() {
                               <SelectValue placeholder="Select warranty contract year" />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="1 Year">1 Year Warranty/Contract</SelectItem>
-                              <SelectItem value="2 Years">2 Years Warranty/Contract</SelectItem>
-                              <SelectItem value="3 Years">3 Years Warranty/Contract</SelectItem>
-                              <SelectItem value="5 Years">5 Years Warranty/Contract</SelectItem>
-                              <SelectItem value="None">None</SelectItem>
+                              {warrantyOptions.length > 0 ? (
+                                <>
+                                  {warrantyOptions.map((w) => {
+                                    const val = String(w.name || w.duration || w.id || "");
+                                    const nameStr = String(w.name || "");
+                                    const durStr = String(w.duration || "");
+                                    return (
+                                      <SelectItem key={String(w.id || val)} value={val}>
+                                        {nameStr} {durStr && !nameStr.includes(durStr) ? `(${durStr})` : ""}
+                                      </SelectItem>
+                                    );
+                                  })}
+                                  <SelectItem value="None">None</SelectItem>
+                                </>
+                              ) : (
+                                <>
+                                  <SelectItem value="1 Year">1 Year Warranty/Contract</SelectItem>
+                                  <SelectItem value="2 Years">2 Years Warranty/Contract</SelectItem>
+                                  <SelectItem value="3 Years">3 Years Warranty/Contract</SelectItem>
+                                  <SelectItem value="5 Years">5 Years Warranty/Contract</SelectItem>
+                                  <SelectItem value="None">None</SelectItem>
+                                </>
+                              )}
+                              {prod.serviceTimeline &&
+                                prod.serviceTimeline !== "None" &&
+                                !warrantyOptions.some((w) => (w.name || w.duration || String(w.id)) === prod.serviceTimeline) && (
+                                  <SelectItem value={prod.serviceTimeline}>
+                                    {prod.serviceTimeline}
+                                  </SelectItem>
+                              )}
                             </SelectContent>
                           </Select>
                         </div>
@@ -1333,8 +1576,17 @@ export function AddCustomerProductPage() {
                             type="date"
                             value={prod.warrantyStartDate}
                             onChange={(e) => {
+                              const newStartDate = e.target.value;
                               const updated = [...registeredProducts];
-                              updated[index] = { ...updated[index], warrantyStartDate: e.target.value };
+                              const current = updated[index];
+                              const months = current.warrantyMonths ?? resolveMonthsFromTimeline(current.serviceTimeline, warrantyOptions);
+                              const newEndDate = calculateWarrantyEndDate(newStartDate, months);
+
+                              updated[index] = {
+                                ...current,
+                                warrantyStartDate: newStartDate,
+                                warrantyEndDate: newEndDate || current.warrantyEndDate,
+                              };
                               setRegisteredProducts(updated);
                             }}
                             className="bg-background"
@@ -1349,20 +1601,6 @@ export function AddCustomerProductPage() {
                             onChange={(e) => {
                               const updated = [...registeredProducts];
                               updated[index] = { ...updated[index], warrantyEndDate: e.target.value };
-                              setRegisteredProducts(updated);
-                            }}
-                            className="bg-background"
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <label className="text-sm font-semibold text-foreground">1st Free Service Date</label>
-                          <Input
-                            type="date"
-                            value={prod.firstServiceDate}
-                            onChange={(e) => {
-                              const updated = [...registeredProducts];
-                              updated[index] = { ...updated[index], firstServiceDate: e.target.value };
                               setRegisteredProducts(updated);
                             }}
                             className="bg-background"

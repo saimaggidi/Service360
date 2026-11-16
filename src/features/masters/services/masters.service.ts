@@ -827,6 +827,7 @@ export function masterRowToApiInput(
           ? { negativeStockAllowed: Boolean(meta.allowNegative) }
           : {}),
         ...(cleanSpecs !== undefined ? { specs: cleanSpecs } : {}),
+        ...(cleanSpares !== undefined ? { spares: cleanSpares } : {}),
         ...(meta.warrantyMonths !== undefined && meta.warrantyMonths !== null && meta.warrantyMonths !== ""
           ? { warrantyMonths: Number(meta.warrantyMonths) }
           : {}),
@@ -1347,7 +1348,7 @@ class MastersService {
    * Common item search across products & spare parts tailored for purchase or sales
    */
   public async itemSearch(
-    params?: { q?: string; context?: "purchase" | "sales"; limit?: number },
+    params?: ItemSearchParams,
     options?: { signal?: AbortSignal }
   ): Promise<ItemSearchResultItem[]> {
     const q = params?.q?.trim();
@@ -1391,9 +1392,15 @@ class MastersService {
               ...item,
               type: (p as { type?: string }).type || "Product",
               category: (p as { category?: string }).category || "Product",
+              warrantyMonths: (p as { warrantyMonths?: number | null }).warrantyMonths ?? null,
+              warrantyName: (p as { warrantyName?: string | null }).warrantyName ?? null,
             });
           }
         });
+
+        if (params?.onlyProducts) {
+          return combined;
+        }
 
         spares.forEach((s) => {
           if (s && typeof s === "object") {

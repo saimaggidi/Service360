@@ -1441,8 +1441,59 @@ export function NewBillingPage() {
                     });
                   }
                 });
-                await Promise.all(rows.map((r) => customerProductService.create(r)));
+                const createdProducts = await Promise.all(rows.map((r) => customerProductService.create(r)));
                 toast.success(`Registered ${rows.length} purchased equipment asset(s) to customer profile!`);
+
+                // Map compatible spares for each created product unit
+                for (const cp of createdProducts) {
+                  if (!cp.productId) continue;
+                  const itemMatch = productItems.find((p) => p.productId === cp.productId || p.name === cp.productName);
+                  const rawSpares = (itemMatch as { spares?: unknown[]; meta?: { spares?: unknown[] } })?.spares ||
+                    (itemMatch as { meta?: { spares?: unknown[] } })?.meta?.spares;
+                  if (Array.isArray(rawSpares) && rawSpares.length > 0) {
+                    for (const sp of rawSpares) {
+                      let spName = "";
+                      let spQty = 1;
+                      let spWarranty: number | null = null;
+                      if (Array.isArray(sp)) {
+                        spName = String(sp[0] || "").trim();
+                        spQty = Math.max(1, Number(sp[1]) || 1);
+                        spWarranty = sp[2] !== undefined && sp[2] !== null && sp[2] !== "" ? Number(sp[2]) : null;
+                      } else if (sp && typeof sp === "object") {
+                        const spObj = sp as Record<string, unknown>;
+                        spName = String(spObj.partName || spObj.name || spObj.spareName || "").trim();
+                        spQty = Math.max(1, Number(spObj.quantity || spObj.qty) || 1);
+                        spWarranty = spObj.warrantyMonths !== undefined && spObj.warrantyMonths !== null ? Number(spObj.warrantyMonths) : null;
+                      }
+                      if (!spName) continue;
+
+                      let repDueDateStr: string | null = null;
+                      if (spWarranty && spWarranty > 0) {
+                        const d = new Date();
+                        d.setMonth(d.getMonth() + spWarranty);
+                        repDueDateStr = formatDateISO(d);
+                      }
+
+                      await customerSparePartService.create({
+                        customerId: custTargetId,
+                        customerProductId: cp.id,
+                        partName: spName,
+                        partCategory: "Component",
+                        quantity: spQty,
+                        unitPrice: null,
+                        salePrice: null,
+                        totalPrice: null,
+                        warrantyMonths: spWarranty,
+                        mappingType: "PRODUCT_MAPPED",
+                        parentProductName: cp.productName,
+                        saleDate: formatDateISO(new Date()),
+                        replacementDueDate: repDueDateStr,
+                        status: "Included with Product",
+                        invoiceNumber: orderIdentifier,
+                      });
+                    }
+                  }
+                }
               } catch (linkErr: unknown) {
                 const lMsg = linkErr instanceof Error ? linkErr.message : String(linkErr);
                 console.warn("[Billing] Could not link equipment to customer profile:", lMsg);

@@ -33,8 +33,10 @@ import {
   Loader2,
 } from "lucide-react";
 import { customerProductService } from "../services/customer-product.service";
+import { customerSparePartService } from "../services/customer-spare-part.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import type { StaffDto } from "@/types/staff.types";
+import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import {
   type CustomerProduct,
   type InstallationStatus,
@@ -59,6 +61,9 @@ export function CompleteProductSetupModal({
 }: CompleteProductSetupModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [staffList, setStaffList] = useState<StaffDto[]>([]);
+  const [productSpares, setProductSpares] = useState<CustomerSparePart[]>([]);
+  const [verifiedSpares, setVerifiedSpares] = useState<Set<string>>(new Set());
+  const [loadingSpares, setLoadingSpares] = useState(false);
 
   // Section A: Installation state
   const [installationRequired, setInstallationRequired] = useState(true);
@@ -101,6 +106,43 @@ export function CompleteProductSetupModal({
       isMounted = false;
     };
   }, [isOpen]);
+
+  // Load linked compatible spare parts for installation checklist
+  useEffect(() => {
+    if (!product || !isOpen) {
+      setProductSpares([]);
+      setVerifiedSpares(new Set());
+      return;
+    }
+
+    let isMounted = true;
+    async function fetchLinkedSpares() {
+      setLoadingSpares(true);
+      try {
+        const allSpares = await customerSparePartService.listByCustomer(product!.customerId);
+        if (!isMounted) return;
+        const linked = (allSpares || []).filter(
+          (s) =>
+            s.customerProductId === product!.id ||
+            (!s.customerProductId && s.parentProductName && s.parentProductName === product!.productName)
+        );
+        setProductSpares(linked);
+        const verified = new Set(
+          linked.filter((s) => s.status === "Installed" || s.status === "Included with Product").map((s) => s.id)
+        );
+        setVerifiedSpares(verified);
+      } catch (e) {
+        console.warn("Could not load linked spare parts for product setup:", e);
+      } finally {
+        if (isMounted) setLoadingSpares(false);
+      }
+    }
+
+    fetchLinkedSpares();
+    return () => {
+      isMounted = false;
+    };
+  }, [product, isOpen]);
 
   // Pre-fill form when product changes
   useEffect(() => {
@@ -262,6 +304,23 @@ export function CompleteProductSetupModal({
         status: calculatedOverallStatus,
         notes: notes.trim() || null,
       });
+
+      // Transition checked spare parts to "Installed" when installation is completed
+      if (finalInstStatus === "Completed" && verifiedSpares.size > 0) {
+        try {
+          await Promise.all(
+            Array.from(verifiedSpares).map((spareId) =>
+              customerSparePartService.update(spareId, product.customerId, {
+                status: "Installed",
+                technicianId: technicianId || undefined,
+                technicianName: technicianName || undefined,
+              })
+            )
+          );
+        } catch (spErr) {
+          console.warn("Could not update linked spare parts status:", spErr);
+        }
+      }
 
       toast.success(
         calculatedOverallStatus === "Completed"
@@ -474,6 +533,70 @@ export function CompleteProductSetupModal({
                     className="text-xs resize-none"
                   />
                 </div>
+
+                {/* Installed / Compatible Spare Parts Checklist */}
+                {productSpares.length > 0 && (
+                  <div className="col-span-1 md:col-span-2 space-y-2 pt-2 border-t border-border/50">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-foreground/90 flex items-center gap-1.5">
+                        <Wrench className="h-3.5 w-3.5 text-primary" />
+                        Compatible Spare Parts & Components Checklist
+                      </label>
+                      <span className="text-[11px] text-muted-foreground font-medium">
+                        {verifiedSpares.size} of {productSpares.length} verified
+                      </span>
+                    </div>
+                    <div className="rounded-md border border-border/60 bg-muted/10 divide-y divide-border/40 text-xs">
+                      {productSpares.map((sp) => {
+                        const isChecked = verifiedSpares.has(sp.id);
+                        return (
+                          <label
+                            key={sp.id}
+                            className="flex items-center justify-between p-2.5 hover:bg-muted/20 cursor-pointer select-none transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  const next = new Set(verifiedSpares);
+                                  if (e.target.checked) next.add(sp.id);
+                                  else next.delete(sp.id);
+                                  setVerifiedSpares(next);
+                                }}
+                                className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                              />
+                              <div>
+                                <span className="font-semibold text-foreground block">{sp.partName}</span>
+                                <span className="text-[10px] text-muted-foreground flex items-center gap-1.5">
+                                  <span>Qty: {sp.quantity}</span>
+                                  {sp.warrantyMonths && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-emerald-600 font-medium">{sp.warrantyMonths} Mo Warranty</span>
+                                    </>
+                                  )}
+                                  <span>•</span>
+                                  <span>{sp.mappingType === "PRODUCT_MAPPED" ? "Included with Equipment" : sp.partCategory}</span>
+                                </span>
+                              </div>
+                            </div>
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] px-2 py-0.5 ${
+                                isChecked
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-border"
+                              }`}
+                            >
+                              {isChecked ? "Verified for Installation" : sp.status}
+                            </Badge>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="p-3.5 bg-muted/30 border border-dashed border-border/80 rounded-md flex items-center gap-2.5 text-xs text-muted-foreground">
