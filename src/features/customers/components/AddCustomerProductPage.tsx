@@ -51,6 +51,7 @@ import { StatusBadge } from "@/components/data-primitives";
 import {
   type CatalogProductItem,
   ProductSelectCombobox,
+  isItemOutOfStock,
   extractSafeProductString as extractSafeString,
 } from "@/components/shared/catalog";
 import { DiscountInput } from "@/components/shared";
@@ -279,6 +280,9 @@ export function AddCustomerProductPage() {
 
   const [activeStep, setActiveStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const isCompletedRef = useRef(false);
+  const invoiceNumberRef = useRef<string | null>(null);
 
   // Helper to load draft values
   const getDraftValue = <T,>(key: string, defaultValue: T): T => {
@@ -867,12 +871,24 @@ export function AddCustomerProductPage() {
     e.preventDefault();
     for (let i = 0; i < registeredProducts.length; i++) {
       const p = registeredProducts[i];
+      if (!p.productId || !p.productName.trim()) {
+        toast.error(`Product #${i + 1} selection is required`);
+        return;
+      }
       if (!p.serialNo.trim()) {
         toast.error(`Product #${i + 1} Serial/Model No. is required`);
         return;
       }
       if (!p.purchaseDate) {
         toast.error(`Product #${i + 1} Date of Purchase is required`);
+        return;
+      }
+
+      // Strict stock validation: block transition if product is out of stock in Inventory
+      if (isItemOutOfStock(p.product?.stock, p.product?.negativeStockAllowed)) {
+        toast.error(
+          `Product #${i + 1} ("${p.productName}") is Out of Stock in Inventory (${p.product?.stock ?? 0} available). Please replenish stock before billing.`
+        );
         return;
       }
     }
@@ -1042,10 +1058,21 @@ export function AddCustomerProductPage() {
 
   // Save changes and generate receipt/invoice (Step 3)
   const handleMoveToInvoice = async () => {
-    try {
-      setIsSubmitting(true);
+    // Prevent duplicate submissions immediately using synchronous ref guard
+    if (isSubmittingRef.current || isCompletedRef.current || isSubmitting) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
 
-      // 1. Build line items summary for invoice
+    try {
+      // 1. Maintain single consistent invoice number for this submission session
+      if (!invoiceNumberRef.current) {
+        invoiceNumberRef.current = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+      const targetInvoiceNo = invoiceNumberRef.current;
+
+      // 2. Build line items summary for invoice
       const itemsSummary = items
         .map((it) => `${it.product} (x${it.quantity}) @ ₹${Number(it.offerPrice || it.mrp || 0).toLocaleString("en-IN")}`)
         .join(", ");
@@ -1057,9 +1084,9 @@ export function AddCustomerProductPage() {
         attachmentName: invoiceFile?.name || null,
       });
 
-      // 2. Call backend API to create live Unified Invoice in PostgreSQL
+      // 3. Call backend API to create live Unified Invoice in PostgreSQL
       const invoicePayload: CreateUnifiedInvoiceInput = {
-        invoiceNumber: `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        invoiceNumber: targetInvoiceNo,
         customerId: customer.id,
         customerName: customer.name,
         customerPhone: customer.phone,
@@ -1079,11 +1106,11 @@ export function AddCustomerProductPage() {
       };
 
       const createdInvoice = await unifiedInvoiceService.createInvoice(invoicePayload);
-      const actualInvoiceNo = createdInvoice.invoiceNumber || createdInvoice.id;
+      const actualInvoiceNo = createdInvoice.invoiceNumber || createdInvoice.id || targetInvoiceNo;
       setCreatedInvoiceNumber(actualInvoiceNo);
 
-      // 3. Save each registered catalog product to live backend database with real price, quantity, invoiceNumber and image
-      const createdCustomerProducts = await Promise.all(
+      // 4. Save each registered catalog product to live backend database with real price, quantity, invoiceNumber and image
+      await Promise.all(
         registeredProducts.map(async (p, idx) => {
           const linkedInst = installationDetails.find((inst) => inst.productIndex === idx);
           const matchingItem = items.find(
@@ -1125,62 +1152,6 @@ export function AddCustomerProductPage() {
           });
         })
       );
-
-      // Auto-map compatible spares for each registered product if present in metadata/overrides
-      for (const cp of createdCustomerProducts) {
-        if (!cp.productId) continue;
-        const matched = registeredProducts.find((rp) => rp.productId === cp.productId || rp.productName === cp.productName);
-        const rawSpares =
-          getCatalogMetaOverride(cp.productId)?.spares ||
-          (matched?.productId ? getCatalogMetaOverride(matched.productId)?.spares : null);
-
-        if (Array.isArray(rawSpares) && rawSpares.length > 0) {
-          for (const sp of rawSpares) {
-            let spName = "";
-            let spQty = 1;
-            let spWarranty: number | null = null;
-            if (Array.isArray(sp)) {
-              spName = String(sp[0] || "").trim();
-              spQty = Math.max(1, Number(sp[1]) || 1);
-              spWarranty = sp[2] !== undefined && sp[2] !== null && sp[2] !== "" ? Number(sp[2]) : null;
-            } else if (sp && typeof sp === "object") {
-              const spObj = sp as Record<string, unknown>;
-              spName = String(spObj.partName || spObj.name || spObj.spareName || "").trim();
-              spQty = Math.max(1, Number(spObj.quantity || spObj.qty) || 1);
-              spWarranty = spObj.warrantyMonths !== undefined && spObj.warrantyMonths !== null ? Number(spObj.warrantyMonths) : null;
-            }
-            if (!spName) continue;
-
-            let repDueStr: string | null = null;
-            if (spWarranty && spWarranty > 0) {
-              const d = new Date();
-              d.setMonth(d.getMonth() + spWarranty);
-              repDueStr = formatDateISO(d);
-            }
-
-            try {
-              await customerSparePartService.create({
-                customerId: customer.id,
-                customerProductId: cp.id,
-                partName: spName,
-                partCategory: "Component",
-                quantity: spQty,
-                unitPrice: null,
-                salePrice: null,
-                totalPrice: null,
-                warrantyMonths: spWarranty,
-                mappingType: "PRODUCT_MAPPED",
-                parentProductName: cp.productName,
-                saleDate: cp.purchaseDate || formatDateISO(new Date()),
-                replacementDueDate: repDueStr,
-                status: cp.installationStatus === "Completed" ? "Installed" : "Included with Product",
-              });
-            } catch (spErr) {
-              console.warn("Could not auto-map spare part:", spErr);
-            }
-          }
-        }
-      }
 
       // Save multiple products to localStorage for local state
       const newProductsToSave = registeredProducts.map((p, idx) => {
@@ -1236,15 +1207,25 @@ export function AddCustomerProductPage() {
       timelineList.unshift(newTimelineItem);
       localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
 
-      // Transition to step 3 (Invoice Summary screen)
+      // Invalidate options & inventory cache so stock updates reflect immediately across the app
+      mastersService.clearOptionsCache();
+
+      // Successfully completed: permanently lock submission for this form to prevent duplicate creation
+      isCompletedRef.current = true;
       localStorage.removeItem(`draft_product_${customer.id}`);
       setActiveStep(3);
       toast.success(`Invoice ${actualInvoiceNo} generated and products registered successfully!`);
     } catch (err: unknown) {
+      // Re-enable button ONLY if the request fails
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
       const errorMsg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to register products: ${errorMsg}`);
     } finally {
-      setIsSubmitting(false);
+      if (!isCompletedRef.current) {
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -2666,18 +2647,32 @@ export function AddCustomerProductPage() {
               <Button
                 variant="outline"
                 type="button"
+                disabled={isSubmitting || isCompletedRef.current}
                 onClick={() => setActiveStep(1)}
-                className="min-w-[100px] h-10 text-xs font-semibold"
+                className="min-w-[100px] h-10 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed"
               >
                 Back to Registration
               </Button>
               <Button
                 type="button"
                 onClick={handleMoveToInvoice}
-                className="bg-primary hover:bg-primary/95 text-primary-foreground gap-2 font-semibold h-10 px-6 shadow-sm cursor-pointer"
+                disabled={isSubmitting || isCompletedRef.current}
+                className={cn(
+                  "bg-primary hover:bg-primary/95 text-primary-foreground gap-2 font-semibold h-10 px-6 shadow-sm",
+                  isSubmitting || isCompletedRef.current ? "opacity-75 cursor-not-allowed" : "cursor-pointer"
+                )}
               >
-                <Save className="h-4 w-4" />
-                Save & Generate Invoice
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-primary-foreground" />
+                    <span>Generating Invoice...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4 text-primary-foreground" />
+                    <span>Save & Generate Invoice</span>
+                  </>
+                )}
               </Button>
             </div>
 
@@ -2804,16 +2799,26 @@ export function AddCustomerProductPage() {
                       window.print();
                     }}
                     variant="outline"
-                    className="w-full sm:flex-1 gap-2 font-semibold"
+                    className="w-full sm:flex-1 gap-2 font-semibold cursor-pointer"
                   >
                     <Printer className="h-4 w-4" />
                     Print Receipt
                   </Button>
                   <Button
                     onClick={() => {
+                      router.navigate({ to: "/billing" });
+                    }}
+                    variant="outline"
+                    className="w-full sm:flex-1 gap-2 font-semibold cursor-pointer"
+                  >
+                    <FileText className="h-4 w-4" />
+                    View in Billing & Invoices
+                  </Button>
+                  <Button
+                    onClick={() => {
                       router.navigate({ to: "/customers/$id", params: { id: customer.id } });
                     }}
-                    className="w-full sm:flex-1 font-semibold"
+                    className="w-full sm:flex-1 font-semibold cursor-pointer"
                   >
                     Go Back to Profile
                   </Button>

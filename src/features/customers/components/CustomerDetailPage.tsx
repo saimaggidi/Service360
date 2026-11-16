@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
 import { customerProductService } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
+import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import { CompleteProductSetupModal } from "./CompleteProductSetupModal";
 import { CustomerWarrantyTab } from "./CustomerWarrantyTab";
 import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
@@ -1099,7 +1100,7 @@ export function CustomerDetailPage() {
     !val ||
     val.trim() === "" ||
     val.trim() === "—" ||
-    /^SPT-C\d+$/i.test(val.trim()) ||
+    /^SPT-C?\d+$/i.test(val.trim()) ||
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 
   const isRawUuid = (val?: string | null): boolean => isDummyOrUuidCode(val);
@@ -1124,7 +1125,30 @@ export function CustomerDetailPage() {
     setSparesLoading(true);
     try {
       const liveSpares = await customerSparePartService.listByCustomer(customer.id);
-      const mapped: CustomerSparePartViewModel[] = (liveSpares || []).map((sp, idx) => {
+
+      // Deduplicate to guard against legacy duplicate database entries
+      const sparesMap = new Map<string, CustomerSparePart>();
+      for (const sp of liveSpares || []) {
+        const prodKey = sp.customerProductId || sp.parentProductName || "direct";
+        const partKey = (sp.partName || "").toLowerCase().trim();
+        const key =
+          sp.mappingType === "PRODUCT_MAPPED"
+            ? `${prodKey}::${partKey}`
+            : (sp.id || sp.customerSparePartId || `${prodKey}::${partKey}::${sp.invoiceNumber || ""}`);
+
+        const existing = sparesMap.get(key);
+        if (existing) {
+          // If duplicate exists, prefer the record with valid invoiceNumber
+          if (!existing.invoiceNumber && sp.invoiceNumber) {
+            sparesMap.set(key, sp);
+          }
+        } else {
+          sparesMap.set(key, sp);
+        }
+      }
+      const dedupedLiveSpares = Array.from(sparesMap.values());
+
+      const mapped: CustomerSparePartViewModel[] = dedupedLiveSpares.map((sp, idx) => {
         const cleanCode = getCleanPartCode(sp);
         const isMapped = sp.mappingType === "PRODUCT_MAPPED";
         const isNullPrice = sp.unitPrice === null || sp.unitPrice === undefined;
