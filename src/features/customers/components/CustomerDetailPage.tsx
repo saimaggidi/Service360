@@ -18,6 +18,7 @@ import { customerService } from "../services/customer.service";
 import { customerProductService } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
 import { CompleteProductSetupModal } from "./CompleteProductSetupModal";
+import { CustomerWarrantyTab } from "./CustomerWarrantyTab";
 import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import type { Customer, CustomerStatus } from "@/types/customer.types";
@@ -4355,143 +4356,7 @@ export function CustomerDetailPage() {
           {/* Warranty History Tab */}
           {!isB2B && (
             <TabsContent value="warranty" className="mt-4">
-              <Card className="border-border/70 shadow-xs">
-                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                    <ShieldCheck className="h-4.5 w-4.5 text-primary" />
-                    Product Warranty Coverage History
-                  </h3>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                        <th className="px-4 py-2.5 font-medium">Warranty ID</th>
-                        <th className="px-4 py-2.5 font-medium">Product Name</th>
-                        <th className="px-4 py-2.5 font-medium">Serial Number</th>
-                        <th className="px-4 py-2.5 font-medium">Purchase Date</th>
-                        <th className="px-4 py-2.5 font-medium">Expiry Date</th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
-                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {customerWarrantyList.map((w: any, i: number) => (
-                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                          <td className="px-4 py-3 font-mono text-primary font-bold">{w.id}</td>
-                          <td className="px-4 py-3 font-semibold text-slate-900">{w.product}</td>
-                          <td className="px-4 py-3 font-mono text-xs text-slate-600">{w.serial}</td>
-                          <td className="px-4 py-3">{w.purchase}</td>
-                          <td className="px-4 py-3">{w.expiry}</td>
-                          <td className="px-4 py-3">
-                            <StatusBadge
-                              tone={
-                                w.status === "Active"
-                                  ? "success"
-                                  : w.status === "Expiring"
-                                    ? "warning"
-                                    : "destructive"
-                              }
-                            >
-                              {w.status}
-                            </StatusBadge>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleOpenWarrantyDetails(w)}
-                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                              title="View Warranty Details"
-                            >
-                              <Eye className="h-4 w-4 text-primary" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                      {customerWarrantyList.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="p-10 text-center text-muted-foreground italic">
-                            No warranty records found for this customer.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              {/* Warranty Services List Table */}
-              <Card className="border-border/70 shadow-xs mt-4">
-                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
-                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                    <Activity className="h-4.5 w-4.5 text-primary" />
-                    Services Covered Under Product Warranty
-                  </h3>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-                        <th className="px-4 py-2.5 font-medium">Service ID</th>
-                        <th className="px-4 py-2.5 font-medium">Service Details</th>
-                        <th className="px-4 py-2.5 font-medium">Date of Service</th>
-                        <th className="px-4 py-2.5 font-medium">Technician</th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
-                        <th className="px-4 py-2.5 font-medium text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {warrantyServices.map((s: any, i: number) => (
-                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                          <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
-                          <td className="px-4 py-3">
-                            <span className="font-semibold text-slate-900 block">{s.type}</span>
-                            <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
-                              {s.remarks || s.problem || "No additional logs available."}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
-                          <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
-                          <td className="px-4 py-3">
-                            <StatusBadge
-                              tone={
-                                s.status === "Completed"
-                                  ? "success"
-                                  : s.status === "In Progress"
-                                    ? "info"
-                                    : s.status === "Pending"
-                                      ? "muted"
-                                      : "warning"
-                              }
-                            >
-                              {s.status}
-                            </StatusBadge>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setSelectedServiceDetailsPopup(s)}
-                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                              title="View Service Details"
-                            >
-                              <Eye className="h-4 w-4 text-primary" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                      {warrantyServices.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
-                            No services found covered under warranty.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+              <CustomerWarrantyTab customerId={customer.id} customerName={customer.name} />
             </TabsContent>
           )}
 

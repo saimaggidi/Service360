@@ -508,6 +508,8 @@ export interface MasterOptionItem {
   color?: string | null;
   isDefault?: boolean | null;
   isActive?: boolean | null;
+  rate?: number | null;
+  duration?: string | null;
   [key: string]: MasterFieldValue;
 }
 
@@ -555,12 +557,15 @@ export interface ItemSearchResultItem {
   isActive?: boolean;
   stock?: number;
   negativeStockAllowed?: boolean;
+  warrantyMonths?: number | null;
+  warrantyName?: string | null;
 }
 
 export interface ItemSearchParams {
   q?: string;
   context?: "purchase" | "sales";
   limit?: number;
+  onlyProducts?: boolean;
 }
 
 export interface UpdateRoleInput {
