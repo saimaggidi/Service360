@@ -47,6 +47,14 @@ export interface UnifiedInvoice {
   subtotal: number;
   taxAmount: number;
   discountAmount: number;
+  exchangeAmount?: number;
+  exchangeDetails?: {
+    id: string;
+    exchangeProductName: string;
+    offerPrice: number;
+    exchangeImageUrl?: string | null;
+    status: string;
+  } | null;
   grandTotal: number;
   amountPaid: number;
   balanceDue: number;
@@ -71,6 +79,19 @@ export interface CreateUnifiedInvoiceInput {
   subtotal?: number;
   taxAmount?: number;
   discountAmount?: number;
+  exchangeAmount?: number;
+  exchangeDetails?: {
+    exchangeProductName: string;
+    offerPrice: number;
+    exchangeImageUrl?: string | null;
+    status?: string;
+    newProductId?: string | null;
+    brand?: string | null;
+    modelNumber?: string | null;
+    serialNumber?: string | null;
+    productCondition?: string | null;
+    notes?: string | null;
+  } | null;
   grandTotal: number;
   amountPaid?: number;
   initialPayment?: number;

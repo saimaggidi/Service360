@@ -1,6 +1,6 @@
 import { Link, notFound, useRouter, useLoaderData } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { StatusBadge, StatCard } from "@/components/data-primitives";
+import { StatusBadge, StatCard, type StatusTone } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
 import {
   serviceCalls as mockServiceCalls,
@@ -17,7 +17,9 @@ import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
 import { customerProductService } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
+import { exchangeService } from "@/features/exchange/services/exchange.service";
 import type { CustomerSparePart } from "@/types/customer-spare-part.types";
+import type { ExchangeTransaction } from "@/types/exchange.types";
 import { CompleteProductSetupModal } from "./CompleteProductSetupModal";
 import { CustomerWarrantyTab } from "./CustomerWarrantyTab";
 import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
@@ -88,6 +90,8 @@ import {
   Bookmark,
   Settings,
   Loader2,
+  ArrowLeftRight,
+  Image as ImageIcon,
 } from "lucide-react";
 
 
@@ -1191,6 +1195,25 @@ export function CustomerDetailPage() {
     }
   }, [customer?.id, customer?.name, customer?.phone, customer?.address, customer?.customerSegment]);
 
+  const [exchangeList, setExchangeList] = useState<ExchangeTransaction[]>([]);
+  const [exchangeLoading, setExchangeLoading] = useState(false);
+  const [exchangeLoaded, setExchangeLoaded] = useState(false);
+  const [viewExchangeImage, setViewExchangeImage] = useState<{ url: string; title: string } | null>(null);
+
+  const loadExchangeTransactions = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") return;
+    setExchangeLoading(true);
+    try {
+      const records = await exchangeService.listByCustomer(customer.id);
+      setExchangeList(records);
+      setExchangeLoaded(true);
+    } catch (err: unknown) {
+      console.warn("Could not load exchange history:", err);
+    } finally {
+      setExchangeLoading(false);
+    }
+  }, [customer?.id]);
+
   // Lazy-load API data ONLY when clicking respective tabs
   useEffect(() => {
     if (!customer?.id || customer.id === "unknown") return;
@@ -1205,6 +1228,8 @@ export function CustomerDetailPage() {
       loadInvoices();
     } else if (activeTab === "spare-parts" && !sparesLoaded && !sparesLoading && !isB2B) {
       loadCustomerSpareParts();
+    } else if (activeTab === "exchange" && !exchangeLoaded && !exchangeLoading) {
+      loadExchangeTransactions();
     }
   }, [
     activeTab,
@@ -1215,10 +1240,13 @@ export function CustomerDetailPage() {
     invoicesLoading,
     sparesLoaded,
     sparesLoading,
+    exchangeLoaded,
+    exchangeLoading,
     isB2B,
     loadCustomerProducts,
     loadInvoices,
     loadCustomerSpareParts,
+    loadExchangeTransactions,
   ]);
 
   const [partsFilter, setPartsFilter] = useState("All");
@@ -2030,6 +2058,7 @@ export function CustomerDetailPage() {
             {!isB2B && <TabsTrigger value="complaints">Complaints</TabsTrigger>}
             {!isB2B && <TabsTrigger value="services">Service History</TabsTrigger>}
             {!isB2B && <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>}
+            <TabsTrigger value="exchange">Exchange History</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
             <TabsTrigger value="ledger">Ledger</TabsTrigger>
             <TabsTrigger value="notes">Notes</TabsTrigger>
@@ -4905,6 +4934,156 @@ export function CustomerDetailPage() {
             </TabsContent>
           )}
 
+          {/* Exchange History Tab Content */}
+          <TabsContent value="exchange" className="mt-4">
+            <Card className="border-border/70 shadow-xs">
+              <div className="p-4 border-b flex flex-wrap justify-between items-center bg-muted/10 gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                    <ArrowLeftRight className="h-4.5 w-4.5 text-primary" />
+                    Exchange Trade-in History
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Equipment and appliances traded in by {customer.name} during product purchases
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={loadExchangeTransactions}
+                    disabled={exchangeLoading}
+                    className="h-8 gap-1.5 text-xs font-semibold cursor-pointer"
+                  >
+                    <RotateCw className={cn("h-3.5 w-3.5", exchangeLoading && "animate-spin")} />
+                    Refresh
+                  </Button>
+                </div>
+              </div>
+
+              <div className="p-4">
+                {exchangeLoading && exchangeList.length === 0 ? (
+                  <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <span className="text-xs font-semibold">Loading exchange trade-ins...</span>
+                  </div>
+                ) : exchangeList.length === 0 ? (
+                  <div className="py-12 text-center text-muted-foreground space-y-2">
+                    <ArrowLeftRight className="h-10 w-10 mx-auto text-muted-foreground/40 stroke-[1.5]" />
+                    <div className="font-semibold text-sm text-foreground">No Exchange Records Found</div>
+                    <p className="text-xs max-w-sm mx-auto">
+                      No old products or equipment were traded in by this customer during registration or billing.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {exchangeList.map((ex) => {
+                      const displayDate = ex.createdDate
+                        ? formatDisplayDate(new Date(ex.createdDate * 1000).toISOString())
+                        : "—";
+
+                      const statusTone: StatusTone =
+                        ex.status === "Received"
+                          ? "info"
+                          : ex.status === "Inspection Pending"
+                            ? "warning"
+                            : ex.status === "Refurbished"
+                              ? "success"
+                              : "muted";
+
+                      return (
+                        <div
+                          key={ex.id || ex.exchangeTransactionId}
+                          className="rounded-xl border border-border/80 bg-card p-4 space-y-3 shadow-xs hover:border-primary/40 transition-colors"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {ex.exchangeImageUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewExchangeImage({
+                                      url: ex.exchangeImageUrl!,
+                                      title: ex.exchangeProductName,
+                                    })
+                                  }
+                                  className="h-12 w-12 rounded-lg border overflow-hidden shrink-0 bg-muted/30 cursor-pointer hover:opacity-80 transition-opacity"
+                                >
+                                  <img
+                                    src={ex.exchangeImageUrl}
+                                    alt={ex.exchangeProductName}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </button>
+                              ) : (
+                                <div className="h-12 w-12 rounded-lg border bg-muted/40 grid place-items-center shrink-0 text-muted-foreground/50">
+                                  <ImageIcon className="h-6 w-6 stroke-[1.5]" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <h4 className="font-bold text-sm text-foreground truncate" title={ex.exchangeProductName}>
+                                  {ex.exchangeProductName}
+                                </h4>
+                                {(ex.brand || ex.modelNumber) && (
+                                  <p className="text-[11px] text-muted-foreground truncate">
+                                    {[ex.brand, ex.modelNumber].filter(Boolean).join(" · ")}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            <StatusBadge tone={statusTone}>
+                              {ex.status || "Received"}
+                            </StatusBadge>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-border/60">
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                                Trade-in Value
+                              </span>
+                              <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
+                                ₹ {Number(ex.offerPrice || 0).toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                                Linked Invoice
+                              </span>
+                              <span className="font-bold font-mono text-foreground">
+                                {ex.invoiceNumber || "Direct"}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                                Traded-in On
+                              </span>
+                              <span className="font-medium text-foreground">{displayDate}</span>
+                            </div>
+                            {ex.serialNumber && (
+                              <div>
+                                <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                                  Serial No
+                                </span>
+                                <span className="font-mono text-foreground truncate">{ex.serialNumber}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {ex.notes && (
+                            <p className="text-[11px] text-muted-foreground italic bg-muted/30 p-2 rounded border border-border/50">
+                              {ex.notes}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </TabsContent>
+
           {/* Documents Tab Content */}
           <TabsContent value="documents" className="mt-4">
             <div className="space-y-6">
@@ -6072,6 +6251,30 @@ export function CustomerDetailPage() {
               <X className="h-5 w-5" />
             </button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Exchange Image Viewer Dialog */}
+      <Dialog open={Boolean(viewExchangeImage)} onOpenChange={(open) => !open && setViewExchangeImage(null)}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <ArrowLeftRight className="h-4 w-4 text-primary" />
+              {viewExchangeImage?.title || "Exchange Product Photo"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Trade-in product image captured during customer product registration
+            </DialogDescription>
+          </DialogHeader>
+          {viewExchangeImage && (
+            <div className="w-full max-h-[70vh] overflow-hidden rounded-lg border bg-muted/20 flex items-center justify-center p-2">
+              <img
+                src={viewExchangeImage.url}
+                alt={viewExchangeImage.title}
+                className="max-h-[60vh] w-auto max-w-full object-contain rounded"
+              />
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
