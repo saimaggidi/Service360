@@ -1439,8 +1439,8 @@ export function NewBillingPage() {
                       installationRequired: true,
                       installationStatus: "Pending",
                       registrationStatus: "Pending",
-                      warrantyTimeline: "1 Year",
-                      warrantyStartDate: formatDateISO(new Date()),
+                      warrantyTimeline: null,
+                      warrantyStartDate: null,
                     });
                   }
                 });

@@ -11,7 +11,7 @@ export type WarrantyServiceStatus =
   | 'Completed'
   | 'Cancelled';
 
-export type ProductWarrantyStatus = 'Active' | 'Expired';
+export type ProductWarrantyStatus = 'Active' | 'Expired' | 'No Warranty' | 'Expiring Soon';
 
 export interface CustomerWarrantyService {
   customerWarrantyServiceId: string;
@@ -52,14 +52,22 @@ export interface ProductWarranty {
 }
 
 export interface WarrantyHistoryItem {
-  serviceId: string;
+  customerWarrantyServiceId: string;
   serviceNumber: string;
+  sequenceNumber?: number;
   customerProductId: string;
   productName: string;
+  serialNumber?: string | null;
   serviceType: string;
+  coverage?: string;
+  scheduledDate: string;
   serviceDate: string; // completedDate || scheduledDate
-  technician: string; // technicianName || 'Unassigned'
+  technicianId?: string | null;
+  technicianName?: string | null;
+  technician?: string; // fallback alias
   status: WarrantyServiceStatus;
+  completedDate?: string | null;
+  completedBy?: string | null;
   completionNotes: string | null;
 }
 

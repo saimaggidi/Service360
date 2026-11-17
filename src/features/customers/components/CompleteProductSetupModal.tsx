@@ -35,7 +35,9 @@ import {
 import { customerProductService } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
 import { staffService } from "@/features/staff/services/staff.service";
+import { mastersService } from "@/features/masters/services/masters.service";
 import type { StaffDto } from "@/types/staff.types";
+import type { MasterOptionItem } from "@/types/masters.types";
 import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import {
   type CustomerProduct,
@@ -53,6 +55,21 @@ interface CompleteProductSetupModalProps {
   onSuccess: (updated: CustomerProduct) => void;
 }
 
+function parseDurationMonths(durationStr?: string | null): number {
+  if (!durationStr) return 0;
+  const s = durationStr.toLowerCase().trim();
+  const yearMatch = s.match(/(\d+)\s*(?:year|yr)s?/i);
+  if (yearMatch) return Number(yearMatch[1]) * 12;
+  const monthMatch = s.match(/(\d+)\s*(?:month|mo)s?/i);
+  if (monthMatch) return Number(monthMatch[1]);
+  const numMatch = s.match(/\d+/);
+  if (numMatch) {
+    const n = Number(numMatch[0]);
+    return n <= 10 ? n * 12 : n;
+  }
+  return 0;
+}
+
 export function CompleteProductSetupModal({
   isOpen,
   onOpenChange,
@@ -64,6 +81,7 @@ export function CompleteProductSetupModal({
   const [productSpares, setProductSpares] = useState<CustomerSparePart[]>([]);
   const [verifiedSpares, setVerifiedSpares] = useState<Set<string>>(new Set());
   const [loadingSpares, setLoadingSpares] = useState(false);
+  const [warrantyOptions, setWarrantyOptions] = useState<MasterOptionItem[]>([]);
 
   // Section A: Installation state
   const [installationRequired, setInstallationRequired] = useState(true);
@@ -79,28 +97,35 @@ export function CompleteProductSetupModal({
   const [brand, setBrand] = useState("");
   const [modelName, setModelName] = useState("");
   const [warrantyCode, setWarrantyCode] = useState("");
-  const [warrantyTimeline, setWarrantyTimeline] = useState("1 Year");
+  const [warrantyTimeline, setWarrantyTimeline] = useState("");
   const [warrantyStartDate, setWarrantyStartDate] = useState("");
   const [warrantyEndDate, setWarrantyEndDate] = useState("");
   const [firstServiceDate, setFirstServiceDate] = useState("");
   const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus>("Pending");
   const [notes, setNotes] = useState("");
 
-  // Load technicians from Staff API
+  // Load technicians from Staff API & warranty options from Masters API
   useEffect(() => {
     let isMounted = true;
-    async function fetchStaff() {
+    async function fetchMasters() {
       try {
-        const res = await staffService.getStaffList();
-        if (isMounted && res.data) {
-          setStaffList(res.data);
+        const [staffRes, warrantiesRes] = await Promise.allSettled([
+          staffService.getStaffList(),
+          mastersService.getOptions("warranties"),
+        ]);
+        if (!isMounted) return;
+        if (staffRes.status === "fulfilled" && staffRes.value?.data) {
+          setStaffList(staffRes.value.data);
+        }
+        if (warrantiesRes.status === "fulfilled" && Array.isArray(warrantiesRes.value)) {
+          setWarrantyOptions(warrantiesRes.value);
         }
       } catch (e) {
-        console.warn("Could not load staff members for product setup:", e);
+        console.warn("Could not load masters for product setup:", e);
       }
     }
     if (isOpen) {
-      fetchStaff();
+      fetchMasters();
     }
     return () => {
       isMounted = false;
@@ -169,25 +194,40 @@ export function CompleteProductSetupModal({
     setBrand(product.brand || "");
     setModelName(product.modelName || "");
     setWarrantyCode(product.warrantyCode || "");
-    setWarrantyTimeline(product.warrantyTimeline || "1 Year");
 
-    const startD = product.warrantyStartDate || product.purchaseDate || todayStr;
-    setWarrantyStartDate(startD);
+    const isNoWarranty =
+      product.warrantyTimeline === "None" ||
+      product.warrantyTimeline === "No Warranty" ||
+      (!product.warrantyTimeline && !product.warrantyStartDate) ||
+      (product.productType === "existing" && !product.warrantyTimeline && !product.warrantyStartDate);
 
-    if (product.warrantyEndDate) {
-      setWarrantyEndDate(product.warrantyEndDate);
+    if (isNoWarranty) {
+      setWarrantyTimeline("None");
+      setWarrantyStartDate("");
+      setWarrantyEndDate("");
+      setFirstServiceDate("");
     } else {
-      const endD = new Date(startD);
-      endD.setFullYear(endD.getFullYear() + 1);
-      setWarrantyEndDate(formatDateISO(endD));
-    }
+      setWarrantyTimeline(product.warrantyTimeline || "");
 
-    if (product.firstServiceDate) {
-      setFirstServiceDate(product.firstServiceDate);
-    } else {
-      const fsD = new Date(startD);
-      fsD.setMonth(fsD.getMonth() + 3);
-      setFirstServiceDate(formatDateISO(fsD));
+      const startD = product.warrantyStartDate || product.purchaseDate || todayStr;
+      setWarrantyStartDate(startD);
+
+      if (product.warrantyEndDate) {
+        setWarrantyEndDate(product.warrantyEndDate);
+      } else {
+        const months = parseDurationMonths(product.warrantyTimeline) || 12;
+        const endD = new Date(startD);
+        endD.setMonth(endD.getMonth() + months);
+        setWarrantyEndDate(formatDateISO(endD));
+      }
+
+      if (product.firstServiceDate) {
+        setFirstServiceDate(product.firstServiceDate);
+      } else {
+        const fsD = new Date(startD);
+        fsD.setMonth(fsD.getMonth() + 3);
+        setFirstServiceDate(formatDateISO(fsD));
+      }
     }
 
     const regDone = Boolean(product.registrationStatus === "Completed" || (product.serialNumber && product.serialNumber.trim()));
@@ -198,23 +238,34 @@ export function CompleteProductSetupModal({
   // Auto-calculate warranty end date when start date or timeline changes
   const handleTimelineChange = (timeline: string) => {
     setWarrantyTimeline(timeline);
-    if (!warrantyStartDate) return;
-    const base = new Date(warrantyStartDate);
+    if (timeline === "None" || !timeline) {
+      setWarrantyCode("");
+      setWarrantyStartDate("");
+      setWarrantyEndDate("");
+      setFirstServiceDate("");
+      return;
+    }
+
+    const matchedOption = warrantyOptions.find(
+      (w) => String(w.name || w.duration || w.id) === timeline
+    );
+    if (matchedOption?.code) {
+      setWarrantyCode(matchedOption.code);
+    }
+
+    const startD = warrantyStartDate || formatDateISO(new Date());
+    setWarrantyStartDate(startD);
+    const base = new Date(startD);
     if (isNaN(base.getTime())) return;
 
-    if (timeline === "6 Months") {
-      base.setMonth(base.getMonth() + 6);
-    } else if (timeline === "2 Years") {
-      base.setFullYear(base.getFullYear() + 2);
-    } else if (timeline === "3 Years") {
-      base.setFullYear(base.getFullYear() + 3);
-    } else if (timeline === "5 Years") {
-      base.setFullYear(base.getFullYear() + 5);
-    } else {
-      // 1 Year default
-      base.setFullYear(base.getFullYear() + 1);
-    }
+    const durStr = matchedOption?.duration || matchedOption?.name || timeline;
+    const months = parseDurationMonths(durStr) || 12;
+    base.setMonth(base.getMonth() + months);
     setWarrantyEndDate(formatDateISO(base));
+
+    const fsD = new Date(startD);
+    fsD.setMonth(fsD.getMonth() + 3);
+    setFirstServiceDate(formatDateISO(fsD));
   };
 
   // Toggle installation required
@@ -295,11 +346,11 @@ export function CompleteProductSetupModal({
         serialNumber: serialNumber.trim() || null,
         brand: brand.trim() || null,
         modelName: modelName.trim() || null,
-        warrantyCode: warrantyCode.trim() || null,
-        warrantyTimeline,
-        warrantyStartDate,
-        warrantyEndDate,
-        firstServiceDate,
+        warrantyCode: warrantyTimeline === "None" ? null : (warrantyCode.trim() || null),
+        warrantyTimeline: warrantyTimeline === "None" ? "None" : (warrantyTimeline || null),
+        warrantyStartDate: warrantyTimeline === "None" ? null : (warrantyStartDate || null),
+        warrantyEndDate: warrantyTimeline === "None" ? null : (warrantyEndDate || null),
+        firstServiceDate: warrantyTimeline === "None" ? null : (firstServiceDate || null),
         registrationStatus: finalRegStatus,
         status: calculatedOverallStatus,
         notes: notes.trim() || null,
@@ -712,60 +763,78 @@ export function CompleteProductSetupModal({
                     <SelectValue placeholder="Select timeline" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="6 Months">6 Months</SelectItem>
-                    <SelectItem value="1 Year">1 Year</SelectItem>
-                    <SelectItem value="2 Years">2 Years</SelectItem>
-                    <SelectItem value="3 Years">3 Years</SelectItem>
-                    <SelectItem value="5 Years">5 Years</SelectItem>
+                    <SelectItem value="None">None</SelectItem>
+                    {warrantyOptions.length > 0 ? (
+                      warrantyOptions.map((w) => {
+                        const val = String(w.name || w.duration || w.id || "");
+                        const nameStr = String(w.name || "");
+                        const durStr = String(w.duration || "");
+                        return (
+                          <SelectItem key={String(w.id || val)} value={val}>
+                            {nameStr} {durStr && !nameStr.includes(durStr) ? `(${durStr})` : ""}
+                          </SelectItem>
+                        );
+                      })
+                    ) : null}
+                    {warrantyTimeline &&
+                      warrantyTimeline !== "None" &&
+                      !warrantyOptions.some((w) => (w.name || w.duration || String(w.id)) === warrantyTimeline) && (
+                        <SelectItem value={warrantyTimeline}>
+                          {warrantyTimeline}
+                        </SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
 
-              {/* Warranty Start Date */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground/80">
-                  Warranty Start Date
-                </label>
-                <Input
-                  type="date"
-                  value={warrantyStartDate}
-                  onChange={(e) => {
-                    setWarrantyStartDate(e.target.value);
-                    if (e.target.value) {
-                      const base = new Date(e.target.value);
-                      base.setFullYear(base.getFullYear() + 1);
-                      setWarrantyEndDate(formatDateISO(base));
-                    }
-                  }}
-                  className="text-xs h-9"
-                />
-              </div>
+              {/* Warranty Start Date & End Date */}
+              {warrantyTimeline !== "None" && warrantyTimeline !== "" && (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/80">
+                      Warranty Start Date
+                    </label>
+                    <Input
+                      type="date"
+                      value={warrantyStartDate}
+                      onChange={(e) => {
+                        setWarrantyStartDate(e.target.value);
+                        if (e.target.value) {
+                          const base = new Date(e.target.value);
+                          base.setFullYear(base.getFullYear() + 1);
+                          setWarrantyEndDate(formatDateISO(base));
+                        }
+                      }}
+                      className="text-xs h-9"
+                    />
+                  </div>
 
-              {/* Warranty End Date */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground/80">
-                  Warranty End Date
-                </label>
-                <Input
-                  type="date"
-                  value={warrantyEndDate}
-                  onChange={(e) => setWarrantyEndDate(e.target.value)}
-                  className="text-xs h-9"
-                />
-              </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/80">
+                      Warranty End Date
+                    </label>
+                    <Input
+                      type="date"
+                      value={warrantyEndDate}
+                      onChange={(e) => setWarrantyEndDate(e.target.value)}
+                      className="text-xs h-9"
+                    />
+                  </div>
 
-              {/* First Free Service Date */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground/80">
-                  1st Free Service Due Date
-                </label>
-                <Input
-                  type="date"
-                  value={firstServiceDate}
-                  onChange={(e) => setFirstServiceDate(e.target.value)}
-                  className="text-xs h-9"
-                />
-              </div>
+                  {/* First Free Service Date */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/80">
+                      1st Free Service Due Date
+                    </label>
+                    <Input
+                      type="date"
+                      value={firstServiceDate}
+                      onChange={(e) => setFirstServiceDate(e.target.value)}
+                      className="text-xs h-9"
+                    />
+                  </div>
+                </>
+              )}
 
               {/* General Notes */}
               <div className="col-span-1 md:col-span-2 space-y-1.5">

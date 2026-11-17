@@ -16,6 +16,8 @@ import {
   X,
   Loader2,
   Plus,
+  History,
+  Search,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,7 @@ import type {
   ProductWarranty,
   CustomerWarrantyService,
   WarrantyServiceStatus,
+  WarrantyHistoryItem,
 } from "@/types/customer-warranty.types";
 import type { StaffOption } from "@/types/staff.types";
 import { toast } from "sonner";
@@ -64,6 +67,12 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
   // Live staff for technician assignments
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [loadingStaff, setLoadingStaff] = useState<boolean>(false);
+
+  // Section 2: Warranty Service History State
+  const [historyItems, setHistoryItems] = useState<WarrantyHistoryItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState<boolean>(true);
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<string>("All");
+  const [historySearchQuery, setHistorySearchQuery] = useState<string>("");
 
   // Modals state
   const [assignModal, setAssignModal] = useState<{
@@ -164,10 +173,27 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
     }
   }, []);
 
+  const loadHistory = useCallback(async () => {
+    if (!customerId) return;
+    setLoadingHistory(true);
+    try {
+      const data = await customerWarrantyService.getHistoryByCustomer(customerId, {
+        status: historyStatusFilter !== "All" ? historyStatusFilter : undefined,
+        search: historySearchQuery.trim() || undefined,
+      });
+      setHistoryItems(data);
+    } catch (err: unknown) {
+      console.warn("Could not load warranty history:", err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [customerId, historyStatusFilter, historySearchQuery]);
+
   useEffect(() => {
     void loadWarranties();
     void loadStaffOptions();
-  }, [loadWarranties, loadStaffOptions]);
+    void loadHistory();
+  }, [loadWarranties, loadStaffOptions, loadHistory]);
 
   // ── 3. Accordion Toggle (Independent per product) ─────────────────────────
   const toggleProductExpansion = (productId: string) => {
@@ -219,6 +245,7 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
       toast.success(`Assigned ${techName} to Service ${assignModal.service.serviceNumber}`);
       setAssignModal({ open: false, service: null, technicianId: "", technicianName: "", submitting: false });
       await loadWarranties();
+      await loadHistory();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Assignment failed: ${msg}`);
@@ -250,6 +277,7 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
       toast.success(`Rescheduled Service ${rescheduleModal.service.serviceNumber} to ${formatDisplayDate(rescheduleModal.scheduledDate)}`);
       setRescheduleModal({ open: false, service: null, scheduledDate: "", submitting: false });
       await loadWarranties();
+      await loadHistory();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Reschedule failed: ${msg}`);
@@ -289,6 +317,7 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
       toast.success(`Service ${completeModal.service.serviceNumber} completed successfully!`);
       setCompleteModal({ open: false, service: null, completedDate: "", completedBy: "", completionNotes: "", submitting: false });
       await loadWarranties();
+      await loadHistory();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Service completion failed: ${msg}`);
@@ -320,6 +349,7 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
       toast.info(`Service ${cancelModal.service.serviceNumber} was cancelled.`);
       setCancelModal({ open: false, service: null, reason: "", submitting: false });
       await loadWarranties();
+      await loadHistory();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Cancellation failed: ${msg}`);
@@ -471,39 +501,53 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
                         </td>
 
                         <td className="px-4 py-3.5 font-medium text-slate-800">
-                          {w.warrantyPeriod}
+                          {w.warrantyPeriod === "None" || w.warrantyPeriod === "0" ? "No Warranty" : w.warrantyPeriod}
                         </td>
 
                         <td className="px-4 py-3.5 text-slate-600">
-                          {formatDisplayDate(w.startDate)}
+                          {w.startDate && w.startDate !== "—" ? formatDisplayDate(w.startDate) : "—"}
                         </td>
 
                         <td className="px-4 py-3.5 text-slate-600">
-                          {formatDisplayDate(w.endDate)}
+                          {w.endDate && w.endDate !== "—" ? formatDisplayDate(w.endDate) : "—"}
                         </td>
 
                         {/* Services Completed / Total Metric: e.g. 1/4 or 2/6 */}
                         <td className="px-4 py-3.5 text-center">
-                          <div className="inline-flex flex-col items-center gap-1">
-                            <span
-                              className={`font-bold font-mono text-xs px-2.5 py-0.5 rounded-full border ${
-                                isCompletedAll
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                  : w.completedServices > 0
-                                  ? "bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300"
-                                  : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300"
-                              }`}
-                            >
-                              {w.servicesRatio}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground">
-                              {w.completedServices} of {w.totalServices} done
-                            </span>
-                          </div>
+                          {w.totalServices === 0 ? (
+                            <span className="text-xs text-muted-foreground font-mono">0 Services</span>
+                          ) : (
+                            <div className="inline-flex flex-col items-center gap-1">
+                              <span
+                                className={`font-bold font-mono text-xs px-2.5 py-0.5 rounded-full border ${
+                                  isCompletedAll
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                    : w.completedServices > 0
+                                    ? "bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300"
+                                    : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300"
+                                }`}
+                              >
+                                {w.servicesRatio}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground">
+                                {w.completedServices} of {w.totalServices} done
+                              </span>
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-4 py-3.5">
-                          <StatusBadge tone={w.status === "Active" ? "success" : "muted"}>
+                          <StatusBadge
+                            tone={
+                              w.status === "Active"
+                                ? "success"
+                                : w.status === "Expiring Soon"
+                                ? "warning"
+                                : w.status === "Expired"
+                                ? "destructive"
+                                : "muted"
+                            }
+                          >
                             {w.status}
                           </StatusBadge>
                         </td>
@@ -545,7 +589,9 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
 
                               {w.services.length === 0 ? (
                                 <div className="rounded-md border border-dashed p-6 text-center text-xs text-muted-foreground bg-background">
-                                  No scheduled service visits generated for this warranty timeline.
+                                  {w.status === "No Warranty" || w.warrantyPeriod === "No Warranty"
+                                    ? "No warranty coverage for this product (0 services included)."
+                                    : "No scheduled service visits generated for this warranty timeline."}
                                 </div>
                               ) : (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -711,6 +757,127 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
                         </tr>
                       )}
                     </React.Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* ── SECTION 2: Warranty Service History Table ── */}
+      <Card className="border-border/70 shadow-xs">
+        <div className="p-4 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-muted/10">
+          <div>
+            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+              <History className="h-4.5 w-4.5 text-primary" />
+              Warranty Service History & Inspection Log
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Consolidated audit history of all scheduled, completed, and rescheduled service visits across equipment.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+            <div className="relative w-full sm:w-48">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={historySearchQuery}
+                onChange={(e) => setHistorySearchQuery(e.target.value)}
+                placeholder="Search history..."
+                className="h-8 pl-8 text-xs rounded-md"
+              />
+            </div>
+            <Select value={historyStatusFilter} onValueChange={setHistoryStatusFilter}>
+              <SelectTrigger className="w-32 h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All Statuses</SelectItem>
+                <SelectItem value="Upcoming">Upcoming</SelectItem>
+                <SelectItem value="Assigned">Assigned</SelectItem>
+                <SelectItem value="In Progress">In Progress</SelectItem>
+                <SelectItem value="Completed">Completed</SelectItem>
+                <SelectItem value="Cancelled">Cancelled</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadHistory()}
+              disabled={loadingHistory}
+              className="h-8 text-xs cursor-pointer flex items-center gap-1.5"
+            >
+              <RotateCw className={`h-3 w-3 ${loadingHistory ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead>
+              <tr className="border-b bg-muted/40 uppercase text-[10px] text-muted-foreground font-semibold tracking-wider">
+                <th className="px-4 py-3">Service #</th>
+                <th className="px-4 py-3">Product Name</th>
+                <th className="px-4 py-3">Service Type</th>
+                <th className="px-4 py-3">Scheduled Date</th>
+                <th className="px-4 py-3">Completion Date</th>
+                <th className="px-4 py-3">Technician</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Notes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {loadingHistory ? (
+                <tr>
+                  <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                    <Loader2 className="h-5 w-5 animate-spin mx-auto mb-1 text-primary" />
+                    Loading warranty service history...
+                  </td>
+                </tr>
+              ) : historyItems.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-8 text-center text-muted-foreground italic">
+                    <History className="h-6 w-6 mx-auto mb-1 text-muted-foreground/40" />
+                    No warranty service history records found.
+                  </td>
+                </tr>
+              ) : (
+                historyItems.map((h) => {
+                  const displaySched = h.scheduledDate ? formatDisplayDate(h.scheduledDate) : "—";
+                  const displayDone = h.completedDate ? formatDisplayDate(h.completedDate) : "—";
+                  const tech = h.technicianName || h.technician || "Unassigned";
+
+                  return (
+                    <tr key={h.customerWarrantyServiceId} className="hover:bg-muted/20 transition-colors">
+                      <td className="px-4 py-3 font-mono font-bold text-primary">
+                        {h.serviceNumber}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-foreground">
+                        {h.productName}
+                        {h.serialNumber && (
+                          <span className="text-[10px] text-muted-foreground block font-mono">
+                            S/N: {h.serialNumber}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{h.serviceType}</td>
+                      <td className="px-4 py-3 text-muted-foreground font-mono">{displaySched}</td>
+                      <td className="px-4 py-3 font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                        {displayDone}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="font-medium text-foreground">{tech}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge tone={getStatusBadgeTone(h.status)}>
+                          {h.status}
+                        </StatusBadge>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground max-w-xs truncate italic">
+                        {h.completionNotes || "—"}
+                      </td>
+                    </tr>
                   );
                 })
               )}
