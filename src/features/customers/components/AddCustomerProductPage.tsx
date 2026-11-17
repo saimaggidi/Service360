@@ -464,6 +464,40 @@ export function AddCustomerProductPage() {
   const [offerPrice, setOfferPrice] = useState(
     getDraftValue("offerPrice", "")
   );
+  const [exchangeImageFile, setExchangeImageFile] = useState<{
+    name: string;
+    url: string;
+    type: string;
+  } | null>(() => getDraftValue("exchangeImageFile", null));
+  const exchangeFileInputRef = useRef<HTMLInputElement>(null);
+  const [exchangeDragOver, setExchangeDragOver] = useState(false);
+
+  const handleExchangeFileChange = (file: File) => {
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error("Unsupported file format. Please upload JPG, PNG, or WEBP.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      setExchangeImageFile({
+        name: file.name,
+        url: base64,
+        type: file.type,
+      });
+      toast.success(`Exchange product image "${file.name}" uploaded successfully.`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleExchangeDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setExchangeDragOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleExchangeFileChange(e.dataTransfer.files[0]);
+    }
+  };
 
   // Form Fields - Existing Product
   const [brand, setBrand] = useState(
@@ -829,12 +863,18 @@ export function AddCustomerProductPage() {
     const totalSgst = slabBreakdown.reduce((sum, s) => sum + s.sgst, 0);
     const totalIgst = slabBreakdown.reduce((sum, s) => sum + s.igst, 0);
 
+    const exchangeTradeInAmount =
+      isExchangeOpen && exchangeName.trim() && Number(offerPrice) > 0
+        ? Number(offerPrice)
+        : 0;
+
     const otherAmt = Number(otherCharges) || 0;
     const rawGrandTotal = gstOption === "Included"
       ? netProductValue + otherAmt
       : netTaxableSubtotal + totalTax + otherAmt;
-    const finalRoundedGrandTotal = Math.round(rawGrandTotal);
-    const roundOff = Math.round((finalRoundedGrandTotal - rawGrandTotal) * 100) / 100;
+    const postExchangeTotal = Math.max(0, rawGrandTotal - exchangeTradeInAmount);
+    const finalRoundedGrandTotal = Math.round(postExchangeTotal);
+    const roundOff = Math.round((finalRoundedGrandTotal - postExchangeTotal) * 100) / 100;
 
     return {
       totalGrossMrp,
@@ -846,6 +886,7 @@ export function AddCustomerProductPage() {
       billDiscountAmount,
       billDiscountType,
       billDiscountValue,
+      exchangeTradeInAmount,
       discountPct: effectiveDiscountPct,
       otherAmt,
       netTaxableSubtotal,
@@ -857,7 +898,7 @@ export function AddCustomerProductPage() {
       roundOff,
       grandTotal: finalRoundedGrandTotal,
     };
-  }, [items, extraDiscountValue, extraDiscountType, billDiscountType, billDiscountValue, otherCharges, supplyType, gstOption]);
+  }, [items, extraDiscountValue, extraDiscountType, billDiscountType, billDiscountValue, otherCharges, supplyType, gstOption, isExchangeOpen, exchangeName, offerPrice]);
 
   const grandTotal = calculations.grandTotal;
   const totalPaid = useMemo(
@@ -918,11 +959,6 @@ export function AddCustomerProductPage() {
 
     if (mappedItems.length > 0) {
       setItems(mappedItems);
-    }
-
-    if (isExchangeOpen && exchangeName && Number(offerPrice) > 0) {
-      setExtraDiscountType("amount");
-      setExtraDiscountValue(Number(offerPrice));
     }
 
     // Advance to Step 2
@@ -1098,6 +1134,14 @@ export function AddCustomerProductPage() {
         subtotal: calculations.netTaxableSubtotal || calculations.totalGrossMrp || grandTotal,
         taxAmount: calculations.totalTax || 0,
         discountAmount: (calculations.totalItemDiscounts || 0) + (calculations.billDiscountAmount || 0) + (calculations.extraDiscountAmount || 0),
+        exchangeAmount: calculations.exchangeTradeInAmount || 0,
+        exchangeDetails: calculations.exchangeTradeInAmount > 0 && exchangeName.trim() ? {
+          exchangeProductName: exchangeName.trim(),
+          offerPrice: calculations.exchangeTradeInAmount,
+          exchangeImageUrl: exchangeImageFile?.url || null,
+          status: "Received",
+          newProductId: registeredProducts[0]?.productId || null,
+        } : null,
         grandTotal: grandTotal,
         amountPaid: totalPaid,
         initialPayment: totalPaid,
@@ -1180,6 +1224,7 @@ export function AddCustomerProductPage() {
           serviceNote: linkedInst.serviceNote || "—",
           exchangeName: idx === 0 && isExchangeOpen ? exchangeName : "",
           offerPrice: idx === 0 && isExchangeOpen ? offerPrice : "",
+          exchangeImageUrl: idx === 0 && isExchangeOpen ? (exchangeImageFile?.url || null) : null,
         };
       });
 
@@ -1911,7 +1956,7 @@ export function AddCustomerProductPage() {
                       <div className="space-y-2">
                         <label className="text-sm font-semibold text-foreground">Exchange Product Name</label>
                         <Input
-                          placeholder="e.g. Kinetic Engine Core v4"
+                          placeholder="e.g. Old Voltas AC"
                           value={exchangeName}
                           onChange={(e) => setExchangeName(e.target.value)}
                           className="bg-background"
@@ -1930,6 +1975,80 @@ export function AddCustomerProductPage() {
                             className="pl-7 bg-background"
                           />
                         </div>
+                      </div>
+
+                      {/* Exchange Product Image Upload with Preview */}
+                      <div className="sm:col-span-2 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-sm font-semibold text-foreground">Exchange Product Image</label>
+                          <span className="text-xs text-muted-foreground">JPG, PNG or WEBP · Image preview after upload</span>
+                        </div>
+
+                        <input
+                          type="file"
+                          ref={exchangeFileInputRef}
+                          className="hidden"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files[0]) {
+                              handleExchangeFileChange(e.target.files[0]);
+                            }
+                          }}
+                        />
+
+                        {exchangeImageFile ? (
+                          <div className="rounded-lg border border-border/70 p-3 bg-muted/30 space-y-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ImageIcon className="h-5 w-5 text-primary shrink-0" />
+                                <span className="text-xs font-semibold truncate text-foreground">{exchangeImageFile.name}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => exchangeFileInputRef.current?.click()}
+                                  className="h-7 text-[10px] px-2.5 font-bold cursor-pointer"
+                                >
+                                  Replace
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => setExchangeImageFile(null)}
+                                  className="h-7 w-7 text-destructive hover:bg-destructive/10 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                            <div className="relative aspect-video w-full rounded-md border overflow-hidden bg-background max-h-48 flex items-center justify-center">
+                              <img src={exchangeImageFile.url} alt="Exchange Product Preview" className="h-full w-full object-contain" />
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              setExchangeDragOver(true);
+                            }}
+                            onDragLeave={() => setExchangeDragOver(false)}
+                            onDrop={handleExchangeDrop}
+                            onClick={() => exchangeFileInputRef.current?.click()}
+                            className={cn(
+                              "border-2 border-dashed border-border/80 rounded-lg p-5 flex flex-col items-center justify-center gap-1.5 bg-muted/20 cursor-pointer hover:bg-muted/40 transition-colors",
+                              exchangeDragOver && "border-primary bg-primary/5"
+                            )}
+                          >
+                            <Upload className="h-5 w-5 text-muted-foreground" />
+                            <span className="text-xs font-semibold">
+                              Upload Exchange Product Image
+                            </span>
+                            <span className="text-[10px] text-muted-foreground">JPG, PNG or WEBP · Image preview after upload</span>
+                          </div>
+                        )}
                       </div>
                     </CardContent>
                   )}
@@ -2495,11 +2614,22 @@ export function AddCustomerProductPage() {
                       </div>
                     )}
 
-                    {/* Extra Quote Discount */}
+                    {/* Extra Special Discount */}
                     {calculations.extraDiscountAmount > 0 && (
                       <div className="flex justify-between items-center text-xs text-emerald-600 font-semibold pl-2.5 border-l-2 border-emerald-500">
-                        <span>Exchange / Special Discount</span>
+                        <span>Special Discount</span>
                         <span>- ₹ {calculations.extraDiscountAmount.toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
+
+                    {/* Dedicated Exchange Trade-in Line Item */}
+                    {calculations.exchangeTradeInAmount > 0 && (
+                      <div className="flex justify-between items-center text-xs text-emerald-600 dark:text-emerald-400 font-semibold p-2 bg-emerald-500/10 rounded-md border border-emerald-500/20">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          <span className="truncate">Exchange: {exchangeName.trim() || "Trade-in Device"}</span>
+                        </span>
+                        <span className="font-bold shrink-0">- ₹ {calculations.exchangeTradeInAmount.toLocaleString("en-IN")}</span>
                       </div>
                     )}
 
@@ -2783,6 +2913,16 @@ export function AddCustomerProductPage() {
                     <div className="flex items-center justify-between text-xs text-muted-foreground border-t pt-2">
                       <span>Other / Delivery Charges</span>
                       <span className="font-semibold text-foreground">₹ {calculations.otherAmt.toLocaleString("en-IN")}</span>
+                    </div>
+                  )}
+
+                  {calculations.exchangeTradeInAmount > 0 && (
+                    <div className="flex items-center justify-between text-xs text-emerald-600 font-semibold border-t pt-2 bg-emerald-500/5 p-2 rounded">
+                      <span className="flex items-center gap-1.5">
+                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                        Exchange Trade-in ({exchangeName.trim() || "Old Device"})
+                      </span>
+                      <span>- ₹ {calculations.exchangeTradeInAmount.toLocaleString("en-IN")}</span>
                     </div>
                   )}
 
