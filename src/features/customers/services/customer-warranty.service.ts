@@ -9,6 +9,8 @@ import type {
   StartWarrantyServiceInput,
   CompleteWarrantyServiceInput,
   CancelWarrantyServiceInput,
+  OrganizationWarrantiesResponse,
+  ListOrganizationWarrantiesParams,
 } from "@/types/customer-warranty.types";
 
 function unwrapResponse<T>(res: T | { data: T }): T {
@@ -145,6 +147,29 @@ class CustomerWarrantyServiceClass {
       `/api/customer-warranties/services/${serviceId}/cancel`,
       input
     );
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Fetches organization-wide warranty records with summary stats, live service ratios,
+   * and linked customer details for the Warranty Management dashboard.
+   * GET /api/customer-warranties
+   */
+  async getOrganizationWarranties(
+    params?: ListOrganizationWarrantiesParams
+  ): Promise<OrganizationWarrantiesResponse> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set("status", params.status);
+    if (params?.period) query.set("period", params.period);
+    if (params?.startDate) query.set("startDate", params.startDate);
+    if (params?.endDate) query.set("endDate", params.endDate);
+    if (params?.search) query.set("search", params.search);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+
+    const qs = query.toString();
+    const endpoint = `/api/customer-warranties${qs ? `?${qs}` : ""}`;
+    const res = await apiClient.get<OrganizationWarrantiesResponse | { data: OrganizationWarrantiesResponse }>(endpoint);
     return unwrapResponse(res);
   }
 }
