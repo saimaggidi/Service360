@@ -11,7 +11,7 @@ export type WarrantyServiceStatus =
   | 'Completed'
   | 'Cancelled';
 
-export type ProductWarrantyStatus = 'Active' | 'Expired';
+export type ProductWarrantyStatus = 'Active' | 'Expired' | 'No Warranty' | 'Expiring Soon';
 
 export interface CustomerWarrantyService {
   customerWarrantyServiceId: string;

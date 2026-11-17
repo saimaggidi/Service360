@@ -46,6 +46,8 @@ export interface CatalogProductItem {
   negativeStockAllowed?: boolean;
   warrantyMonths?: number | null;
   warrantyName?: string | null;
+  warrantyId?: string | null;
+  warrantyCode?: string | null;
   brand?: string | null;
   modelName?: string | null;
   modelNumber?: string | null;

@@ -501,39 +501,53 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
                         </td>
 
                         <td className="px-4 py-3.5 font-medium text-slate-800">
-                          {w.warrantyPeriod}
+                          {w.warrantyPeriod === "None" || w.warrantyPeriod === "0" ? "No Warranty" : w.warrantyPeriod}
                         </td>
 
                         <td className="px-4 py-3.5 text-slate-600">
-                          {formatDisplayDate(w.startDate)}
+                          {w.startDate && w.startDate !== "—" ? formatDisplayDate(w.startDate) : "—"}
                         </td>
 
                         <td className="px-4 py-3.5 text-slate-600">
-                          {formatDisplayDate(w.endDate)}
+                          {w.endDate && w.endDate !== "—" ? formatDisplayDate(w.endDate) : "—"}
                         </td>
 
                         {/* Services Completed / Total Metric: e.g. 1/4 or 2/6 */}
                         <td className="px-4 py-3.5 text-center">
-                          <div className="inline-flex flex-col items-center gap-1">
-                            <span
-                              className={`font-bold font-mono text-xs px-2.5 py-0.5 rounded-full border ${
-                                isCompletedAll
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                  : w.completedServices > 0
-                                  ? "bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300"
-                                  : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300"
-                              }`}
-                            >
-                              {w.servicesRatio}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground">
-                              {w.completedServices} of {w.totalServices} done
-                            </span>
-                          </div>
+                          {w.totalServices === 0 ? (
+                            <span className="text-xs text-muted-foreground font-mono">0 Services</span>
+                          ) : (
+                            <div className="inline-flex flex-col items-center gap-1">
+                              <span
+                                className={`font-bold font-mono text-xs px-2.5 py-0.5 rounded-full border ${
+                                  isCompletedAll
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                    : w.completedServices > 0
+                                    ? "bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300"
+                                    : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300"
+                                }`}
+                              >
+                                {w.servicesRatio}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground">
+                                {w.completedServices} of {w.totalServices} done
+                              </span>
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-4 py-3.5">
-                          <StatusBadge tone={w.status === "Active" ? "success" : "muted"}>
+                          <StatusBadge
+                            tone={
+                              w.status === "Active"
+                                ? "success"
+                                : w.status === "Expiring Soon"
+                                ? "warning"
+                                : w.status === "Expired"
+                                ? "destructive"
+                                : "muted"
+                            }
+                          >
                             {w.status}
                           </StatusBadge>
                         </td>
@@ -575,7 +589,9 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
 
                               {w.services.length === 0 ? (
                                 <div className="rounded-md border border-dashed p-6 text-center text-xs text-muted-foreground bg-background">
-                                  No scheduled service visits generated for this warranty timeline.
+                                  {w.status === "No Warranty" || w.warrantyPeriod === "No Warranty"
+                                    ? "No warranty coverage for this product (0 services included)."
+                                    : "No scheduled service visits generated for this warranty timeline."}
                                 </div>
                               ) : (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">

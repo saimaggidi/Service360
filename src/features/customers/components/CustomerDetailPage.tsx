@@ -415,47 +415,57 @@ export function CustomerDetailPage() {
     setProductsLoading(true);
     try {
       const liveProducts = await customerProductService.listByCustomer(customer.id);
-      const mapped: CustomerProductViewModel[] = (liveProducts || []).map((cp) => ({
-        id: cp.id,
-        raw: cp,
-        name: cp.productName || (cp.brand && cp.modelName ? `${cp.brand} ${cp.modelName}` : "Appliance"),
-        brand: cp.brand,
-        modelName: cp.modelName,
-        qty: cp.quantity || 1,
-        price: cp.price || 0,
-        sku: cp.sku || cp.serialNumber || "—",
-        invoiceNumber: cp.invoiceNumber || null,
-        purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
-        purchaseDate: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
-        warranty: cp.warrantyEndDate
-          ? (new Date(cp.warrantyEndDate) >= new Date() ? "Active" : "Expired")
-          : (cp.productType === "existing" ? "Out of Warranty" : (cp.warrantyTimeline ? "Active" : "Out of Warranty")),
-        amc: "No",
-        serialNo: cp.serialNumber || cp.sku || "—",
-        serialNumber: cp.serialNumber || null,
-        status: cp.status || "Pending Setup",
-        installationStatus: cp.installationStatus || "Pending",
-        registrationStatus: cp.registrationStatus || (cp.serialNumber ? "Completed" : "Pending"),
-        installationRequired: cp.installationRequired ?? true,
-        unitIndex: cp.unitIndex || 1,
-        referenceBy: cp.referenceBy || cp.reference_by || "—",
-        warrantyCode: cp.warrantyCode || cp.warranty_code || "—",
-        warrantyTimeline: cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—",
-        serviceTimeline: cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—",
-        warrantyStartDate: cp.warrantyStartDate || "—",
-        warrantyEndDate: cp.warrantyEndDate || "—",
-        firstServiceDate: cp.firstServiceDate || "—",
-        additionalRemark: cp.notes || "—",
-        notes: cp.notes || "—",
-        installationDate: cp.installationDate || "—",
-        timeSlot: cp.installationTimeSlot || "—",
-        serviceAgent: cp.installationTechnicianName || "—",
-        serviceNote: cp.installationNote || "—",
-        exchangeName: "",
-        offerPrice: cp.price ? `₹${Number(cp.price).toLocaleString("en-IN")}` : "",
-        image: cp.imageUrl,
-        productType: cp.productType,
-      }));
+      const mapped: CustomerProductViewModel[] = (liveProducts || []).map((cp) => {
+        const isNoWarranty =
+          cp.warrantyTimeline === "None" ||
+          cp.warrantyTimeline === "No Warranty" ||
+          (!cp.warrantyTimeline && !cp.warrantyEndDate) ||
+          (cp.productType === "existing" && !cp.warrantyTimeline && !cp.warrantyEndDate);
+
+        const warrantyStatusText = isNoWarranty
+          ? "No Warranty"
+          : (cp.warrantyEndDate ? (new Date(cp.warrantyEndDate) >= new Date() ? "Active" : "Expired") : "No Warranty");
+
+        return {
+          id: cp.id,
+          raw: cp,
+          name: cp.productName || (cp.brand && cp.modelName ? `${cp.brand} ${cp.modelName}` : "Appliance"),
+          brand: cp.brand,
+          modelName: cp.modelName,
+          qty: cp.quantity || 1,
+          price: cp.price || 0,
+          sku: cp.sku || cp.serialNumber || "—",
+          invoiceNumber: cp.invoiceNumber || null,
+          purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
+          purchaseDate: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
+          warranty: warrantyStatusText,
+          amc: "No",
+          serialNo: cp.serialNumber || cp.sku || "—",
+          serialNumber: cp.serialNumber || null,
+          status: cp.status || "Pending Setup",
+          installationStatus: cp.installationStatus || "Pending",
+          registrationStatus: cp.registrationStatus || (cp.serialNumber ? "Completed" : "Pending"),
+          installationRequired: cp.installationRequired ?? true,
+          unitIndex: cp.unitIndex || 1,
+          referenceBy: cp.referenceBy || cp.reference_by || "—",
+          warrantyCode: isNoWarranty ? "—" : (cp.warrantyCode || cp.warranty_code || "—"),
+          warrantyTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—"),
+          serviceTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—"),
+          warrantyStartDate: isNoWarranty ? "—" : (cp.warrantyStartDate || "—"),
+          warrantyEndDate: isNoWarranty ? "—" : (cp.warrantyEndDate || "—"),
+          firstServiceDate: isNoWarranty ? "—" : (cp.firstServiceDate || "—"),
+          additionalRemark: cp.notes || "—",
+          notes: cp.notes || "—",
+          installationDate: cp.installationDate || "—",
+          timeSlot: cp.installationTimeSlot || "—",
+          serviceAgent: cp.installationTechnicianName || "—",
+          serviceNote: cp.installationNote || "—",
+          exchangeName: "",
+          offerPrice: cp.price ? `₹${Number(cp.price).toLocaleString("en-IN")}` : "",
+          image: cp.imageUrl,
+          productType: cp.productType,
+        };
+      });
       setProductList(mapped);
       setProductsLoaded(true);
     } catch (err: unknown) {
@@ -2675,13 +2685,11 @@ export function CustomerDetailPage() {
 
                     const serviceOnType = p.amc === "Yes"
                       ? "Under AMC"
-                      : (p.productType === "existing" ? "Out of Warranty / Pre-Owned" : (pWarrantyEndDate !== "—" ? "Warranty Coverage" : "No Warranty"));
+                      : (pWarrantyEndDate !== "—" ? "Warranty Coverage" : "No Warranty");
 
                     const serviceBadgeText = p.amc === "Yes"
                       ? (pWarrantyEndDate !== "—" ? `AMC • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "AMC")
-                      : (p.productType === "existing"
-                          ? (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "PRE-OWNED APPLIANCE")
-                          : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "NO WARRANTY"));
+                      : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "NO WARRANTY");
 
                     return (
                       <Card key={i} className="overflow-hidden border border-border/70 shadow-[var(--shadow-elegant)] flex flex-col bg-card hover:shadow-md transition-shadow">
@@ -2717,9 +2725,9 @@ export function CustomerDetailPage() {
                                 Catalog
                               </span>
                             )}
-                            {p.warranty === "Out of Warranty" ? (
+                            {p.warranty === "No Warranty" || p.warranty === "Out of Warranty" ? (
                               <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full border shadow-sm bg-muted text-muted-foreground border-border">
-                                Out of Warranty
+                                No Warranty
                               </span>
                             ) : (
                               <span className={cn(
@@ -2790,7 +2798,7 @@ export function CustomerDetailPage() {
                               <div>
                                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Warranty Ends</div>
                                 <div className="text-xs font-semibold text-foreground mt-0.5">
-                                  {p.warrantyEndDate && p.warrantyEndDate !== "—" ? formatDate(p.warrantyEndDate) : (p.productType === "existing" ? "N/A" : "—")}
+                                  {p.warrantyEndDate && p.warrantyEndDate !== "—" ? formatDate(p.warrantyEndDate) : "No Warranty"}
                                 </div>
                               </div>
                               <div>
@@ -2810,7 +2818,9 @@ export function CustomerDetailPage() {
                                   "inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded uppercase border",
                                   p.amc === "Yes"
                                     ? "bg-warning/25 text-warning-foreground border-warning/30"
-                                    : (p.productType === "existing" ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20" : "bg-primary/10 text-primary border-primary/20")
+                                    : (serviceBadgeText === "NO WARRANTY"
+                                        ? "bg-muted text-muted-foreground border-border"
+                                        : "bg-primary/10 text-primary border-primary/20")
                                 )}>
                                   {serviceBadgeText}
                                 </span>
@@ -2838,12 +2848,15 @@ export function CustomerDetailPage() {
                                   size="sm"
                                   className="w-[30%] text-xs font-semibold"
                                   onClick={() => {
+                                    const isNoWarr = p.warranty === "No Warranty" || p.warrantyTimeline === "No Warranty" || p.warrantyTimeline === "None" || !p.warrantyEndDate || p.warrantyEndDate === "—";
                                     setSelectedProductDetails({
                                       ...p,
                                       serialNo: pSerialNo,
                                       purchase: pPurchase,
-                                      warrantyStartDate: (p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
-                                      warrantyEndDate: (p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
+                                      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
+                                      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
+                                      warrantyStartDate: (!isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
+                                      warrantyEndDate: (!isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
                                       completedServicesCount,
                                       lastServiceDate,
                                       serviceOnType
@@ -2862,12 +2875,15 @@ export function CustomerDetailPage() {
                                   size="sm"
                                   className="w-[30%] text-xs font-semibold"
                                   onClick={() => {
+                                    const isNoWarr = p.warranty === "No Warranty" || p.warrantyTimeline === "No Warranty" || p.warrantyTimeline === "None" || !p.warrantyEndDate || p.warrantyEndDate === "—";
                                     setSelectedProductDetails({
                                       ...p,
                                       serialNo: pSerialNo,
                                       purchase: pPurchase,
-                                      warrantyStartDate: (p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
-                                      warrantyEndDate: (p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
+                                      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
+                                      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
+                                      warrantyStartDate: (!isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
+                                      warrantyEndDate: (!isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
                                       completedServicesCount,
                                       lastServiceDate,
                                       serviceOnType
@@ -5654,17 +5670,21 @@ export function CustomerDetailPage() {
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Timeline</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "—")
+                        {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "—" && selectedProductDetails.warrantyTimeline !== "None")
                           ? selectedProductDetails.warrantyTimeline
-                          : ((selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "—")
+                          : ((selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "—" && selectedProductDetails.serviceTimeline !== "None")
                               ? selectedProductDetails.serviceTimeline
-                              : (selectedProductDetails.raw?.warrantyTimeline || selectedProductDetails.raw?.warranty_timeline || "—"))}
+                              : "No Warranty")}
                       </span>
                     </div>
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Start</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.warrantyStartDate && selectedProductDetails.warrantyStartDate !== "—"
+                        {selectedProductDetails.warrantyTimeline !== "None" &&
+                        selectedProductDetails.warrantyTimeline !== "No Warranty" &&
+                        selectedProductDetails.warranty !== "No Warranty" &&
+                        selectedProductDetails.warrantyStartDate &&
+                        selectedProductDetails.warrantyStartDate !== "—"
                           ? formatDate(selectedProductDetails.warrantyStartDate)
                           : "—"}
                       </span>
@@ -5672,7 +5692,11 @@ export function CustomerDetailPage() {
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty End</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.warrantyEndDate && selectedProductDetails.warrantyEndDate !== "—"
+                        {selectedProductDetails.warrantyTimeline !== "None" &&
+                        selectedProductDetails.warrantyTimeline !== "No Warranty" &&
+                        selectedProductDetails.warranty !== "No Warranty" &&
+                        selectedProductDetails.warrantyEndDate &&
+                        selectedProductDetails.warrantyEndDate !== "—"
                           ? formatDate(selectedProductDetails.warrantyEndDate)
                           : "—"}
                       </span>
