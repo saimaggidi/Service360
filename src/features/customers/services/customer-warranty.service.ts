@@ -2,6 +2,7 @@ import { apiClient } from "@/services/api/api-client";
 import type {
   ProductWarranty,
   CustomerWarrantyService,
+  WarrantyHistoryItem,
   WarrantyHistoryResult,
   AssignWarrantyTechnicianInput,
   RescheduleWarrantyServiceInput,
@@ -56,7 +57,7 @@ class CustomerWarrantyServiceClass {
       page?: number;
       limit?: number;
     }
-  ): Promise<WarrantyHistoryResult> {
+  ): Promise<WarrantyHistoryItem[]> {
     const queryParams: Record<string, string | number | undefined> = {};
     if (params?.customerProductId) queryParams.customerProductId = params.customerProductId;
     if (params?.status && params.status !== "All") queryParams.status = params.status;
@@ -64,12 +65,12 @@ class CustomerWarrantyServiceClass {
     if (params?.page) queryParams.page = params.page;
     if (params?.limit) queryParams.limit = params.limit;
 
-    const res = await apiClient.get<WarrantyHistoryResult | { data: WarrantyHistoryResult }>(
+    const res = await apiClient.get<WarrantyHistoryItem[] | { data: WarrantyHistoryItem[] }>(
       `/api/customer-warranties/customer/${customerId}/history`,
       queryParams
     );
     const unwrapped = unwrapResponse(res);
-    return unwrapped;
+    return Array.isArray(unwrapped) ? unwrapped : [];
   }
 
   /**

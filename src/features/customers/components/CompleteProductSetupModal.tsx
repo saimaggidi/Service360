@@ -169,25 +169,34 @@ export function CompleteProductSetupModal({
     setBrand(product.brand || "");
     setModelName(product.modelName || "");
     setWarrantyCode(product.warrantyCode || "");
-    setWarrantyTimeline(product.warrantyTimeline || "1 Year");
 
-    const startD = product.warrantyStartDate || product.purchaseDate || todayStr;
-    setWarrantyStartDate(startD);
-
-    if (product.warrantyEndDate) {
-      setWarrantyEndDate(product.warrantyEndDate);
+    const isExistingWithoutWarranty = product.productType === "existing" && !product.warrantyTimeline && !product.warrantyStartDate;
+    if (isExistingWithoutWarranty) {
+      setWarrantyTimeline("");
+      setWarrantyStartDate("");
+      setWarrantyEndDate("");
+      setFirstServiceDate("");
     } else {
-      const endD = new Date(startD);
-      endD.setFullYear(endD.getFullYear() + 1);
-      setWarrantyEndDate(formatDateISO(endD));
-    }
+      setWarrantyTimeline(product.warrantyTimeline || "1 Year");
 
-    if (product.firstServiceDate) {
-      setFirstServiceDate(product.firstServiceDate);
-    } else {
-      const fsD = new Date(startD);
-      fsD.setMonth(fsD.getMonth() + 3);
-      setFirstServiceDate(formatDateISO(fsD));
+      const startD = product.warrantyStartDate || product.purchaseDate || todayStr;
+      setWarrantyStartDate(startD);
+
+      if (product.warrantyEndDate) {
+        setWarrantyEndDate(product.warrantyEndDate);
+      } else {
+        const endD = new Date(startD);
+        endD.setFullYear(endD.getFullYear() + 1);
+        setWarrantyEndDate(formatDateISO(endD));
+      }
+
+      if (product.firstServiceDate) {
+        setFirstServiceDate(product.firstServiceDate);
+      } else {
+        const fsD = new Date(startD);
+        fsD.setMonth(fsD.getMonth() + 3);
+        setFirstServiceDate(formatDateISO(fsD));
+      }
     }
 
     const regDone = Boolean(product.registrationStatus === "Completed" || (product.serialNumber && product.serialNumber.trim()));
