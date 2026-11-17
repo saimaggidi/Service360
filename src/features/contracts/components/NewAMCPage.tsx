@@ -1,20 +1,17 @@
-import { Link, useRouter, useSearch } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/data-primitives";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   ChevronLeft,
-  Plus,
-  Trash2,
-  Save,
+  Check,
   User,
   Phone,
-  Building,
   FileText,
   MapPin,
   Calendar,
@@ -22,10 +19,9 @@ import {
   ArrowLeft,
   IndianRupee,
   Receipt,
-  Check,
   CreditCard,
   AlertCircle,
-  Sparkles,
+  X,
 } from "lucide-react";
 import { customers, amcPlans } from "@/lib/mock-data";
 
@@ -42,7 +38,35 @@ const defaultProducts = [
   { name: "PowerSafe 5KVA UPS", qty: 2, purchase: "2023-11-10", warranty: "Expired", amc: "No" },
 ];
 
-
+/* ──────────────── Section Card component matching AddCustomerPage ──────────────── */
+function SectionCard({
+  icon: Icon,
+  title,
+  accentClass = "bg-primary/5 text-primary",
+  rightAction,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  accentClass?: string;
+  rightAction?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+      <CardContent className="p-0">
+        <div className={cn("flex items-center justify-between px-5 py-3.5 border-b border-border/60", accentClass)}>
+          <div className="flex items-center gap-2.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+          </div>
+          {rightAction}
+        </div>
+        <div className="p-5">{children}</div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function NewAMCPage() {
   const router = useRouter();
@@ -300,7 +324,34 @@ export function NewAMCPage() {
   };
 
   return (
-    <AppShell>
+    <AppShell
+      title={
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+            onClick={() => {
+              if (activeStep === 2) {
+                setActiveStep(1);
+              } else {
+                router.navigate({ to: "/amc" });
+              }
+            }}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <span className="font-bold tracking-tight">
+            {activeStep === 1 ? "Configure New AMC Plan" : "AMC Service Invoice"}
+          </span>
+        </div>
+      }
+      subtitle={
+        activeStep === 1
+          ? "Select customer, covered product, plan details, and calculate grand totals."
+          : "Preview and print the registered service contract billing records."
+      }
+    >
       {/* Print-only CSS styling rules */}
       <style>{`
         @media print {
@@ -326,58 +377,23 @@ export function NewAMCPage() {
         }
       `}</style>
 
-      <div className="flex flex-col gap-6 max-w-4xl mx-auto px-4 py-2">
-        
-        {/* Header Block (Hidden in print) */}
-        <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 no-print">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/amc"
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-xs bg-background"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div>
-              <h1 className="text-xl font-black tracking-tight text-foreground flex items-center gap-2">
-                {activeStep === 1 ? (
-                  <>
-                    <Sparkles className="h-5 w-5 text-primary" />
-                    Configure New AMC Plan
-                  </>
-                ) : (
-                  <>
-                    <Receipt className="h-5 w-5 text-emerald-600" />
-                    AMC Service Invoice
-                  </>
-                )}
-              </h1>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {activeStep === 1
-                  ? "Select customer, covered product, plan details, and calculate grand totals."
-                  : "Preview and print the registered service contract billing records."}
-              </p>
-            </div>
-          </div>
-        </div>
-
+      <div className="space-y-5 pb-28">
         {/* STEP 1: AMC CONFIGURATION FORM */}
         {activeStep === 1 && (
-          <form onSubmit={handleCreateAMC} className="space-y-6 no-print">
-            
-            {/* Row 1: Customer Details */}
-            <Card className="border border-border shadow-xs bg-card">
-              <CardHeader className="py-4 border-b">
-                <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <User className="h-4 w-4 text-slate-500" />
-                  1. Customer Details Selection
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5 space-y-4">
+          <form onSubmit={handleCreateAMC} className="space-y-5 no-print">
+            {/* Section 1: Customer Details Selection */}
+            <SectionCard
+              icon={User}
+              title="1. Customer Details Selection"
+              accentClass="bg-primary/5 text-primary"
+            >
+              <div className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-2 relative">
-                  
                   {/* Suggestion Dropdown Field */}
-                  <div className="space-y-2 relative">
-                    <label className="text-xs font-bold text-slate-700">Customer Name *</label>
+                  <div className="space-y-1.5 relative">
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                      Customer Name <span className="text-destructive font-bold">*</span>
+                    </label>
                     <div className="relative">
                       <Input
                         placeholder="Type customer name to search..."
@@ -392,14 +408,15 @@ export function NewAMCPage() {
                           // Allow clicks on list by delaying blur check slightly
                           setTimeout(() => setShowSuggestions(false), 200);
                         }}
-                        className="h-10 pr-8"
+                        className="h-10 pr-8 bg-background font-medium"
+                        required
                       />
-                      <User className="absolute right-3 top-3 h-4.5 w-4.5 text-muted-foreground" />
+                      <User className="absolute right-3 top-3 h-4 w-4 text-muted-foreground pointer-events-none" />
                     </div>
 
                     {/* Autocomplete Box */}
                     {showSuggestions && suggestions.length > 0 && (
-                      <div className="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-background border rounded-lg shadow-lg z-50 py-1">
+                      <div className="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-background border border-border/80 rounded-lg shadow-lg z-50 py-1 divide-y divide-border/40">
                         {suggestions.map((c) => (
                           <button
                             key={c.id}
@@ -412,9 +429,9 @@ export function NewAMCPage() {
                               setShowSuggestions(false);
                               toast.info(`Selected profile: ${c.name}`);
                             }}
-                            className="w-full text-left px-3 py-2 text-xs hover:bg-muted transition-colors flex justify-between items-center"
+                            className="w-full text-left px-3 py-2 text-xs hover:bg-muted/60 transition-colors flex justify-between items-center cursor-pointer"
                           >
-                            <span className="font-bold text-slate-800">{c.name}</span>
+                            <span className="font-bold text-foreground">{c.name}</span>
                             <span className="font-mono text-[10px] text-muted-foreground">{c.id}</span>
                           </button>
                         ))}
@@ -429,7 +446,7 @@ export function NewAMCPage() {
                         placeholder="Auto-populated or enter manually"
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
-                        className="h-10 pl-8 font-semibold"
+                        className="h-10 pl-8 font-semibold bg-background"
                       />
                       <Phone className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
                     </div>
@@ -442,7 +459,7 @@ export function NewAMCPage() {
                     <Input
                       disabled
                       value={selectedCustomerId || "Not selected (New Customer ID will register)"}
-                      className="bg-muted text-slate-600 h-10 font-mono text-xs font-bold"
+                      className="bg-muted text-muted-foreground h-10 font-mono text-xs font-bold"
                     />
                   </Field>
 
@@ -453,28 +470,26 @@ export function NewAMCPage() {
                         placeholder="Auto-populated billing address"
                         value={customerAddress}
                         onChange={(e) => setCustomerAddress(e.target.value)}
-                        className="h-10 pl-8 text-xs font-semibold"
+                        className="h-10 pl-8 text-xs font-semibold bg-background"
                       />
                       <MapPin className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
                     </div>
                   </Field>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
 
-            {/* Row 2: Product Covered Details */}
-            <Card className="border border-border shadow-xs bg-card">
-              <CardHeader className="py-4 border-b">
-                <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-slate-500" />
-                  2. Product Coverage Selection
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5 space-y-4">
+            {/* Section 2: Product Coverage Selection */}
+            <SectionCard
+              icon={FileText}
+              title="2. Product Coverage Selection"
+              accentClass="bg-primary/5 text-primary"
+            >
+              <div className="space-y-4">
                 {selectedCustomerId ? (
                   <div className="bg-primary/5 rounded-lg border border-primary/10 p-3 flex justify-between items-center text-xs">
                     <span className="font-bold text-slate-700">Previous Purchases Found:</span>
-                    <span className="font-black text-primary text-sm bg-white border px-2 py-0.5 rounded shadow-2xs">
+                    <span className="font-black text-primary text-sm bg-card border px-2 py-0.5 rounded shadow-2xs">
                       {customerProducts.length} Product(s)
                     </span>
                   </div>
@@ -489,7 +504,7 @@ export function NewAMCPage() {
                     <select
                       value={selectedProduct}
                       onChange={(e) => setSelectedProduct(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-slate-800"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-foreground"
                     >
                       <option value="">- choose product from customer's profile -</option>
                       {customerProducts.map((p: any, i: number) => (
@@ -507,41 +522,39 @@ export function NewAMCPage() {
                     />
                   )}
                 </Field>
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
 
-            {/* Row 3: AMC Plan Specifications */}
-            <Card className="border border-border shadow-xs bg-card">
-              <CardHeader className="py-4 border-b">
-                <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-slate-500" />
-                  3. AMC Plan Tier Specifications
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5 space-y-4">
-                
+            {/* Section 3: AMC Plan Tier Specifications */}
+            <SectionCard
+              icon={Calendar}
+              title="3. AMC Plan Tier Specifications"
+              accentClass="bg-primary/5 text-primary"
+            >
+              <div className="space-y-4">
                 {/* Plan Selection Cards */}
                 <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
                   {Object.keys(planDetails).map((tier) => (
                     <div
                       key={tier}
                       onClick={() => setAmcPlan(tier)}
-                      className={`border rounded-xl p-3 cursor-pointer transition-all flex flex-col justify-between h-28 hover:shadow-sm ${
+                      className={cn(
+                        "border rounded-xl p-3 cursor-pointer transition-all flex flex-col justify-between h-28 hover:shadow-sm",
                         amcPlan === tier
                           ? "border-primary bg-primary/5 ring-1 ring-primary"
-                          : "border-slate-200 bg-background hover:bg-slate-50"
-                      }`}
+                          : "border-border/70 bg-card hover:bg-muted/40"
+                      )}
                     >
                       <div>
-                        <div className="font-bold text-xs uppercase text-slate-500 tracking-wider">
+                        <div className="font-bold text-xs uppercase text-muted-foreground tracking-wider">
                           {tier}
                         </div>
-                        <div className="text-[9px] text-muted-foreground leading-snug mt-1">
+                        <div className="text-[10px] text-muted-foreground leading-snug mt-1">
                           {planDetails[tier].desc}
                         </div>
                       </div>
-                      <div className="flex justify-between items-baseline mt-2 pt-2 border-t border-slate-100">
-                        <span className="text-[10px] font-black text-slate-700">
+                      <div className="flex justify-between items-baseline mt-2 pt-2 border-t border-border/40">
+                        <span className="text-[10px] font-black text-foreground">
                           {planDetails[tier].visits.split(" ")[0]} visits
                         </span>
                         <span className="text-xs font-black text-primary">
@@ -559,7 +572,7 @@ export function NewAMCPage() {
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="h-10 font-bold"
+                      className="h-10 font-bold bg-background"
                     />
                   </Field>
 
@@ -568,7 +581,7 @@ export function NewAMCPage() {
                       type="date"
                       value={endDate}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="h-10 font-bold"
+                      className="h-10 font-bold bg-background"
                     />
                   </Field>
 
@@ -579,33 +592,29 @@ export function NewAMCPage() {
                         placeholder="Enter base price"
                         value={basePrice}
                         onChange={(e) => setBasePrice(e.target.value)}
-                        className="h-10 pl-8 font-black text-primary"
+                        className="h-10 pl-8 font-black text-primary bg-background"
                       />
                       <IndianRupee className="absolute left-2.5 top-3.5 h-3.5 w-3.5 text-muted-foreground" />
                     </div>
                   </Field>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
 
-            {/* Row 4: GST Taxation & Discounts */}
-            <Card className="border border-border shadow-xs bg-card">
-              <CardHeader className="py-4 border-b">
-                <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <Percent className="h-4 w-4 text-slate-500" />
-                  4. GST & Discount Calculations
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5 space-y-4">
-                
+            {/* Section 4: GST Taxation & Discounts */}
+            <SectionCard
+              icon={Percent}
+              title="4. GST & Discount Calculations"
+              accentClass="bg-primary/5 text-primary"
+            >
+              <div className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-3">
-                  
                   {/* GST Percentage */}
                   <Field label="GST Percentage (%)">
                     <select
                       value={gstPercent}
                       onChange={(e) => setGstPercent(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-slate-800"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-foreground"
                     >
                       <option value="0">0% (Nil)</option>
                       <option value="5">5% (Slab A)</option>
@@ -621,22 +630,24 @@ export function NewAMCPage() {
                       <button
                         type="button"
                         onClick={() => setGstType("inclusive")}
-                        className={`h-full text-xs font-bold border rounded-lg transition-all cursor-pointer ${
+                        className={cn(
+                          "h-full text-xs font-bold border rounded-lg transition-all cursor-pointer",
                           gstType === "inclusive"
-                            ? "bg-slate-700 text-white border-slate-700 shadow-2xs"
-                            : "bg-background hover:bg-slate-50"
-                        }`}
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-background hover:bg-muted/40 border-border/70 text-foreground"
+                        )}
                       >
                         All Included
                       </button>
                       <button
                         type="button"
                         onClick={() => setGstType("exclusive")}
-                        className={`h-full text-xs font-bold border rounded-lg transition-all cursor-pointer ${
+                        className={cn(
+                          "h-full text-xs font-bold border rounded-lg transition-all cursor-pointer",
                           gstType === "exclusive"
-                            ? "bg-slate-700 text-white border-slate-700 shadow-2xs"
-                            : "bg-background hover:bg-slate-50"
-                        }`}
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-background hover:bg-muted/40 border-border/70 text-foreground"
+                        )}
                       >
                         GST External
                       </button>
@@ -651,7 +662,7 @@ export function NewAMCPage() {
                         placeholder="Enter discount"
                         value={discountAmount}
                         onChange={(e) => setDiscountAmount(e.target.value)}
-                        className="h-10 pl-8 font-bold text-destructive"
+                        className="h-10 pl-8 font-bold text-destructive bg-background"
                       />
                       <IndianRupee className="absolute left-2.5 top-3.5 h-3.5 w-3.5 text-muted-foreground" />
                     </div>
@@ -659,8 +670,8 @@ export function NewAMCPage() {
                 </div>
 
                 {/* Premium Billing Breakdown Board */}
-                <div className="bg-slate-50 rounded-xl border p-4 space-y-2 text-xs font-medium text-slate-700">
-                  <div className="flex justify-between items-center border-b pb-2 mb-2 font-bold text-slate-800 text-sm">
+                <div className="bg-muted/30 rounded-xl border border-border/70 p-4 space-y-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <div className="flex justify-between items-center border-b border-border/60 pb-2 mb-2 font-bold text-foreground text-sm">
                     <span>Billing Breakdown Summary</span>
                     <span className="text-[10px] uppercase text-muted-foreground font-semibold">
                       GST {gstType === "inclusive" ? "Inclusive" : "Exclusive"} Calculation
@@ -680,36 +691,32 @@ export function NewAMCPage() {
                     <span>Taxable Subtotal:</span>
                     <span className="font-bold">₹{taxableValue.toLocaleString("en-IN")}</span>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-muted-foreground">
                     <span>Calculated GST ({gstPercent}%):</span>
                     <span>₹{gstValue.toFixed(2)}</span>
                   </div>
-                  <div className="flex justify-between items-center text-sm font-black border-t pt-2 mt-2 text-slate-900 bg-slate-100/50 p-2 rounded">
+                  <div className="flex justify-between items-center text-sm font-black border-t border-border/60 pt-2 mt-2 text-foreground bg-background/50 p-2 rounded">
                     <span>Grand Total AMC Price:</span>
                     <span>₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
 
-            {/* Row 5: Payment Processing & Dues */}
-            <Card className="border border-border shadow-xs bg-card">
-              <CardHeader className="py-4 border-b">
-                <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <CreditCard className="h-4 w-4 text-slate-500" />
-                  5. Payment Processing & Dues Configuration
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5 space-y-4">
-                
+            {/* Section 5: Payment Processing & Dues */}
+            <SectionCard
+              icon={CreditCard}
+              title="5. Payment Processing & Dues Configuration"
+              accentClass="bg-primary/5 text-primary"
+            >
+              <div className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-3">
-                  
                   {/* Select Payment Method */}
                   <Field label="Payment Method">
                     <select
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-slate-800"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer font-bold text-foreground"
                     >
                       <option value="UPI">UPI (GPay / PhonePe)</option>
                       <option value="Cash">Cash Payments</option>
@@ -720,9 +727,11 @@ export function NewAMCPage() {
                   </Field>
 
                   {/* Amount Paid Input */}
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
-                      <label className="text-xs font-bold text-slate-700">Amount Paid *</label>
+                      <label className="text-xs font-semibold text-foreground">
+                        Amount Paid <span className="text-destructive font-bold">*</span>
+                      </label>
                       <button
                         type="button"
                         onClick={handleSetPaidFull}
@@ -737,7 +746,8 @@ export function NewAMCPage() {
                         placeholder="Enter paid amount"
                         value={amountPaid}
                         onChange={(e) => setAmountPaid(e.target.value)}
-                        className="h-10 pl-8 font-bold text-emerald-600"
+                        className="h-10 pl-8 font-bold text-emerald-600 bg-background"
+                        required
                       />
                       <IndianRupee className="absolute left-2.5 top-3.5 h-3.5 w-3.5 text-muted-foreground" />
                     </div>
@@ -745,9 +755,14 @@ export function NewAMCPage() {
 
                   {/* Due Amount (Read-only status) */}
                   <Field label="Calculated Remaining Due">
-                    <div className={`h-10 flex items-center px-3 border rounded-lg text-sm font-bold ${
-                      duePayment > 0 ? "bg-red-50 text-destructive border-red-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    }`}>
+                    <div
+                      className={cn(
+                        "h-10 flex items-center px-3 border rounded-lg text-sm font-bold",
+                        duePayment > 0
+                          ? "bg-red-50 text-destructive border-red-200 dark:bg-red-950/40 dark:border-red-900"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900"
+                      )}
+                    >
                       {duePayment > 0 ? (
                         <div className="flex items-center gap-1.5 w-full justify-between">
                           <span>₹{duePayment.toFixed(2)} Due</span>
@@ -769,12 +784,16 @@ export function NewAMCPage() {
 
                 {/* Due Clear Date selector */}
                 {duePayment > 0 && (
-                  <div className="bg-red-50/50 border border-red-200/60 rounded-xl p-4 flex flex-col md:flex-row gap-4 items-center justify-between no-print transition-all">
+                  <div className="bg-red-50/50 border border-red-200/60 dark:bg-red-950/20 dark:border-red-900/60 rounded-xl p-4 flex flex-col md:flex-row gap-4 items-center justify-between no-print transition-all">
                     <div className="flex items-center gap-2">
                       <AlertCircle className="h-5 w-5 text-destructive shrink-0" />
                       <div className="text-xs">
-                        <span className="font-bold text-slate-800 block">Due Payment Follow-up Date *</span>
-                        <span className="text-slate-500">Pick the date when the customer promised to clear the pending due.</span>
+                        <span className="font-bold text-foreground block">
+                          Due Payment Follow-up Date *
+                        </span>
+                        <span className="text-muted-foreground">
+                          Pick the date when the customer promised to clear the pending due.
+                        </span>
                       </div>
                     </div>
                     <div className="w-full md:w-56 shrink-0">
@@ -782,24 +801,31 @@ export function NewAMCPage() {
                         type="date"
                         value={dueDate}
                         onChange={(e) => setDueDate(e.target.value)}
-                        className="h-10 font-bold border-red-300"
+                        className="h-10 font-bold border-red-300 bg-background"
                       />
                     </div>
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
 
-            {/* Action Bar */}
-            <div className="flex justify-end gap-2 border-t pt-4">
-              <Link to="/amc">
-                <Button variant="outline" className="cursor-pointer h-10 text-xs font-bold" type="button">
-                  Cancel
-                </Button>
-              </Link>
-              <Button type="submit" className="cursor-pointer h-10 text-xs font-black gap-1.5 px-6">
+            {/* Action Buttons matching AddCustomerPage */}
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => router.navigate({ to: "/amc" })}
+                className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
+              >
                 <Check className="h-4 w-4" />
-                Move to Invoice
+                Generate AMC & Move to Invoice
               </Button>
             </div>
           </form>
@@ -808,42 +834,39 @@ export function NewAMCPage() {
         {/* STEP 2: GENERATED BILLING INVOICE PREVIEW VIEW */}
         {activeStep === 2 && generatedAmcRecord && (
           <div className="space-y-6">
-            
             {/* Invoice Control Buttons (Hidden in print) */}
-            <div className="flex justify-between items-center border border-border shadow-xs rounded-xl p-4 bg-white no-print">
+            <div className="flex justify-between items-center border border-border/70 shadow-sm rounded-xl p-4 bg-card no-print">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setActiveStep(1)}
-                className="gap-1 text-xs font-bold cursor-pointer"
+                className="gap-1.5 text-xs font-bold cursor-pointer border-border/70"
               >
                 <ChevronLeft className="h-4 w-4" />
-                Back to Edit
+                Back to Configuration
               </Button>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => window.print()}
-                  className="gap-1.5 text-xs font-bold cursor-pointer bg-slate-100 hover:bg-slate-200"
+                  className="gap-1.5 text-xs font-bold cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-800 border-border/70"
                 >
                   <Receipt className="h-4 w-4" />
                   Print Invoice
                 </Button>
-                <Link to="/amc">
-                  <Button
-                    size="sm"
-                    className="gap-1.5 text-xs font-black cursor-pointer bg-primary text-primary-foreground"
-                  >
-                    Done & Exit
-                  </Button>
-                </Link>
+                <Button
+                  size="sm"
+                  onClick={() => router.navigate({ to: "/amc" })}
+                  className="gap-1.5 text-xs font-black cursor-pointer bg-primary text-primary-foreground shadow-sm"
+                >
+                  Done & Exit
+                </Button>
               </div>
             </div>
 
             {/* PRINT AREA CONTAINER */}
-            <div className="print-area bg-white border rounded-2xl p-6 md:p-8 shadow-xs text-slate-800 space-y-8 font-sans">
-              
+            <div className="print-area bg-card border border-border/70 rounded-2xl p-6 md:p-8 shadow-[var(--shadow-elegant)] text-slate-800 space-y-8 font-sans">
               {/* Invoice Logo & Header */}
               <div className="flex justify-between items-start border-b pb-6">
                 <div>
@@ -1015,11 +1038,9 @@ export function NewAMCPage() {
                   </div>
                 </div>
               </div>
-
             </div>
           </div>
         )}
-
       </div>
     </AppShell>
   );
