@@ -26,6 +26,10 @@ import { CustomerWarrantyTab } from "./CustomerWarrantyTab";
 import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
 import type { ReplacementStatus } from "@/types/customer-spare-part.types";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import { SalesInvoiceDocumentCard } from "@/features/billing/components/SalesInvoiceDocumentCard";
+import { useCompanyBranding } from "@/features/settings";
+import { salesService } from "@/features/sales/services/sales.service";
+import type { SalesOrderDetailDto, SalesOrderItemInput, SalesOrderStatus } from "@/types/sales.types";
 import type { Customer, CustomerStatus } from "@/types/customer.types";
 import { formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
 import {
@@ -93,6 +97,7 @@ import {
   Loader2,
   ArrowLeftRight,
   ShieldAlert,
+  Printer,
   Image as ImageIcon,
 } from "lucide-react";
 
@@ -1062,10 +1067,15 @@ export function CustomerDetailPage() {
     }
   }, [isB2B, activeTab]);
 
-  // Controlled invoice dialog states
+  // Company branding for standard sales invoice rendering
+  const { branding } = useCompanyBranding();
+
+  // Controlled invoice dialog states (Reusing standard SalesInvoiceDocumentCard from Billing)
   const [selectedInvoice, setSelectedInvoice] = useState<CustomerInvoiceViewModel | null>(null);
+  const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<SalesOrderDetailDto | null>(null);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
-  const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<any>(null);
+  const [isInvoiceLoading, setIsInvoiceLoading] = useState(false);
+  const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<ServiceCallItem | null>(null);
 
   // Customer AMC agreements loaded dynamically via amcContractService
   const [customerAmcContracts, setCustomerAmcContracts] = useState<CustomerAmcContractItem[]>([]);
@@ -1758,38 +1768,170 @@ export function CustomerDetailPage() {
     window.open(url, "_blank");
   };
 
-  const handleOpenInvoiceForAmc = (amc: CustomerAmcContractItem) => {
-    let foundInvoice = invoiceList.find(
-      (inv) =>
-        (amc.invoiceNumber && inv.id === amc.invoiceNumber) ||
-        (inv.itemDetails && inv.itemDetails.includes(amc.contractNumber)) ||
-        inv.amount === amc.grandTotal
-    );
+  // Adapter helper to build a full SalesOrderDetailDto for standard invoice rendering
+  const buildSalesOrderDetailFromSource = useCallback(
+    (
+      target: CustomerInvoiceViewModel | CustomerAmcContractItem,
+      type: "invoice" | "amc" | "due"
+    ): SalesOrderDetailDto => {
+      if (type === "amc") {
+        const amc = target as CustomerAmcContractItem;
+        const effTotal = Number(amc.grandTotal || 0);
+        const effPaid = Number(amc.amountPaid || 0);
+        const balanceDue = Number(amc.balanceDue ?? Math.max(0, effTotal - effPaid));
+        const basePrice = Number(amc.basePrice || (effTotal > 0 ? Math.round(effTotal / 1.18) : 0));
+        const taxAmount = Number(amc.taxAmount || (effTotal - basePrice));
+        const discountAmount = Number(amc.discountAmount || 0);
 
-    if (!foundInvoice) {
-      foundInvoice = {
-        id: amc.invoiceNumber || `INV-${amc.contractNumber}`,
-        customer: customer.name,
-        date: amc.startDate,
-        dueDate: amc.dueDate || "—",
-        amount: amc.grandTotal,
-        paid: amc.amountPaid,
-        balanceDue: amc.balanceDue,
-        status: amc.balanceDue === 0 ? "Paid" : amc.amountPaid > 0 ? "Partially Paid" : "Pending",
-        category: "AMC Subscription",
-        paymentMode: amc.paymentMethod || "Cash",
+        const items: SalesOrderItemInput[] = [
+          {
+            itemType: "service",
+            itemName: `${amc.planName || "Annual Maintenance Contract"} — ${amc.productName || "Equipment Coverage"} (${amc.contractNumber})`,
+            sku: amc.contractNumber,
+            hsn: "9987",
+            quantity: 1,
+            unitPrice: basePrice,
+            unitMrp: basePrice + discountAmount,
+            discountAmount,
+            gstRate: basePrice > 0 && taxAmount > 0 ? Math.round((taxAmount / basePrice) * 100) : 18,
+            taxableAmount: basePrice,
+            taxAmount,
+            lineTotal: effTotal,
+          },
+        ];
+
+        const orderDateSec = amc.startDate
+          ? Math.floor(new Date(amc.startDate).getTime() / 1000)
+          : Math.floor(Date.now() / 1000);
+
+        return {
+          id: amc.invoiceNumber || amc.invoiceId || `INV-${amc.contractNumber}`,
+          code: amc.invoiceNumber || amc.contractNumber,
+          customerId: customer.id,
+          customerName: customer.name,
+          customerPhone: customer.phone || null,
+          customerEmail: customer.email || null,
+          customerAddress: customer.address || customer.city || null,
+          customerGstin: customer.gstin || null,
+          orderDate: isNaN(orderDateSec) ? Math.floor(Date.now() / 1000) : orderDateSec,
+          taxableAmount: basePrice,
+          taxAmount,
+          otherCharges: 0,
+          grandTotal: effTotal,
+          amountPaid: effPaid,
+          balanceDue,
+          grossAmount: basePrice + discountAmount,
+          discountAmount,
+          cgstAmount: Math.round(taxAmount / 2),
+          sgstAmount: Math.round(taxAmount / 2),
+          status: (balanceDue <= 0 && effTotal > 0 ? "Completed" : "Draft") as SalesOrderStatus,
+          completedAt: balanceDue <= 0 ? orderDateSec : null,
+          itemsCount: 1,
+          createdAt: amc.createdDate ? Math.floor(amc.createdDate / 1000) : orderDateSec,
+          items,
+          notes: amc.notes || `Annual Maintenance Contract: ${amc.contractNumber} (${amc.totalVisits || 4} Visits Entitlement)`,
+        };
+      }
+
+      // Invoice or Due Payment
+      const inv = target as CustomerInvoiceViewModel;
+      const effTotal = Number(inv.amount || 0);
+      const effPaid = Number(inv.paid || 0);
+      const balanceDue = Number(inv.balanceDue ?? Math.max(0, effTotal - effPaid));
+      const subtotal = Number(inv.subtotal || (effTotal > 0 ? Math.round(effTotal / 1.18) : 0));
+      const taxAmount = Number(inv.taxAmount || (effTotal - subtotal));
+      const discountAmount = Number(inv.discountAmount || 0);
+
+      const orderDateSec = inv.date
+        ? Math.floor(new Date(inv.date).getTime() / 1000)
+        : Math.floor(Date.now() / 1000);
+
+      const items: SalesOrderItemInput[] = [
+        {
+          itemType: "product",
+          itemName: inv.itemDetails || `Product & Service Charges for ${customer.name}`,
+          sku: inv.id,
+          hsn: "8421",
+          quantity: 1,
+          unitPrice: subtotal,
+          unitMrp: subtotal + discountAmount,
+          discountAmount,
+          gstRate: subtotal > 0 && taxAmount > 0 ? Math.round((taxAmount / subtotal) * 100) : 18,
+          taxableAmount: subtotal,
+          taxAmount,
+          lineTotal: effTotal,
+        },
+      ];
+
+      return {
+        id: inv.rawInvoiceId || inv.id,
+        code: inv.id,
+        customerId: customer.id,
+        customerName: inv.customer || customer.name,
+        customerPhone: customer.phone || null,
+        customerEmail: customer.email || null,
+        customerAddress: customer.address || customer.city || null,
+        customerGstin: customer.gstin || null,
+        orderDate: isNaN(orderDateSec) ? Math.floor(Date.now() / 1000) : orderDateSec,
+        taxableAmount: subtotal,
+        taxAmount,
+        otherCharges: 0,
+        grandTotal: effTotal,
+        amountPaid: effPaid,
+        balanceDue,
+        grossAmount: subtotal + discountAmount,
+        discountAmount,
+        cgstAmount: Math.round(taxAmount / 2),
+        sgstAmount: Math.round(taxAmount / 2),
+        status: (balanceDue <= 0 && effTotal > 0 ? "Completed" : "Draft") as SalesOrderStatus,
+        completedAt: balanceDue <= 0 ? orderDateSec : null,
         itemsCount: 1,
-        subtotal: amc.basePrice,
-        taxAmount: amc.taxAmount,
-        discountAmount: amc.discountAmount,
-        itemDetails: `${amc.planName || "AMC Plan"} covering ${amc.productName || "Equipment"} (${amc.contractNumber})`,
-        attachmentUrl: null,
-        attachmentName: null,
+        createdAt: orderDateSec,
+        items,
+        notes: inv.notes || null,
       };
-    }
+    },
+    [customer]
+  );
 
-    setSelectedInvoice(foundInvoice);
-    setIsInvoiceOpen(true);
+  // Centralized invoice viewer reusing standard SalesInvoiceDocumentCard from Billing Page
+  const handleViewSalesInvoice = useCallback(
+    async (
+      target: CustomerInvoiceViewModel | CustomerAmcContractItem,
+      type: "invoice" | "amc" | "due"
+    ) => {
+      // Set initial state and open scrollable modal immediately
+      setSelectedInvoice(type !== "amc" ? (target as CustomerInvoiceViewModel) : null);
+      setSelectedInvoiceOrder(buildSalesOrderDetailFromSource(target, type));
+      setIsInvoiceOpen(true);
+      setIsInvoiceLoading(true);
+
+      try {
+        const queryId =
+          type === "amc"
+            ? (target as CustomerAmcContractItem).invoiceNumber ||
+              (target as CustomerAmcContractItem).invoiceId ||
+              (target as CustomerAmcContractItem).contractNumber
+            : (target as CustomerInvoiceViewModel).rawInvoiceId ||
+              (target as CustomerInvoiceViewModel).id;
+
+        if (queryId && queryId !== "—") {
+          const directOrder = await salesService.getOrderById(queryId);
+          if (directOrder) {
+            setSelectedInvoiceOrder(directOrder);
+          }
+        }
+      } catch (err: unknown) {
+        console.warn("Could not fetch direct sales order from backend, using resolved document:", err);
+      } finally {
+        setIsInvoiceLoading(false);
+      }
+    },
+    [buildSalesOrderDetailFromSource]
+  );
+
+  const handleOpenInvoiceForAmc = (amc: CustomerAmcContractItem) => {
+    handleViewSalesInvoice(amc, "amc");
   };
 
   const handleImageUpdate = async (index: number, base64Image: string) => {
@@ -3162,12 +3304,9 @@ export function CustomerDetailPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => {
-                                  setSelectedInvoice(inv);
-                                  setIsInvoiceOpen(true);
-                                }}
+                                onClick={() => handleViewSalesInvoice(inv, "invoice")}
                                 className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                                title="Open Invoice PDF"
+                                title="View Sales Invoice"
                               >
                                 <Receipt className="h-4 w-4 text-emerald-600" />
                               </Button>
@@ -3368,12 +3507,9 @@ export function CustomerDetailPage() {
                                       <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => {
-                                          setSelectedInvoice(inv);
-                                          setIsInvoiceOpen(true);
-                                        }}
+                                        onClick={() => handleViewSalesInvoice(inv, "due")}
                                         className="h-7 w-7 p-0 hover:bg-muted rounded-full cursor-pointer shrink-0"
-                                        title="Open Invoice PDF"
+                                        title="View Sales Invoice"
                                       >
                                         <Receipt className="h-3.5 w-3.5 text-emerald-600" />
                                       </Button>
@@ -3819,8 +3955,7 @@ export function CustomerDetailPage() {
                                       due: "—"
                                     };
                                     setSelectedServiceDetailsPopup(null);
-                                    setSelectedInvoice(matchingInv);
-                                    setIsInvoiceOpen(true);
+                                    handleViewSalesInvoice(matchingInv, "invoice");
                                   }}
                                   className="h-5 w-5 p-0 hover:bg-muted rounded-full cursor-pointer text-emerald-600 shrink-0"
                                   title="Open Invoice PDF"
@@ -4642,9 +4777,9 @@ export function CustomerDetailPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleOpenInvoiceForAmc(a)}
+                              onClick={() => handleViewSalesInvoice(a, "amc")}
                               className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                              title="Open Invoice PDF"
+                              title="View AMC Sales Invoice"
                             >
                               <Receipt className="h-4 w-4 text-emerald-600" />
                             </Button>
@@ -6298,167 +6433,81 @@ export function CustomerDetailPage() {
         }}
       />
 
-      {/* Invoice Details Dialog */}
+      {/* Sales Invoice Document Modal (Reusing standard SalesInvoiceDocumentCard from Billing) */}
       <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
-        <DialogContent className="max-w-3xl border-border bg-card max-h-[90vh] flex flex-col p-0 overflow-hidden">
-          <div className="p-4 border-b flex justify-between items-center bg-muted/20 shrink-0 no-print">
-            <DialogTitle className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-              <Receipt className="h-4.5 w-4.5 text-primary" />
-              Tax Invoice Details — {selectedInvoice?.id}
-            </DialogTitle>
-            <div className="flex gap-2">
+        <DialogContent className="max-w-4xl border-border bg-card max-h-[92vh] flex flex-col p-0 overflow-hidden shadow-2xl">
+          {/* Modal Header & Actions Bar */}
+          <div className="p-4 border-b flex justify-between items-center bg-muted/20 shrink-0 no-print gap-3">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
+                <Receipt className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
+                  <span>Tax Invoice</span>
+                  <span className="font-mono text-primary font-bold">
+                    {selectedInvoiceOrder?.code || selectedInvoiceOrder?.id}
+                  </span>
+                </DialogTitle>
+                <p className="text-xs text-muted-foreground">
+                  Customer Profile Statement • {customer.name}
+                </p>
+              </div>
+            </div>
+
+            {/* Actions: Print, View Full Page, Close */}
+            <div className="flex items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => window.print()}
-                className="h-8 text-xs font-bold gap-1 cursor-pointer"
+                className="h-8 text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
               >
+                <Printer className="h-3.5 w-3.5" />
                 Print
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setIsInvoiceOpen(false);
+                  const targetId = selectedInvoiceOrder?.code || selectedInvoiceOrder?.id;
+                  if (targetId) {
+                    router.navigate({ to: "/billing/$id", params: { id: targetId } });
+                  }
+                }}
+                className="h-8 text-xs font-semibold gap-1.5 text-primary hover:text-primary cursor-pointer shadow-xs"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                View Full Page
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setIsInvoiceOpen(false)}
-                className="h-8 text-xs font-bold cursor-pointer"
+                className="h-8 text-xs font-semibold cursor-pointer"
               >
                 Close
               </Button>
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto p-6 bg-white text-slate-800 space-y-6 print-area">
-            {/* Invoice Header */}
-            <div className="flex justify-between items-start border-b pb-4">
-              <div>
-                <h3 className="text-lg font-black text-slate-900">Synergy Sales & Service</h3>
-                <p className="text-[9px] text-slate-500 uppercase tracking-wider font-bold">Appliance Care Partner</p>
-                <p className="text-xs text-slate-500 mt-1 max-w-[250px]">F-No: 201, Industrial Park Phase-II, Electronic City, Bengaluru</p>
-              </div>
-              <div className="text-right">
-                <span className="text-[9px] font-black text-white bg-slate-800 px-2 py-0.5 rounded uppercase tracking-wider">Tax Invoice</span>
-                <div className="text-xs font-semibold text-slate-500 mt-2">
-                  <div className="font-mono text-slate-800 font-bold">{selectedInvoice?.id}</div>
-                  <div>Date: {selectedInvoice?.date}</div>
-                  <div className="text-emerald-600 font-bold mt-0.5">Status: {selectedInvoice?.status}</div>
-                </div>
-              </div>
-            </div>
 
-            {/* Billed To */}
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div>
-                <div className="font-bold text-slate-500 uppercase text-[9px] tracking-wider mb-1">Billed To</div>
-                <div className="font-bold text-slate-900">{customer.name}</div>
-                <div className="text-slate-600 mt-1">{customer.phone}</div>
-                <div className="text-slate-600">{customer.city}, India</div>
+          {/* Scrollable Modal Content */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/70 dark:bg-slate-950/40">
+            {isInvoiceLoading ? (
+              <div className="flex flex-col items-center justify-center p-16 space-y-3">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <p className="text-sm font-medium text-muted-foreground">Loading sales invoice statement...</p>
               </div>
-              <div>
-                <div className="font-bold text-slate-500 uppercase text-[9px] tracking-wider mb-1">Details</div>
-                <div><span className="font-semibold text-slate-500">Payment Method:</span> UPI/Bank Transfer</div>
-                {selectedInvoice?.due && selectedInvoice?.due !== "—" && (
-                  <div className="text-destructive font-semibold mt-1">
-                    Due Clearance Date: {selectedInvoice.due}
-                  </div>
-                )}
+            ) : selectedInvoiceOrder ? (
+              <div className="max-w-3xl mx-auto shadow-md rounded-xl overflow-hidden bg-white">
+                <SalesInvoiceDocumentCard order={selectedInvoiceOrder} branding={branding} />
               </div>
-            </div>
-
-            {/* Table */}
-            <div className="border rounded-lg overflow-hidden text-xs">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-100 border-b text-slate-600 font-bold uppercase text-[9px]">
-                    <th className="p-2.5">Description</th>
-                    <th className="p-2.5 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-b font-medium">
-                    <td className="p-2.5">
-                      <div className="font-bold text-slate-900">
-                        {selectedInvoice?.itemDetails || `Product Sale / Service invoice for ${customer.name}`}
-                      </div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">Coverage Reference: {selectedInvoice?.id}</div>
-                    </td>
-                    <td className="p-2.5 text-right font-semibold">
-                      ₹{Number(selectedInvoice?.subtotal || selectedInvoice?.amount || 0).toLocaleString("en-IN")}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Attached Proof / Challan / Invoice Document */}
-            {selectedInvoice?.attachmentUrl && (
-              <div className="border rounded-lg p-3 bg-slate-50/70 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-700 uppercase text-[10px] tracking-wider">
-                    Attached Dispatch / Challan / Invoice Proof
-                  </span>
-                  {selectedInvoice.attachmentName && (
-                    <span className="text-[11px] text-slate-500 font-mono">
-                      {selectedInvoice.attachmentName}
-                    </span>
-                  )}
-                </div>
-                {selectedInvoice.attachmentUrl.startsWith("data:image/") ||
-                /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(selectedInvoice.attachmentUrl) ? (
-                  <div className="relative max-h-56 overflow-hidden rounded border bg-white flex items-center justify-center p-1">
-                    <img
-                      src={selectedInvoice.attachmentUrl}
-                      alt="Invoice Attachment"
-                      className="max-h-52 object-contain rounded"
-                    />
-                  </div>
-                ) : (
-                  <a
-                    href={selectedInvoice.attachmentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
-                  >
-                    <FileText className="h-4 w-4" />
-                    Open / Download Attached File
-                  </a>
-                )}
+            ) : (
+              <div className="p-12 text-center text-muted-foreground text-sm">
+                Invoice details could not be loaded.
               </div>
             )}
-
-            {/* Total breakdown */}
-            <div className="flex justify-end pt-2 text-xs">
-              <div className="w-64 space-y-2 font-medium text-slate-600">
-                <div className="flex justify-between items-center">
-                  <span>Subtotal:</span>
-                  <span>₹{Number(selectedInvoice?.subtotal || selectedInvoice?.amount || 0).toLocaleString("en-IN")}</span>
-                </div>
-                {Number(selectedInvoice?.taxAmount || 0) > 0 && (
-                  <div className="flex justify-between items-center text-slate-500">
-                    <span>Tax / GST:</span>
-                    <span>₹{Number(selectedInvoice?.taxAmount || 0).toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-                {Number(selectedInvoice?.discountAmount || 0) > 0 && (
-                  <div className="flex justify-between items-center text-emerald-600">
-                    <span>Discount:</span>
-                    <span>-₹{Number(selectedInvoice?.discountAmount || 0).toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center border-t pt-1.5 font-bold text-slate-900">
-                  <span>Grand Total:</span>
-                  <span>₹{Number(selectedInvoice?.amount || 0).toLocaleString("en-IN")}</span>
-                </div>
-                <div className="flex justify-between items-center text-emerald-600 font-bold">
-                  <span>Amount Paid:</span>
-                  <span>₹{Number(selectedInvoice?.paid || 0).toLocaleString("en-IN")}</span>
-                </div>
-                {(Number(selectedInvoice?.balanceDue ?? (Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0)))) > 0 && (
-                  <div className="flex justify-between items-center text-destructive font-bold border-t border-red-100 bg-red-50 p-1.5 rounded">
-                    <span>Balance Due:</span>
-                    <span>₹{Number(selectedInvoice?.balanceDue ?? Math.max(0, Number(selectedInvoice?.amount || 0) - Number(selectedInvoice?.paid || 0))).toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
           </div>
         </DialogContent>
       </Dialog>

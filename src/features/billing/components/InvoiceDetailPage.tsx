@@ -28,7 +28,10 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useCompanyBranding } from "@/features/settings";
 import { salesService } from "@/features/sales/services/sales.service";
-import type { SalesOrderDetailDto, SalesReturnDto } from "@/types/sales.types";
+import { unifiedInvoiceService } from "../services/unified-invoice.service";
+import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
+import type { SalesOrderDetailDto, SalesReturnDto, SalesOrderStatus } from "@/types/sales.types";
 import { SalesInvoiceDocumentCard } from "./SalesInvoiceDocumentCard";
 
 const toneMap: Record<string, StatusTone> = {
@@ -125,7 +128,140 @@ export function InvoiceDetailPage() {
     async function loadInvoice() {
       setLoading(true);
       try {
-        const found = await salesService.getOrderById(invoiceId);
+        let found = await salesService.getOrderById(invoiceId);
+
+        // Fallback 1: Resolve unified invoice if not in sales_orders
+        if (!found) {
+          try {
+            const invoices = await unifiedInvoiceService.getInvoices({ search: invoiceId });
+            const matchedInv = invoices.find(
+              (i) => i.invoiceNumber === invoiceId || i.id === invoiceId || (i as { invoiceId?: string }).invoiceId === invoiceId
+            );
+            if (matchedInv) {
+              const effTotal = Number(matchedInv.grandTotal || 0);
+              const effPaid = Number(matchedInv.amountPaid || 0);
+              const balanceDue = Number(matchedInv.balanceDue ?? Math.max(0, effTotal - effPaid));
+              const subtotal = Number(matchedInv.subtotal || (effTotal > 0 ? Math.round(effTotal / 1.18) : 0));
+              const taxAmount = Number(matchedInv.taxAmount || (effTotal - subtotal));
+              const discountAmount = Number(matchedInv.discountAmount || 0);
+              const orderDateSec = typeof matchedInv.invoiceDate === "number"
+                ? matchedInv.invoiceDate
+                : Math.floor(new Date(matchedInv.invoiceDate).getTime() / 1000);
+
+              found = {
+                id: matchedInv.id || invoiceId,
+                code: matchedInv.invoiceNumber || invoiceId,
+                customerId: matchedInv.customerId || null,
+                customerName: matchedInv.customerName || "Customer",
+                customerPhone: matchedInv.customerPhone || null,
+                customerEmail: matchedInv.customerEmail || null,
+                customerAddress: matchedInv.customerAddress || null,
+                customerGstin: null,
+                orderDate: isNaN(orderDateSec) ? Math.floor(Date.now() / 1000) : orderDateSec,
+                taxableAmount: subtotal,
+                taxAmount,
+                otherCharges: 0,
+                grandTotal: effTotal,
+                amountPaid: effPaid,
+                balanceDue,
+                grossAmount: subtotal + discountAmount,
+                discountAmount,
+                cgstAmount: Math.round(taxAmount / 2),
+                sgstAmount: Math.round(taxAmount / 2),
+                status: (balanceDue <= 0 && effTotal > 0 ? "Completed" : "Draft") as SalesOrderStatus,
+                completedAt: balanceDue <= 0 ? orderDateSec : null,
+                itemsCount: 1,
+                createdAt: orderDateSec,
+                items: [
+                  {
+                    itemType: "product",
+                    itemName: matchedInv.notes || "Product & Service Charges",
+                    sku: matchedInv.invoiceNumber || invoiceId,
+                    hsn: "8421",
+                    quantity: 1,
+                    unitPrice: subtotal,
+                    unitMrp: subtotal + discountAmount,
+                    discountAmount,
+                    gstRate: subtotal > 0 && taxAmount > 0 ? Math.round((taxAmount / subtotal) * 100) : 18,
+                    taxableAmount: subtotal,
+                    taxAmount,
+                    lineTotal: effTotal,
+                  },
+                ],
+                notes: matchedInv.notes || null,
+              };
+            }
+          } catch {}
+        }
+
+        // Fallback 2: Resolve AMC contract if not in sales_orders
+        if (!found) {
+          try {
+            const amcRes = await amcContractService.listContracts({ search: invoiceId });
+            const matchedAmc = (amcRes.items || []).find(
+              (c: CustomerAmcContractItem) =>
+                c.contractNumber === invoiceId ||
+                c.invoiceNumber === invoiceId ||
+                c.amcContractId === invoiceId ||
+                `INV-${c.contractNumber}` === invoiceId
+            );
+            if (matchedAmc) {
+              const effTotal = Number(matchedAmc.grandTotal || 0);
+              const effPaid = Number(matchedAmc.amountPaid || 0);
+              const balanceDue = Number(matchedAmc.balanceDue ?? Math.max(0, effTotal - effPaid));
+              const basePrice = Number(matchedAmc.basePrice || (effTotal > 0 ? Math.round(effTotal / 1.18) : 0));
+              const taxAmount = Number(matchedAmc.taxAmount || (effTotal - basePrice));
+              const discountAmount = Number(matchedAmc.discountAmount || 0);
+              const orderDateSec = matchedAmc.startDate
+                ? Math.floor(new Date(matchedAmc.startDate).getTime() / 1000)
+                : Math.floor(Date.now() / 1000);
+
+              found = {
+                id: matchedAmc.invoiceNumber || matchedAmc.contractNumber,
+                code: matchedAmc.invoiceNumber || matchedAmc.contractNumber,
+                customerId: matchedAmc.customerId,
+                customerName: matchedAmc.customerName || "Customer",
+                customerPhone: matchedAmc.customerPhone || null,
+                customerEmail: null,
+                customerAddress: matchedAmc.customerAddress || null,
+                customerGstin: null,
+                orderDate: isNaN(orderDateSec) ? Math.floor(Date.now() / 1000) : orderDateSec,
+                taxableAmount: basePrice,
+                taxAmount,
+                otherCharges: 0,
+                grandTotal: effTotal,
+                amountPaid: effPaid,
+                balanceDue,
+                grossAmount: basePrice + discountAmount,
+                discountAmount,
+                cgstAmount: Math.round(taxAmount / 2),
+                sgstAmount: Math.round(taxAmount / 2),
+                status: (balanceDue <= 0 && effTotal > 0 ? "Completed" : "Draft") as SalesOrderStatus,
+                completedAt: balanceDue <= 0 ? orderDateSec : null,
+                itemsCount: 1,
+                createdAt: matchedAmc.createdDate ? Math.floor(matchedAmc.createdDate / 1000) : orderDateSec,
+                items: [
+                  {
+                    itemType: "service",
+                    itemName: `${matchedAmc.planName || "Annual Maintenance Contract"} — ${matchedAmc.productName || "Equipment Coverage"} (${matchedAmc.contractNumber})`,
+                    sku: matchedAmc.contractNumber,
+                    hsn: "9987",
+                    quantity: 1,
+                    unitPrice: basePrice,
+                    unitMrp: basePrice + discountAmount,
+                    discountAmount,
+                    gstRate: basePrice > 0 && taxAmount > 0 ? Math.round((taxAmount / basePrice) * 100) : 18,
+                    taxableAmount: basePrice,
+                    taxAmount,
+                    lineTotal: effTotal,
+                  },
+                ],
+                notes: matchedAmc.notes || `Annual Maintenance Contract: ${matchedAmc.contractNumber} (${matchedAmc.totalVisits || 4} Visits Entitlement)`,
+              };
+            }
+          } catch {}
+        }
+
         if (isMounted) {
           setOrder(found);
         }
