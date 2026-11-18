@@ -1075,7 +1075,7 @@ export function CustomerDetailPage() {
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<SalesOrderDetailDto | null>(null);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [isInvoiceLoading, setIsInvoiceLoading] = useState(false);
-  const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<any>(null);
+  const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<ServiceCallItem | null>(null);
 
   // Customer AMC agreements loaded dynamically via amcContractService
   const [customerAmcContracts, setCustomerAmcContracts] = useState<CustomerAmcContractItem[]>([]);
