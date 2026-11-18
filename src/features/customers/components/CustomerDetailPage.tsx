@@ -4,9 +4,10 @@ import { StatusBadge, StatCard, type StatusTone } from "@/components/data-primit
 import { cn } from "@/lib/utils";
 import {
   serviceCalls as mockServiceCalls,
-  amcPlans,
   warranties,
 } from "@/lib/mock-data";
+import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ import {
   Settings,
   Loader2,
   ArrowLeftRight,
+  ShieldAlert,
   Image as ImageIcon,
 } from "lucide-react";
 
@@ -334,6 +336,105 @@ export interface ExtendedCustomer extends Omit<Partial<Customer>, "status"> {
 
 const formatDate = (dateString?: string | number | null) => formatDisplayDate(dateString);
 
+export interface ProductAmcSummary {
+  hasAmc: boolean;
+  latest: CustomerAmcContractItem | null;
+  history: CustomerAmcContractItem[];
+  status: "Active" | "Expiring" | "Expired" | "Upcoming" | "Cancelled" | "No AMC";
+  remainingVisits: number;
+  durationText: string;
+}
+
+export function getProductAmcSummary(
+  productId: string | undefined | null,
+  contracts: CustomerAmcContractItem[],
+  serialNo?: string | null
+): ProductAmcSummary {
+  if (!contracts || contracts.length === 0 || (!productId && !serialNo)) {
+    return {
+      hasAmc: false,
+      latest: null,
+      history: [],
+      status: "No AMC",
+      remainingVisits: 0,
+      durationText: "—",
+    };
+  }
+
+  const cleanSerial = serialNo && serialNo !== "—" ? serialNo.trim().toLowerCase() : null;
+
+  // Match by customerProductId or fallback to serialNumber
+  const matched = contracts.filter((c) => {
+    if (productId && c.customerProductId === productId) return true;
+    if (cleanSerial && c.serialNumber && c.serialNumber.trim().toLowerCase() === cleanSerial) return true;
+    return false;
+  });
+
+  if (matched.length === 0) {
+    return {
+      hasAmc: false,
+      latest: null,
+      history: [],
+      status: "No AMC",
+      remainingVisits: 0,
+      durationText: "—",
+    };
+  }
+
+  // Sort descending by endDate or createdDate so latest/current is index 0
+  const sorted = [...matched].sort((a, b) => {
+    const endA = new Date(a.endDate).getTime();
+    const endB = new Date(b.endDate).getTime();
+    if (endB !== endA) return endB - endA;
+    return (b.createdDate || 0) - (a.createdDate || 0);
+  });
+
+  const latest = sorted[0];
+  const history = sorted.slice(1);
+
+  // Compute live effective status against today
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const nowTs = now.getTime();
+
+  const start = new Date(latest.startDate);
+  start.setHours(0, 0, 0, 0);
+  const startTs = start.getTime();
+
+  const end = new Date(latest.endDate);
+  end.setHours(0, 0, 0, 0);
+  const endTs = end.getTime();
+
+  let status: ProductAmcSummary["status"] = "Active";
+  if (latest.status === "Cancelled") {
+    status = "Cancelled";
+  } else if (endTs < nowTs || latest.status === "Expired") {
+    status = "Expired";
+  } else if (startTs > nowTs || latest.status === "Scheduled") {
+    status = "Upcoming";
+  } else if (latest.status === "Expiring" || (latest.daysRemaining !== undefined && latest.daysRemaining <= 30 && latest.daysRemaining >= 0)) {
+    status = "Expiring";
+  } else {
+    status = "Active";
+  }
+
+  const remainingVisits = Math.max(0, (latest.totalVisits || 0) - (latest.completedVisits || 0));
+  const durationText = latest.validityMonths
+    ? `${latest.validityMonths} Months`
+    : (latest.startDate && latest.endDate
+        ? `${Math.max(1, Math.round((new Date(latest.endDate).getTime() - new Date(latest.startDate).getTime()) / (1000 * 60 * 60 * 24 * 30)))} Months`
+        : "12 Months");
+
+  return {
+    hasAmc: true,
+    latest,
+    history,
+    status,
+    remainingVisits,
+    durationText,
+  };
+}
+
 export function CustomerDetailPage() {
   const loaderData = useLoaderData({ strict: false }) as { customer?: ExtendedCustomer } | undefined;
   const baseCustomer = loaderData?.customer;
@@ -547,6 +648,9 @@ export function CustomerDetailPage() {
     setCustomerPartsList([]);
     setSparesLoaded(false);
     setSparesLoading(false);
+    setCustomerAmcContracts([]);
+    setAmcContractsLoaded(false);
+    setAmcContractsLoading(false);
   }, [customer?.id]);
 
   const totalLifetimeValue = useMemo(() => {
@@ -963,18 +1067,36 @@ export function CustomerDetailPage() {
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<any>(null);
 
-  const [customerAmcList] = useState<typeof amcPlans>(() => {
-    let allPlans = [...amcPlans];
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("amc_plans_list");
-      if (saved) {
-        allPlans = JSON.parse(saved);
-      }
+  // Customer AMC agreements loaded dynamically via amcContractService
+  const [customerAmcContracts, setCustomerAmcContracts] = useState<CustomerAmcContractItem[]>([]);
+  const [amcContractsLoading, setAmcContractsLoading] = useState(false);
+  const [amcContractsLoaded, setAmcContractsLoaded] = useState(false);
+
+  const loadCustomerAmcContracts = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") {
+      setAmcContractsLoaded(true);
+      return;
     }
-    return allPlans.filter(
-      (a) => a.customer.toLowerCase() === customer.name.toLowerCase()
+    setAmcContractsLoading(true);
+    try {
+      const contracts = await amcContractService.getContractsByCustomer(customer.id);
+      setCustomerAmcContracts(contracts || []);
+    } catch (err: unknown) {
+      console.warn("Could not load customer AMC contracts:", err);
+      setCustomerAmcContracts([]);
+    } finally {
+      setAmcContractsLoading(false);
+      setAmcContractsLoaded(true);
+    }
+  }, [customer?.id]);
+
+  const selectedProductAmc = useMemo(() => {
+    return getProductAmcSummary(
+      selectedProductDetails?.id,
+      customerAmcContracts,
+      selectedProductDetails?.serialNo || selectedProductDetails?.serialNumber
     );
-  });
+  }, [selectedProductDetails?.id, selectedProductDetails?.serialNo, selectedProductDetails?.serialNumber, customerAmcContracts]);
 
   const [customerWarrantyList] = useState<any[]>(() => {
     let allWarranties = [...warranties];
@@ -1038,70 +1160,36 @@ export function CustomerDetailPage() {
   }, [serviceList]);
 
   const amcServices = useMemo(() => {
-    const list = serviceList.filter(
-      (s) =>
-        s.type === "AMC Visit" || s.type.toLowerCase().includes("amc")
-    );
+    const list = serviceList
+      .filter((s) => s.type === "AMC Visit" || s.type.toLowerCase().includes("amc"))
+      .map((s) => ({
+        id: s.id,
+        type: s.type,
+        priority: s.priority || "Normal",
+        scheduled: s.scheduled || "—",
+        tech: s.tech || "—",
+        status: s.status,
+        remarks: s.remarks || "Routine AMC service.",
+      }));
     if (list.length > 0) return list;
 
-    // Fallback/Mock AMC services schedule (6 services for the year, every 2 months)
-    return [
-      {
-        id: "SR-A201",
-        type: "AMC Preventive Maintenance 1",
-        priority: "Low",
-        scheduled: "2025-10-15 10:00",
-        tech: "Rahul Sharma",
-        status: "Completed",
-        remarks: "First bi-monthly service completed. Chamber cleaned and filter checked."
-      },
-      {
-        id: "SR-A202",
-        type: "AMC Preventive Maintenance 2",
-        priority: "Low",
-        scheduled: "2025-12-15 11:30",
-        tech: "Sneha Iyer",
-        status: "Completed",
-        remarks: "Second bi-monthly service. Carbon block replaced, flow rate verified."
-      },
-      {
-        id: "SR-A203",
-        type: "AMC Preventive Maintenance 3",
-        priority: "Low",
-        scheduled: "2026-02-15 14:00",
-        tech: "Priya Nair",
-        status: "Completed",
-        remarks: "Third bi-monthly service. TDS level tested and calibrated successfully."
-      },
-      {
-        id: "SR-A204",
-        type: "AMC Preventive Maintenance 4",
-        priority: "Low",
-        scheduled: "2026-04-15 09:30",
-        tech: "Ahmed Khan",
-        status: "Completed",
-        remarks: "Fourth bi-monthly general checkup. No abnormalities found."
-      },
-      {
-        id: "SR-A205",
-        type: "AMC Preventive Maintenance 5",
-        priority: "Low",
-        scheduled: "2026-06-15 12:00",
-        tech: "Rahul Sharma",
-        status: "Completed",
-        remarks: "Fifth bi-monthly checkup. Pressure valve cleaned."
-      },
-      {
-        id: "SR-A206",
-        type: "AMC Preventive Maintenance 6",
-        priority: "Low",
-        scheduled: "2026-08-15 15:00",
-        tech: "Priya Nair",
-        status: "Pending",
-        remarks: "Upcoming final bi-monthly checkup scheduled for annual maintenance contract."
-      }
-    ];
-  }, [serviceList]);
+    // Derive scheduled preventive visits dynamically from active customer AMC contracts (Zero mock fallback)
+    return customerAmcContracts.flatMap((c) =>
+      (c.visits || []).map((v) => ({
+        id: v.visitNumber || `VISIT-${v.sequenceNumber}`,
+        type: `${v.serviceType} (${c.planName || "AMC"})`,
+        priority: "Normal",
+        scheduled: v.scheduledDate,
+        tech: v.technicianName || "—",
+        status: v.status,
+        remarks:
+          v.completionNotes ||
+          (v.status === "Completed"
+            ? `Preventive maintenance visit #${v.sequenceNumber} completed.`
+            : `Scheduled preventive maintenance visit #${v.sequenceNumber} under contract ${c.contractNumber}.`),
+      }))
+    );
+  }, [serviceList, customerAmcContracts]);
 
   // Helper to detect raw UUIDs or fake dummy codes so we don't display internal DB keys or dummy strings
   const isDummyOrUuidCode = (val?: string | null): boolean =>
@@ -1222,8 +1310,13 @@ export function CustomerDetailPage() {
   useEffect(() => {
     if (!customer?.id || customer.id === "unknown") return;
 
-    if (activeTab === "products" && !productsLoaded && !productsLoading && !isB2B) {
-      loadCustomerProducts();
+    if (activeTab === "products" && !isB2B) {
+      if (!productsLoaded && !productsLoading) {
+        loadCustomerProducts();
+      }
+      if (!amcContractsLoaded && !amcContractsLoading) {
+        loadCustomerAmcContracts();
+      }
     } else if (
       (activeTab === "invoices" || activeTab === "payments" || activeTab === "ledger") &&
       !invoicesLoaded &&
@@ -1234,6 +1327,8 @@ export function CustomerDetailPage() {
       loadCustomerSpareParts();
     } else if (activeTab === "exchange" && !exchangeLoaded && !exchangeLoading) {
       loadExchangeTransactions();
+    } else if (activeTab === "amc" && !amcContractsLoaded && !amcContractsLoading && !isB2B) {
+      loadCustomerAmcContracts();
     }
   }, [
     activeTab,
@@ -1246,11 +1341,14 @@ export function CustomerDetailPage() {
     sparesLoading,
     exchangeLoaded,
     exchangeLoading,
+    amcContractsLoaded,
+    amcContractsLoading,
     isB2B,
     loadCustomerProducts,
     loadInvoices,
     loadCustomerSpareParts,
     loadExchangeTransactions,
+    loadCustomerAmcContracts,
   ]);
 
   const [partsFilter, setPartsFilter] = useState("All");
@@ -1632,11 +1730,19 @@ export function CustomerDetailPage() {
     router.navigate({ to: "/amc/new" });
   };
 
-  const handleAddNewAmcForCustomer = () => {
+  const handleAddNewAmcForCustomer = (targetProduct?: CustomerProductViewModel | React.MouseEvent | null) => {
     if (typeof window !== "undefined") {
       sessionStorage.setItem("amc_prefill_customer", customer.name);
-      if (productList && productList.length > 0) {
-        sessionStorage.setItem("amc_prefill_product", productList[0].name);
+      if (customer.id) {
+        sessionStorage.setItem("amc_prefill_customer_id", customer.id);
+      }
+      const isProduct = targetProduct && !("nativeEvent" in targetProduct);
+      const prod = isProduct ? targetProduct : (productList && productList.length > 0 ? productList[0] : null);
+      if (prod) {
+        sessionStorage.setItem("amc_prefill_product", prod.name);
+        if (prod.id) {
+          sessionStorage.setItem("amc_prefill_product_id", prod.id);
+        }
       }
       sessionStorage.setItem("amc_prefill_value", "8000");
       sessionStorage.setItem("amc_prefill_plan", "Gold");
@@ -1652,30 +1758,31 @@ export function CustomerDetailPage() {
     window.open(url, "_blank");
   };
 
-  const handleOpenInvoiceForAmc = (amc: (typeof amcPlans)[number]) => {
+  const handleOpenInvoiceForAmc = (amc: CustomerAmcContractItem) => {
     let foundInvoice = invoiceList.find(
       (inv) =>
-        inv.amount === amc.value ||
-        (inv.itemDetails && inv.itemDetails.includes(amc.id))
+        (amc.invoiceNumber && inv.id === amc.invoiceNumber) ||
+        (inv.itemDetails && inv.itemDetails.includes(amc.contractNumber)) ||
+        inv.amount === amc.grandTotal
     );
 
     if (!foundInvoice) {
       foundInvoice = {
-        id: `INV-AMC-${amc.id.split("-")[1] || "MOCK"}`,
+        id: amc.invoiceNumber || `INV-${amc.contractNumber}`,
         customer: customer.name,
-        date: amc.start,
-        dueDate: "—",
-        amount: amc.value,
-        paid: amc.value,
-        balanceDue: 0,
-        status: "Paid",
+        date: amc.startDate,
+        dueDate: amc.dueDate || "—",
+        amount: amc.grandTotal,
+        paid: amc.amountPaid,
+        balanceDue: amc.balanceDue,
+        status: amc.balanceDue === 0 ? "Paid" : amc.amountPaid > 0 ? "Partially Paid" : "Pending",
         category: "AMC Subscription",
-        paymentMode: "Cash",
+        paymentMode: amc.paymentMethod || "Cash",
         itemsCount: 1,
-        subtotal: amc.value,
-        taxAmount: 0,
-        discountAmount: 0,
-        itemDetails: `${amc.plan} covering ${amc.product}`,
+        subtotal: amc.basePrice,
+        taxAmount: amc.taxAmount,
+        discountAmount: amc.discountAmount,
+        itemDetails: `${amc.planName || "AMC Plan"} covering ${amc.productName || "Equipment"} (${amc.contractNumber})`,
         attachmentUrl: null,
         attachmentName: null,
       };
@@ -2683,13 +2790,15 @@ export function CustomerDetailPage() {
                       (s) => s.status === "Completed"
                     )[0]?.scheduled?.split(" ")[0] || "—";
 
-                    const serviceOnType = p.amc === "Yes"
-                      ? "Under AMC"
+                    const prodAmc = getProductAmcSummary(p.id, customerAmcContracts, pSerialNo);
+
+                    const serviceOnType = prodAmc.hasAmc
+                      ? (prodAmc.latest?.planCoverage || `AMC • ${prodAmc.latest?.planName || prodAmc.status}`)
                       : (pWarrantyEndDate !== "—" ? "Warranty Coverage" : "No Warranty");
 
-                    const serviceBadgeText = p.amc === "Yes"
-                      ? (pWarrantyEndDate !== "—" ? `AMC • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "AMC")
-                      : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "NO WARRANTY");
+                    const serviceBadgeText = prodAmc.hasAmc
+                      ? `AMC • ${prodAmc.status.toUpperCase()}`
+                      : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "NO AMC");
 
                     return (
                       <Card key={i} className="overflow-hidden border border-border/70 shadow-[var(--shadow-elegant)] flex flex-col bg-card hover:shadow-md transition-shadow">
@@ -2725,19 +2834,21 @@ export function CustomerDetailPage() {
                                 Catalog
                               </span>
                             )}
-                            {p.warranty === "No Warranty" || p.warranty === "Out of Warranty" ? (
-                              <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full border shadow-sm bg-muted text-muted-foreground border-border">
-                                No Warranty
+                            {prodAmc.hasAmc ? (
+                              <span className={cn(
+                                "inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border shadow-sm backdrop-blur-xs",
+                                prodAmc.status === "Active" && "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-500/40",
+                                prodAmc.status === "Expiring" && "bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40",
+                                prodAmc.status === "Expired" && "bg-destructive/20 text-destructive border-destructive/40",
+                                prodAmc.status === "Upcoming" && "bg-sky-500/20 text-sky-800 dark:text-sky-200 border-sky-500/40",
+                                prodAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
+                              )}>
+                                <ShieldCheck className="h-3 w-3 shrink-0" />
+                                AMC • {prodAmc.status}
                               </span>
                             ) : (
-                              <span className={cn(
-                                "inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full border shadow-sm",
-                                p.warranty === "Active"
-                                  ? "bg-success/15 text-success border-success/20"
-                                  : "bg-destructive/15 text-destructive border-destructive/20"
-                              )}>
-                                <Check className="h-3 w-3 shrink-0" />
-                                {p.warranty === "Active" ? "Active" : "Expired"}
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full border shadow-sm bg-muted/80 text-muted-foreground border-border">
+                                No AMC
                               </span>
                             )}
                           </div>
@@ -2816,9 +2927,15 @@ export function CustomerDetailPage() {
                               <div className="flex items-end justify-start">
                                 <span className={cn(
                                   "inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded uppercase border",
-                                  p.amc === "Yes"
-                                    ? "bg-warning/25 text-warning-foreground border-warning/30"
-                                    : (serviceBadgeText === "NO WARRANTY"
+                                  prodAmc.hasAmc
+                                    ? (prodAmc.status === "Active"
+                                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                        : prodAmc.status === "Expiring"
+                                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                          : prodAmc.status === "Expired"
+                                            ? "bg-destructive/15 text-destructive border-destructive/20"
+                                            : "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30")
+                                    : (serviceBadgeText === "NO AMC"
                                         ? "bg-muted text-muted-foreground border-border"
                                         : "bg-primary/10 text-primary border-primary/20")
                                 )}>
@@ -4476,7 +4593,7 @@ export function CustomerDetailPage() {
                   </h3>
                   <Button
                     size="sm"
-                    onClick={handleAddNewAmcForCustomer}
+                    onClick={() => handleAddNewAmcForCustomer()}
                     className="cursor-pointer gap-1.5 text-xs font-bold"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -4498,15 +4615,15 @@ export function CustomerDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {customerAmcList.map((a, i: number) => (
-                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                          <td className="px-4 py-3 font-mono text-primary font-bold">{a.id}</td>
-                          <td className="px-4 py-3 font-bold text-slate-900">{a.plan}</td>
-                          <td className="px-4 py-3 text-slate-600">{a.product}</td>
-                          <td className="px-4 py-3">{a.start}</td>
-                          <td className="px-4 py-3">{a.expiry}</td>
+                      {customerAmcContracts.map((a, i: number) => (
+                        <tr key={a.amcContractId || a.contractNumber || i} className="border-b last:border-0 hover:bg-muted/10">
+                          <td className="px-4 py-3 font-mono text-primary font-bold">{a.contractNumber}</td>
+                          <td className="px-4 py-3 font-bold text-slate-900">{a.planName || "Standard AMC"}</td>
+                          <td className="px-4 py-3 text-slate-600">{a.productName || "—"}</td>
+                          <td className="px-4 py-3">{a.startDate}</td>
+                          <td className="px-4 py-3">{a.endDate}</td>
                           <td className="px-4 py-3 font-extrabold text-slate-800 text-right">
-                            ₹{Number(a.value ?? 0).toLocaleString("en-IN")}
+                            ₹{Number(a.grandTotal ?? 0).toLocaleString("en-IN")}
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge
@@ -4534,10 +4651,10 @@ export function CustomerDetailPage() {
                           </td>
                         </tr>
                       ))}
-                      {customerAmcList.length === 0 && (
+                      {customerAmcContracts.length === 0 && (
                         <tr>
                           <td colSpan={8} className="p-10 text-center text-muted-foreground italic">
-                            No AMC contracts registered for this customer.
+                            {amcContractsLoading ? "Loading AMC contracts..." : "No AMC contracts registered for this customer."}
                           </td>
                         </tr>
                       )}
@@ -4572,11 +4689,11 @@ export function CustomerDetailPage() {
                           <td className="px-4 py-3 font-mono text-primary font-bold">{s.id}</td>
                           <td className="px-4 py-3">
                             <span className="font-semibold text-slate-900 block">{s.type}</span>
-                            <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks || s.problem}>
-                              {s.remarks || s.problem || "No additional logs available."}
+                            <span className="text-xs text-muted-foreground block truncate max-w-[250px]" title={s.remarks}>
+                              {s.remarks || "No additional logs available."}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled || s.dateStr}</td>
+                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
                           <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
                           <td className="px-4 py-3">
                             <StatusBadge
@@ -5618,15 +5735,33 @@ export function CustomerDetailPage() {
 
       {/* Product Details & Registration Modal */}
       <Dialog open={isProductDetailsOpen} onOpenChange={setIsProductDetailsOpen}>
-        <DialogContent className="max-w-3xl border-border bg-card max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogContent className="max-w-4xl border-border bg-card max-h-[90vh] flex flex-col p-0 overflow-hidden">
           <div className="p-6 pb-4 border-b border-border/50 shrink-0">
             <DialogHeader>
-              <DialogTitle className="text-xl font-bold flex items-center gap-2 text-foreground">
-                <Package className="h-5 w-5 text-primary" />
-                Product Details & Registration
-              </DialogTitle>
+              <div className="flex items-center justify-between pr-6">
+                <DialogTitle className="text-xl font-bold flex items-center gap-2 text-foreground">
+                  <Package className="h-5 w-5 text-primary" />
+                  Product Details & Registration
+                </DialogTitle>
+                {selectedProductAmc.hasAmc ? (
+                  <Badge className={cn(
+                    "text-[11px] font-bold uppercase px-2.5 py-0.5",
+                    selectedProductAmc.status === "Active" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+                    selectedProductAmc.status === "Expiring" && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                    selectedProductAmc.status === "Expired" && "bg-destructive/15 text-destructive border-destructive/20",
+                    selectedProductAmc.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
+                    selectedProductAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
+                  )}>
+                    AMC • {selectedProductAmc.status}
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-[11px] font-semibold text-muted-foreground border-border">
+                    No AMC
+                  </Badge>
+                )}
+              </div>
               <DialogDescription className="text-muted-foreground">
-                Registered parameters, warranty status, and service history.
+                Registered parameters, warranty status, AMC coverage details, and service history.
               </DialogDescription>
             </DialogHeader>
           </div>
@@ -5764,6 +5899,244 @@ export function CustomerDetailPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Dedicated Annual Maintenance Contract (AMC) Details Section */}
+                  <div className="pt-4 border-t border-border/70 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-md bg-primary/10 text-primary">
+                          <ShieldCheck className="h-4.5 w-4.5" />
+                        </div>
+                        <div>
+                          <h5 className="font-bold text-sm text-foreground tracking-wide flex items-center gap-2">
+                            Annual Maintenance Contract (AMC)
+                            {selectedProductAmc.hasAmc ? (
+                              <Badge className={cn(
+                                "text-[10px] font-bold uppercase px-2 py-0.5",
+                                selectedProductAmc.status === "Active" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+                                selectedProductAmc.status === "Expiring" && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                                selectedProductAmc.status === "Expired" && "bg-destructive/15 text-destructive border-destructive/20",
+                                selectedProductAmc.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
+                                selectedProductAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
+                              )}>
+                                {selectedProductAmc.status}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] font-semibold text-muted-foreground border-border">
+                                No AMC
+                              </Badge>
+                            )}
+                          </h5>
+                          <p className="text-[11px] text-muted-foreground">
+                            SLA agreement, service visit entitlement, and renewal history
+                          </p>
+                        </div>
+                      </div>
+                      {selectedProductAmc.hasAmc ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs h-7 px-2.5 gap-1.5 text-primary hover:text-primary cursor-pointer"
+                          onClick={() => {
+                            setIsProductDetailsOpen(false);
+                            setActiveTab("amc");
+                          }}
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          View in AMC
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="text-xs h-7 px-2.5 gap-1 bg-primary text-primary-foreground font-bold shadow-xs hover:bg-primary/90 cursor-pointer"
+                          onClick={() => {
+                            setIsProductDetailsOpen(false);
+                            handleAddNewAmcForCustomer(selectedProductDetails);
+                          }}
+                        >
+                          <Plus className="h-3 w-3" />
+                          Enroll in AMC
+                        </Button>
+                      )}
+                    </div>
+
+                    {selectedProductAmc.hasAmc && selectedProductAmc.latest ? (
+                      <div className="bg-muted/20 rounded-lg border border-border/70 p-4 space-y-4 shadow-2xs">
+                        {/* Contract Core Info Grid */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs">
+                          <div>
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Contract Number</span>
+                            <span className="font-bold font-mono text-foreground mt-0.5 block">{selectedProductAmc.latest.contractNumber}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Plan Name</span>
+                            <span className="font-bold text-foreground mt-0.5 flex items-center gap-1">
+                              <Crown className="h-3 w-3 text-amber-500" />
+                              {selectedProductAmc.latest.planName || "Standard Plan"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Duration</span>
+                            <span className="font-semibold text-foreground mt-0.5 block">{selectedProductAmc.durationText}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">AMC Start Date</span>
+                            <span className="font-semibold text-foreground mt-0.5 block">{formatDate(selectedProductAmc.latest.startDate)}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">AMC Expiry Date</span>
+                            <span className={cn(
+                              "font-semibold mt-0.5 block",
+                              selectedProductAmc.status === "Expired" ? "text-destructive font-bold" : "text-foreground"
+                            )}>
+                              {formatDate(selectedProductAmc.latest.endDate)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Contract Amount</span>
+                            <span className="font-bold text-slate-900 dark:text-slate-100 mt-0.5 block">
+                              ₹{Number(selectedProductAmc.latest.grandTotal || 0).toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          <div className="col-span-2 sm:col-span-3">
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Coverage Scope</span>
+                            <span className="text-xs font-medium text-foreground mt-0.5 block bg-background/80 p-2 rounded border border-border/50">
+                              {selectedProductAmc.latest.planCoverage || "Preventive Maintenance, Routine Inspections, and Labor Coverage"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Service Visits Counters (3 Tiles) */}
+                        <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-border/50">
+                          <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
+                            <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Included Visits</span>
+                            <span className="text-sm font-bold text-foreground block mt-0.5">
+                              {selectedProductAmc.latest.totalVisits || 0}
+                            </span>
+                            <span className="text-[9px] text-muted-foreground block">Plan Entitlement</span>
+                          </div>
+                          <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
+                            <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Completed Visits</span>
+                            <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 block mt-0.5">
+                              {selectedProductAmc.latest.completedVisits || 0}
+                            </span>
+                            <span className="text-[9px] text-muted-foreground block">Services Done</span>
+                          </div>
+                          <div className="bg-background/90 p-2.5 rounded-md border border-border/60 text-center">
+                            <span className="text-[10px] font-semibold text-muted-foreground block uppercase">Remaining Visits</span>
+                            <span className={cn(
+                              "text-sm font-bold block mt-0.5",
+                              selectedProductAmc.remainingVisits > 0 ? "text-primary" : "text-muted-foreground"
+                            )}>
+                              {selectedProductAmc.remainingVisits}
+                            </span>
+                            <span className="text-[9px] text-muted-foreground block">Remaining Services</span>
+                          </div>
+                        </div>
+
+                        {/* Scheduled / Assigned Visits List */}
+                        {selectedProductAmc.latest.visits && selectedProductAmc.latest.visits.length > 0 && (
+                          <div className="pt-2 border-t border-border/50 space-y-1.5">
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
+                              Scheduled Service Visits ({selectedProductAmc.latest.visits.length})
+                            </span>
+                            <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                              {selectedProductAmc.latest.visits.map((v, idx) => (
+                                <div
+                                  key={v.amcServiceVisitId || idx}
+                                  className="flex items-center justify-between p-2 rounded bg-background/80 border border-border/40 text-xs"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">
+                                      Visit #{v.sequenceNumber || idx + 1}
+                                    </Badge>
+                                    <span className="font-medium text-foreground">{v.serviceType || "Preventive Maintenance"}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-muted-foreground text-[11px] flex items-center gap-1">
+                                      <Calendar className="h-3 w-3" />
+                                      {formatDate(v.scheduledDate)}
+                                    </span>
+                                    <Badge
+                                      className={cn(
+                                        "text-[9px] uppercase px-1.5 py-0",
+                                        v.status === "Completed" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+                                        v.status === "In Progress" && "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                                        v.status === "Assigned" && "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
+                                        v.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
+                                        v.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
+                                      )}
+                                    >
+                                      {v.status}
+                                    </Badge>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Contract Renewal History */}
+                        {selectedProductAmc.history.length > 0 && (
+                          <div className="pt-2 border-t border-border/50 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                                <RotateCw className="h-3 w-3" />
+                                Contract Renewal History ({selectedProductAmc.history.length})
+                              </span>
+                            </div>
+                            <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+                              {selectedProductAmc.history.map((hist) => (
+                                <div
+                                  key={hist.amcContractId}
+                                  className="flex items-center justify-between p-2 rounded bg-background/50 border border-border/40 text-xs text-muted-foreground"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono font-medium text-foreground">{hist.contractNumber}</span>
+                                    <span>·</span>
+                                    <span>{hist.planName || "AMC"}</span>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                    <span>{formatDate(hist.startDate)} to {formatDate(hist.endDate)}</span>
+                                    <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
+                                      {hist.status}
+                                    </Badge>
+                                    <span className="font-semibold text-foreground">₹{Number(hist.grandTotal || 0).toLocaleString("en-IN")}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      /* No AMC Banner */
+                      <div className="bg-muted/15 rounded-lg border border-dashed border-border/80 p-4 flex items-center justify-between gap-4">
+                        <div className="flex items-start gap-3">
+                          <div className="p-2 rounded-full bg-muted text-muted-foreground mt-0.5">
+                            <ShieldAlert className="h-5 w-5" />
+                          </div>
+                          <div>
+                            <span className="font-bold text-sm text-foreground block">No AMC Coverage</span>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              This product is not currently enrolled in an Annual Maintenance Contract. Enroll this unit to unlock scheduled preventive checkups and priority repair support.
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setIsProductDetailsOpen(false);
+                            handleAddNewAmcForCustomer(selectedProductDetails);
+                          }}
+                          className="shrink-0 gap-1.5 text-xs font-bold shadow-xs bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Enroll in AMC
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Right Column: Media, QR, and Upload (1/3 width on desktop) */}

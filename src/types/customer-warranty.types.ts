@@ -102,3 +102,57 @@ export interface CancelWarrantyServiceInput {
   reason: string;
 }
 
+export interface OrganizationWarrantyItem {
+  customerProductId: string;
+  warrantyReference: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerAddress: string;
+  productId: string;
+  productName: string;
+  brand: string | null;
+  modelName: string | null;
+  sku: string | null;
+  serialNumber: string | null;
+  invoiceNumber: string | null;
+  purchaseDate: string;
+  startDate: string;
+  endDate: string;
+  daysRemaining: number;
+  status: 'Active' | 'Expiring' | 'Expired';
+  warrantyPeriod: string;
+  totalServices: number;
+  completedServices: number;
+  servicesRatio: string;
+}
+
+export interface OrganizationWarrantiesSummary {
+  activeCount: number;
+  expiringCount: number;
+  expiredCount: number;
+  totalRegisteredProducts: number;
+  allCount: number;
+}
+
+export interface OrganizationWarrantiesResponse {
+  items: OrganizationWarrantyItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  summary: OrganizationWarrantiesSummary;
+}
+
+export interface ListOrganizationWarrantiesParams {
+  status?: string;
+  period?: string;
+  startDate?: string;
+  endDate?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+

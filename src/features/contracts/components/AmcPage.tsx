@@ -1,27 +1,16 @@
 import { useRouter } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import {
   StatCard,
   StatusBadge,
-  AddDrawer,
-  Field,
-  DataTable,
   type StatusTone,
 } from "@/components/data-primitives";
-import { amcPlans, customers } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   ShieldCheck,
@@ -39,231 +28,317 @@ import {
   FileText,
   BadgeCheck,
   Package,
+  Loader2,
+  Wrench,
+  Clock,
+  CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import type { CustomerAmcContractItem, AmcServiceVisit } from "@/types/amc-contract.types";
 
+function tone(s: string): StatusTone {
+  switch (s) {
+    case "Active":
+      return "success";
+    case "Scheduled":
+      return "info";
+    case "Expiring":
+      return "warning";
+    case "Expired":
+    case "Cancelled":
+      return "destructive";
+    default:
+      return "muted";
+  }
+}
 
-
-function tone(s: string): any {
-  return s === "Active" ? "success" : s === "Expiring" ? "warning" : "destructive";
+function visitStatusTone(s: string): StatusTone {
+  switch (s) {
+    case "Completed":
+      return "success";
+    case "In Progress":
+      return "info";
+    case "Assigned":
+    case "Upcoming":
+      return "warning";
+    case "Cancelled":
+      return "destructive";
+    default:
+      return "muted";
+  }
 }
 
 export function AmcPage() {
   const router = useRouter();
-  const [amcList, setAmcList] = useState<any[]>(() => {
-    if (typeof window === "undefined") return amcPlans;
-    const saved = localStorage.getItem("amc_plans_list");
-    return saved ? JSON.parse(saved) : amcPlans;
-  });
+  const [contracts, setContracts] = useState<CustomerAmcContractItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [amcCustomer, setAmcCustomer] = useState("");
-  const [amcProduct, setAmcProduct] = useState("");
-  const [amcValue, setAmcValue] = useState("");
-  const [amcPlan, setAmcPlan] = useState("g");
-  const [amcStart, setAmcStart] = useState("");
-  const [amcEnd, setAmcEnd] = useState("");
-  const [paymentTerms, setPaymentTerms] = useState("Annual advance");
-
-  // Custom table states
+  // Filter and search states
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [showFilters, setShowFilters] = useState(false);
-  const [viewAMC, setViewAMC] = useState<any>(null);
+  const [viewAMC, setViewAMC] = useState<CustomerAmcContractItem | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
 
-  const getDaysLeft = (expiryStr: string) => {
-    if (!expiryStr || expiryStr === "—") return 0;
-    const expDate = new Date(expiryStr);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const diffTime = expDate.getTime() - today.getTime();
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  };
-
+  // Fetch live AMC contracts from backend API
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const cust = sessionStorage.getItem("amc_prefill_customer");
-      const prod = sessionStorage.getItem("amc_prefill_product");
-      const val = sessionStorage.getItem("amc_prefill_value");
-      if (cust) {
-        setAmcCustomer(cust);
-        setAmcProduct(prod || "");
-        setAmcValue(val || "15000");
-        
-        const start = new Date().toISOString().split("T")[0];
-        const endD = new Date();
-        endD.setFullYear(endD.getFullYear() + 1);
-        const end = endD.toISOString().split("T")[0];
-        setAmcStart(start);
-        setAmcEnd(end);
+    let isMounted = true;
+    setLoading(true);
 
-        setIsDrawerOpen(true);
-        
-        sessionStorage.removeItem("amc_prefill_customer");
-        sessionStorage.removeItem("amc_prefill_product");
-        sessionStorage.removeItem("amc_prefill_value");
+    const fetchContracts = async () => {
+      try {
+        const res = await amcContractService.listContracts({
+          status: statusFilter !== "all" ? statusFilter : undefined,
+          search: searchTerm.trim() || undefined,
+          page: 1,
+          limit: 100,
+        });
+
+        if (isMounted) {
+          if (res?.items && Array.isArray(res.items)) {
+            setContracts(res.items);
+          } else {
+            // Check any local contracts created in this session
+            const localRaw = typeof window !== "undefined" ? localStorage.getItem("amc_plans_list") : null;
+            if (localRaw) {
+              try {
+                const parsed = JSON.parse(localRaw);
+                if (Array.isArray(parsed)) {
+                  const mapped: CustomerAmcContractItem[] = parsed.map((p) => ({
+                    amcContractId: p.id || String(Math.random()),
+                    organizationId: "",
+                    contractNumber: p.id || "AMC-001",
+                    customerId: p.customerId || "",
+                    customerName: p.customer || "Customer",
+                    customerPhone: p.phone || null,
+                    customerAddress: p.address || null,
+                    customerProductId: p.customerProductId || "",
+                    productName: p.product || "Equipment",
+                    serialNumber: p.serial || null,
+                    amcPlanId: "",
+                    planName: p.plan || "AMC Plan",
+                    invoiceId: null,
+                    invoiceNumber: p.invoiceNumber || null,
+                    startDate: p.start || new Date().toISOString().split("T")[0],
+                    endDate: p.expiry || new Date().toISOString().split("T")[0],
+                    basePrice: Number(p.value || 0),
+                    taxAmount: 0,
+                    discountAmount: 0,
+                    grandTotal: Number(p.value || 0),
+                    amountPaid: Number(p.amountPaid || p.value || 0),
+                    balanceDue: Number(p.balanceDue || 0),
+                    totalVisits: 4,
+                    completedVisits: 0,
+                    visitsRatio: p.visits || "0/4",
+                    daysRemaining: p.days ?? 30,
+                    status: p.status || "Active",
+                    paymentMethod: p.paymentMethod || null,
+                    dueDate: p.dueDate || null,
+                    notes: null,
+                    visits: [],
+                    createdDate: Date.now(),
+                    updatedDate: Date.now(),
+                  }));
+                  setContracts(mapped);
+                } else {
+                  setContracts([]);
+                }
+              } catch {
+                setContracts([]);
+              }
+            } else {
+              setContracts([]);
+            }
+          }
+        }
+      } catch (err: unknown) {
+        if (isMounted) {
+          console.warn("Failed to load AMC contracts from API:", err);
+          setContracts([]);
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
       }
-    }
-  }, []);
-
-  const handleSaveAmc = () => {
-    if (!amcCustomer.trim()) {
-      toast.error("Please enter a customer name");
-      return;
-    }
-    const newAmc = {
-      id: `AMC-${Math.floor(3000 + Math.random() * 1000)}`,
-      customer: amcCustomer,
-      plan: amcPlan === "s" ? "Silver" : amcPlan === "g" ? "Gold" : "Platinum",
-      product: amcProduct || "General Asset Coverage",
-      visits: amcPlan === "s" ? "4/year" : amcPlan === "g" ? "12/year" : "24/year",
-      value: Number(amcValue) || 15000,
-      start: amcStart || new Date().toISOString().split("T")[0],
-      expiry: amcEnd || new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split("T")[0],
-      status: "Active",
-      nextVisit: new Date(new Date().setDate(new Date().getDate() + 90)).toISOString().split("T")[0],
     };
-    const updated = [newAmc, ...amcList];
-    setAmcList(updated);
-    localStorage.setItem("amc_plans_list", JSON.stringify(updated));
 
-    toast.success(`AMC Agreement created successfully for ${amcCustomer}!`);
-    setIsDrawerOpen(false);
-    setAmcCustomer("");
-    setAmcProduct("");
-    setAmcValue("");
-    setAmcPlan("g");
-    setAmcStart("");
-    setAmcEnd("");
-  };
+    fetchContracts();
 
-  // Extend mock AMC data
-  const extendedAMCs = amcList.map(a => {
-    const found = customers.find(
-      c => c.name.toLowerCase() === a.customer.toLowerCase() || c.contact.toLowerCase() === a.customer.toLowerCase()
-    );
-    const phoneMap: Record<string, string> = {
-      "Acme Manufacturing": "+91 98450 12345",
-      "Green Valley Apts": "+91 98765 43210",
-      "Metro Residency": "+91 98450 99876",
-      "Sunrise Hospital": "+91 99887 65432",
-      "Blue Star Hotels": "+91 90080 11223",
-      "Prakash Industries": "+91 98765 11122",
+    return () => {
+      isMounted = false;
     };
-    const addressMap: Record<string, string> = {
-      "Acme Manufacturing": "Plot #14, Electronic City, Bengaluru",
-      "Green Valley Apts": "Flat 304, Block C, Green Valley, Hyderabad",
-      "Metro Residency": "Flat 102, Metro Residency, Pune",
-      "Sunrise Hospital": "Road No 2, Banjara Hills, Hyderabad",
-      "Blue Star Hotels": "Plot 5, Shivaji Nagar, Mumbai",
-      "Prakash Industries": "GIDC Industrial Estate, Ahmedabad",
-    };
-    return {
-      ...a,
-      phone: found?.phone || phoneMap[a.customer] || "+91 90000 12345",
-      address: found?.city ? `${found.city}, India` : (addressMap[a.customer] || "Madhapur, Hyderabad, India"),
-      days: getDaysLeft(a.expiry),
-    };
-  });
+  }, [statusFilter, searchTerm]);
 
-  // Calculate top cards count dynamically
-  const activeCount = extendedAMCs.filter(a => a.status === "Active").length;
-  const expiringCount = extendedAMCs.filter(a => {
-    if (a.status === "Expired") return false;
-    return a.days > 0 && a.days <= 30;
-  }).length;
-  const expiredCount = extendedAMCs.filter(a => a.status === "Expired").length;
-  const totalRegisteredCount = extendedAMCs.length;
+  // Compute live summary stats directly from contracts
+  const activeCount = useMemo(() => contracts.filter((a) => a.status === "Active").length, [contracts]);
+  const expiringCount = useMemo(
+    () =>
+      contracts.filter((a) => {
+        if (a.status === "Expired" || a.status === "Cancelled") return false;
+        return a.daysRemaining > 0 && a.daysRemaining <= 30;
+      }).length,
+    [contracts]
+  );
+  const expiredCount = useMemo(() => contracts.filter((a) => a.status === "Expired").length, [contracts]);
+  const totalRegisteredCount = contracts.length;
 
-  // Filters logic
-  const filteredRows = extendedAMCs.filter(row => {
-    const matchesSearch =
-      !searchTerm ||
-      row.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      row.phone.includes(searchTerm) ||
-      row.product.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      row.id.toLowerCase().includes(searchTerm.toLowerCase());
+  // Filtered rows for main table
+  const filteredRows = useMemo(() => {
+    return contracts.filter((row) => {
+      const matchesSearch =
+        !searchTerm ||
+        (row.customerName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (row.customerPhone || "").includes(searchTerm) ||
+        (row.productName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (row.contractNumber || "").toLowerCase().includes(searchTerm.toLowerCase());
 
-    const matchesStatus =
-      statusFilter === "all" ||
-      row.status.toLowerCase() === statusFilter.toLowerCase();
+      const matchesStatus =
+        statusFilter === "all" || row.status.toLowerCase() === statusFilter.toLowerCase();
 
-    let matchesPeriod = true;
-    if (periodFilter !== "all" && row.expiry) {
-      const expDate = new Date(row.expiry);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      let matchesPeriod = true;
+      if (periodFilter !== "all" && row.endDate) {
+        const expDate = new Date(row.endDate);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
 
-      if (periodFilter === "today") {
-        const expDateStr = expDate.toISOString().split("T")[0];
-        const todayStr = today.toISOString().split("T")[0];
-        matchesPeriod = expDateStr === todayStr;
-      } else if (periodFilter === "week") {
-        const startOfWeek = new Date();
-        startOfWeek.setDate(today.getDate() - today.getDay());
-        const endOfWeek = new Date();
-        endOfWeek.setDate(today.getDate() + (6 - today.getDay()));
-        matchesPeriod = expDate >= startOfWeek && expDate <= endOfWeek;
-      } else if (periodFilter === "past_month") {
-        const pastMonth = new Date();
-        pastMonth.setDate(today.getDate() - 30);
-        matchesPeriod = expDate >= pastMonth && expDate <= today;
-      } else if (periodFilter === "next_month") {
-        const nextMonth = new Date();
-        nextMonth.setDate(today.getDate() + 30);
-        matchesPeriod = expDate >= today && expDate <= nextMonth;
-      } else if (periodFilter === "custom" && customStart && customEnd) {
-        const start = new Date(customStart);
-        const end = new Date(customEnd);
-        end.setHours(23, 59, 59, 999);
-        matchesPeriod = expDate >= start && expDate <= end;
+        if (periodFilter === "today") {
+          const expDateStr = expDate.toISOString().split("T")[0];
+          const todayStr = today.toISOString().split("T")[0];
+          matchesPeriod = expDateStr === todayStr;
+        } else if (periodFilter === "week") {
+          const startOfWeek = new Date();
+          startOfWeek.setDate(today.getDate() - today.getDay());
+          const endOfWeek = new Date();
+          endOfWeek.setDate(today.getDate() + (6 - today.getDay()));
+          matchesPeriod = expDate >= startOfWeek && expDate <= endOfWeek;
+        } else if (periodFilter === "past_month") {
+          const pastMonth = new Date();
+          pastMonth.setDate(today.getDate() - 30);
+          matchesPeriod = expDate >= pastMonth && expDate <= today;
+        } else if (periodFilter === "next_month") {
+          const nextMonth = new Date();
+          nextMonth.setDate(today.getDate() + 30);
+          matchesPeriod = expDate >= today && expDate <= nextMonth;
+        } else if (periodFilter === "custom" && customStart && customEnd) {
+          const start = new Date(customStart);
+          const end = new Date(customEnd);
+          end.setHours(23, 59, 59, 999);
+          matchesPeriod = expDate >= start && expDate <= end;
+        }
       }
-    }
 
-    return matchesSearch && matchesStatus && matchesPeriod;
-  });
+      return matchesSearch && matchesStatus && matchesPeriod;
+    });
+  }, [contracts, searchTerm, statusFilter, periodFilter, customStart, customEnd]);
 
   // Pagination bounds
   const startIndex = (currentPage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, filteredRows.length);
-  const paginatedRows = filteredRows.slice(startIndex, endIndex);
+  const paginatedRows = useMemo(() => filteredRows.slice(startIndex, endIndex), [filteredRows, startIndex, endIndex]);
   const totalPages = Math.ceil(filteredRows.length / pageSize) || 1;
+
+  // Flattened upcoming service visits across all contracts
+  const upcomingVisits = useMemo(() => {
+    const list: Array<{
+      visitId: string;
+      visitNumber: string;
+      sequenceNumber: number;
+      scheduledDate: string;
+      contractNumber: string;
+      customerName: string;
+      productName: string;
+      serviceType: string;
+      technicianName: string | null;
+      status: string;
+    }> = [];
+
+    for (const c of contracts) {
+      for (const v of c.visits || []) {
+        if (v.status !== "Completed" && v.status !== "Cancelled") {
+          list.push({
+            visitId: v.amcServiceVisitId,
+            visitNumber: v.visitNumber,
+            sequenceNumber: v.sequenceNumber,
+            scheduledDate: v.scheduledDate,
+            contractNumber: c.contractNumber,
+            customerName: c.customerName || "Customer",
+            productName: c.productName || "Equipment",
+            serviceType: v.serviceType,
+            technicianName: v.technicianName,
+            status: v.status,
+          });
+        }
+      }
+    }
+
+    return list.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+  }, [contracts]);
+
+  // Expiring and expired contracts for the Renewals tab
+  const renewalRows = useMemo(() => {
+    return contracts.filter((c) => c.status === "Expiring" || c.status === "Expired");
+  }, [contracts]);
+
+  // Dynamic renewal analytics calculations from live data
+  const analyticsData = useMemo(() => {
+    const total = contracts.length;
+    const active = contracts.filter((c) => c.status === "Active").length;
+    const expiring = contracts.filter((c) => c.status === "Expiring").length;
+    const expired = contracts.filter((c) => c.status === "Expired").length;
+    const totalVal = contracts.reduce((acc, c) => acc + (Number(c.grandTotal) || 0), 0);
+    const avgVal = total > 0 ? Math.round(totalVal / total) : 0;
+    const retentionRate =
+      total > 0 ? ((active / (active + expired || 1)) * 100).toFixed(1) + "%" : "0.0%";
+    const churnRate = total > 0 ? ((expired / total) * 100).toFixed(1) + "%" : "0.0%";
+
+    return {
+      active,
+      expiring,
+      expired,
+      total,
+      totalVal,
+      avgVal,
+      retentionRate,
+      churnRate,
+    };
+  }, [contracts]);
 
   const handleExportPDF = () => {
     window.print();
   };
 
-  const handleOpenCustomerProfile = (custName: string) => {
-    const found = customers.find(c => c.name.toLowerCase() === custName.toLowerCase() || c.contact.toLowerCase() === custName.toLowerCase());
-    if (found) {
+  const handleOpenCustomerProfile = (customerId?: string) => {
+    if (customerId) {
       setViewAMC(null);
-      router.navigate({ to: "/customers/$id", params: { id: found.id } });
+      router.navigate({ to: "/customers/$id", params: { id: customerId } });
     } else {
-      toast.error(`Customer profile not found for: ${custName}`);
+      toast.error("Customer ID is not linked to this agreement");
     }
   };
 
-  const handleRenewAMC = (row: any) => {
+  const handleRenewAMC = (row: CustomerAmcContractItem) => {
     if (typeof window !== "undefined") {
-      sessionStorage.setItem("amc_prefill_customer", row.customer);
-      sessionStorage.setItem("amc_prefill_product", row.product);
-      sessionStorage.setItem("amc_prefill_value", String(row.value));
-      sessionStorage.setItem("amc_prefill_plan", row.plan ? row.plan.replace(" Contract", "") : "Gold");
+      sessionStorage.setItem("amc_prefill_customer", row.customerName || "");
+      sessionStorage.setItem("amc_prefill_product", row.productName || "");
+      sessionStorage.setItem("amc_prefill_value", String(row.grandTotal || 8000));
+      sessionStorage.setItem("amc_prefill_plan", row.planName || "Gold");
     }
     setViewAMC(null);
     router.navigate({ to: "/amc/new" });
   };
 
-  const handleWhatsAppReminder = (row: any) => {
-    const message = `Hello ${row.customer},\n\nThis is a friendly reminder from Synergy Sales & Service that your Annual Maintenance Contract (AMC) plan (${row.plan}) covering ${row.product} is expiring on ${row.expiry}.\n\nWe highly recommend renewing your contract to ensure continued routine maintenance visits.\n\nPlease let us know if you would like to proceed with the renewal.\n\nThank you!`;
-    const sanitizedPhone = row.phone.replace(/[^0-9]/g, "");
+  const handleWhatsAppReminder = (row: CustomerAmcContractItem) => {
+    const message = `Hello ${row.customerName || "Customer"},\n\nThis is a friendly reminder from Synergy Sales & Service that your Annual Maintenance Contract (AMC) plan (${row.planName || "AMC"}) covering ${row.productName || "Equipment"} is expiring on ${row.endDate}.\n\nWe highly recommend renewing your contract to ensure continued routine maintenance visits.\n\nPlease let us know if you would like to proceed with the renewal.\n\nThank you!`;
+    const sanitizedPhone = (row.customerPhone || "").replace(/[^0-9]/g, "");
     const finalPhone = sanitizedPhone.length === 10 ? `91${sanitizedPhone}` : sanitizedPhone;
     const url = `https://api.whatsapp.com/send?phone=${finalPhone}&text=${encodeURIComponent(message)}`;
     window.open(url, "_blank");
@@ -274,9 +349,13 @@ export function AmcPage() {
       title="Annual Maintenance Contracts"
       subtitle="Manage recurring customer care services and SLAs."
       actions={
-        <Button size="sm" onClick={() => router.navigate({ to: "/amc/new" })} className="cursor-pointer no-print">
+        <Button
+          size="sm"
+          onClick={() => router.navigate({ to: "/amc/new" })}
+          className="cursor-pointer no-print gap-1.5"
+        >
           <Plus className="h-4 w-4" />
-          New AMC
+          New AMC Plan
         </Button>
       }
     >
@@ -338,14 +417,23 @@ export function AmcPage() {
       </div>
 
       <Tabs defaultValue="plans" className="mt-4 no-print">
-        <TabsList>
-          <TabsTrigger value="plans">All Plans</TabsTrigger>
-          <TabsTrigger value="renewals">Renewals</TabsTrigger>
-          <TabsTrigger value="visits">Upcoming Visits</TabsTrigger>
-          <TabsTrigger value="analytics">Renewal Analytics</TabsTrigger>
+        <TabsList className="bg-muted/60 p-1">
+          <TabsTrigger value="plans" className="text-xs font-bold py-1.5 cursor-pointer">
+            All Agreements ({contracts.length})
+          </TabsTrigger>
+          <TabsTrigger value="renewals" className="text-xs font-bold py-1.5 cursor-pointer">
+            Renewals ({renewalRows.length})
+          </TabsTrigger>
+          <TabsTrigger value="visits" className="text-xs font-bold py-1.5 cursor-pointer">
+            Upcoming Visits ({upcomingVisits.length})
+          </TabsTrigger>
+          <TabsTrigger value="analytics" className="text-xs font-bold py-1.5 cursor-pointer">
+            Renewal Analytics
+          </TabsTrigger>
         </TabsList>
+
+        {/* Tab 1: All Plans / Agreements */}
         <TabsContent value="plans" className="mt-3 space-y-3">
-          
           {/* Filters and Search Selection Container */}
           <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -403,6 +491,7 @@ export function AmcPage() {
                 >
                   <option value="all">All Statuses</option>
                   <option value="Active">Active</option>
+                  <option value="Scheduled">Scheduled</option>
                   <option value="Expiring">Expiring</option>
                   <option value="Expired">Expired</option>
                 </select>
@@ -474,8 +563,9 @@ export function AmcPage() {
                     <th className="p-4">AMC ID</th>
                     <th className="p-4">Customer Details</th>
                     <th className="p-4">Billing Address</th>
-                    <th className="p-4">Product covered</th>
+                    <th className="p-4">Covered Product</th>
                     <th className="p-4">Plan</th>
+                    <th className="p-4 text-center">Visits</th>
                     <th className="p-4">Start Date</th>
                     <th className="p-4">Expiry Date</th>
                     <th className="p-4 text-right">Days Left</th>
@@ -484,44 +574,72 @@ export function AmcPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {paginatedRows.length > 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={12} className="py-12 text-center text-muted-foreground text-xs">
+                        <div className="flex items-center justify-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                          <span>Loading AMC agreements from server...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : paginatedRows.length > 0 ? (
                     paginatedRows.map((row, idx) => (
-                      <tr key={row.id} className="hover:bg-muted/15 transition-colors">
+                      <tr key={row.amcContractId || row.contractNumber} className="hover:bg-muted/15 transition-colors">
                         <td className="p-4 text-center text-slate-400 font-medium">{startIndex + idx + 1}</td>
-                        <td className="p-4 font-mono font-bold text-slate-700">{row.id}</td>
+                        <td className="p-4 font-mono font-bold text-slate-700">{row.contractNumber}</td>
                         <td className="p-4">
-                          <div className="font-bold text-foreground">{row.customer}</div>
-                          <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1 mt-0.5">
-                            <Phone className="h-3 w-3 shrink-0" />
-                            {row.phone}
-                          </div>
+                          <div className="font-bold text-foreground">{row.customerName}</div>
+                          {row.customerPhone && (
+                            <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1 mt-0.5">
+                              <Phone className="h-3 w-3 shrink-0" />
+                              {row.customerPhone}
+                            </div>
+                          )}
                         </td>
-                        <td className="p-4 text-muted-foreground font-medium max-w-[200px] truncate">{row.address}</td>
-                        <td className="p-4 font-semibold text-slate-800">{row.product}</td>
+                        <td className="p-4 text-muted-foreground font-medium max-w-[200px] truncate">
+                          {row.customerAddress || "—"}
+                        </td>
+                        <td className="p-4">
+                          <div className="font-semibold text-slate-800">{row.productName}</div>
+                          {row.serialNumber && (
+                            <div className="text-[10px] text-muted-foreground font-mono">
+                              SN: {row.serialNumber}
+                            </div>
+                          )}
+                        </td>
                         <td className="p-4">
                           <StatusBadge
                             tone={
-                              row.plan.includes("Platinum")
+                              (row.planName || "").includes("Platinum")
                                 ? "primary"
-                                : row.plan.includes("Gold")
+                                : (row.planName || "").includes("Gold")
                                   ? "warning"
                                   : "muted"
                             }
                           >
-                            {row.plan}
+                            {row.planName || "AMC Plan"}
                           </StatusBadge>
                         </td>
-                        <td className="p-4 text-slate-500 font-medium">{row.start}</td>
-                        <td className="p-4 text-slate-500 font-medium">{row.expiry}</td>
+                        <td className="p-4 text-center">
+                          <span className="inline-flex items-center gap-1 font-semibold text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                            <Wrench className="h-3 w-3 text-slate-500" />
+                            {row.visitsRatio || `${row.completedVisits || 0}/${row.totalVisits || 4}`}
+                          </span>
+                        </td>
+                        <td className="p-4 text-slate-500 font-medium">{row.startDate}</td>
+                        <td className="p-4 text-slate-500 font-medium">{row.endDate}</td>
                         <td className="p-4 text-right font-bold">
-                          <span className={
-                            row.days < 30
-                              ? "text-destructive"
-                              : row.days < 90
-                                ? "text-warning-foreground"
-                                : "text-slate-600"
-                          }>
-                            {row.days > 0 ? `${row.days}d` : `${Math.abs(row.days)}d ago`}
+                          <span
+                            className={
+                              row.daysRemaining < 30
+                                ? "text-destructive"
+                                : row.daysRemaining < 90
+                                  ? "text-warning-foreground"
+                                  : "text-slate-600"
+                            }
+                          >
+                            {row.daysRemaining > 0 ? `${row.daysRemaining}d` : `${Math.abs(row.daysRemaining)}d ago`}
                           </span>
                         </td>
                         <td className="p-4 text-center">
@@ -542,7 +660,7 @@ export function AmcPage() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={11} className="py-12 text-center text-muted-foreground text-xs italic">
+                      <td colSpan={12} className="py-12 text-center text-muted-foreground text-xs italic">
                         No AMC agreements match your criteria.
                       </td>
                     </tr>
@@ -592,7 +710,9 @@ export function AmcPage() {
                     variant={p === currentPage ? "default" : "ghost"}
                     size="sm"
                     onClick={() => setCurrentPage(p)}
-                    className={`h-8 w-8 p-0 cursor-pointer ${p === currentPage ? "bg-primary text-primary-foreground font-bold" : ""}`}
+                    className={`h-8 w-8 p-0 cursor-pointer ${
+                      p === currentPage ? "bg-primary text-primary-foreground font-bold" : ""
+                    }`}
                   >
                     {p}
                   </Button>
@@ -612,62 +732,166 @@ export function AmcPage() {
           </div>
         </TabsContent>
 
+        {/* Tab 2: Renewals */}
         <TabsContent value="renewals" className="mt-3">
-          <DataTable
-            rows={extendedAMCs.filter((a) => a.status !== "Active")}
-            columns={[
-              { key: "id", header: "AMC #", cell: (r) => <span className="font-mono">{r.id}</span> },
-              { key: "customer", header: "Customer", cell: (r) => r.customer },
-              { key: "plan", header: "Current Plan", cell: (r) => r.plan },
-              { key: "expiry", header: "Expires", cell: (r) => r.expiry },
-              {
-                key: "value",
-                header: "Renewal Value",
-                align: "right",
-                cell: (r) => `₹${(r.value / 100000).toFixed(2)}L`,
-              },
-              {
-                key: "action",
-                header: "Action",
-                cell: (r) => (
-                  <Button size="sm" variant="outline" onClick={() => handleRenewAMC(r)}>
-                    Send Renewal Quote
-                  </Button>
-                ),
-              },
-            ]}
-          />
+          <div className="border border-border/70 rounded-xl overflow-hidden shadow-[var(--shadow-elegant)] bg-card">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-muted/40 border-b border-border font-bold text-muted-foreground">
+                    <th className="p-4 w-12 text-center">S.No</th>
+                    <th className="p-4">AMC #</th>
+                    <th className="p-4">Customer</th>
+                    <th className="p-4">Covered Equipment</th>
+                    <th className="p-4">Current Plan</th>
+                    <th className="p-4">Expiry Date</th>
+                    <th className="p-4 text-right">Renewal Value</th>
+                    <th className="p-4 text-center">Status</th>
+                    <th className="p-4 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {renewalRows.length > 0 ? (
+                    renewalRows.map((r, idx) => (
+                      <tr key={r.amcContractId || r.contractNumber} className="hover:bg-muted/15 transition-colors">
+                        <td className="p-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                        <td className="p-4 font-mono font-bold text-slate-700">{r.contractNumber}</td>
+                        <td className="p-4 font-bold text-foreground">{r.customerName}</td>
+                        <td className="p-4 text-slate-700 font-medium">{r.productName}</td>
+                        <td className="p-4">
+                          <StatusBadge tone={tone(r.status)}>{r.planName || "AMC Plan"}</StatusBadge>
+                        </td>
+                        <td className="p-4 text-slate-600 font-medium">{r.endDate}</td>
+                        <td className="p-4 text-right font-black text-slate-900">
+                          ₹{Number(r.grandTotal || 0).toLocaleString("en-IN")}
+                        </td>
+                        <td className="p-4 text-center">
+                          <StatusBadge tone={tone(r.status)}>{r.status}</StatusBadge>
+                        </td>
+                        <td className="p-4 text-center">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleRenewAMC(r)}
+                            className="h-7 text-xs font-bold gap-1 cursor-pointer border-primary/30 text-primary hover:bg-primary/5"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                            Renew AMC
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={9} className="py-12 text-center text-muted-foreground text-xs italic">
+                        No AMC agreements currently pending renewal.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </TabsContent>
+
+        {/* Tab 3: Upcoming Visits */}
         <TabsContent value="visits" className="mt-3">
-          <DataTable
-            rows={extendedAMCs.filter((a) => a.nextVisit !== "—")}
-            columns={[
-              {
-                key: "nextVisit",
-                header: "Scheduled Date",
-                cell: (r) => <span className="font-medium">{r.nextVisit}</span>,
-              },
-              { key: "customer", header: "Customer", cell: (r) => r.customer },
-              { key: "product", header: "Assets", cell: (r) => r.product },
-              {
-                key: "action",
-                header: "",
-                align: "right",
-                cell: () => <Button size="sm">Assign Technician</Button>,
-              },
-            ]}
-          />
+          <div className="border border-border/70 rounded-xl overflow-hidden shadow-[var(--shadow-elegant)] bg-card">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-muted/40 border-b border-border font-bold text-muted-foreground">
+                    <th className="p-4 w-12 text-center">S.No</th>
+                    <th className="p-4">Scheduled Date</th>
+                    <th className="p-4">Visit ID</th>
+                    <th className="p-4">Contract #</th>
+                    <th className="p-4">Customer</th>
+                    <th className="p-4">Covered Asset</th>
+                    <th className="p-4">Service Type</th>
+                    <th className="p-4">Assigned Technician</th>
+                    <th className="p-4 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {upcomingVisits.length > 0 ? (
+                    upcomingVisits.map((v, idx) => (
+                      <tr key={v.visitId || `${v.contractNumber}-${v.sequenceNumber}`} className="hover:bg-muted/15 transition-colors">
+                        <td className="p-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                        <td className="p-4 font-bold text-slate-800 flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 text-primary" />
+                          {v.scheduledDate}
+                        </td>
+                        <td className="p-4 font-mono font-bold text-primary">{v.visitNumber}</td>
+                        <td className="p-4 font-mono text-muted-foreground">{v.contractNumber}</td>
+                        <td className="p-4 font-bold text-foreground">{v.customerName}</td>
+                        <td className="p-4 text-slate-700 font-medium">{v.productName}</td>
+                        <td className="p-4 text-muted-foreground">{v.serviceType}</td>
+                        <td className="p-4 font-semibold text-slate-800">
+                          {v.technicianName || <span className="text-muted-foreground italic">Unassigned</span>}
+                        </td>
+                        <td className="p-4 text-center">
+                          <StatusBadge tone={visitStatusTone(v.status)}>{v.status}</StatusBadge>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={9} className="py-12 text-center text-muted-foreground text-xs italic">
+                        No upcoming preventive visits scheduled in the system.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </TabsContent>
+
+        {/* Tab 4: Dynamic Renewal Analytics */}
         <TabsContent value="analytics" className="mt-3">
           <div className="grid gap-3 md:grid-cols-3">
-            <StatCard label="Renewal Rate" value="87.4%" icon={ShieldCheck} tone="success" />
+            <StatCard
+              label="Active Contracts"
+              value={String(analyticsData.active)}
+              hint={`${analyticsData.total} Total Registered`}
+              icon={ShieldCheck}
+              tone="success"
+            />
             <StatCard
               label="Avg Contract Value"
-              value="₹96,400"
+              value={`₹${analyticsData.avgVal.toLocaleString("en-IN")}`}
+              hint="Per Customer Contract"
               icon={IndianRupee}
               tone="primary"
             />
-            <StatCard label="Churn Rate" value="4.2%" icon={AlertTriangle} tone="warning" />
+            <StatCard
+              label="Total AMC Portfolio Value"
+              value={`₹${analyticsData.totalVal.toLocaleString("en-IN")}`}
+              hint="Cumulative Active Subscriptions"
+              icon={BadgeCheck}
+              tone="success"
+            />
+            <StatCard
+              label="Renewal Retention Rate"
+              value={analyticsData.retentionRate}
+              hint="Active vs Total Agreements"
+              icon={CheckCircle2}
+              tone="success"
+            />
+            <StatCard
+              label="Expiring Within 30 Days"
+              value={String(analyticsData.expiring)}
+              hint="Immediate Upsell Queue"
+              icon={AlertTriangle}
+              tone="warning"
+            />
+            <StatCard
+              label="Expired / Churn Rate"
+              value={analyticsData.churnRate}
+              hint={`${analyticsData.expired} Expired Agreements`}
+              icon={CalendarClock}
+              tone="destructive"
+            />
           </div>
         </TabsContent>
       </Tabs>
@@ -687,30 +911,32 @@ export function AmcPage() {
           <thead>
             <tr className="bg-slate-50 border border-slate-200 font-bold text-slate-700">
               <th className="p-2 border border-slate-200 w-12 text-center">S.No</th>
+              <th className="p-2 border border-slate-200">Contract #</th>
               <th className="p-2 border border-slate-200">Customer</th>
               <th className="p-2 border border-slate-200">Phone</th>
               <th className="p-2 border border-slate-200">Address</th>
-              <th className="p-2 border border-slate-200">Product covered</th>
+              <th className="p-2 border border-slate-200">Product Covered</th>
               <th className="p-2 border border-slate-200">Plan</th>
               <th className="p-2 border border-slate-200">Start Date</th>
               <th className="p-2 border border-slate-200">Expiry Date</th>
-              <th className="p-2 border border-slate-200">Days Left</th>
+              <th className="p-2 border border-slate-200 text-right">Days Left</th>
               <th className="p-2 border border-slate-200 text-center">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filteredRows.map((row, idx) => (
-              <tr key={row.id}>
+              <tr key={row.amcContractId || row.contractNumber}>
                 <td className="p-2 border border-slate-200 text-center">{idx + 1}</td>
-                <td className="p-2 border border-slate-200 font-bold">{row.customer}</td>
-                <td className="p-2 border border-slate-200">{row.phone}</td>
-                <td className="p-2 border border-slate-200">{row.address}</td>
-                <td className="p-2 border border-slate-200">{row.product}</td>
-                <td className="p-2 border border-slate-200">{row.plan}</td>
-                <td className="p-2 border border-slate-200">{row.start}</td>
-                <td className="p-2 border border-slate-200">{row.expiry}</td>
+                <td className="p-2 border border-slate-200 font-mono">{row.contractNumber}</td>
+                <td className="p-2 border border-slate-200 font-bold">{row.customerName}</td>
+                <td className="p-2 border border-slate-200">{row.customerPhone || "—"}</td>
+                <td className="p-2 border border-slate-200">{row.customerAddress || "—"}</td>
+                <td className="p-2 border border-slate-200">{row.productName}</td>
+                <td className="p-2 border border-slate-200">{row.planName || "AMC Plan"}</td>
+                <td className="p-2 border border-slate-200">{row.startDate}</td>
+                <td className="p-2 border border-slate-200">{row.endDate}</td>
                 <td className="p-2 border border-slate-200 text-right">
-                  {row.days > 0 ? `${row.days}d` : `${Math.abs(row.days)}d ago`}
+                  {row.daysRemaining > 0 ? `${row.daysRemaining}d` : `${Math.abs(row.daysRemaining)}d ago`}
                 </td>
                 <td className="p-2 border border-slate-200 text-center font-bold">{row.status}</td>
               </tr>
@@ -719,35 +945,33 @@ export function AmcPage() {
         </table>
       </div>
 
-      {/* AMC View Details Dialog Modal */}
+      {/* View Details Dialog modal */}
       {viewAMC && (
         <Dialog open={!!viewAMC} onOpenChange={() => setViewAMC(null)}>
-          <DialogContent className="sm:max-w-[450px]">
+          <DialogContent className="sm:max-w-[480px]">
             <DialogHeader>
               <DialogTitle className="font-black text-lg flex items-center gap-2">
                 <FileText className="h-5 w-5 text-primary" />
-                AMC Plan Details
+                AMC Agreement Details
               </DialogTitle>
             </DialogHeader>
             <div className="space-y-4 py-2 text-slate-800">
-              
               {/* Id Banner */}
               <div className="flex justify-between items-center rounded-lg bg-muted/40 p-3 border">
                 <div>
                   <span className="text-[10px] font-bold text-muted-foreground uppercase block">AMC Reference</span>
-                  <span className="text-sm font-mono font-extrabold text-foreground">{viewAMC.id}</span>
+                  <span className="text-sm font-mono font-extrabold text-foreground">{viewAMC.contractNumber}</span>
                 </div>
                 <StatusBadge tone={tone(viewAMC.status)}>{viewAMC.status}</StatusBadge>
               </div>
 
               {/* Info Grid */}
               <div className="space-y-3.5 text-xs">
-                
                 <div className="flex gap-2">
                   <User className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-500 block">Customer Name</span>
-                    <span className="font-semibold text-slate-900">{viewAMC.customer}</span>
+                    <span className="font-semibold text-slate-900">{viewAMC.customerName}</span>
                   </div>
                 </div>
 
@@ -755,7 +979,7 @@ export function AmcPage() {
                   <Phone className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-500 block">Contact Phone</span>
-                    <span className="font-semibold text-slate-900">{viewAMC.phone}</span>
+                    <span className="font-semibold text-slate-900">{viewAMC.customerPhone || "—"}</span>
                   </div>
                 </div>
 
@@ -763,7 +987,7 @@ export function AmcPage() {
                   <Building className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-500 block">Billing Address</span>
-                    <span className="font-semibold text-slate-900">{viewAMC.address}</span>
+                    <span className="font-semibold text-slate-900">{viewAMC.customerAddress || "—"}</span>
                   </div>
                 </div>
 
@@ -772,11 +996,11 @@ export function AmcPage() {
                   <div className="grid grid-cols-2 gap-x-8 gap-y-1">
                     <div>
                       <span className="font-bold text-slate-500 block">Plan Level</span>
-                      <span className="font-semibold text-slate-900">{viewAMC.plan}</span>
+                      <span className="font-semibold text-slate-900">{viewAMC.planName || "AMC Plan"}</span>
                     </div>
                     <div>
-                      <span className="font-bold text-slate-500 block">Coverage Assets</span>
-                      <span className="font-semibold text-slate-900">{viewAMC.product}</span>
+                      <span className="font-bold text-slate-500 block">Covered Asset</span>
+                      <span className="font-semibold text-slate-900">{viewAMC.productName}</span>
                     </div>
                   </div>
                 </div>
@@ -786,19 +1010,19 @@ export function AmcPage() {
                   <div className="grid grid-cols-2 gap-x-8 gap-y-1">
                     <div>
                       <span className="font-bold text-slate-500 block">Contract Start</span>
-                      <span className="font-semibold text-slate-900">{viewAMC.start}</span>
+                      <span className="font-semibold text-slate-900">{viewAMC.startDate}</span>
                     </div>
                     <div>
                       <span className="font-bold text-slate-500 block">Contract Expiry</span>
-                      <span className="font-semibold text-slate-900">{viewAMC.expiry}</span>
+                      <span className="font-semibold text-slate-900">{viewAMC.endDate}</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="bg-primary/5 rounded-lg border border-primary/10 p-3 mt-2 flex justify-between items-center text-xs">
                   <span className="font-bold text-slate-700">Days Remaining</span>
-                  <span className={`font-black text-sm ${viewAMC.days < 30 ? "text-destructive" : "text-primary"}`}>
-                    {viewAMC.days > 0 ? `${viewAMC.days} Days` : `${Math.abs(viewAMC.days)} Days Ago (Expired)`}
+                  <span className={`font-black text-sm ${viewAMC.daysRemaining < 30 ? "text-destructive" : "text-primary"}`}>
+                    {viewAMC.daysRemaining > 0 ? `${viewAMC.daysRemaining} Days` : `${Math.abs(viewAMC.daysRemaining)} Days Ago (Expired)`}
                   </span>
                 </div>
 
@@ -832,13 +1056,12 @@ export function AmcPage() {
                     </Button>
                   </div>
                 )}
-
               </div>
 
               {/* Action Redirect Buttons */}
               <div className="flex gap-2 pt-4 border-t mt-4">
                 <Button
-                  onClick={() => handleOpenCustomerProfile(viewAMC.customer)}
+                  onClick={() => handleOpenCustomerProfile(viewAMC.customerId)}
                   className="flex-1 text-xs font-bold bg-slate-700 hover:bg-slate-800 text-white h-9 cursor-pointer shadow-xs gap-1.5"
                 >
                   <User className="h-3.5 w-3.5" />
@@ -852,12 +1075,10 @@ export function AmcPage() {
                   Renew AMC
                 </Button>
               </div>
-
             </div>
           </DialogContent>
         </Dialog>
       )}
-
     </AppShell>
   );
 }

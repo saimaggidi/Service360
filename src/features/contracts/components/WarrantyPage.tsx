@@ -1,14 +1,11 @@
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { useState, useMemo } from "react";
-import { cn } from "@/lib/utils";
+import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
-import { warranties, customers } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -16,7 +13,6 @@ import {
   AlertTriangle,
   ShieldOff,
   Package,
-  Plus,
   Search,
   Download,
   Eye,
@@ -24,151 +20,115 @@ import {
   Phone,
   User,
   Calendar,
-  X,
   FileText,
+  Loader2,
+  Wrench,
 } from "lucide-react";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { customerWarrantyService } from "@/features/customers/services/customer-warranty.service";
+import type {
+  OrganizationWarrantyItem,
+  OrganizationWarrantiesSummary,
+} from "@/types/customer-warranty.types";
 
-function tone(s: string): any {
+function tone(s: string): StatusTone {
   return s === "Active" ? "success" : s === "Expiring" ? "warning" : "destructive";
 }
 
 export function WarrantyPage() {
   const router = useRouter();
+  const [items, setItems] = useState<OrganizationWarrantyItem[]>([]);
+  const [summary, setSummary] = useState<OrganizationWarrantiesSummary>({
+    activeCount: 0,
+    expiringCount: 0,
+    expiredCount: 0,
+    totalRegisteredProducts: 0,
+    allCount: 0,
+  });
+  const [loading, setLoading] = useState(true);
+
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [viewWarranty, setViewWarranty] = useState<any>(null);
+  const [viewWarranty, setViewWarranty] = useState<OrganizationWarrantyItem | null>(null);
   const [warrantyTab, setWarrantyTab] = useState<"all" | "expired">("all");
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
 
-  const handleOpenCustomerProfile = (custName: string) => {
-    const found = customers.find(c => c.name.toLowerCase() === custName.toLowerCase() || c.contact.toLowerCase() === custName.toLowerCase());
-    if (found) {
-      setViewWarranty(null); // close details modal
-      router.navigate({ to: "/customers/$id", params: { id: found.id } });
+  // Fetch live organization warranties from API
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchWarranties = async () => {
+      try {
+        setLoading(true);
+        const effStatus = warrantyTab === "expired" ? "Expired" : statusFilter !== "all" ? statusFilter : undefined;
+        const res = await customerWarrantyService.getOrganizationWarranties({
+          status: effStatus,
+          period: periodFilter !== "all" ? periodFilter : undefined,
+          startDate: periodFilter === "custom" && customStart ? customStart : undefined,
+          endDate: periodFilter === "custom" && customEnd ? customEnd : undefined,
+          search: searchTerm.trim() || undefined,
+        });
+
+        if (isMounted) {
+          setItems(res.items || []);
+          if (res.summary) {
+            setSummary(res.summary);
+          }
+        }
+      } catch (err: unknown) {
+        if (isMounted) {
+          console.error("Failed to load organization warranties", err);
+          toast.error("Failed to load warranty records from server");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    const timer = setTimeout(() => {
+      fetchWarranties();
+    }, 250);
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
+  }, [statusFilter, periodFilter, customStart, customEnd, warrantyTab, searchTerm]);
+
+  const handleOpenCustomerProfile = (customerId: string) => {
+    if (customerId) {
+      setViewWarranty(null);
+      router.navigate({ to: "/customers/$id", params: { id: customerId } });
     } else {
-      toast.error(`Customer profile not found for: ${custName}`);
+      toast.error("Customer ID is missing for this warranty");
     }
   };
 
-  const handleConvertToAMC = (row: any) => {
+  const handleConvertToAMC = (row: OrganizationWarrantyItem) => {
     if (typeof window !== "undefined") {
-      sessionStorage.setItem("amc_prefill_customer", row.customer);
-      sessionStorage.setItem("amc_prefill_product", row.product);
+      sessionStorage.setItem("amc_prefill_customer", row.customerName);
+      sessionStorage.setItem("amc_prefill_product", row.productName);
       sessionStorage.setItem("amc_prefill_value", "8000");
       sessionStorage.setItem("amc_prefill_plan", "Gold");
     }
-    setViewWarranty(null); // close details modal
+    setViewWarranty(null);
     router.navigate({ to: "/amc/new" });
   };
 
-  const handleWhatsAppReminder = (row: any) => {
-    const message = `Hello ${row.customer},\n\nThis is a friendly reminder from Synergy Sales & Service that the warranty for your product (${row.product}) registered under ID ${row.id} is expiring on ${row.expiry}.\n\nWe recommend renewing your coverage or converting to an Annual Maintenance Contract (AMC) to ensure uninterrupted service support.\n\nPlease let us know if you would like to proceed.\n\nThank you!`;
-    const sanitizedPhone = row.phone.replace(/[^0-9]/g, "");
+  const handleWhatsAppReminder = (row: OrganizationWarrantyItem) => {
+    const message = `Hello ${row.customerName},\n\nThis is a friendly reminder from Synergy Sales & Service that the warranty for your product (${row.productName}) registered under reference ${row.warrantyReference} is expiring on ${row.endDate}.\n\nWe recommend renewing your coverage or converting to an Annual Maintenance Contract (AMC) to ensure uninterrupted service support.\n\nPlease let us know if you would like to proceed.\n\nThank you!`;
+    const sanitizedPhone = (row.customerPhone || "").replace(/[^0-9]/g, "");
     const finalPhone = sanitizedPhone.length === 10 ? `91${sanitizedPhone}` : sanitizedPhone;
     const url = `https://api.whatsapp.com/send?phone=${finalPhone}&text=${encodeURIComponent(message)}`;
     window.open(url, "_blank");
   };
-
-  // Extend warranty records with phone and address details
-  const extendedWarranties = warranties.map(w => {
-    const found = customers.find(
-      c => c.name.toLowerCase() === w.customer.toLowerCase() || c.contact.toLowerCase() === w.customer.toLowerCase()
-    );
-    const phoneMap: Record<string, string> = {
-      "Acme Manufacturing": "+91 98450 12345",
-      "Green Valley Apts": "+91 98765 43210",
-      "Metro Residency": "+91 98450 99876",
-      "Sunrise Hospital": "+91 99887 65432",
-      "Blue Star Hotels": "+91 90080 11223",
-    };
-    const addressMap: Record<string, string> = {
-      "Acme Manufacturing": "Plot #14, Electronic City, Bengaluru",
-      "Green Valley Apts": "Flat 304, Block C, Green Valley, Hyderabad",
-      "Metro Residency": "Flat 102, Metro Residency, Pune",
-      "Sunrise Hospital": "Road No 2, Banjara Hills, Hyderabad",
-      "Blue Star Hotels": "Plot 5, Shivaji Nagar, Mumbai",
-    };
-    return {
-      ...w,
-      phone: found?.phone || phoneMap[w.customer] || "+91 90000 12345",
-      address: found?.city ? `${found.city}, India` : (addressMap[w.customer] || "Madhapur, Hyderabad, India"),
-    };
-  });
-
-  // Calculate counts based on current search term
-  const tabCounts = useMemo(() => {
-    const searchBase = extendedWarranties.filter(row => {
-      return !searchTerm ||
-        row.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        row.phone.includes(searchTerm) ||
-        row.product.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        row.id.toLowerCase().includes(searchTerm.toLowerCase());
-    });
-    return {
-      all: searchBase.length,
-      expired: searchBase.filter(row => row.status === "Expired").length,
-    };
-  }, [extendedWarranties, searchTerm]);
-
-  // Filter lists
-  const filteredRows = extendedWarranties.filter(row => {
-    // Tab Filter
-    if (warrantyTab === "expired" && row.status !== "Expired") {
-      return false;
-    }
-
-    const matchesSearch =
-      !searchTerm ||
-      row.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      row.phone.includes(searchTerm) ||
-      row.product.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      row.id.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesStatus =
-      statusFilter === "all" ||
-      row.status.toLowerCase() === statusFilter.toLowerCase();
-
-    // Period filter
-    let matchesPeriod = true;
-    if (periodFilter !== "all" && row.expiry) {
-      const expDate = new Date(row.expiry);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      if (periodFilter === "today") {
-        const expDateStr = expDate.toISOString().split("T")[0];
-        const todayStr = today.toISOString().split("T")[0];
-        matchesPeriod = expDateStr === todayStr;
-      } else if (periodFilter === "week") {
-        const startOfWeek = new Date();
-        startOfWeek.setDate(today.getDate() - today.getDay());
-        const endOfWeek = new Date();
-        endOfWeek.setDate(today.getDate() + (6 - today.getDay()));
-        matchesPeriod = expDate >= startOfWeek && expDate <= endOfWeek;
-      } else if (periodFilter === "past_month") {
-        const pastMonth = new Date();
-        pastMonth.setDate(today.getDate() - 30);
-        matchesPeriod = expDate >= pastMonth && expDate <= today;
-      } else if (periodFilter === "next_month") {
-        const nextMonth = new Date();
-        nextMonth.setDate(today.getDate() + 30);
-        matchesPeriod = expDate >= today && expDate <= nextMonth;
-      } else if (periodFilter === "custom" && customStart && customEnd) {
-        const start = new Date(customStart);
-        const end = new Date(customEnd);
-        end.setHours(23, 59, 59, 999);
-        matchesPeriod = expDate >= start && expDate <= end;
-      }
-    }
-
-    return matchesSearch && matchesStatus && matchesPeriod;
-  });
 
   const handleExportPDF = () => {
     window.print();
@@ -178,12 +138,6 @@ export function WarrantyPage() {
     <AppShell
       title="Warranty Management"
       subtitle="Track active agreements, claims status, and renewal periods."
-      actions={
-        <Button size="sm" className="no-print">
-          <Plus className="h-4 w-4" />
-          Register Product
-        </Button>
-      }
     >
       {/* Dynamic Print Stylesheet injected inline */}
       <style>{`
@@ -224,33 +178,50 @@ export function WarrantyPage() {
 
       {/* Overview stats (Hidden in Print) */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 no-print">
-        <StatCard label="Active Warranties" value="1,842" icon={BadgeCheck} tone="success" />
+        <StatCard
+          label="Active Warranties"
+          value={summary.activeCount.toLocaleString()}
+          icon={BadgeCheck}
+          tone="success"
+        />
         <StatCard
           label="Expiring (30d)"
-          value="63"
+          value={summary.expiringCount.toLocaleString()}
           hint="Reach out for AMC"
           icon={AlertTriangle}
           tone="warning"
         />
         <StatCard
           label="Expired"
-          value="284"
+          value={summary.expiredCount.toLocaleString()}
           hint="Upsell opportunity"
           icon={ShieldOff}
           tone="destructive"
         />
-        <StatCard label="Registered Products" value="2,126" icon={Package} tone="primary" />
+        <StatCard
+          label="Registered Products"
+          value={summary.totalRegisteredProducts.toLocaleString()}
+          icon={Package}
+          tone="primary"
+        />
       </div>
 
       {/* Warranty Category Tabs */}
       <div className="mt-6 no-print">
-        <Tabs value={warrantyTab} onValueChange={(v) => setWarrantyTab(v as any)}>
+        <Tabs
+          value={warrantyTab}
+          onValueChange={(v) => {
+            if (v === "all" || v === "expired") {
+              setWarrantyTab(v);
+            }
+          }}
+        >
           <TabsList className="grid w-full grid-cols-2 md:w-[360px] bg-muted/60 p-1">
             <TabsTrigger value="all" className="font-semibold text-xs py-2 cursor-pointer">
-              All Agreements ({tabCounts.all})
+              All Agreements ({summary.allCount})
             </TabsTrigger>
             <TabsTrigger value="expired" className="font-semibold text-xs py-2 cursor-pointer">
-              Expired ({tabCounts.expired})
+              Expired ({summary.expiredCount})
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -354,7 +325,7 @@ export function WarrantyPage() {
           Filtered Warranty List
         </span>
         <Badge className="bg-primary hover:bg-primary text-primary-foreground font-black text-xs px-2.5 py-0.5 shadow-sm">
-          {filteredRows.length} {filteredRows.length === 1 ? "Record" : "Records"} Found
+          {items.length} {items.length === 1 ? "Record" : "Records"} Found
         </Badge>
       </div>
 
@@ -369,6 +340,7 @@ export function WarrantyPage() {
                 <th className="p-4">Customer Details</th>
                 <th className="p-4">Billing Address</th>
                 <th className="p-4">Product Name</th>
+                <th className="p-4 text-center">Services</th>
                 <th className="p-4">Purchase Date</th>
                 <th className="p-4">Expiry Date</th>
                 <th className="p-4 text-right">Days Left</th>
@@ -377,31 +349,63 @@ export function WarrantyPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredRows.length > 0 ? (
-                filteredRows.map((row, idx) => (
-                  <tr key={row.id} className="hover:bg-muted/15 transition-colors">
+              {loading ? (
+                <tr>
+                  <td colSpan={11} className="py-12 text-center text-muted-foreground text-xs">
+                    <div className="flex items-center justify-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      <span>Loading warranty agreements...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : items.length > 0 ? (
+                items.map((row, idx) => (
+                  <tr key={row.customerProductId} className="hover:bg-muted/15 transition-colors">
                     <td className="p-4 text-center text-slate-400 font-medium">{idx + 1}</td>
-                    <td className="p-4 font-mono font-bold text-slate-700">{row.id}</td>
+                    <td className="p-4 font-mono font-bold text-slate-700">{row.warrantyReference}</td>
                     <td className="p-4">
-                      <div className="font-bold text-foreground">{row.customer}</div>
-                      <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1 mt-0.5">
-                        <Phone className="h-3 w-3 shrink-0" />
-                        {row.phone}
-                      </div>
+                      <div className="font-bold text-foreground">{row.customerName}</div>
+                      {row.customerPhone && (
+                        <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1 mt-0.5">
+                          <Phone className="h-3 w-3 shrink-0" />
+                          {row.customerPhone}
+                        </div>
+                      )}
                     </td>
-                    <td className="p-4 text-muted-foreground font-medium max-w-[200px] truncate">{row.address}</td>
-                    <td className="p-4 font-semibold text-slate-800">{row.product}</td>
-                    <td className="p-4 text-slate-500 font-medium">{row.purchase}</td>
-                    <td className="p-4 text-slate-500 font-medium">{row.expiry}</td>
+                    <td className="p-4 text-muted-foreground font-medium max-w-[200px] truncate">
+                      {row.customerAddress || "—"}
+                    </td>
+                    <td className="p-4">
+                      <div className="font-semibold text-slate-800">{row.productName}</div>
+                      {row.serialNumber && (
+                        <div className="text-[10px] text-muted-foreground font-mono">
+                          SN: {row.serialNumber}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        <Wrench className="h-3 w-3 text-slate-500" />
+                        {row.servicesRatio}
+                      </span>
+                    </td>
+                    <td className="p-4 text-slate-500 font-medium">
+                      {row.purchaseDate || row.startDate || "—"}
+                    </td>
+                    <td className="p-4 text-slate-500 font-medium">{row.endDate || "—"}</td>
                     <td className="p-4 text-right font-bold">
-                      <span className={
-                        row.days < 30
-                          ? "text-destructive"
-                          : row.days < 90
+                      <span
+                        className={
+                          row.daysRemaining < 30
+                            ? "text-destructive"
+                            : row.daysRemaining < 90
                             ? "text-warning-foreground"
                             : "text-slate-600"
-                      }>
-                        {row.days > 0 ? `${row.days}d` : `${Math.abs(row.days)}d ago`}
+                        }
+                      >
+                        {row.daysRemaining > 0
+                          ? `${row.daysRemaining}d`
+                          : `${Math.abs(row.daysRemaining)}d ago`}
                       </span>
                     </td>
                     <td className="p-4 text-center">
@@ -422,7 +426,7 @@ export function WarrantyPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-muted-foreground text-xs italic">
+                  <td colSpan={11} className="py-12 text-center text-muted-foreground text-xs italic">
                     No warranty records match your criteria.
                   </td>
                 </tr>
@@ -439,7 +443,7 @@ export function WarrantyPage() {
           <p className="text-sm font-semibold text-slate-500 mt-1">PRODUCT WARRANTY LIFECYCLE REPORT</p>
           <div className="text-xs text-slate-400 mt-2 flex justify-between">
             <span>Generated Date: {new Date().toLocaleDateString()}</span>
-            <span>Total Records: {filteredRows.length}</span>
+            <span>Total Records: {items.length}</span>
           </div>
         </div>
 
@@ -447,10 +451,12 @@ export function WarrantyPage() {
           <thead>
             <tr className="bg-slate-50 border border-slate-200 font-bold text-slate-700">
               <th className="p-2 border border-slate-200 w-12 text-center">S.No</th>
+              <th className="p-2 border border-slate-200">Ref ID</th>
               <th className="p-2 border border-slate-200">Customer</th>
               <th className="p-2 border border-slate-200">Phone</th>
               <th className="p-2 border border-slate-200">Address</th>
               <th className="p-2 border border-slate-200">Product</th>
+              <th className="p-2 border border-slate-200 text-center">Services</th>
               <th className="p-2 border border-slate-200">Purchase Date</th>
               <th className="p-2 border border-slate-200">Expiry Date</th>
               <th className="p-2 border border-slate-200 text-right">Days Left</th>
@@ -458,17 +464,19 @@ export function WarrantyPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filteredRows.map((row, idx) => (
-              <tr key={row.id}>
+            {items.map((row, idx) => (
+              <tr key={row.customerProductId}>
                 <td className="p-2 border border-slate-200 text-center">{idx + 1}</td>
-                <td className="p-2 border border-slate-200 font-bold">{row.customer}</td>
-                <td className="p-2 border border-slate-200">{row.phone}</td>
-                <td className="p-2 border border-slate-200">{row.address}</td>
-                <td className="p-2 border border-slate-200">{row.product}</td>
-                <td className="p-2 border border-slate-200">{row.purchase}</td>
-                <td className="p-2 border border-slate-200">{row.expiry}</td>
+                <td className="p-2 border border-slate-200 font-mono">{row.warrantyReference}</td>
+                <td className="p-2 border border-slate-200 font-bold">{row.customerName}</td>
+                <td className="p-2 border border-slate-200">{row.customerPhone || "—"}</td>
+                <td className="p-2 border border-slate-200">{row.customerAddress || "—"}</td>
+                <td className="p-2 border border-slate-200">{row.productName}</td>
+                <td className="p-2 border border-slate-200 text-center font-mono">{row.servicesRatio}</td>
+                <td className="p-2 border border-slate-200">{row.purchaseDate || row.startDate || "—"}</td>
+                <td className="p-2 border border-slate-200">{row.endDate || "—"}</td>
                 <td className="p-2 border border-slate-200 text-right">
-                  {row.days > 0 ? `${row.days}d` : `${Math.abs(row.days)}d ago`}
+                  {row.daysRemaining > 0 ? `${row.daysRemaining}d` : `${Math.abs(row.daysRemaining)}d ago`}
                 </td>
                 <td className="p-2 border border-slate-200 text-center font-bold">{row.status}</td>
               </tr>
@@ -480,7 +488,7 @@ export function WarrantyPage() {
       {/* View Details Dialog modal */}
       {viewWarranty && (
         <Dialog open={!!viewWarranty} onOpenChange={() => setViewWarranty(null)}>
-          <DialogContent className="sm:max-w-[450px]">
+          <DialogContent className="sm:max-w-[480px]">
             <DialogHeader>
               <DialogTitle className="font-black text-lg flex items-center gap-2">
                 <FileText className="h-5 w-5 text-primary" />
@@ -492,8 +500,12 @@ export function WarrantyPage() {
               {/* Id Banner */}
               <div className="flex justify-between items-center rounded-lg bg-muted/40 p-3 border">
                 <div>
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase block">Warranty Reference</span>
-                  <span className="text-sm font-mono font-extrabold text-foreground">{viewWarranty.id}</span>
+                  <span className="text-[10px] font-bold text-muted-foreground uppercase block">
+                    Warranty Reference
+                  </span>
+                  <span className="text-sm font-mono font-extrabold text-foreground">
+                    {viewWarranty.warrantyReference}
+                  </span>
                 </div>
                 <StatusBadge tone={tone(viewWarranty.status)}>{viewWarranty.status}</StatusBadge>
               </div>
@@ -505,7 +517,7 @@ export function WarrantyPage() {
                   <User className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-500 block">Customer Name</span>
-                    <span className="font-semibold text-slate-900">{viewWarranty.customer}</span>
+                    <span className="font-semibold text-slate-900">{viewWarranty.customerName}</span>
                   </div>
                 </div>
 
@@ -513,7 +525,7 @@ export function WarrantyPage() {
                   <Phone className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-500 block">Contact Phone</span>
-                    <span className="font-semibold text-slate-900">{viewWarranty.phone}</span>
+                    <span className="font-semibold text-slate-900">{viewWarranty.customerPhone || "—"}</span>
                   </div>
                 </div>
 
@@ -521,7 +533,7 @@ export function WarrantyPage() {
                   <Building className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-500 block">Billing Address</span>
-                    <span className="font-semibold text-slate-900">{viewWarranty.address}</span>
+                    <span className="font-semibold text-slate-900">{viewWarranty.customerAddress || "—"}</span>
                   </div>
                 </div>
 
@@ -529,9 +541,11 @@ export function WarrantyPage() {
                   <Package className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-slate-500 block">Product Register</span>
-                    <span className="font-semibold text-slate-900">{viewWarranty.product}</span>
-                    {viewWarranty.serial && (
-                      <span className="text-[10px] text-muted-foreground font-mono block mt-0.5">Serial #: {viewWarranty.serial}</span>
+                    <span className="font-semibold text-slate-900">{viewWarranty.productName}</span>
+                    {viewWarranty.serialNumber && (
+                      <span className="text-[10px] text-muted-foreground font-mono block mt-0.5">
+                        Serial #: {viewWarranty.serialNumber}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -541,19 +555,41 @@ export function WarrantyPage() {
                   <div className="grid grid-cols-2 gap-x-8 gap-y-1">
                     <div>
                       <span className="font-bold text-slate-500 block">Purchase Date</span>
-                      <span className="font-semibold text-slate-900">{viewWarranty.purchase}</span>
+                      <span className="font-semibold text-slate-900">
+                        {viewWarranty.purchaseDate || viewWarranty.startDate || "—"}
+                      </span>
                     </div>
                     <div>
                       <span className="font-bold text-slate-500 block">Expiry Date</span>
-                      <span className="font-semibold text-slate-900">{viewWarranty.expiry}</span>
+                      <span className="font-semibold text-slate-900">{viewWarranty.endDate || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-2 border-t pt-3">
+                  <Wrench className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                  <div className="grid grid-cols-2 gap-x-8 gap-y-1">
+                    <div>
+                      <span className="font-bold text-slate-500 block">Warranty Period</span>
+                      <span className="font-semibold text-slate-900">{viewWarranty.warrantyPeriod || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-500 block">Completed Services</span>
+                      <span className="font-semibold text-slate-900">{viewWarranty.servicesRatio}</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="bg-primary/5 rounded-lg border border-primary/10 p-3 mt-2 flex justify-between items-center text-xs">
                   <span className="font-bold text-slate-700">Days Remaining</span>
-                  <span className={`font-black text-sm ${viewWarranty.days < 30 ? "text-destructive" : "text-primary"}`}>
-                    {viewWarranty.days > 0 ? `${viewWarranty.days} Days` : `${Math.abs(viewWarranty.days)} Days Ago (Expired)`}
+                  <span
+                    className={`font-black text-sm ${
+                      viewWarranty.daysRemaining < 30 ? "text-destructive" : "text-primary"
+                    }`}
+                  >
+                    {viewWarranty.daysRemaining > 0
+                      ? `${viewWarranty.daysRemaining} Days`
+                      : `${Math.abs(viewWarranty.daysRemaining)} Days Ago (Expired)`}
                   </span>
                 </div>
 
@@ -591,7 +627,7 @@ export function WarrantyPage() {
                 {/* Redirect Buttons */}
                 <div className="flex gap-2 pt-4 border-t mt-4">
                   <Button
-                    onClick={() => handleOpenCustomerProfile(viewWarranty.customer)}
+                    onClick={() => handleOpenCustomerProfile(viewWarranty.customerId)}
                     className="flex-1 text-xs font-bold bg-slate-700 hover:bg-slate-800 text-white h-9 cursor-pointer shadow-xs gap-1.5"
                   >
                     <User className="h-3.5 w-3.5" />
