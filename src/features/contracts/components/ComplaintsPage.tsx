@@ -239,11 +239,20 @@ export function ComplaintsPage() {
     try {
       if (detailComplaint.serviceRequestId) {
         await complaintService.updateDetails(detailComplaint.serviceRequestId, {
+          subject: editSubject,
           category: editCategory,
           priority: editPriority,
           description: editDescription,
           remarks: editRemarks,
         });
+
+        if (editStatus !== detailComplaint.status) {
+          await complaintService.updateStatus(
+            detailComplaint.serviceRequestId,
+            editStatus,
+            editRemarks || detailComplaint.remarks
+          );
+        }
       }
 
       const updated = complaintsList.map((c) => {
@@ -566,21 +575,35 @@ export function ComplaintsPage() {
                       <span className="text-sm font-mono font-extrabold text-foreground">{detailComplaint.id}</span>
                     </div>
                     <div className="flex flex-col items-end gap-1.5">
-                      <Select value={editStatus} onValueChange={(val) => {
-                        setEditStatus(val);
-                        // Save status change immediately
-                        const updated = complaintsList.map((c) => {
-                          if (c.id === detailComplaint.id) {
-                            const item = { ...c, status: val };
-                            setDetailComplaint(item);
-                            return item;
+                      <Select
+                        value={editStatus}
+                        onValueChange={async (val) => {
+                          setEditStatus(val);
+                          try {
+                            if (detailComplaint.serviceRequestId) {
+                              await complaintService.updateStatus(
+                                detailComplaint.serviceRequestId,
+                                val,
+                                editRemarks || detailComplaint.remarks
+                              );
+                            }
+                            const updated = complaintsList.map((c) => {
+                              if (c.id === detailComplaint.id) {
+                                const item = { ...c, status: val };
+                                setDetailComplaint(item);
+                                return item;
+                              }
+                              return c;
+                            });
+                            setComplaintsList(updated);
+                            localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+                            toast.success(`Complaint status changed to ${val}.`);
+                          } catch (err: unknown) {
+                            const msg = err instanceof Error ? err.message : String(err);
+                            toast.error(`Failed to persist status change to server: ${msg}`);
                           }
-                          return c;
-                        });
-                        setComplaintsList(updated);
-                        localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-                        toast.success(`Complaint status changed to ${val}.`);
-                      }}>
+                        }}
+                      >
                         <SelectTrigger className="h-7 text-[10px] font-extrabold bg-background border-border shrink-0 py-0 px-2.5">
                           <SelectValue />
                         </SelectTrigger>

@@ -77,10 +77,8 @@ class ComplaintService {
         };
       });
 
-      // Deduplicate with local cache
-      const liveIds = new Set(mappedLiveComplaints.map((c) => c.id));
-      const filteredLocal = localComplaints.filter((c) => !liveIds.has(c.id));
-      const combined = [...mappedLiveComplaints, ...filteredLocal];
+      // Set live complaints as the single source of truth (do not resurrect deleted tickets from local storage)
+      const combined = mappedLiveComplaints;
 
       if (typeof window !== "undefined") {
         try {
@@ -273,6 +271,7 @@ class ComplaintService {
   async updateDetails(
     serviceRequestId: string,
     data: {
+      subject?: string;
       category?: string;
       priority?: string;
       description?: string;
@@ -284,10 +283,15 @@ class ComplaintService {
       return;
     }
 
+    const remarksPayload =
+      data.subject !== undefined || data.description !== undefined
+        ? `${(data.subject || "").trim()}\n\n${(data.description || "").trim()}`
+        : undefined;
+
     await customerServiceRequestService.update(serviceRequestId, {
       serviceCategory: data.category,
       priority: data.priority as ServiceRequestPriority,
-      complaintRemarks: data.description,
+      complaintRemarks: remarksPayload,
       internalNotes: data.remarks,
     });
   }
