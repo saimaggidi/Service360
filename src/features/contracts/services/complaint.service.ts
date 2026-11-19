@@ -3,33 +3,47 @@ import { customerProductService } from "@/features/customers/services/customer-p
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import type { ComplaintData } from "../components/RaiseComplaintDrawer";
 import type { ComplaintItem } from "../components/ComplaintsPage";
-import type { ServiceRequestPriority } from "@/types/customer-service-request.types";
-import { complaints as initialMockComplaints } from "@/lib/mock-data";
+import type {
+  ServiceRequestPriority,
+  ServiceRequestStatus,
+} from "@/types/customer-service-request.types";
 
 const STORAGE_KEY = "complaints_list_data";
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 class ComplaintService {
   /**
-   * Retrieves complaints from backend customer service requests and local cache
+   * Retrieves complaints from backend customer service requests (filtered by category)
    */
   async list(): Promise<ComplaintItem[]> {
     let localComplaints: ComplaintItem[] = [];
     if (typeof window !== "undefined") {
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
-        localComplaints = saved ? JSON.parse(saved) : (initialMockComplaints as ComplaintItem[]);
+        localComplaints = saved ? JSON.parse(saved) : [];
       } catch {
-        localComplaints = initialMockComplaints as ComplaintItem[];
+        localComplaints = [];
       }
     }
 
     try {
-      // Fetch live complaints / tickets from PostgreSQL customer service requests API
+      // Fetch live customer service requests from PostgreSQL API
       const liveRes = await customerServiceRequestService.list({ limit: 100 });
       const liveItems = liveRes?.items || [];
 
-      const mappedLiveComplaints: ComplaintItem[] = liveItems.map((sr) => {
+      // Filter only complaint / breakdown tickets so normal routine AMC or paid service calls are not mixed in
+      const complaintTickets = liveItems.filter((sr) => {
+        const cat = (sr.serviceCategory || "").toLowerCase();
+        const notes = (sr.internalNotes || "").toLowerCase();
+        return (
+          cat.includes("complaint") ||
+          cat.includes("breakdown") ||
+          notes.includes("complaint") ||
+          notes.includes("raise complaint")
+        );
+      });
+
+      const mappedLiveComplaints: ComplaintItem[] = complaintTickets.map((sr) => {
         const lines = (sr.complaintRemarks || "").split("\n\n");
         const subject = lines[0]?.trim() || `${sr.serviceCategory} Ticket`;
         const description = lines.slice(1).join("\n\n").trim() || sr.complaintRemarks || "";
@@ -41,6 +55,7 @@ class ComplaintService {
 
         return {
           id: sr.requestNumber,
+          serviceRequestId: sr.serviceRequestId,
           customer: sr.customerName || "Customer",
           customerPhone: sr.customerPhone || "",
           customerId: sr.customerId,
@@ -52,12 +67,17 @@ class ComplaintService {
           assignee: sr.technicianName || "Unassigned",
           status,
           raised: `${sr.scheduledDate} ${sr.timeSlot}`,
-          sla: sr.priority === "Critical" ? "4 hrs left" : sr.priority === "High" ? "8 hrs left" : "24 hrs left",
+          sla:
+            sr.priority === "Critical"
+              ? "4 hrs left"
+              : sr.priority === "High"
+              ? "8 hrs left"
+              : "24 hrs left",
           remarks: sr.internalNotes || "",
         };
       });
 
-      // Deduplicate by ID with live items having priority
+      // Deduplicate with local cache
       const liveIds = new Set(mappedLiveComplaints.map((c) => c.id));
       const filteredLocal = localComplaints.filter((c) => !liveIds.has(c.id));
       const combined = [...mappedLiveComplaints, ...filteredLocal];
@@ -163,6 +183,7 @@ class ComplaintService {
 
     const newComplaint: ComplaintItem = {
       id: createdReq.requestNumber,
+      serviceRequestId: createdReq.serviceRequestId,
       customer: data.customer.trim(),
       customerPhone: (data.customerPhone || "").trim(),
       customerId: targetCustomerId,
@@ -182,7 +203,7 @@ class ComplaintService {
     if (typeof window !== "undefined") {
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
-        const list = saved ? JSON.parse(saved) : (initialMockComplaints as ComplaintItem[]);
+        const list = saved ? JSON.parse(saved) : [];
         const updated = [newComplaint, ...list];
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       } catch {
@@ -191,6 +212,95 @@ class ComplaintService {
     }
 
     return newComplaint;
+  }
+
+  /**
+   * Persists technician assignment to the backend API
+   */
+  async assignTechnician(
+    serviceRequestId: string,
+    technicianId: string,
+    technicianName?: string
+  ): Promise<void> {
+    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
+      console.warn("[ComplaintService] Skipping backend assignment: no valid serviceRequestId UUID");
+      return;
+    }
+    if (!technicianId || !UUID_REGEX.test(technicianId)) {
+      throw new Error("Invalid technician ID: must be a valid staff UUID");
+    }
+    await customerServiceRequestService.assignTechnician(serviceRequestId, {
+      technicianId,
+      technicianName,
+    });
+  }
+
+  /**
+   * Persists lifecycle status transition to the backend API
+   */
+  async updateStatus(
+    serviceRequestId: string,
+    status: string,
+    notes?: string
+  ): Promise<void> {
+    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
+      console.warn("[ComplaintService] Skipping backend status update: no valid serviceRequestId UUID");
+      return;
+    }
+
+    let backendStatus: ServiceRequestStatus = "In Progress";
+    if (status === "Resolved" || status === "Completed") {
+      backendStatus = "Completed";
+    } else if (status === "Cancelled") {
+      backendStatus = "Cancelled";
+    } else if (status === "Open" || status === "Scheduled") {
+      backendStatus = "Scheduled";
+    } else if (status === "Assigned") {
+      backendStatus = "Assigned";
+    }
+
+    await customerServiceRequestService.updateStatus(serviceRequestId, {
+      status: backendStatus,
+      completionNotes: notes,
+      completedDate:
+        backendStatus === "Completed" ? new Date().toISOString().slice(0, 10) : undefined,
+    });
+  }
+
+  /**
+   * Persists details / remarks update to the backend API
+   */
+  async updateDetails(
+    serviceRequestId: string,
+    data: {
+      category?: string;
+      priority?: string;
+      description?: string;
+      remarks?: string;
+    }
+  ): Promise<void> {
+    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
+      console.warn("[ComplaintService] Skipping backend update: no valid serviceRequestId UUID");
+      return;
+    }
+
+    await customerServiceRequestService.update(serviceRequestId, {
+      serviceCategory: data.category,
+      priority: data.priority as ServiceRequestPriority,
+      complaintRemarks: data.description,
+      internalNotes: data.remarks,
+    });
+  }
+
+  /**
+   * Soft-deletes a complaint ticket via the backend API
+   */
+  async delete(serviceRequestId: string): Promise<void> {
+    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
+      console.warn("[ComplaintService] Skipping backend deletion: no valid serviceRequestId UUID");
+      return;
+    }
+    await customerServiceRequestService.delete(serviceRequestId);
   }
 }
 

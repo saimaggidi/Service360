@@ -19,16 +19,6 @@ import { customerService } from "@/features/customers/services/customer.service"
 import { staffService } from "@/features/staff/services/staff.service";
 import type { CustomerOptionItem } from "@/types/customer.types";
 import type { StaffOption } from "@/types/staff.types";
-import { customers as defaultCustomers } from "@/lib/mock-data";
-
-const defaultAgents: StaffOption[] = [
-  { id: "STAFF-1", name: "Rahul Sharma", code: "TECH-01" },
-  { id: "STAFF-2", name: "Priya Nair", code: "TECH-02" },
-  { id: "STAFF-3", name: "Ahmed Khan", code: "TECH-03" },
-  { id: "STAFF-4", name: "Sneha Iyer", code: "TECH-04" },
-  { id: "STAFF-5", name: "Vikram Rao", code: "TECH-05" },
-  { id: "STAFF-6", name: "Anita Desai", code: "TECH-06" },
-];
 
 export interface ComplaintData {
   customer: string;
@@ -73,7 +63,7 @@ export function RaiseComplaintDrawer({
   open,
   onOpenChange,
   onSubmitComplaint,
-  customersList = defaultCustomers,
+  customersList = [],
 }: RaiseComplaintDrawerProps) {
   // Customer Search & State
   const [customerPhone, setCustomerPhone] = useState("");
@@ -91,7 +81,7 @@ export function RaiseComplaintDrawer({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Agents Live API state
-  const [agents, setAgents] = useState<StaffOption[]>(defaultAgents);
+  const [agents, setAgents] = useState<StaffOption[]>([]);
   const [loadingAgents, setLoadingAgents] = useState(false);
 
   // Fetch Live Staff / Agents from API only when drawer opens
@@ -103,8 +93,19 @@ export function RaiseComplaintDrawer({
       try {
         setLoadingAgents(true);
         const list = await staffService.getOptions().catch(() => []);
-        if (isMounted && Array.isArray(list) && list.length > 0) {
-          setAgents(list);
+        if (isMounted) {
+          if (Array.isArray(list) && list.length > 0) {
+            setAgents(list);
+          } else {
+            const staffRes = await staffService.getStaffList().catch(() => null);
+            if (isMounted && staffRes?.data) {
+              setAgents(
+                staffRes.data
+                  .filter((s) => s.isActive)
+                  .map((s) => ({ id: s.id, name: s.name, code: s.code }))
+              );
+            }
+          }
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);

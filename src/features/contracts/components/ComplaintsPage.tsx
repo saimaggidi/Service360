@@ -2,13 +2,13 @@ import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { Card, CardContent } from "@/components/ui/card";
-import { complaints, customers } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { RaiseComplaintDrawer, type ComplaintData } from "./RaiseComplaintDrawer";
 import { complaintService } from "../services/complaint.service";
+import { staffService } from "@/features/staff/services/staff.service";
 import type { StaffOption } from "@/types/staff.types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import { MessageSquareWarning, AlertOctagon, CheckCircle, Timer, Plus, Clock, Us
 
 export interface ComplaintItem {
   id: string;
+  serviceRequestId?: string;
   customer: string;
   customerPhone?: string;
   customerId?: string | null;
@@ -61,9 +62,9 @@ function sTone(s: string): StatusTone {
 
 export function ComplaintsPage() {
   const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>(() => {
-    if (typeof window === "undefined") return complaints as ComplaintItem[];
+    if (typeof window === "undefined") return [];
     const saved = localStorage.getItem("complaints_list_data");
-    return saved ? JSON.parse(saved) : (complaints as ComplaintItem[]);
+    return saved ? JSON.parse(saved) : [];
   });
 
   // Load complaints from backend PostgreSQL API on mount
@@ -72,7 +73,7 @@ export function ComplaintsPage() {
     async function fetchComplaints() {
       try {
         const liveItems = await complaintService.list();
-        if (isMounted && liveItems.length > 0) {
+        if (isMounted) {
           setComplaintsList(liveItems);
         }
       } catch (err: unknown) {
@@ -98,15 +99,34 @@ export function ComplaintsPage() {
   const [detailComplaint, setDetailComplaint] = useState<ComplaintItem | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
-  // Staff / Agent options
-  const [agents] = useState<StaffOption[]>([
-    { id: "STAFF-1", name: "Rahul Sharma", code: "TECH-01" },
-    { id: "STAFF-2", name: "Priya Nair", code: "TECH-02" },
-    { id: "STAFF-3", name: "Ahmed Khan", code: "TECH-03" },
-    { id: "STAFF-4", name: "Sneha Iyer", code: "TECH-04" },
-    { id: "STAFF-5", name: "Vikram Rao", code: "TECH-05" },
-    { id: "STAFF-6", name: "Anita Desai", code: "TECH-06" },
-  ]);
+  // Staff / Agent options loaded from live API
+  const [agents, setAgents] = useState<StaffOption[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadAgents() {
+      try {
+        const res = await staffService.getStaffList();
+        if (isMounted && res.data) {
+          setAgents(
+            res.data
+              .filter((s) => s.isActive)
+              .map((s) => ({
+                id: s.id,
+                name: s.name,
+                code: s.code,
+              }))
+          );
+        }
+      } catch (err) {
+        console.warn("Failed to load staff list for complaints:", err);
+      }
+    }
+    loadAgents();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Edit Fields
   const [editSubject, setEditSubject] = useState("");
@@ -173,78 +193,134 @@ export function ComplaintsPage() {
     setIsEditing(false);
   };
 
-  // Save Assignment Dialog
-  const handleSaveAssignment = () => {
+  // Save Assignment Dialog (persisted to backend API)
+  const handleSaveAssignment = async () => {
     if (!assigningComplaint || !selectedAgent) return;
-    const updated = complaintsList.map((c) => {
-      if (c.id === assigningComplaint.id) {
-        return {
-          ...c,
-          assignee: selectedAgent,
-          status: c.status === "Open" ? "In Progress" : c.status,
-        };
+    const selectedAgentObj = agents.find(
+      (a) => a.id === selectedAgent || a.name === selectedAgent
+    );
+    const techId = selectedAgentObj?.id;
+    const techName = selectedAgentObj?.name || selectedAgent;
+
+    try {
+      if (assigningComplaint.serviceRequestId && techId) {
+        await complaintService.assignTechnician(
+          assigningComplaint.serviceRequestId,
+          techId,
+          techName
+        );
       }
-      return c;
-    });
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setAssigningComplaint(null);
-    setSelectedAgent("");
-    toast.success(`Complaint ${assigningComplaint.id} assigned to ${selectedAgent}.`);
+
+      const updated = complaintsList.map((c) => {
+        if (c.id === assigningComplaint.id) {
+          return {
+            ...c,
+            assignee: techName,
+            assigneeId: techId || c.assigneeId,
+            status: c.status === "Open" ? "In Progress" : c.status,
+          };
+        }
+        return c;
+      });
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setAssigningComplaint(null);
+      setSelectedAgent("");
+      toast.success(`Complaint ${assigningComplaint.id} assigned to ${techName}.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to persist technician assignment: ${msg}`);
+    }
   };
 
-  // Save Details Edits
-  const handleSaveDetailsEdits = () => {
+  // Save Details Edits (persisted to backend API)
+  const handleSaveDetailsEdits = async () => {
     if (!detailComplaint) return;
-    const updated = complaintsList.map((c) => {
-      if (c.id === detailComplaint.id) {
-        const item = {
-          ...c,
-          subject: editSubject,
-          customer: editCustomer,
-          priority: editPriority,
+    try {
+      if (detailComplaint.serviceRequestId) {
+        await complaintService.updateDetails(detailComplaint.serviceRequestId, {
           category: editCategory,
+          priority: editPriority,
           description: editDescription,
-          assignee: editAssignee,
-          status: editStatus,
           remarks: editRemarks,
-        };
-        setDetailComplaint(item);
-        return item;
+        });
       }
-      return c;
-    });
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setIsEditing(false);
-    toast.success(`Complaint ${detailComplaint.id} details saved.`);
+
+      const updated = complaintsList.map((c) => {
+        if (c.id === detailComplaint.id) {
+          const item = {
+            ...c,
+            subject: editSubject,
+            customer: editCustomer,
+            priority: editPriority,
+            category: editCategory,
+            description: editDescription,
+            assignee: editAssignee,
+            status: editStatus,
+            remarks: editRemarks,
+          };
+          setDetailComplaint(item);
+          return item;
+        }
+        return c;
+      });
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setIsEditing(false);
+      toast.success(`Complaint ${detailComplaint.id} details saved.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to save complaint details: ${msg}`);
+    }
   };
 
-  // Quick Resolve status update
-  const handleQuickResolve = () => {
+  // Quick Resolve status update (persisted to backend API)
+  const handleQuickResolve = async () => {
     if (!detailComplaint) return;
-    const updated = complaintsList.map((c) => {
-      if (c.id === detailComplaint.id) {
-        const item = { ...c, status: "Resolved", remarks: editRemarks || c.remarks };
-        setDetailComplaint(item);
-        return item;
+    try {
+      if (detailComplaint.serviceRequestId) {
+        await complaintService.updateStatus(
+          detailComplaint.serviceRequestId,
+          "Resolved",
+          editRemarks || detailComplaint.remarks
+        );
       }
-      return c;
-    });
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setEditStatus("Resolved");
-    toast.success(`Complaint ${detailComplaint.id} marked as Resolved!`);
+
+      const updated = complaintsList.map((c) => {
+        if (c.id === detailComplaint.id) {
+          const item = { ...c, status: "Resolved", remarks: editRemarks || c.remarks };
+          setDetailComplaint(item);
+          return item;
+        }
+        return c;
+      });
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setEditStatus("Resolved");
+      toast.success(`Complaint ${detailComplaint.id} marked as Resolved!`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to update status on server: ${msg}`);
+    }
   };
 
-  // Delete Complaint
-  const handleDeleteComplaint = () => {
+  // Delete Complaint (persisted to backend API)
+  const handleDeleteComplaint = async () => {
     if (!detailComplaint) return;
-    const updated = complaintsList.filter(c => c.id !== detailComplaint.id);
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setDetailComplaint(null);
-    toast.success(`Complaint deleted successfully.`);
+    try {
+      if (detailComplaint.serviceRequestId) {
+        await complaintService.delete(detailComplaint.serviceRequestId);
+      }
+
+      const updated = complaintsList.filter((c) => c.id !== detailComplaint.id);
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setDetailComplaint(null);
+      toast.success(`Complaint deleted successfully.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to delete complaint on server: ${msg}`);
+    }
   };
 
   return (

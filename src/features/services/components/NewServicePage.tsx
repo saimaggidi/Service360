@@ -586,6 +586,12 @@ export function NewServicePage() {
       return;
     }
 
+    const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
+    if (!currentProduct && !customEquipmentName.trim()) {
+      toast.error("Equipment / appliance name is required. Please specify the equipment to be serviced.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       let targetCustomerId = customerId;
@@ -638,15 +644,18 @@ export function NewServicePage() {
 
       // 2. Resolve / Register Product
       let targetProductId = selectedProductId;
-      const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
-
       if (currentProduct) {
         targetProductId = currentProduct.id;
       } else {
+        if (!customEquipmentName.trim()) {
+          toast.error("Equipment name is required. Please specify the appliance to be serviced.");
+          setIsSubmitting(false);
+          return;
+        }
         try {
           const newProduct = await customerProductService.create({
             customerId: targetCustomerId,
-            productName: customEquipmentName.trim() || "General Equipment",
+            productName: customEquipmentName.trim(),
             productType: "existing",
           });
           targetProductId = newProduct.id;

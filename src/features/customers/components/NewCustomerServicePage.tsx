@@ -357,6 +357,11 @@ export function NewCustomerServicePage() {
       return;
     }
 
+    if (!selectedTechId) {
+      toast.error("Please assign a field technician for this service request");
+      return;
+    }
+
     const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
     if (!currentProduct || !currentProduct.id) {
       toast.error("A registered product asset is required for scheduling a service request. Please register an equipment product for this customer first.");
