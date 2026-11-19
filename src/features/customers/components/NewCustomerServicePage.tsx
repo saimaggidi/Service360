@@ -109,13 +109,17 @@ export function NewCustomerServicePage() {
   const [selectedProductId, setSelectedProductId] = useState<string>("");
   const [serviceCategory, setServiceCategory] = useState<string>("Breakdown Repair");
   const [serviceType, setServiceType] = useState<ServiceRequestType>("Warranty");
+  const [availableCoverageTypes, setAvailableCoverageTypes] = useState<ServiceRequestType[]>([
+    "Warranty",
+    "Out-of-Warranty",
+  ]);
   const [coverageInfo, setCoverageInfo] = useState<{
     label: string;
     tone: "warranty" | "amc" | "out-of-warranty";
     reason: string;
   }>({
     label: "Checking Coverage...",
-    tone: "out-of-Warranty" as any,
+    tone: "out-of-warranty",
     reason: "",
   });
 
@@ -136,11 +140,20 @@ export function NewCustomerServicePage() {
     "Please carry standard repair toolset and relevant replacement spare kits."
   );
 
-  // Evaluate Coverage & Preselect Service Type
+  // Evaluate Coverage & Preselect Service Type based on Warranty & AMC validity
   const evaluateCoverage = useCallback(
     (prodId: string, currentProducts: CustomerProduct[], currentWarranties: ProductWarranty[], currentAmcs: CustomerAmcContractItem[]) => {
       const prod = currentProducts.find((p) => p.id === prodId);
-      if (!prod) return;
+      if (!prod) {
+        setAvailableCoverageTypes(["Paid Service"]);
+        setServiceType("Paid Service");
+        setCoverageInfo({
+          label: "No Registered Asset",
+          tone: "out-of-warranty",
+          reason: "No registered products on record for this customer.",
+        });
+        return;
+      }
 
       const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -148,9 +161,32 @@ export function NewCustomerServicePage() {
       const matchingWarranty = currentWarranties.find((w) => w.customerProductId === prod.id);
       const isWarrantyActive =
         matchingWarranty?.status === "Active" ||
-        (prod.warrantyEndDate && prod.warrantyEndDate >= todayStr && (!prod.warrantyStartDate || prod.warrantyStartDate <= todayStr));
+        Boolean(prod.warrantyEndDate && prod.warrantyEndDate >= todayStr && (!prod.warrantyStartDate || prod.warrantyStartDate <= todayStr));
 
+      // 2. Check Active AMC Contract
+      const matchingAmc = currentAmcs.find(
+        (c) =>
+          c.customerProductId === prod.id &&
+          (c.status === "Active" || (c.startDate <= todayStr && c.endDate >= todayStr))
+      );
+      const isAmcActive = Boolean(matchingAmc);
+
+      // Scenario A: Product has Active Warranty AND AMC
+      if (isWarrantyActive && isAmcActive && matchingAmc) {
+        setAvailableCoverageTypes(["Warranty", "AMC", "Paid Service"]);
+        setServiceType("Warranty");
+        setCoverageInfo({
+          label: "Covered Under Warranty & AMC",
+          tone: "warranty",
+          reason: `Manufacturer warranty active until ${matchingWarranty?.endDate || prod.warrantyEndDate} · AMC Contract #${matchingAmc.contractNumber} active until ${matchingAmc.endDate}.`,
+        });
+        return;
+      }
+
+      // Scenario B: Product has Active Warranty (No AMC)
+      // "In case product has warranty: you need two options only. One is warranty preselect. One more option out of warranty."
       if (isWarrantyActive) {
+        setAvailableCoverageTypes(["Warranty", "Out-of-Warranty"]);
         setServiceType("Warranty");
         setCoverageInfo({
           label: "Covered Under Warranty",
@@ -160,14 +196,10 @@ export function NewCustomerServicePage() {
         return;
       }
 
-      // 2. Check Active AMC Contract
-      const matchingAmc = currentAmcs.find(
-        (c) =>
-          c.customerProductId === prod.id &&
-          (c.status === "Active" || (c.startDate <= todayStr && c.endDate >= todayStr))
-      );
-
-      if (matchingAmc) {
+      // Scenario C: Product is under AMC (No Warranty)
+      // "In case the product have under AMC: service coverage type AMC, add one more option like paid service. AMC is the preselect AMC."
+      if (isAmcActive && matchingAmc) {
+        setAvailableCoverageTypes(["AMC", "Paid Service"]);
         setServiceType("AMC");
         setCoverageInfo({
           label: `Covered Under AMC (${matchingAmc.planName || "Active Plan"})`,
@@ -177,12 +209,14 @@ export function NewCustomerServicePage() {
         return;
       }
 
-      // 3. Fallback to Out-of-Warranty
-      setServiceType("Out-of-Warranty");
+      // Scenario D: Product has No AMC and No Warranty
+      // "In case the product have no AMC, no warranty: In this scenario only see paid service"
+      setAvailableCoverageTypes(["Paid Service"]);
+      setServiceType("Paid Service");
       setCoverageInfo({
         label: "Out of Warranty / No Active AMC",
         tone: "out-of-warranty",
-        reason: "No active manufacturer warranty or AMC contract found for this product.",
+        reason: "No active manufacturer warranty or AMC contract found for this product. Standard paid service rates apply.",
       });
     },
     []
@@ -266,6 +300,8 @@ export function NewCustomerServicePage() {
           setSelectedProductId(firstProdId);
           evaluateCoverage(firstProdId, prods, warns, amcs);
         } else {
+          setAvailableCoverageTypes(["Paid Service"]);
+          setServiceType("Paid Service");
           setCoverageInfo({
             label: "No Registered Asset",
             tone: "out-of-warranty",
@@ -503,10 +539,12 @@ export function NewCustomerServicePage() {
                   <div>
                     <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
                       <span>Service Coverage Type <span className="text-destructive font-bold">*</span></span>
-                      <span className="text-[10px] text-muted-foreground font-normal">Auto-selected based on validity</span>
+                      <span className="text-[10px] text-muted-foreground font-normal">
+                        {availableCoverageTypes.length === 1 ? "Applicable for this product" : "Preselected based on asset coverage"}
+                      </span>
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
-                      {(["Warranty", "Out-of-Warranty", "AMC"] as const).map((type) => (
+                      {availableCoverageTypes.map((type) => (
                         <button
                           key={type}
                           type="button"
