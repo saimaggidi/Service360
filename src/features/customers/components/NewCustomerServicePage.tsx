@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   FileCheck2,
   AlertCircle,
+  AlertOctagon,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
@@ -33,7 +34,10 @@ import type { CustomerProduct } from "@/types/customer-product.types";
 import type { ProductWarranty } from "@/types/customer-warranty.types";
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import type { StaffDto } from "@/types/staff.types";
-import type { ServiceRequestType } from "@/types/customer-service-request.types";
+import type {
+  ServiceRequestType,
+  ServiceRequestPriority,
+} from "@/types/customer-service-request.types";
 import {
   Select,
   SelectContent,
@@ -130,6 +134,7 @@ export function NewCustomerServicePage() {
     new Date().toISOString().split("T")[0]
   );
   const [timeSlot, setTimeSlot] = useState<string>("Afternoon (13:00 - 16:00)");
+  const [priority, setPriority] = useState<ServiceRequestPriority>("Medium");
   const [complaintRemark, setComplaintRemark] = useState<string>(
     "Customer reports intermittent issues. Requires thorough inspection and diagnostic testing."
   );
@@ -147,6 +152,7 @@ export function NewCustomerServicePage() {
       if (!prod) {
         setAvailableCoverageTypes(["Paid Service"]);
         setServiceType("Paid Service");
+        setPriority("Medium");
         setCoverageInfo({
           label: "No Registered Asset",
           tone: "out-of-warranty",
@@ -175,6 +181,7 @@ export function NewCustomerServicePage() {
       if (isWarrantyActive && isAmcActive && matchingAmc) {
         setAvailableCoverageTypes(["Warranty", "AMC", "Paid Service"]);
         setServiceType("Warranty");
+        setPriority("High");
         setCoverageInfo({
           label: "Covered Under Warranty & AMC",
           tone: "warranty",
@@ -188,6 +195,7 @@ export function NewCustomerServicePage() {
       if (isWarrantyActive) {
         setAvailableCoverageTypes(["Warranty", "Out-of-Warranty"]);
         setServiceType("Warranty");
+        setPriority("High");
         setCoverageInfo({
           label: "Covered Under Warranty",
           tone: "warranty",
@@ -201,6 +209,7 @@ export function NewCustomerServicePage() {
       if (isAmcActive && matchingAmc) {
         setAvailableCoverageTypes(["AMC", "Paid Service"]);
         setServiceType("AMC");
+        setPriority("Medium");
         setCoverageInfo({
           label: `Covered Under AMC (${matchingAmc.planName || "Active Plan"})`,
           tone: "amc",
@@ -213,6 +222,7 @@ export function NewCustomerServicePage() {
       // "In case the product have no AMC, no warranty: In this scenario only see paid service"
       setAvailableCoverageTypes(["Paid Service"]);
       setServiceType("Paid Service");
+      setPriority("Medium");
       setCoverageInfo({
         label: "Out of Warranty / No Active AMC",
         tone: "out-of-warranty",
@@ -369,7 +379,7 @@ export function NewCustomerServicePage() {
         serviceLocation,
         scheduledDate,
         timeSlot,
-        priority: serviceType === "Warranty" ? "High" : "Medium",
+        priority,
         technicianId: selectedTech?.id || null,
         technicianName: selectedTech?.name || null,
         complaintRemarks: complaintRemark,
@@ -581,8 +591,8 @@ export function NewCustomerServicePage() {
                     </div>
                   </div>
 
-                  {/* Row 4: Scheduled Date & Time Slot */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Row 4: Scheduled Date, Time Slot & Priority */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
                         <Calendar className="h-3.5 w-3.5 text-primary" />
@@ -610,6 +620,47 @@ export function NewCustomerServicePage() {
                           <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
                           <SelectItem value="Afternoon (13:00 - 16:00)">Afternoon (13:00 - 16:00)</SelectItem>
                           <SelectItem value="Evening (16:00 - 19:00)">Evening (16:00 - 19:00)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        <AlertOctagon className="h-3.5 w-3.5 text-primary" />
+                        <span>Priority</span> <span className="text-destructive font-bold">*</span>
+                      </label>
+                      <Select
+                        value={priority}
+                        onValueChange={(val: ServiceRequestPriority) => setPriority(val)}
+                      >
+                        <SelectTrigger className="h-10 text-sm bg-background">
+                          <SelectValue placeholder="Select Priority" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Low">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-slate-400" />
+                              Low
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="Medium">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-blue-500" />
+                              Medium
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="High">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-amber-500" />
+                              High
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="Critical">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-rose-500" />
+                              Critical
+                            </span>
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
