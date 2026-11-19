@@ -64,6 +64,7 @@ class CustomerServiceRequestServiceClass {
   async list(params?: {
     status?: string;
     serviceType?: string;
+    priority?: string;
     customerId?: string;
     search?: string;
     page?: number;
@@ -72,6 +73,7 @@ class CustomerServiceRequestServiceClass {
     const query = new URLSearchParams();
     if (params?.status && params.status !== "All") query.set("status", params.status);
     if (params?.serviceType && params.serviceType !== "All") query.set("serviceType", params.serviceType);
+    if (params?.priority && params.priority !== "All") query.set("priority", params.priority);
     if (params?.customerId && UUID_REGEX.test(params.customerId)) query.set("customerId", params.customerId);
     if (params?.search?.trim()) query.set("search", params.search.trim());
     if (params?.page) query.set("page", String(params.page));
