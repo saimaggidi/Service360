@@ -1,12 +1,14 @@
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, AddDrawer, Field } from "@/components/data-primitives";
+import { StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { complaints, customers } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { RaiseComplaintDrawer, type ComplaintData } from "./RaiseComplaintDrawer";
+import type { StaffOption } from "@/types/staff.types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useState, useMemo, useEffect } from "react";
@@ -26,11 +28,27 @@ import {
 } from "@/components/ui/select";
 import { MessageSquareWarning, AlertOctagon, CheckCircle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search } from "lucide-react";
 
+export interface ComplaintItem {
+  id: string;
+  customer: string;
+  customerPhone?: string;
+  customerId?: string | null;
+  assigneeId?: string | null;
+  subject: string;
+  priority: string;
+  category?: string;
+  description?: string;
+  assignee: string;
+  status: string;
+  raised?: string;
+  sla?: string;
+  remarks?: string;
+}
 
-function pTone(p: string): any {
+function pTone(p: string): StatusTone {
   return p === "Critical" ? "destructive" : p === "High" ? "warning" : "info";
 }
-function sTone(s: string): any {
+function sTone(s: string): StatusTone {
   return s === "Resolved"
     ? "success"
     : s === "In Progress"
@@ -41,10 +59,10 @@ function sTone(s: string): any {
 }
 
 export function ComplaintsPage() {
-  const [complaintsList, setComplaintsList] = useState<any[]>(() => {
-    if (typeof window === "undefined") return complaints;
+  const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>(() => {
+    if (typeof window === "undefined") return complaints as ComplaintItem[];
     const saved = localStorage.getItem("complaints_list_data");
-    return saved ? JSON.parse(saved) : complaints;
+    return saved ? JSON.parse(saved) : (complaints as ComplaintItem[]);
   });
 
   const [q, setQ] = useState("");
@@ -55,18 +73,20 @@ export function ComplaintsPage() {
 
   // Drawer / Dialog states
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [assigningComplaint, setAssigningComplaint] = useState<any | null>(null);
+  const [assigningComplaint, setAssigningComplaint] = useState<ComplaintItem | null>(null);
   const [selectedAgent, setSelectedAgent] = useState("");
-  const [detailComplaint, setDetailComplaint] = useState<any | null>(null);
+  const [detailComplaint, setDetailComplaint] = useState<ComplaintItem | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
-  // New Form Fields
-  const [newCustomer, setNewCustomer] = useState("");
-  const [newSubject, setNewSubject] = useState("");
-  const [newPriority, setNewPriority] = useState("Medium");
-  const [newCategory, setNewCategory] = useState("General");
-  const [newDescription, setNewDescription] = useState("");
-  const [newAssignee, setNewAssignee] = useState("Unassigned");
+  // Staff / Agent options
+  const [agents] = useState<StaffOption[]>([
+    { id: "STAFF-1", name: "Rahul Sharma", code: "TECH-01" },
+    { id: "STAFF-2", name: "Priya Nair", code: "TECH-02" },
+    { id: "STAFF-3", name: "Ahmed Khan", code: "TECH-03" },
+    { id: "STAFF-4", name: "Sneha Iyer", code: "TECH-04" },
+    { id: "STAFF-5", name: "Vikram Rao", code: "TECH-05" },
+    { id: "STAFF-6", name: "Anita Desai", code: "TECH-06" },
+  ]);
 
   // Edit Fields
   const [editSubject, setEditSubject] = useState("");
@@ -90,6 +110,7 @@ export function ComplaintsPage() {
         !term ||
         c.id.toLowerCase().includes(term) ||
         c.customer.toLowerCase().includes(term) ||
+        (c.customerPhone && c.customerPhone.toLowerCase().includes(term)) ||
         c.subject.toLowerCase().includes(term) ||
         (c.assignee && c.assignee.toLowerCase().includes(term))
       );
@@ -106,21 +127,20 @@ export function ComplaintsPage() {
   }, [complaintsList]);
 
   // Raise Complaint Save
-  const handleCreateComplaint = () => {
-    if (!newCustomer.trim() || !newSubject.trim()) {
-      toast.error("Please enter both a customer name and a subject.");
-      return;
-    }
+  const handleCreateComplaint = (complaintData: ComplaintData) => {
     const newId = `CMP-${Math.floor(7700 + Math.random() * 900)}`;
     const newComplaint = {
       id: newId,
-      customer: newCustomer.trim(),
-      subject: newSubject.trim(),
-      priority: newPriority,
-      category: newCategory.trim() || "General",
-      description: newDescription.trim(),
-      assignee: newAssignee,
-      status: newAssignee === "Unassigned" ? "Open" : "In Progress",
+      customer: complaintData.customer,
+      customerPhone: complaintData.customerPhone || "",
+      customerId: complaintData.customerId || null,
+      assigneeId: complaintData.assigneeId || null,
+      subject: complaintData.subject,
+      priority: complaintData.priority,
+      category: complaintData.category || "General",
+      description: complaintData.description,
+      assignee: complaintData.assignee,
+      status: complaintData.assignee === "Unassigned" ? "Open" : "In Progress",
       raised: "Just now",
       sla: "12 hrs left",
       remarks: ""
@@ -129,21 +149,11 @@ export function ComplaintsPage() {
     const updated = [newComplaint, ...complaintsList];
     setComplaintsList(updated);
     localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setIsAddOpen(false);
-
-    // Reset Form fields
-    setNewCustomer("");
-    setNewSubject("");
-    setNewPriority("Medium");
-    setNewCategory("General");
-    setNewDescription("");
-    setNewAssignee("Unassigned");
-
     toast.success(`Complaint ${newId} raised successfully!`);
   };
 
   // Open Details Modal
-  const handleOpenDetails = (c: any) => {
+  const handleOpenDetails = (c: ComplaintItem) => {
     setDetailComplaint(c);
     setEditSubject(c.subject || "");
     setEditCustomer(c.customer || "");
@@ -235,98 +245,18 @@ export function ComplaintsPage() {
       title="Complaints"
       subtitle={`${stats.open} open · SLA compliance 94.2%`}
       actions={
-        <AddDrawer
-          title="Raise Complaint"
-          open={isAddOpen}
-          onOpenChange={setIsAddOpen}
-          onSave={handleCreateComplaint}
-          onCancel={() => setIsAddOpen(false)}
-          trigger={
-            <Button size="sm" onClick={() => setIsAddOpen(true)} className="cursor-pointer font-bold bg-primary text-white hover:bg-primary/95">
-              <Plus className="h-4 w-4" />
-              New Complaint
-            </Button>
-          }
-        >
-          {/* Customer Dropdown Datalist selection or custom typing */}
-          <Field label="Customer" required>
-            <Input
-              list="customers-datalist"
-              placeholder="Select or type customer name"
-              value={newCustomer}
-              onChange={(e) => setNewCustomer(e.target.value)}
-              className="h-10 bg-background"
-            />
-            <datalist id="customers-datalist">
-              {customers.map((c) => (
-                <option key={c.id} value={c.name} />
-              ))}
-            </datalist>
-          </Field>
-
-          <Field label="Subject" required>
-            <Input
-              placeholder="Brief description"
-              value={newSubject}
-              onChange={(e) => setNewSubject(e.target.value)}
-              className="h-10 bg-background"
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Priority">
-              <Select value={newPriority} onValueChange={setNewPriority}>
-                <SelectTrigger className="h-10 bg-background">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Low">Low</SelectItem>
-                  <SelectItem value="Medium">Medium</SelectItem>
-                  <SelectItem value="High">High</SelectItem>
-                  <SelectItem value="Critical">Critical</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Category">
-              <Input
-                placeholder="Product / Service"
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                className="h-10 bg-background"
-              />
-            </Field>
-          </div>
-
-          <Field label="Description" required>
-            <Textarea
-              placeholder="Detailed description…"
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              rows={4}
-              className="bg-background resize-none"
-            />
-          </Field>
-
-          {/* Assign To Dropdown list for existing agents list */}
-          <Field label="Assign To Agent">
-            <Select value={newAssignee} onValueChange={setNewAssignee}>
-              <SelectTrigger className="h-10 bg-background">
-                <SelectValue placeholder="Select Agent" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
-                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                <SelectItem value="Priya Nair">Priya Nair</SelectItem>
-                <SelectItem value="Ahmed Khan">Ahmed Khan</SelectItem>
-                <SelectItem value="Sneha Iyer">Sneha Iyer</SelectItem>
-                <SelectItem value="Vikram Rao">Vikram Rao</SelectItem>
-                <SelectItem value="Anita Desai">Anita Desai</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-        </AddDrawer>
+        <Button size="sm" onClick={() => setIsAddOpen(true)} className="cursor-pointer font-bold bg-primary text-white hover:bg-primary/95">
+          <Plus className="h-4 w-4 mr-1.5" />
+          New Complaint
+        </Button>
       }
     >
+      {/* Raise Complaint Drawer */}
+      <RaiseComplaintDrawer
+        open={isAddOpen}
+        onOpenChange={setIsAddOpen}
+        onSubmitComplaint={handleCreateComplaint}
+      />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Open Complaints" value={String(stats.open)} icon={MessageSquareWarning} tone="warning" />
         <StatCard label="Critical" value={String(stats.critical)} hint="Escalated" icon={AlertOctagon} tone="destructive" />
@@ -395,7 +325,7 @@ export function ComplaintsPage() {
                   </div>
                   <div className="mt-1 font-medium">{c.subject}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {c.customer} · Assigned to {c.assignee} · {c.raised}
+                    {c.customer} {c.customerPhone ? `(${c.customerPhone})` : ""} · Assigned to {c.assignee} · {c.raised}
                   </div>
                 </div>
                 <div className="text-right">
@@ -436,12 +366,18 @@ export function ComplaintsPage() {
                 <SelectValue placeholder="Select Technician / Agent" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                <SelectItem value="Priya Nair">Priya Nair</SelectItem>
-                <SelectItem value="Ahmed Khan">Ahmed Khan</SelectItem>
-                <SelectItem value="Sneha Iyer">Sneha Iyer</SelectItem>
-                <SelectItem value="Vikram Rao">Vikram Rao</SelectItem>
-                <SelectItem value="Anita Desai">Anita Desai</SelectItem>
+                {agents.map((agent) => (
+                  <SelectItem key={agent.id} value={agent.name}>
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span>{agent.name}</span>
+                      {agent.code && (
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {agent.code}
+                        </span>
+                      )}
+                    </div>
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <div className="flex justify-end gap-2 pt-2 border-t">
@@ -510,12 +446,18 @@ export function ComplaintsPage() {
                       <SelectTrigger className="h-9 bg-background"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
-                        <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                        <SelectItem value="Priya Nair">Priya Nair</SelectItem>
-                        <SelectItem value="Ahmed Khan">Ahmed Khan</SelectItem>
-                        <SelectItem value="Sneha Iyer">Sneha Iyer</SelectItem>
-                        <SelectItem value="Vikram Rao">Vikram Rao</SelectItem>
-                        <SelectItem value="Anita Desai">Anita Desai</SelectItem>
+                        {agents.map((agent) => (
+                          <SelectItem key={agent.id} value={agent.name}>
+                            <div className="flex items-center justify-between gap-2 w-full">
+                              <span>{agent.name}</span>
+                              {agent.code && (
+                                <span className="text-[10px] text-muted-foreground font-mono">
+                                  {agent.code}
+                                </span>
+                              )}
+                            </div>
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -575,7 +517,7 @@ export function ComplaintsPage() {
                       <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Customer</span>
                       <span className="font-semibold text-foreground text-sm flex items-center gap-1.5 mt-0.5">
                         <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        {detailComplaint.customer}
+                        {detailComplaint.customer} {detailComplaint.customerPhone ? `(${detailComplaint.customerPhone})` : ""}
                       </span>
                     </div>
                     <div>
