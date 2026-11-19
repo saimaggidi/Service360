@@ -202,7 +202,7 @@ export function RaiseComplaintDrawer({
 
         // 1. Live customer API search
         const apiResults = await customerService.getOptions(
-          { search: trimmed, isActive: true },
+          { search: trimmed },
           { signal: abortCtrl.signal }
         );
 
@@ -278,7 +278,7 @@ export function RaiseComplaintDrawer({
       searchAbortRef.current = abortCtrl;
       try {
         const apiResults = await customerService.getOptions(
-          { search: trimmed, isActive: true },
+          { search: trimmed },
           { signal: abortCtrl.signal }
         );
 

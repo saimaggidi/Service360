@@ -543,7 +543,7 @@ export function NewBillingPage() {
 
         // 1. Live customer API search
         const apiResults = await customerService.getOptions(
-          { search: trimmed, isActive: true },
+          { search: trimmed },
           { signal: abortCtrl.signal }
         );
 

@@ -1,11 +1,46 @@
 import { useRouter } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import {
+  ArrowLeft,
+  Wrench,
+  User,
+  Phone,
+  MapPin,
+  Calendar,
+  Clock,
+  Users,
+  Loader2,
+  ShieldCheck,
+  FileCheck2,
+  AlertCircle,
+  AlertOctagon,
+  Save,
+  CheckCircle2,
+} from "lucide-react";
+import { customerService } from "@/features/customers/services/customer.service";
+import { customerProductService } from "@/features/customers/services/customer-product.service";
+import { customerWarrantyService } from "@/features/customers/services/customer-warranty.service";
+import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import { staffService } from "@/features/staff/services/staff.service";
+import { mastersService } from "@/features/masters/services/masters.service";
+import type { CustomerOptionItem } from "@/types/customer.types";
+import type { CustomerProduct } from "@/types/customer-product.types";
+import type { ProductWarranty } from "@/types/customer-warranty.types";
+import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
+import type { StaffDto } from "@/types/staff.types";
+import type {
+  ServiceRequestType,
+  ServiceRequestPriority,
+} from "@/types/customer-service-request.types";
 import {
   Select,
   SelectContent,
@@ -13,68 +48,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  ArrowLeft,
-  Calendar,
-  Clock,
-  User,
-  Phone,
-  MapPin,
-  Wrench,
-  AlertOctagon,
-  Save,
-  MessageSquare,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import { customers as defaultCustomers } from "@/lib/mock-data";
 
-
-
-const serviceTypes = ["AMC Visit", "Installation", "Complaint / Repair", "Warranty Service", "Relocation"];
-const priorities = ["Critical", "High", "Medium", "Low"];
-const timeSlots = ["Morning (09:00 AM - 12:00 PM)", "Afternoon (12:00 PM - 03:00 PM)", "Evening (03:00 PM - 06:00 PM)"];
-const staticTechnicians = [
-  { id: "TCH-01", name: "Rahul Sharma", city: "Bengaluru" },
-  { id: "TCH-02", name: "Priya Nair", city: "Hyderabad" },
-  { id: "TCH-03", name: "Ahmed Khan", city: "Chennai" },
-  { id: "TCH-04", name: "Sneha Iyer", city: "Pune" },
-  { id: "TCH-05", name: "Vikram Rao", city: "Ahmedabad" },
-  { id: "TCH-06", name: "Anita Desai", city: "Mumbai" },
-];
-
-const defaultProducts = [
-  "HVAC Central Unit",
-  "RO Water Purifier Pro",
-  "Medical Chiller 500L",
-  "Split AC 2 Ton x12",
-  "Solar Panel 5kW System",
-  "Industrial Air Compressor",
-  "Medical Oxygen Generator",
-  "Cold Storage Refrigeration Unit",
-  "Solar Inverter Pro 3kW",
-  "Water Purifier Industrial RO",
-  "Medical Sterilizer Chamber",
-  "VRF Air Conditioning System",
-];
-
-/* ──────────────── Section Card component ──────────────── */
 function SectionCard({
   icon: Icon,
   title,
   accentClass,
+  rightAction,
   children,
 }: {
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   title: string;
   accentClass: string;
+  rightAction?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
       <CardContent className="p-0">
-        <div className={cn("flex items-center gap-2.5 px-5 py-3.5 border-b border-border/60", accentClass)}>
-          <Icon className="h-4 w-4 shrink-0" />
-          <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+        <div className={cn("flex items-center justify-between px-5 py-3.5 border-b border-border/60", accentClass)}>
+          <div className="flex items-center gap-2.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="text-xs font-black uppercase tracking-widest">{title}</span>
+          </div>
+          {rightAction}
         </div>
         <div className="p-5">{children}</div>
       </CardContent>
@@ -82,103 +78,604 @@ function SectionCard({
   );
 }
 
-/* ─────────────────── Field label helper ─────────────────── */
-function FL({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="text-xs font-semibold text-foreground/70">
-        {label}{required && <span className="text-destructive ml-0.5">*</span>}
-      </label>
-      {children}
-    </div>
-  );
+function getInitials(name: string): string {
+  if (!name) return "TC";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 export function NewServicePage() {
   const router = useRouter();
-  const today = new Date().toISOString().split("T")[0];
 
-  // Customers
-  const [customers, setCustomers] = useState<any[]>([]);
+  // ─────────────────────────────────────────────────────────────
+  // 1. Customer Identification & Live Search States
+  // ─────────────────────────────────────────────────────────────
+  const [customerId, setCustomerId] = useState<string>("");
+  const [customerPhone, setCustomerPhone] = useState<string>("");
+  const [customerName, setCustomerName] = useState<string>("");
+  const [customerCity, setCustomerCity] = useState<string>("");
+  const [customerType, setCustomerType] = useState<string>("Customer");
+
+  const [isSearchingCustomer, setIsSearchingCustomer] = useState<boolean>(false);
+  const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [customerSuggestions, setCustomerSuggestions] = useState<CustomerOptionItem[]>([]);
+
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const suggestionsContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // ─────────────────────────────────────────────────────────────
+  // 2. Asynchronous Domain Data States
+  // ─────────────────────────────────────────────────────────────
+  const [products, setProducts] = useState<CustomerProduct[]>([]);
+  const [warranties, setWarranties] = useState<ProductWarranty[]>([]);
+  const [amcContracts, setAmcContracts] = useState<CustomerAmcContractItem[]>([]);
+  const [serviceCategories, setServiceCategories] = useState<string[]>([]);
+  const [techniciansList, setTechniciansList] = useState<StaffDto[]>([]);
+
+  const [isLoadingCustomerAssets, setIsLoadingCustomerAssets] = useState<boolean>(false);
+  const [isLoadingMasterData, setIsLoadingMasterData] = useState<boolean>(true);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // ─────────────────────────────────────────────────────────────
+  // 3. Service Details & Scheduling Form States
+  // ─────────────────────────────────────────────────────────────
+  const [selectedProductId, setSelectedProductId] = useState<string>("");
+  const [customEquipmentName, setCustomEquipmentName] = useState<string>("");
+  const [serviceCategory, setServiceCategory] = useState<string>("Breakdown Repair");
+  const [serviceType, setServiceType] = useState<ServiceRequestType>("Paid Service");
+  const [availableCoverageTypes, setAvailableCoverageTypes] = useState<ServiceRequestType[]>([
+    "Paid Service",
+  ]);
+  const [coverageInfo, setCoverageInfo] = useState<{
+    label: string;
+    tone: "warranty" | "amc" | "out-of-warranty";
+    reason: string;
+  }>({
+    label: "Coverage Pending",
+    tone: "out-of-warranty",
+    reason: "Select or enter a customer to evaluate asset coverage.",
+  });
+
+  const [serviceLocation, setServiceLocation] = useState<string>("");
+  const [scheduledDate, setScheduledDate] = useState<string>(
+    new Date().toISOString().split("T")[0]
+  );
+  const [timeSlot, setTimeSlot] = useState<string>("Afternoon (13:00 - 16:00)");
+  const [priority, setPriority] = useState<ServiceRequestPriority>("Medium");
+  const [complaintRemark, setComplaintRemark] = useState<string>(
+    "Customer reports equipment inspection and service requirement."
+  );
+
+  // ─────────────────────────────────────────────────────────────
+  // 4. Technician Assignment Form States
+  // ─────────────────────────────────────────────────────────────
+  const [selectedTechId, setSelectedTechId] = useState<string>("");
+  const [internalNote, setInternalNote] = useState<string>(
+    "Please carry standard diagnostic toolset and equipment spare kits."
+  );
+
+  // Close suggestions dropdown on outside click
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("customers_list");
-      if (saved) {
-        setCustomers(JSON.parse(saved));
-      } else {
-        const mapped = defaultCustomers.map(c => ({ id: c.id, name: c.name, phone: c.phone || "+91 90000 12345", city: c.city || "Bengaluru" }));
-        setCustomers(mapped);
+    function handleClickOutside(e: MouseEvent) {
+      if (
+        suggestionsContainerRef.current &&
+        !suggestionsContainerRef.current.contains(e.target as Node)
+      ) {
+        setShowSuggestions(false);
       }
     }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Form Fields State
-  const [customerId, setCustomerId] = useState("");
-  const [guestName, setGuestName] = useState("");
-  const [guestPhone, setGuestPhone] = useState("");
-  const [guestCity, setGuestCity] = useState("Bengaluru");
-  const [selectedProduct, setSelectedProduct] = useState("HVAC Central Unit");
-  const [serviceType, setServiceType] = useState("AMC Visit");
-  const [priority, setPriority] = useState("Medium");
-  const [scheduledDate, setScheduledDate] = useState(today);
-  const [scheduledTime, setScheduledTime] = useState(timeSlots[0]);
-  const [techId, setTechId] = useState("—");
-  const [remarks, setRemarks] = useState("");
-
-  const isGuest = customerId === "__guest__";
-
-  const handleSchedule = () => {
-    const customerObj = isGuest
-      ? { name: guestName || "Walk-in Guest", phone: guestPhone, city: guestCity }
-      : (() => {
-          const found = customers.find(c => c.id === customerId);
-          return found ? { name: found.name, phone: found.phone, city: found.city } : { name: "Guest Customer", phone: "", city: "Bengaluru" };
-        })();
-
-    if (!customerId) {
-      toast.error("Please select a customer account or select Guest mode.");
-      return;
-    }
-
-    if (isGuest && (!guestName || !guestPhone)) {
-      toast.error("Please fill guest name and phone number.");
-      return;
-    }
-
-    const newSrId = `SR-${Math.floor(10291 + Math.random() * 1000)}`;
-    const selectedTech = staticTechnicians.find(t => t.id === techId)?.name || "Unassigned";
-    
-    // Formatting scheduled time
-    const cleanTime = scheduledTime.includes("Morning") 
-      ? "Today 09:30" 
-      : scheduledTime.includes("Afternoon") 
-        ? "Today 13:00" 
-        : "Today 16:30";
-    
-    const displayScheduled = `${scheduledDate === today ? "Today" : scheduledDate} (${cleanTime.split(" ")[1]})`;
-
-    const newCall = {
-      id: newSrId,
-      customer: customerObj.name,
-      product: selectedProduct,
-      type: serviceType,
-      priority: priority,
-      status: selectedTech !== "Unassigned" ? "Scheduled" : "Pending",
-      tech: selectedTech,
-      scheduled: displayScheduled,
-      city: customerObj.city,
-      remarks: remarks
+  // Cleanup pending search debounce
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      if (searchAbortRef.current) searchAbortRef.current.abort();
     };
+  }, []);
 
-    if (typeof window !== "undefined") {
-      const savedList = localStorage.getItem("service_calls_list");
-      const list = savedList ? JSON.parse(savedList) : [];
-      list.unshift(newCall);
-      localStorage.setItem("service_calls_list", JSON.stringify(list));
+  // Evaluate Coverage & Preselect Service Type based on Warranty & AMC validity
+  const evaluateCoverage = useCallback(
+    (
+      prodId: string,
+      currentProducts: CustomerProduct[],
+      currentWarranties: ProductWarranty[],
+      currentAmcs: CustomerAmcContractItem[]
+    ) => {
+      const prod = currentProducts.find((p) => p.id === prodId);
+      if (!prod) {
+        setAvailableCoverageTypes(["Paid Service"]);
+        setServiceType("Paid Service");
+        setPriority("Medium");
+        setCoverageInfo({
+          label: "No Registered Asset",
+          tone: "out-of-warranty",
+          reason: "No registered products on record for this customer.",
+        });
+        return;
+      }
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      // 1. Check Active Warranty
+      const matchingWarranty = currentWarranties.find((w) => w.customerProductId === prod.id);
+      const isWarrantyActive =
+        matchingWarranty?.status === "Active" ||
+        Boolean(
+          prod.warrantyEndDate &&
+          prod.warrantyEndDate >= todayStr &&
+          (!prod.warrantyStartDate || prod.warrantyStartDate <= todayStr)
+        );
+
+      // 2. Check Active AMC Contract
+      const matchingAmc = currentAmcs.find(
+        (c) =>
+          c.customerProductId === prod.id &&
+          (c.status === "Active" || (c.startDate <= todayStr && c.endDate >= todayStr))
+      );
+      const isAmcActive = Boolean(matchingAmc);
+
+      // Scenario A: Product has Active Warranty AND AMC
+      if (isWarrantyActive && isAmcActive && matchingAmc) {
+        setAvailableCoverageTypes(["Warranty", "AMC", "Paid Service"]);
+        setServiceType("Warranty");
+        setPriority("High");
+        setCoverageInfo({
+          label: "Covered Under Warranty & AMC",
+          tone: "warranty",
+          reason: `Manufacturer warranty active until ${matchingWarranty?.endDate || prod.warrantyEndDate} · AMC Contract #${matchingAmc.contractNumber} active until ${matchingAmc.endDate}.`,
+        });
+        return;
+      }
+
+      // Scenario B: Product has Active Warranty (No AMC)
+      if (isWarrantyActive) {
+        setAvailableCoverageTypes(["Warranty", "Out-of-Warranty"]);
+        setServiceType("Warranty");
+        setPriority("High");
+        setCoverageInfo({
+          label: "Covered Under Warranty",
+          tone: "warranty",
+          reason: `Manufacturer warranty active until ${matchingWarranty?.endDate || prod.warrantyEndDate || "valid period"}.`,
+        });
+        return;
+      }
+
+      // Scenario C: Product is under AMC (No Warranty)
+      if (isAmcActive && matchingAmc) {
+        setAvailableCoverageTypes(["AMC", "Paid Service"]);
+        setServiceType("AMC");
+        setPriority("Medium");
+        setCoverageInfo({
+          label: `Covered Under AMC (${matchingAmc.planName || "Active Plan"})`,
+          tone: "amc",
+          reason: `AMC Contract #${matchingAmc.contractNumber} valid until ${matchingAmc.endDate}.`,
+        });
+        return;
+      }
+
+      // Scenario D: Product has No AMC and No Warranty
+      setAvailableCoverageTypes(["Paid Service"]);
+      setServiceType("Paid Service");
+      setPriority("Medium");
+      setCoverageInfo({
+        label: "Out of Warranty / No Active AMC",
+        tone: "out-of-warranty",
+        reason:
+          "No active manufacturer warranty or AMC contract found for this product. Standard paid service rates apply.",
+      });
+    },
+    []
+  );
+
+  // Load customer's registered equipment, warranties, and AMC contracts
+  const loadCustomerAssetData = useCallback(
+    async (targetCustomerId: string) => {
+      if (!targetCustomerId) return;
+      setIsLoadingCustomerAssets(true);
+      try {
+        const [loadedProducts, loadedWarranties, loadedAmcs, loadedProfile] =
+          await Promise.allSettled([
+            customerProductService.listByCustomer(targetCustomerId),
+            customerWarrantyService.getWarrantiesByCustomer(targetCustomerId),
+            amcContractService.getContractsByCustomer(targetCustomerId),
+            customerService.resolveCustomer(targetCustomerId),
+          ]);
+
+        const prods = loadedProducts.status === "fulfilled" ? loadedProducts.value : [];
+        setProducts(prods);
+
+        const warns = loadedWarranties.status === "fulfilled" ? loadedWarranties.value : [];
+        setWarranties(warns);
+
+        const amcs = loadedAmcs.status === "fulfilled" ? loadedAmcs.value : [];
+        setAmcContracts(amcs);
+
+        if (loadedProfile.status === "fulfilled" && loadedProfile.value) {
+          const profile = loadedProfile.value;
+          if (profile.address && !serviceLocation) {
+            setServiceLocation(profile.address);
+          }
+          if (profile.city) {
+            setCustomerCity(profile.city);
+          }
+          if (profile.type) {
+            setCustomerType(profile.type);
+          }
+        }
+
+        if (prods.length > 0) {
+          const firstProdId = prods[0].id;
+          setSelectedProductId(firstProdId);
+          evaluateCoverage(firstProdId, prods, warns, amcs);
+        } else {
+          setAvailableCoverageTypes(["Paid Service"]);
+          setServiceType("Paid Service");
+          setPriority("Medium");
+          setCoverageInfo({
+            label: "No Registered Asset",
+            tone: "out-of-warranty",
+            reason: "No registered products on record for this customer. Enter equipment details below.",
+          });
+        }
+      } catch (err: unknown) {
+        console.warn("[CustomerAssetData] Failed to load customer asset records:", err);
+      } finally {
+        setIsLoadingCustomerAssets(false);
+      }
+    },
+    [evaluateCoverage, serviceLocation]
+  );
+
+  // Initial Master Data Load (Service Categories & Staff Members)
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadMasterData() {
+      setIsLoadingMasterData(true);
+      try {
+        const [loadedPricing, loadedStaff] = await Promise.allSettled([
+          mastersService.list("service-types", { limit: 100 }),
+          staffService.getStaffList(),
+        ]);
+
+        if (!isMounted) return;
+
+        // 1. Process Service Categories
+        let categories: string[] = [];
+        if (loadedPricing.status === "fulfilled" && loadedPricing.value?.data) {
+          categories = loadedPricing.value.data
+            .filter((r) => r.isActive !== false)
+            .map((r) => r.name);
+        }
+        if (categories.length === 0) {
+          categories = [
+            "Breakdown Repair",
+            "Preventive Maintenance",
+            "Installation",
+            "Inspection & Diagnostics",
+            "Filter Replacement",
+            "General Servicing",
+          ];
+        }
+        setServiceCategories(categories);
+        if (categories[0]) {
+          setServiceCategory(categories[0]);
+        }
+
+        // 2. Process Staff Fleet
+        let staffMembers: StaffDto[] = [];
+        if (loadedStaff.status === "fulfilled" && loadedStaff.value?.data) {
+          staffMembers = loadedStaff.value.data.filter((s) => s.isActive);
+        }
+        setTechniciansList(staffMembers);
+      } catch (err: unknown) {
+        console.warn("[NewServicePage] Failed to load master data:", err);
+      } finally {
+        if (isMounted) setIsLoadingMasterData(false);
+      }
     }
 
-    toast.success(`Service Request ${newSrId} scheduled successfully!`);
-    router.navigate({ to: "/service-list" });
+    loadMasterData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // ─────────────────────────────────────────────────────────────
+  // 5. Customer Mobile Number Search with 300ms Debounce
+  // ─────────────────────────────────────────────────────────────
+  const handlePhoneChange = (val: string) => {
+    setCustomerPhone(val);
+
+    if (customerId) {
+      setCustomerId("");
+      setProducts([]);
+      setWarranties([]);
+      setAmcContracts([]);
+    }
+
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+    }
+
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setCustomerSuggestions([]);
+      setIsSearchingCustomer(false);
+      setShowSuggestions(false);
+      return;
+    }
+
+    setIsSearchingCustomer(true);
+    setShowSuggestions(true);
+
+    searchTimeoutRef.current = setTimeout(async () => {
+      const abortCtrl = new AbortController();
+      searchAbortRef.current = abortCtrl;
+      try {
+        const apiResults = await customerService.getOptions(
+          { search: trimmed },
+          { signal: abortCtrl.signal }
+        );
+
+        if (abortCtrl.signal.aborted) return;
+
+        setCustomerSuggestions(apiResults || []);
+        setIsSearchingCustomer(false);
+        setShowSuggestions((apiResults || []).length > 0);
+      } catch (err: unknown) {
+        if (!abortCtrl.signal.aborted) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn("[CustomerSearch] Phone search error:", msg);
+          setIsSearchingCustomer(false);
+        }
+      }
+    }, 300);
+  };
+
+  // ─────────────────────────────────────────────────────────────
+  // 6. Customer Name Search with 300ms Debounce
+  // ─────────────────────────────────────────────────────────────
+  const handleNameChange = (val: string) => {
+    setCustomerName(val);
+
+    if (customerId) {
+      setCustomerId("");
+      setProducts([]);
+      setWarranties([]);
+      setAmcContracts([]);
+    }
+
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+    }
+
+    const trimmed = val.trim();
+    if (trimmed.length < 2) {
+      setCustomerSuggestions([]);
+      setIsSearchingCustomer(false);
+      setShowSuggestions(false);
+      return;
+    }
+
+    setIsSearchingCustomer(true);
+    setShowSuggestions(true);
+
+    searchTimeoutRef.current = setTimeout(async () => {
+      const abortCtrl = new AbortController();
+      searchAbortRef.current = abortCtrl;
+      try {
+        const apiResults = await customerService.getOptions(
+          { search: trimmed },
+          { signal: abortCtrl.signal }
+        );
+
+        if (abortCtrl.signal.aborted) return;
+
+        setCustomerSuggestions(apiResults || []);
+        setIsSearchingCustomer(false);
+        setShowSuggestions((apiResults || []).length > 0);
+      } catch (err: unknown) {
+        if (!abortCtrl.signal.aborted) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn("[CustomerSearch] Name search error:", msg);
+          setIsSearchingCustomer(false);
+        }
+      }
+    }, 300);
+  };
+
+  // Select an existing customer: auto-populates name and mobile, fetches assets
+  const selectExistingCustomer = (c: CustomerOptionItem) => {
+    setCustomerId(c.id);
+    setCustomerName(c.name || "");
+    if (c.phone) {
+      setCustomerPhone(c.phone);
+    }
+    if (c.city) {
+      setCustomerCity(c.city);
+    }
+    setShowSuggestions(false);
+    setCustomerSuggestions([]);
+    loadCustomerAssetData(c.id);
+  };
+
+  // Handle product selection change
+  const handleProductChange = (productId: string) => {
+    setSelectedProductId(productId);
+    evaluateCoverage(productId, products, warranties, amcContracts);
+  };
+
+  // Active technicians list
+  const activeTechnicians = useMemo(() => {
+    const fieldAgents = techniciansList.filter((s) => s.staffType === "Field Agent");
+    return fieldAgents.length > 0 ? fieldAgents : techniciansList;
+  }, [techniciansList]);
+
+  // Selected technician profile details - only when technician is explicitly selected
+  const selectedTech = useMemo(() => {
+    if (!selectedTechId) return null;
+    return activeTechnicians.find((t) => t.id === selectedTechId) || null;
+  }, [activeTechnicians, selectedTechId]);
+
+  // ─────────────────────────────────────────────────────────────
+  // 7. Form Submission & Scheduling
+  // ─────────────────────────────────────────────────────────────
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!customerPhone.trim() && !customerName.trim()) {
+      toast.error("Please enter a customer mobile number or name.");
+      return;
+    }
+    if (!customerPhone.trim()) {
+      toast.error("Please enter customer mobile number.");
+      return;
+    }
+    if (!customerName.trim()) {
+      toast.error("Please enter customer name.");
+      return;
+    }
+    if (!serviceLocation.trim()) {
+      toast.error("Service location / address is required");
+      return;
+    }
+    if (!scheduledDate) {
+      toast.error("Scheduled date is required");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      let targetCustomerId = customerId;
+
+      // 1. Resolve / Create Customer if not an existing ID
+      if (!targetCustomerId) {
+        try {
+          const createdCust = await customerService.createCustomer({
+            name: customerName.trim(),
+            phone: customerPhone.trim(),
+            address: serviceLocation.trim(),
+            city: customerCity || "Bengaluru",
+            customerSegment: "B2C",
+          });
+          if (createdCust?.id) {
+            targetCustomerId = createdCust.id;
+            setCustomerId(createdCust.id);
+          }
+        } catch (custErr: unknown) {
+          console.warn("[NewServicePage] Could not create new customer:", custErr);
+        }
+      }
+
+      if (!targetCustomerId) {
+        toast.error("Could not resolve customer record. Please check phone number.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      // 2. Resolve / Register Product
+      let targetProductId = selectedProductId;
+      const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
+
+      if (currentProduct) {
+        targetProductId = currentProduct.id;
+      } else {
+        try {
+          const newProduct = await customerProductService.create({
+            customerId: targetCustomerId,
+            productName: customEquipmentName.trim() || "General Equipment",
+            productType: "existing",
+          });
+          if (newProduct?.id) {
+            targetProductId = newProduct.id;
+          }
+        } catch (prodErr: unknown) {
+          console.warn("[NewServicePage] Could not register product asset:", prodErr);
+        }
+      }
+
+      if (!targetProductId) {
+        toast.error("Please select or specify the equipment for this service request.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      // 3. Create Service Request via API
+      const res = await customerServiceRequestService.createServiceRequest({
+        customerId: targetCustomerId,
+        customerProductId: targetProductId,
+        serviceCategory,
+        serviceType,
+        serviceLocation: serviceLocation.trim(),
+        scheduledDate,
+        timeSlot,
+        priority,
+        technicianId: selectedTech?.id || null,
+        technicianName: selectedTech?.name || null,
+        complaintRemarks: complaintRemark,
+        internalNotes: internalNote,
+      });
+
+      // 4. Synchronize with legacy service calls list cache for backward compatibility
+      try {
+        const savedCalls = localStorage.getItem("service_calls_list");
+        const list = savedCalls ? JSON.parse(savedCalls) : [];
+        const newCallItem = {
+          id: res.requestNumber,
+          customer: customerName.trim(),
+          product: currentProduct?.productName || customEquipmentName || "General Equipment",
+          type: `${serviceCategory} (${serviceType})`,
+          priority: priority,
+          status: selectedTech ? "Assigned" : "Scheduled",
+          tech: selectedTech?.name || "Unassigned",
+          scheduled: `${scheduledDate} ${timeSlot}`,
+          city: customerCity || "Bengaluru",
+          remarks: complaintRemark,
+        };
+        list.unshift(newCallItem);
+        localStorage.setItem("service_calls_list", JSON.stringify(list));
+      } catch {
+        // ignore local storage cache error
+      }
+
+      // 5. Synchronize with customer timeline
+      try {
+        const savedTimeline = localStorage.getItem(`timeline_${targetCustomerId}`);
+        const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
+        const newTimelineItem = {
+          iconName: "Wrench",
+          tone: "info",
+          title: `Service Request Created (${res.requestNumber})`,
+          desc: `${serviceCategory} (${serviceType}) scheduled on ${scheduledDate}. Assigned to ${selectedTech?.name || "Field Agent"}. Notes: ${complaintRemark}`,
+          time: "Just now",
+        };
+        timelineList.unshift(newTimelineItem);
+        localStorage.setItem(`timeline_${targetCustomerId}`, JSON.stringify(timelineList));
+      } catch {
+        // ignore timeline localstorage cache error
+      }
+
+      toast.success(`Service request ${res.requestNumber} scheduled successfully!`);
+      router.navigate({ to: "/service-list" });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to schedule service request: ${msg}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -198,181 +695,535 @@ export function NewServicePage() {
       }
       subtitle="Schedule field technicians, select customer & equipment, assign priority SLA, configure time-slot bookings."
     >
-      <div className="max-w-3xl mx-auto space-y-5 pb-28">
-
-        {/* SECTION 1: Customer Details */}
-        <SectionCard icon={User} title="1. Customer Information" accentClass="bg-primary/5 text-primary">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
-            <div className="sm:col-span-2">
-              <FL label="Select Customer" required>
-                <Select value={customerId} onValueChange={setCustomerId}>
-                  <SelectTrigger><SelectValue placeholder="Select existing customer…" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__guest__">
-                      <span className="flex items-center gap-2 font-semibold text-primary">
-                        <User className="h-3.5 w-3.5" /> Guest Walk-in / Prospect
-                      </span>
-                    </SelectItem>
-                    {customers.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} {c.phone ? `(${c.phone})` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FL>
-            </div>
-
-            {isGuest && (
-              <>
-                <FL label="Guest Customer Name" required>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Enter full name…"
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      className="pl-9"
-                    />
+      <div className="max-w-5xl mx-auto space-y-6 pb-16">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* ─────────────────────────────────────────────────────────────
+              SECTION 1: Customer Information & Search
+          ───────────────────────────────────────────────────────────── */}
+          <SectionCard
+            icon={User}
+            title="1. Customer Information"
+            accentClass="bg-primary/5 text-primary"
+            rightAction={
+              Boolean(customerId) ? (
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300 text-[11px] font-bold px-2 py-0.5 flex items-center gap-1 shadow-2xs"
+                >
+                  <CheckCircle2 className="h-3 w-3" />
+                  Existing Customer Profile
+                </Badge>
+              ) : customerPhone.trim().length >= 7 && !isSearchingCustomer && customerSuggestions.length === 0 ? (
+                <Badge
+                  variant="outline"
+                  className="bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-300 text-[11px] font-bold px-2 py-0.5 shadow-2xs"
+                >
+                  New Customer
+                </Badge>
+              ) : null
+            }
+          >
+            <div className="space-y-4">
+              {/* Customer Mobile & Name Search Grid matching Create Sales Invoice */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                {/* 1. Customer Mobile Number */}
+                <div ref={suggestionsContainerRef} className="relative space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                      <Phone className="h-3.5 w-3.5 text-primary" />
+                      <span>Customer Mobile Number</span>{" "}
+                      <span className="text-destructive font-bold">*</span>
+                    </label>
                   </div>
-                </FL>
-                <FL label="Phone Number" required>
                   <div className="relative">
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
-                      placeholder="+91 XXXXX XXXXX"
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      className="pl-9"
+                      type="tel"
+                      placeholder="Enter mobile number..."
+                      value={customerPhone}
+                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onFocus={() => {
+                        if (customerSuggestions.length > 0) {
+                          setShowSuggestions(true);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setShowSuggestions(false);
+                        } else if (e.key === "Enter" && customerSuggestions.length > 0) {
+                          e.preventDefault();
+                          selectExistingCustomer(customerSuggestions[0]);
+                        }
+                      }}
+                      className="pl-9 pr-8 h-10 text-sm font-medium bg-background"
+                      required
+                    />
+                    {isSearchingCustomer && (
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Autocomplete Suggestions Dropdown */}
+                  {showSuggestions && customerSuggestions.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+                      <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">
+                        Matching Customers ({customerSuggestions.length})
+                      </div>
+                      {customerSuggestions.map((c) => (
+                        <div
+                          key={c.id}
+                          onClick={() => selectExistingCustomer(c)}
+                          className="flex items-center justify-between px-3.5 py-2.5 hover:bg-muted/70 cursor-pointer border-b border-border/40 last:border-0 transition-colors"
+                        >
+                          <div>
+                            <p className="text-xs font-semibold text-foreground">{c.name}</p>
+                            <p className="text-[11px] text-muted-foreground flex items-center gap-2 mt-0.5">
+                              <span>{c.phone || "No phone"}</span>
+                              {c.city && <span>• {c.city}</span>}
+                            </p>
+                          </div>
+                          <Badge variant="outline" className="text-[10px] font-semibold">
+                            Select
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Customer Name */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                      <User className="h-3.5 w-3.5 text-primary" />
+                      <span>Customer Name</span>{" "}
+                      <span className="text-destructive font-bold">*</span>
+                    </label>
+                  </div>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      type="text"
+                      placeholder="Enter customer name..."
+                      value={customerName}
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      onFocus={() => {
+                        if (customerSuggestions.length > 0) {
+                          setShowSuggestions(true);
+                        }
+                      }}
+                      className="pl-9 pr-8 h-10 text-sm font-medium bg-background"
+                      required
                     />
                   </div>
-                </FL>
-                <div className="sm:col-span-2">
-                  <FL label="Service Location City" required>
+                </div>
+              </div>
+
+              {/* Selected Customer Summary Card */}
+              {Boolean(customerId) && (
+                <div className="bg-muted/30 border border-border/70 rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 border border-primary/20">
+                      {getInitials(customerName)}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-foreground">{customerName}</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground uppercase">
+                          {customerType}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {customerPhone} {customerCity ? `• ${customerCity}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                      Registered Equipment
+                    </span>
+                    <span className="text-xs font-semibold text-primary">
+                      {isLoadingCustomerAssets
+                        ? "Loading equipment..."
+                        : `${products.length} Products on File`}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* ─────────────────────────────────────────────────────────────
+              SECTION 2 & 3: Two-Column Form Layout
+          ───────────────────────────────────────────────────────────── */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left Column: Service Information (lg:col-span-2) */}
+            <div className="lg:col-span-2 space-y-5">
+              <SectionCard
+                icon={Wrench}
+                title="2. Service Details & Scheduling"
+                accentClass="bg-primary/5 text-primary"
+                rightAction={
+                  coverageInfo.tone === "warranty" ? (
+                    <Badge
+                      variant="outline"
+                      className="text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-[11px] font-bold flex items-center gap-1"
+                    >
+                      <ShieldCheck className="h-3 w-3" />
+                      {coverageInfo.label}
+                    </Badge>
+                  ) : coverageInfo.tone === "amc" ? (
+                    <Badge
+                      variant="outline"
+                      className="text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-blue-300 text-[11px] font-bold flex items-center gap-1"
+                    >
+                      <FileCheck2 className="h-3 w-3" />
+                      {coverageInfo.label}
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="text-muted-foreground bg-muted/60 border-border text-[11px] font-semibold flex items-center gap-1"
+                    >
+                      <AlertCircle className="h-3 w-3" />
+                      {coverageInfo.label}
+                    </Badge>
+                  )
+                }
+              >
+                <div className="space-y-4">
+                  {/* Row 1: Product & Service Category */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Select Product */}
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
+                        <span>
+                          Select Registered Product{" "}
+                          <span className="text-destructive font-bold">*</span>
+                        </span>
+                      </label>
+                      {products.length > 0 ? (
+                        <Select
+                          value={selectedProductId}
+                          onValueChange={handleProductChange}
+                          disabled={isLoadingCustomerAssets}
+                        >
+                          <SelectTrigger className="h-10 text-sm bg-background">
+                            <SelectValue
+                              placeholder={
+                                isLoadingCustomerAssets
+                                  ? "Loading products..."
+                                  : "Select Product"
+                              }
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {products.map((p) => (
+                              <SelectItem key={p.id} value={p.id}>
+                                {p.productName}{" "}
+                                {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          placeholder="e.g. HVAC Split AC 2 Ton / RO System"
+                          value={customEquipmentName}
+                          onChange={(e) => setCustomEquipmentName(e.target.value)}
+                          className="h-10 text-sm bg-background"
+                        />
+                      )}
+                      {coverageInfo.reason && (
+                        <p className="text-[11px] text-muted-foreground mt-1 italic">
+                          ℹ️ {coverageInfo.reason}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Service Category */}
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        Service Category <span className="text-destructive font-bold">*</span>
+                      </label>
+                      <Select
+                        value={serviceCategory}
+                        onValueChange={setServiceCategory}
+                        disabled={isLoadingMasterData}
+                      >
+                        <SelectTrigger className="h-10 text-sm bg-background">
+                          <SelectValue placeholder="Select Category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {serviceCategories.map((cat) => (
+                            <SelectItem key={cat} value={cat}>
+                              {cat}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Service Coverage Type pills selector */}
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
+                      <span>
+                        Service Coverage Type <span className="text-destructive font-bold">*</span>
+                      </span>
+                      <span className="text-[10px] text-muted-foreground font-normal">
+                        {availableCoverageTypes.length === 1
+                          ? "Applicable for this product"
+                          : "Preselected based on asset coverage"}
+                      </span>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {availableCoverageTypes.map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => setServiceType(type)}
+                          className={cn(
+                            "px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer",
+                            serviceType === type
+                              ? "bg-primary/10 border-primary text-primary font-bold shadow-2xs"
+                              : "bg-background border-border text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {type}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Row 3: Service Location */}
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Service Location / Address <span className="text-destructive font-bold">*</span>
+                    </label>
                     <div className="relative">
-                      <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                        <MapPin className="h-4 w-4" />
+                      </span>
                       <Input
-                        placeholder="e.g. Hyderabad, Bengaluru, Pune…"
-                        value={guestCity}
-                        onChange={(e) => setGuestCity(e.target.value)}
-                        className="pl-9"
+                        value={serviceLocation}
+                        onChange={(e) => setServiceLocation(e.target.value)}
+                        placeholder="Enter full customer service address..."
+                        className="h-10 pl-9 text-sm bg-background"
+                        required
                       />
                     </div>
-                  </FL>
+                  </div>
+
+                  {/* Row 4: Scheduled Date, Time Slot & Priority */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                        <span>Scheduled Date</span>{" "}
+                        <span className="text-destructive font-bold">*</span>
+                      </label>
+                      <Input
+                        type="date"
+                        value={scheduledDate}
+                        onChange={(e) => setScheduledDate(e.target.value)}
+                        className="h-10 text-sm bg-background"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        <Clock className="h-3.5 w-3.5 text-primary" />
+                        <span>Time Slot</span>{" "}
+                        <span className="text-destructive font-bold">*</span>
+                      </label>
+                      <Select value={timeSlot} onValueChange={setTimeSlot}>
+                        <SelectTrigger className="h-10 text-sm bg-background">
+                          <SelectValue placeholder="Select Time Slot" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Morning (09:00 - 12:00)">
+                            Morning (09:00 - 12:00)
+                          </SelectItem>
+                          <SelectItem value="Afternoon (13:00 - 16:00)">
+                            Afternoon (13:00 - 16:00)
+                          </SelectItem>
+                          <SelectItem value="Evening (16:00 - 19:00)">
+                            Evening (16:00 - 19:00)
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        <AlertOctagon className="h-3.5 w-3.5 text-primary" />
+                        <span>Priority</span>{" "}
+                        <span className="text-destructive font-bold">*</span>
+                      </label>
+                      <Select
+                        value={priority}
+                        onValueChange={(val: ServiceRequestPriority) => setPriority(val)}
+                      >
+                        <SelectTrigger className="h-10 text-sm bg-background">
+                          <SelectValue placeholder="Select Priority" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Low">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-slate-400" />
+                              Low
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="Medium">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-blue-500" />
+                              Medium
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="High">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-amber-500" />
+                              High
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="Critical">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-rose-500" />
+                              Critical
+                            </span>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {/* Row 5: Complaint / Remark */}
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Complaint Symptoms & Instructions
+                    </label>
+                    <Textarea
+                      value={complaintRemark}
+                      onChange={(e) => setComplaintRemark(e.target.value)}
+                      placeholder="Describe the complaint symptoms or customer issue..."
+                      rows={3}
+                      className="text-sm bg-background resize-none"
+                    />
+                  </div>
                 </div>
-              </>
-            )}
-
-          </div>
-        </SectionCard>
-
-        {/* SECTION 2: Product & Service Parameters */}
-        <SectionCard icon={Wrench} title="2. Product & Service Parameters" accentClass="bg-emerald-500/5 text-emerald-700">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
-            <div className="sm:col-span-2">
-              <FL label="Select Product / Equipment" required>
-                <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                  <SelectTrigger><SelectValue placeholder="Select product system…" /></SelectTrigger>
-                  <SelectContent>
-                    {defaultProducts.map((p) => (
-                      <SelectItem key={p} value={p}>{p}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FL>
+              </SectionCard>
             </div>
 
-            <FL label="Service Category Type" required>
-              <Select value={serviceType} onValueChange={setServiceType}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {serviceTypes.map((t) => (
-                    <SelectItem key={t} value={t}>{t}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FL>
+            {/* Right Column: Technician Assignment (lg:col-span-1) */}
+            <div className="space-y-5">
+              <SectionCard
+                icon={Users}
+                title="3. Technician Assignment"
+                accentClass="bg-blue-500/5 text-blue-600 dark:text-blue-400"
+              >
+                <div className="space-y-4">
+                  {/* Select Technician */}
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Assign Field Technician <span className="text-destructive font-bold">*</span>
+                    </label>
+                    <Select
+                      value={selectedTechId}
+                      onValueChange={setSelectedTechId}
+                      disabled={isLoadingMasterData}
+                    >
+                      <SelectTrigger className="h-10 text-sm bg-background">
+                        <SelectValue
+                          placeholder={
+                            isLoadingMasterData ? "Loading fleet..." : "Select Technician"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {activeTechnicians.map((tech) => (
+                          <SelectItem key={tech.id} value={tech.id}>
+                            {tech.name} ({tech.role?.name || tech.staffType})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-            <FL label="SLA Priority" required>
-              <Select value={priority} onValueChange={setPriority}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {priorities.map((p) => (
-                    <SelectItem key={p} value={p}>{p}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FL>
+                  {/* Selected Tech Profile Card */}
+                  {selectedTech && (
+                    <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 flex items-center gap-3">
+                      <div className="h-11 w-11 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-base border border-primary/20 shrink-0">
+                        {getInitials(selectedTech.name)}
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-bold text-foreground text-sm truncate">
+                          {selectedTech.name}
+                        </div>
+                        <div className="text-xs text-muted-foreground font-semibold">
+                          Emp ID: {selectedTech.code || `#TECH-${selectedTech.id.substring(0, 4)}`}
+                        </div>
+                        <div className="text-[10px] uppercase font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded w-fit">
+                          {selectedTech.role?.name || selectedTech.staffType || "Field Engineer"}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-            <FL label="Scheduled Date" required>
-              <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input type="date" value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} className="pl-9" />
-              </div>
-            </FL>
-
-            <FL label="Scheduled Time Slot" required>
-              <Select value={scheduledTime} onValueChange={setScheduledTime}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {timeSlots.map((ts) => (
-                    <SelectItem key={ts} value={ts}>{ts}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FL>
-
+                  {/* Internal Fleet Instructions */}
+                  <div>
+                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                      Technician Instructions / Fleet Notes
+                    </label>
+                    <Textarea
+                      value={internalNote}
+                      onChange={(e) => setInternalNote(e.target.value)}
+                      placeholder="Special instructions for field agent, required tools..."
+                      rows={3}
+                      className="text-sm bg-background resize-none"
+                    />
+                  </div>
+                </div>
+              </SectionCard>
+            </div>
           </div>
-        </SectionCard>
 
-        {/* SECTION 3: Field dispatch */}
-        <SectionCard icon={AlertOctagon} title="3. Dispatch & Allocation" accentClass="bg-blue-500/5 text-blue-700">
-          <FL label="Assign Technician">
-            <Select value={techId} onValueChange={setTechId}>
-              <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="—">Unassigned (Hold in Queue)</SelectItem>
-                {staticTechnicians.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>{t.name} ({t.city})</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FL>
-        </SectionCard>
-
-        {/* SECTION 4: Remarks */}
-        <SectionCard icon={MessageSquare} title="4. Issue Description & Remarks" accentClass="bg-amber-500/5 text-amber-700">
-          <Textarea
-            placeholder="Describe product issue, component failure symptoms, or special technician instructions..."
-            value={remarks}
-            onChange={(e) => setRemarks(e.target.value)}
-            rows={3}
-            className="resize-none"
-          />
-        </SectionCard>
-
-        {/* Submit Actions */}
-        <div className="flex items-center gap-3 justify-end">
-          <Button
-            variant="outline"
-            onClick={() => router.navigate({ to: "/service-list" })}
-            className="border-border/70 hover:bg-muted font-bold px-6 cursor-pointer"
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSchedule}
-            className="bg-primary hover:bg-primary/95 text-white font-bold px-8 cursor-pointer shadow-md gap-1.5"
-          >
-            <Save className="h-4 w-4" />
-            Schedule & Dispatch
-          </Button>
-        </div>
-
+          {/* ─────────────────────────────────────────────────────────────
+              SECTION 4: Submission Actions
+          ───────────────────────────────────────────────────────────── */}
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.navigate({ to: "/service-list" })}
+              disabled={isSubmitting}
+              className="h-10 px-6 font-semibold cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="h-10 px-8 font-bold bg-primary hover:bg-primary/95 text-primary-foreground shadow-md cursor-pointer gap-2"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Scheduling Service...</span>
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>Schedule & Dispatch</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </form>
       </div>
     </AppShell>
   );
 }
-

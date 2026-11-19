@@ -67,13 +67,17 @@ class CustomerService {
    * Fetches unpaginated, lightweight customer options for dropdowns & selection
    */
   public async getOptions(
-    params?: { search?: string; isActive?: boolean },
+    params?: { search?: string; isActive?: boolean; limit?: number; orderBy?: "name" | "createdDate" },
     options?: { signal?: AbortSignal }
   ): Promise<CustomerOptionItem[]> {
     try {
+      const queryParams: Record<string, string | number> = {};
+      if (params?.search) queryParams.search = params.search;
+      if (params?.limit) queryParams.limit = params.limit;
+      if (params?.orderBy) queryParams.orderBy = params.orderBy;
       const res = await apiClient.get<CustomerOptionItem[] | { data: CustomerOptionItem[] }>(
         "/api/customers/options",
-        params,
+        queryParams,
         options
       );
       return Array.isArray(res) ? res : Array.isArray((res as { data?: CustomerOptionItem[] })?.data) ? (res as { data: CustomerOptionItem[] }).data : [];

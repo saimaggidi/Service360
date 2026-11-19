@@ -297,13 +297,6 @@ export function NewCustomerServicePage() {
         }
         setTechniciansList(staffMembers);
 
-        // Preselect first field agent or first staff
-        const fieldAgents = staffMembers.filter((s) => s.staffType === "Field Agent");
-        const defaultTech = fieldAgents[0] || staffMembers[0];
-        if (defaultTech) {
-          setSelectedTechId(defaultTech.id);
-        }
-
         // Initialize Selected Product & Evaluate Coverage
         if (prods.length > 0) {
           const firstProdId = prods[0].id;
@@ -344,9 +337,10 @@ export function NewCustomerServicePage() {
     return fieldAgents.length > 0 ? fieldAgents : techniciansList;
   }, [techniciansList]);
 
-  // Selected technician profile details
+  // Selected technician profile details - only when technician is explicitly selected
   const selectedTech = useMemo(() => {
-    return activeTechnicians.find((t) => t.id === selectedTechId) || activeTechnicians[0] || null;
+    if (!selectedTechId) return null;
+    return activeTechnicians.find((t) => t.id === selectedTechId) || null;
   }, [activeTechnicians, selectedTechId]);
 
   // Form Submission
