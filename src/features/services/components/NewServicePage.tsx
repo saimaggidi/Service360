@@ -393,12 +393,20 @@ export function NewServicePage() {
   const handlePhoneChange = (val: string) => {
     setCustomerPhone(val);
 
-    if (customerId) {
-      setCustomerId("");
-      setProducts([]);
-      setWarranties([]);
-      setAmcContracts([]);
-    }
+    // Completely clear customer and asset state on mobile input edit to avoid stale linkage
+    setCustomerId("");
+    setSelectedProductId("");
+    setCustomEquipmentName("");
+    setProducts([]);
+    setWarranties([]);
+    setAmcContracts([]);
+    setAvailableCoverageTypes(["Paid Service"]);
+    setServiceType("Paid Service");
+    setCoverageInfo({
+      label: "Coverage Pending",
+      tone: "out-of-warranty",
+      reason: "Select or enter a customer to evaluate asset coverage.",
+    });
 
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
@@ -448,12 +456,20 @@ export function NewServicePage() {
   const handleNameChange = (val: string) => {
     setCustomerName(val);
 
-    if (customerId) {
-      setCustomerId("");
-      setProducts([]);
-      setWarranties([]);
-      setAmcContracts([]);
-    }
+    // Completely clear customer and asset state on customer name edit to avoid stale linkage
+    setCustomerId("");
+    setSelectedProductId("");
+    setCustomEquipmentName("");
+    setProducts([]);
+    setWarranties([]);
+    setAmcContracts([]);
+    setAvailableCoverageTypes(["Paid Service"]);
+    setServiceType("Paid Service");
+    setCoverageInfo({
+      label: "Coverage Pending",
+      tone: "out-of-warranty",
+      reason: "Select or enter a customer to evaluate asset coverage.",
+    });
 
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
@@ -500,6 +516,8 @@ export function NewServicePage() {
   // Select an existing customer: auto-populates name and mobile, fetches assets
   const selectExistingCustomer = (c: CustomerOptionItem) => {
     setCustomerId(c.id);
+    setSelectedProductId("");
+    setCustomEquipmentName("");
     setCustomerName(c.name || "");
     if (c.phone) {
       setCustomerPhone(c.phone);
@@ -526,7 +544,7 @@ export function NewServicePage() {
 
   // Selected technician profile details - only when technician is explicitly selected
   const selectedTech = useMemo(() => {
-    if (!selectedTechId) return null;
+    if (!selectedTechId || selectedTechId === "unassigned") return null;
     return activeTechnicians.find((t) => t.id === selectedTechId) || null;
   }, [activeTechnicians, selectedTechId]);
 
@@ -1129,11 +1147,11 @@ export function NewServicePage() {
                   {/* Select Technician */}
                   <div>
                     <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                      Assign Field Technician <span className="text-destructive font-bold">*</span>
+                      Assign Field Technician <span className="text-muted-foreground text-[11px] font-normal">(Optional)</span>
                     </label>
                     <Select
-                      value={selectedTechId}
-                      onValueChange={setSelectedTechId}
+                      value={selectedTechId || "unassigned"}
+                      onValueChange={(val) => setSelectedTechId(val === "unassigned" ? "" : val)}
                       disabled={isLoadingMasterData}
                     >
                       <SelectTrigger className="h-10 text-sm bg-background">
@@ -1144,6 +1162,7 @@ export function NewServicePage() {
                         />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="unassigned">-- Unassigned / Assign Later --</SelectItem>
                         {activeTechnicians.map((tech) => (
                           <SelectItem key={tech.id} value={tech.id}>
                             {tech.name} ({tech.role?.name || tech.staffType})

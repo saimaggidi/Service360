@@ -8,6 +8,9 @@ import type {
   UpdateServiceRequestStatusPayload,
 } from "@/types/customer-service-request.types";
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function unwrapResponse<T>(res: T | { data: T }): T {
   if (
     res &&
@@ -40,7 +43,7 @@ class CustomerServiceRequestServiceClass {
    * GET /api/customer-service-requests/customer/:customerId
    */
   async listByCustomer(customerId: string): Promise<CustomerServiceRequest[]> {
-    if (!customerId || customerId === "unknown") return [];
+    if (!customerId || customerId === "unknown" || !UUID_REGEX.test(customerId)) return [];
     try {
       const res = await apiClient.get<
         CustomerServiceRequest[] | { data: CustomerServiceRequest[] }
@@ -69,7 +72,7 @@ class CustomerServiceRequestServiceClass {
     const query = new URLSearchParams();
     if (params?.status && params.status !== "All") query.set("status", params.status);
     if (params?.serviceType && params.serviceType !== "All") query.set("serviceType", params.serviceType);
-    if (params?.customerId) query.set("customerId", params.customerId);
+    if (params?.customerId && UUID_REGEX.test(params.customerId)) query.set("customerId", params.customerId);
     if (params?.search?.trim()) query.set("search", params.search.trim());
     if (params?.page) query.set("page", String(params.page));
     if (params?.limit) query.set("limit", String(params.limit));
@@ -86,7 +89,8 @@ class CustomerServiceRequestServiceClass {
    * Retrieves single service request details.
    * GET /api/customer-service-requests/:id
    */
-  async getById(id: string): Promise<CustomerServiceRequest> {
+  async getById(id: string): Promise<CustomerServiceRequest | null> {
+    if (!id || !UUID_REGEX.test(id)) return null;
     const res = await apiClient.get<
       CustomerServiceRequest | { data: CustomerServiceRequest }
     >(`/api/customer-service-requests/${id}`);
@@ -100,7 +104,8 @@ class CustomerServiceRequestServiceClass {
   async update(
     id: string,
     payload: UpdateCustomerServiceRequestPayload
-  ): Promise<CustomerServiceRequest> {
+  ): Promise<CustomerServiceRequest | null> {
+    if (!id || !UUID_REGEX.test(id)) return null;
     const res = await apiClient.put<
       CustomerServiceRequest | { data: CustomerServiceRequest }
     >(`/api/customer-service-requests/${id}`, payload);
@@ -114,7 +119,8 @@ class CustomerServiceRequestServiceClass {
   async assignTechnician(
     id: string,
     payload: AssignServiceRequestTechnicianPayload
-  ): Promise<CustomerServiceRequest> {
+  ): Promise<CustomerServiceRequest | null> {
+    if (!id || !UUID_REGEX.test(id)) return null;
     const res = await apiClient.put<
       CustomerServiceRequest | { data: CustomerServiceRequest }
     >(`/api/customer-service-requests/${id}/assign`, payload);
@@ -128,7 +134,8 @@ class CustomerServiceRequestServiceClass {
   async updateStatus(
     id: string,
     payload: UpdateServiceRequestStatusPayload
-  ): Promise<CustomerServiceRequest> {
+  ): Promise<CustomerServiceRequest | null> {
+    if (!id || !UUID_REGEX.test(id)) return null;
     const res = await apiClient.put<
       CustomerServiceRequest | { data: CustomerServiceRequest }
     >(`/api/customer-service-requests/${id}/status`, payload);
@@ -140,6 +147,7 @@ class CustomerServiceRequestServiceClass {
    * DELETE /api/customer-service-requests/:id
    */
   async delete(id: string): Promise<{ success: boolean }> {
+    if (!id || !UUID_REGEX.test(id)) return { success: false };
     return apiClient.delete<{ success: boolean }>(`/api/customer-service-requests/${id}`);
   }
 }

@@ -71,8 +71,9 @@ class CustomerService {
     options?: { signal?: AbortSignal }
   ): Promise<CustomerOptionItem[]> {
     try {
-      const queryParams: Record<string, string | number> = {};
+      const queryParams: Record<string, string | number | boolean> = {};
       if (params?.search) queryParams.search = params.search;
+      if (params?.isActive !== undefined) queryParams.isActive = params.isActive;
       if (params?.limit) queryParams.limit = params.limit;
       if (params?.orderBy) queryParams.orderBy = params.orderBy;
       const res = await apiClient.get<CustomerOptionItem[] | { data: CustomerOptionItem[] }>(

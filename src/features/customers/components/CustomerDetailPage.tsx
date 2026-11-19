@@ -3852,9 +3852,13 @@ export function CustomerDetailPage() {
                                     ? "success"
                                     : s.status === "In Progress"
                                       ? "info"
-                                      : s.status === "Pending"
-                                        ? "muted"
-                                        : "warning"
+                                      : s.status === "Assigned"
+                                        ? "primary"
+                                        : s.status === "Cancelled"
+                                          ? "destructive"
+                                          : s.status === "Pending" || s.status === "Scheduled"
+                                            ? "muted"
+                                            : "warning"
                                 }
                               >
                                 {s.status}
@@ -4925,9 +4929,13 @@ export function CustomerDetailPage() {
                                   ? "success"
                                   : s.status === "In Progress"
                                     ? "info"
-                                    : s.status === "Pending"
-                                      ? "muted"
-                                      : "warning"
+                                    : s.status === "Assigned"
+                                      ? "primary"
+                                      : s.status === "Cancelled"
+                                        ? "destructive"
+                                        : s.status === "Pending" || s.status === "Scheduled"
+                                          ? "muted"
+                                          : "warning"
                               }
                             >
                               {s.status}
