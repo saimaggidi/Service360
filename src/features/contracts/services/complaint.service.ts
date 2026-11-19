@@ -1,0 +1,197 @@
+import { customerService } from "@/features/customers/services/customer.service";
+import { customerProductService } from "@/features/customers/services/customer-product.service";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import type { ComplaintData } from "../components/RaiseComplaintDrawer";
+import type { ComplaintItem } from "../components/ComplaintsPage";
+import type { ServiceRequestPriority } from "@/types/customer-service-request.types";
+import { complaints as initialMockComplaints } from "@/lib/mock-data";
+
+const STORAGE_KEY = "complaints_list_data";
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+class ComplaintService {
+  /**
+   * Retrieves complaints from backend customer service requests and local cache
+   */
+  async list(): Promise<ComplaintItem[]> {
+    let localComplaints: ComplaintItem[] = [];
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        localComplaints = saved ? JSON.parse(saved) : (initialMockComplaints as ComplaintItem[]);
+      } catch {
+        localComplaints = initialMockComplaints as ComplaintItem[];
+      }
+    }
+
+    try {
+      // Fetch live complaints / tickets from PostgreSQL customer service requests API
+      const liveRes = await customerServiceRequestService.list({ limit: 100 });
+      const liveItems = liveRes?.items || [];
+
+      const mappedLiveComplaints: ComplaintItem[] = liveItems.map((sr) => {
+        const lines = (sr.complaintRemarks || "").split("\n\n");
+        const subject = lines[0]?.trim() || `${sr.serviceCategory} Ticket`;
+        const description = lines.slice(1).join("\n\n").trim() || sr.complaintRemarks || "";
+
+        let status = "Open";
+        if (sr.status === "Completed") status = "Resolved";
+        else if (sr.status === "Cancelled") status = "Cancelled";
+        else if (sr.status === "Assigned" || sr.status === "In Progress") status = "In Progress";
+
+        return {
+          id: sr.requestNumber,
+          customer: sr.customerName || "Customer",
+          customerPhone: sr.customerPhone || "",
+          customerId: sr.customerId,
+          assigneeId: sr.technicianId || null,
+          subject,
+          priority: sr.priority,
+          category: sr.serviceCategory,
+          description,
+          assignee: sr.technicianName || "Unassigned",
+          status,
+          raised: `${sr.scheduledDate} ${sr.timeSlot}`,
+          sla: sr.priority === "Critical" ? "4 hrs left" : sr.priority === "High" ? "8 hrs left" : "24 hrs left",
+          remarks: sr.internalNotes || "",
+        };
+      });
+
+      // Deduplicate by ID with live items having priority
+      const liveIds = new Set(mappedLiveComplaints.map((c) => c.id));
+      const filteredLocal = localComplaints.filter((c) => !liveIds.has(c.id));
+      const combined = [...mappedLiveComplaints, ...filteredLocal];
+
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(combined));
+        } catch {
+          // ignore localStorage quota error
+        }
+      }
+
+      return combined;
+    } catch (err: unknown) {
+      console.warn("[ComplaintService] Failed to fetch live complaints, returning local cache:", err);
+      return localComplaints;
+    }
+  }
+
+  /**
+   * Persists a newly raised complaint via PostgreSQL backend APIs:
+   * 1. Resolves / registers customer record
+   * 2. Resolves / registers product asset
+   * 3. Creates customer service request ticket
+   * 4. Updates local cache
+   */
+  async create(data: ComplaintData): Promise<ComplaintItem> {
+    let targetCustomerId = data.customerId && UUID_REGEX.test(data.customerId) ? data.customerId : "";
+
+    // 1. Resolve customer by normalized mobile number if not provided
+    if (!targetCustomerId && data.customerPhone) {
+      const rawDigits = data.customerPhone.replace(/\D/g, "").slice(-10);
+      if (rawDigits.length >= 10) {
+        try {
+          const matches = await customerService.getOptions({ search: rawDigits, limit: 5 });
+          const matched = matches.find((m) => {
+            const mDigits = (m.phone || "").replace(/\D/g, "").slice(-10);
+            return mDigits === rawDigits;
+          });
+          if (matched?.id && UUID_REGEX.test(matched.id)) {
+            targetCustomerId = matched.id;
+          }
+        } catch {
+          // ignore lookup error
+        }
+      }
+    }
+
+    // 2. Register customer in PostgreSQL if new
+    if (!targetCustomerId) {
+      const createdCust = await customerService.createCustomer({
+        name: data.customer.trim(),
+        phone: (data.customerPhone || "").trim(),
+        address: "Registered Address",
+        city: "Bengaluru",
+        customerSegment: "B2C",
+      });
+      if (!createdCust?.id || !UUID_REGEX.test(createdCust.id)) {
+        throw new Error("Failed to register customer in backend database");
+      }
+      targetCustomerId = createdCust.id;
+    }
+
+    // 3. Resolve or register equipment product asset
+    let targetProductId = "";
+    try {
+      const products = await customerProductService.listByCustomer(targetCustomerId);
+      if (products.length > 0 && products[0]?.id) {
+        targetProductId = products[0].id;
+      }
+    } catch {
+      // ignore
+    }
+
+    if (!targetProductId) {
+      const newProduct = await customerProductService.create({
+        customerId: targetCustomerId,
+        productName: data.subject.trim() || "General Equipment",
+        productType: "existing",
+      });
+      if (!newProduct?.id || !UUID_REGEX.test(newProduct.id)) {
+        throw new Error("Failed to register product asset in backend database");
+      }
+      targetProductId = newProduct.id;
+    }
+
+    // 4. Create Service Request / Complaint Ticket in PostgreSQL
+    const todayStr = new Date().toISOString().split("T")[0];
+    const createdReq = await customerServiceRequestService.createServiceRequest({
+      customerId: targetCustomerId,
+      customerProductId: targetProductId,
+      serviceCategory: data.category || "Customer Complaint",
+      serviceType: "Paid Service",
+      serviceLocation: "Customer Site",
+      scheduledDate: todayStr,
+      timeSlot: "Standard Slot",
+      priority: (data.priority as ServiceRequestPriority) || "Medium",
+      technicianId: data.assigneeId && UUID_REGEX.test(data.assigneeId) ? data.assigneeId : null,
+      technicianName: data.assignee && data.assignee !== "Unassigned" ? data.assignee : null,
+      complaintRemarks: `${data.subject.trim()}\n\n${data.description.trim()}`,
+      internalNotes: `Raised via Raise Complaint Drawer. Assigned to: ${data.assignee}`,
+    });
+
+    const newComplaint: ComplaintItem = {
+      id: createdReq.requestNumber,
+      customer: data.customer.trim(),
+      customerPhone: (data.customerPhone || "").trim(),
+      customerId: targetCustomerId,
+      assigneeId: data.assigneeId || null,
+      subject: data.subject.trim(),
+      priority: data.priority,
+      category: data.category || "General",
+      description: data.description.trim(),
+      assignee: data.assignee,
+      status: data.assignee === "Unassigned" ? "Open" : "In Progress",
+      raised: "Just now",
+      sla: data.priority === "Critical" ? "4 hrs left" : "12 hrs left",
+      remarks: "",
+    };
+
+    // 5. Update local cache
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        const list = saved ? JSON.parse(saved) : (initialMockComplaints as ComplaintItem[]);
+        const updated = [newComplaint, ...list];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+    }
+
+    return newComplaint;
+  }
+}
+
+export const complaintService = new ComplaintService();

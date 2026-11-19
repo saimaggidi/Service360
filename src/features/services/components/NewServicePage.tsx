@@ -104,6 +104,7 @@ export function NewServicePage() {
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const suggestionsContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeCustomerIdRef = useRef<string>("");
 
   // ─────────────────────────────────────────────────────────────
   // 2. Asynchronous Domain Data States
@@ -276,6 +277,7 @@ export function NewServicePage() {
   const loadCustomerAssetData = useCallback(
     async (targetCustomerId: string) => {
       if (!targetCustomerId) return;
+      activeCustomerIdRef.current = targetCustomerId;
       setIsLoadingCustomerAssets(true);
       try {
         const [loadedProducts, loadedWarranties, loadedAmcs, loadedProfile] =
@@ -285,6 +287,11 @@ export function NewServicePage() {
             amcContractService.getContractsByCustomer(targetCustomerId),
             customerService.resolveCustomer(targetCustomerId),
           ]);
+
+        // Stale check: verify response still belongs to the latest selected customer
+        if (activeCustomerIdRef.current !== targetCustomerId) {
+          return;
+        }
 
         const prods = loadedProducts.status === "fulfilled" ? loadedProducts.value : [];
         setProducts(prods);
@@ -394,6 +401,7 @@ export function NewServicePage() {
     setCustomerPhone(val);
 
     // Completely clear customer and asset state on mobile input edit to avoid stale linkage
+    activeCustomerIdRef.current = "";
     setCustomerId("");
     setSelectedProductId("");
     setCustomEquipmentName("");
@@ -457,6 +465,7 @@ export function NewServicePage() {
     setCustomerName(val);
 
     // Completely clear customer and asset state on customer name edit to avoid stale linkage
+    activeCustomerIdRef.current = "";
     setCustomerId("");
     setSelectedProductId("");
     setCustomEquipmentName("");
@@ -515,6 +524,7 @@ export function NewServicePage() {
 
   // Select an existing customer: auto-populates name and mobile, fetches assets
   const selectExistingCustomer = (c: CustomerOptionItem) => {
+    activeCustomerIdRef.current = c.id;
     setCustomerId(c.id);
     setSelectedProductId("");
     setCustomEquipmentName("");
@@ -553,6 +563,7 @@ export function NewServicePage() {
   // ─────────────────────────────────────────────────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     if (!customerPhone.trim() && !customerName.trim()) {
       toast.error("Please enter a customer mobile number or name.");
@@ -581,6 +592,26 @@ export function NewServicePage() {
 
       // 1. Resolve / Create Customer if not an existing ID
       if (!targetCustomerId) {
+        // Prevent duplicate customer: check by normalized phone digits first
+        const rawDigits = customerPhone.replace(/\D/g, "").slice(-10);
+        if (rawDigits.length >= 10) {
+          try {
+            const matches = await customerService.getOptions({ search: rawDigits, limit: 5 });
+            const matchedCustomer = matches.find((m) => {
+              const mDigits = (m.phone || "").replace(/\D/g, "").slice(-10);
+              return mDigits === rawDigits;
+            });
+            if (matchedCustomer?.id) {
+              targetCustomerId = matchedCustomer.id;
+              setCustomerId(matchedCustomer.id);
+            }
+          } catch {
+            // lookup error is non-fatal; continue to register
+          }
+        }
+      }
+
+      if (!targetCustomerId) {
         try {
           const createdCust = await customerService.createCustomer({
             name: customerName.trim(),
@@ -589,12 +620,13 @@ export function NewServicePage() {
             city: customerCity || "Bengaluru",
             customerSegment: "B2C",
           });
-          if (createdCust?.id) {
-            targetCustomerId = createdCust.id;
-            setCustomerId(createdCust.id);
-          }
+          targetCustomerId = createdCust.id;
+          setCustomerId(createdCust.id);
         } catch (custErr: unknown) {
-          console.warn("[NewServicePage] Could not create new customer:", custErr);
+          const msg = custErr instanceof Error ? custErr.message : String(custErr);
+          toast.error(`Customer registration failed: ${msg}`);
+          setIsSubmitting(false);
+          return;
         }
       }
 
@@ -617,11 +649,12 @@ export function NewServicePage() {
             productName: customEquipmentName.trim() || "General Equipment",
             productType: "existing",
           });
-          if (newProduct?.id) {
-            targetProductId = newProduct.id;
-          }
+          targetProductId = newProduct.id;
         } catch (prodErr: unknown) {
-          console.warn("[NewServicePage] Could not register product asset:", prodErr);
+          const msg = prodErr instanceof Error ? prodErr.message : String(prodErr);
+          toast.error(`Equipment asset registration failed: ${msg}`);
+          setIsSubmitting(false);
+          return;
         }
       }
 

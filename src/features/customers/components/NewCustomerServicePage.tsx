@@ -358,8 +358,8 @@ export function NewCustomerServicePage() {
     }
 
     const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
-    if (!currentProduct && products.length > 0) {
-      toast.error("Please select a registered product for this service request");
+    if (!currentProduct || !currentProduct.id) {
+      toast.error("A registered product asset is required for scheduling a service request. Please register an equipment product for this customer first.");
       return;
     }
 
@@ -367,7 +367,7 @@ export function NewCustomerServicePage() {
     try {
       const res = await customerServiceRequestService.createServiceRequest({
         customerId: customer.id,
-        customerProductId: currentProduct?.id || customer.id,
+        customerProductId: currentProduct.id,
         serviceCategory,
         serviceType,
         serviceLocation,

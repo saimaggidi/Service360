@@ -88,6 +88,7 @@ export function RaiseComplaintDrawer({
   const [priority, setPriority] = useState("Medium");
   const [description, setDescription] = useState("");
   const [assignee, setAssignee] = useState("Unassigned");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Agents Live API state
   const [agents, setAgents] = useState<StaffOption[]>(defaultAgents);
@@ -325,8 +326,9 @@ export function RaiseComplaintDrawer({
     setCustomerSuggestions([]);
   };
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isSubmitting) return;
 
     if (!customerPhone.trim() && !customerName.trim()) {
       toast.error("Please enter a customer mobile number or name.");
@@ -344,22 +346,33 @@ export function RaiseComplaintDrawer({
       toast.error("Please enter a subject / issue description.");
       return;
     }
+    if (!description.trim()) {
+      toast.error("Please enter remarks / justification details for this complaint.");
+      return;
+    }
 
     const selectedAgentObj = agents.find((a) => a.name === assignee);
-    onSubmitComplaint({
-      customer: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      customerId: customerId || undefined,
-      subject: subject.trim(),
-      priority,
-      category: "General",
-      description: description.trim(),
-      assignee,
-      assigneeId: selectedAgentObj?.id || null,
-    });
+    setIsSubmitting(true);
+    try {
+      await onSubmitComplaint({
+        customer: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        customerId: customerId || undefined,
+        subject: subject.trim(),
+        priority,
+        category: "General",
+        description: description.trim(),
+        assignee,
+        assigneeId: selectedAgentObj?.id || null,
+      });
 
-    onOpenChange(false);
-    resetForm();
+      onOpenChange(false);
+      resetForm();
+    } catch {
+      // error is surfaced in parent toast
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -390,10 +403,18 @@ export function RaiseComplaintDrawer({
               </Button>
               <Button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => handleSubmit()}
                 className="gap-1.5 font-semibold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-xs"
               >
-                Submit Complaint
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Submitting...</span>
+                  </>
+                ) : (
+                  "Submit Complaint"
+                )}
               </Button>
             </div>
           </div>

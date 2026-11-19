@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { RaiseComplaintDrawer, type ComplaintData } from "./RaiseComplaintDrawer";
+import { complaintService } from "../services/complaint.service";
 import type { StaffOption } from "@/types/staff.types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -64,6 +65,25 @@ export function ComplaintsPage() {
     const saved = localStorage.getItem("complaints_list_data");
     return saved ? JSON.parse(saved) : (complaints as ComplaintItem[]);
   });
+
+  // Load complaints from backend PostgreSQL API on mount
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchComplaints() {
+      try {
+        const liveItems = await complaintService.list();
+        if (isMounted && liveItems.length > 0) {
+          setComplaintsList(liveItems);
+        }
+      } catch (err: unknown) {
+        console.warn("[ComplaintsPage] Failed to load live complaints:", err);
+      }
+    }
+    fetchComplaints();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const [q, setQ] = useState("");
   const [statusSelectFilter, setStatusSelectFilter] = useState("all");
@@ -126,30 +146,17 @@ export function ComplaintsPage() {
     };
   }, [complaintsList]);
 
-  // Raise Complaint Save
-  const handleCreateComplaint = (complaintData: ComplaintData) => {
-    const newId = `CMP-${Math.floor(7700 + Math.random() * 900)}`;
-    const newComplaint = {
-      id: newId,
-      customer: complaintData.customer,
-      customerPhone: complaintData.customerPhone || "",
-      customerId: complaintData.customerId || null,
-      assigneeId: complaintData.assigneeId || null,
-      subject: complaintData.subject,
-      priority: complaintData.priority,
-      category: complaintData.category || "General",
-      description: complaintData.description,
-      assignee: complaintData.assignee,
-      status: complaintData.assignee === "Unassigned" ? "Open" : "In Progress",
-      raised: "Just now",
-      sla: "12 hrs left",
-      remarks: ""
-    };
-
-    const updated = [newComplaint, ...complaintsList];
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    toast.success(`Complaint ${newId} raised successfully!`);
+  // Raise Complaint Save (persisted to PostgreSQL backend API)
+  const handleCreateComplaint = async (complaintData: ComplaintData) => {
+    try {
+      const created = await complaintService.create(complaintData);
+      setComplaintsList((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+      toast.success(`Complaint ticket ${created.id} raised and saved successfully!`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to persist complaint ticket: ${msg}`);
+      throw err;
+    }
   };
 
   // Open Details Modal

@@ -550,8 +550,8 @@ class CustomerService {
         resolvedId = candidateId.trim();
       }
     }
-    if (!resolvedId) {
-      resolvedId = `CUS-${Date.now()}`;
+    if (!resolvedId || !isUuid(resolvedId)) {
+      throw new Error("Backend customer registration did not return a valid customer UUID. Creation aborted.");
     }
 
     // 3. Assemble and persist the customer record locally
