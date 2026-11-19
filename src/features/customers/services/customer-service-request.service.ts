@@ -1,0 +1,147 @@
+import { apiClient } from "@/services/api/api-client";
+import type {
+  AssignServiceRequestTechnicianPayload,
+  CreateCustomerServiceRequestPayload,
+  CustomerServiceRequest,
+  ListCustomerServiceRequestsResponse,
+  UpdateCustomerServiceRequestPayload,
+  UpdateServiceRequestStatusPayload,
+} from "@/types/customer-service-request.types";
+
+function unwrapResponse<T>(res: T | { data: T }): T {
+  if (
+    res &&
+    typeof res === "object" &&
+    "data" in res &&
+    (res as { data: T }).data !== undefined &&
+    (res as { data: T }).data !== null
+  ) {
+    return (res as { data: T }).data;
+  }
+  return res as T;
+}
+
+class CustomerServiceRequestServiceClass {
+  /**
+   * Creates a new customer service request in the database.
+   * POST /api/customer-service-requests
+   */
+  async createServiceRequest(
+    payload: CreateCustomerServiceRequestPayload
+  ): Promise<CustomerServiceRequest> {
+    const res = await apiClient.post<
+      CustomerServiceRequest | { data: CustomerServiceRequest }
+    >("/api/customer-service-requests", payload);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Retrieves all service requests for a specific customer.
+   * GET /api/customer-service-requests/customer/:customerId
+   */
+  async listByCustomer(customerId: string): Promise<CustomerServiceRequest[]> {
+    if (!customerId || customerId === "unknown") return [];
+    try {
+      const res = await apiClient.get<
+        CustomerServiceRequest[] | { data: CustomerServiceRequest[] }
+      >(`/api/customer-service-requests/customer/${customerId}`);
+      const unwrapped = unwrapResponse(res);
+      return Array.isArray(unwrapped) ? unwrapped : [];
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[customerServiceRequestService] Failed to load requests for ${customerId}:`, msg);
+      return [];
+    }
+  }
+
+  /**
+   * Retrieves organization-wide service requests with search and pagination.
+   * GET /api/customer-service-requests
+   */
+  async list(params?: {
+    status?: string;
+    serviceType?: string;
+    customerId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ListCustomerServiceRequestsResponse> {
+    const query = new URLSearchParams();
+    if (params?.status && params.status !== "All") query.set("status", params.status);
+    if (params?.serviceType && params.serviceType !== "All") query.set("serviceType", params.serviceType);
+    if (params?.customerId) query.set("customerId", params.customerId);
+    if (params?.search?.trim()) query.set("search", params.search.trim());
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+
+    const qs = query.toString();
+    const endpoint = `/api/customer-service-requests${qs ? `?${qs}` : ""}`;
+    const res = await apiClient.get<
+      ListCustomerServiceRequestsResponse | { data: ListCustomerServiceRequestsResponse }
+    >(endpoint);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Retrieves single service request details.
+   * GET /api/customer-service-requests/:id
+   */
+  async getById(id: string): Promise<CustomerServiceRequest> {
+    const res = await apiClient.get<
+      CustomerServiceRequest | { data: CustomerServiceRequest }
+    >(`/api/customer-service-requests/${id}`);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Updates an existing service request.
+   * PUT /api/customer-service-requests/:id
+   */
+  async update(
+    id: string,
+    payload: UpdateCustomerServiceRequestPayload
+  ): Promise<CustomerServiceRequest> {
+    const res = await apiClient.put<
+      CustomerServiceRequest | { data: CustomerServiceRequest }
+    >(`/api/customer-service-requests/${id}`, payload);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Assigns a field technician to a service request.
+   * PUT /api/customer-service-requests/:id/assign
+   */
+  async assignTechnician(
+    id: string,
+    payload: AssignServiceRequestTechnicianPayload
+  ): Promise<CustomerServiceRequest> {
+    const res = await apiClient.put<
+      CustomerServiceRequest | { data: CustomerServiceRequest }
+    >(`/api/customer-service-requests/${id}/assign`, payload);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Updates lifecycle status of a service request.
+   * PUT /api/customer-service-requests/:id/status
+   */
+  async updateStatus(
+    id: string,
+    payload: UpdateServiceRequestStatusPayload
+  ): Promise<CustomerServiceRequest> {
+    const res = await apiClient.put<
+      CustomerServiceRequest | { data: CustomerServiceRequest }
+    >(`/api/customer-service-requests/${id}/status`, payload);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Soft-deletes a service request.
+   * DELETE /api/customer-service-requests/:id
+   */
+  async delete(id: string): Promise<{ success: boolean }> {
+    return apiClient.delete<{ success: boolean }>(`/api/customer-service-requests/${id}`);
+  }
+}
+
+export const customerServiceRequestService = new CustomerServiceRequestServiceClass();

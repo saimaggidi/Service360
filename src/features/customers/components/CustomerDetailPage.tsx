@@ -18,6 +18,8 @@ import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
 import { customerProductService } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
+import { customerServiceRequestService } from "../services/customer-service-request.service";
+import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import { exchangeService } from "@/features/exchange/services/exchange.service";
 import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import type { ExchangeTransaction } from "@/types/exchange.types";
@@ -255,6 +257,12 @@ export interface ServiceCallItem {
   remarks?: string;
   problem?: string;
   dateStr?: string;
+  productName?: string;
+  serviceCategory?: string;
+  serviceType?: string;
+  timeSlot?: string;
+  serviceLocation?: string;
+  complaintRemarks?: string;
 }
 
 export interface TimelineItem {
@@ -1100,6 +1108,58 @@ export function CustomerDetailPage() {
     }
   }, [customer?.id]);
 
+  // Customer Service Requests loaded dynamically via customerServiceRequestService
+  const [liveServiceRequests, setLiveServiceRequests] = useState<CustomerServiceRequest[]>([]);
+  const [serviceRequestsLoading, setServiceRequestsLoading] = useState(false);
+  const [serviceRequestsLoaded, setServiceRequestsLoaded] = useState(false);
+
+  const loadCustomerServiceRequests = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") {
+      setServiceRequestsLoaded(true);
+      return;
+    }
+    setServiceRequestsLoading(true);
+    try {
+      const requests = await customerServiceRequestService.listByCustomer(customer.id);
+      setLiveServiceRequests(requests || []);
+    } catch (err: unknown) {
+      console.warn("Could not load customer service requests:", err);
+      setLiveServiceRequests([]);
+    } finally {
+      setServiceRequestsLoading(false);
+      setServiceRequestsLoaded(true);
+    }
+  }, [customer?.id]);
+
+  const displayServiceList = useMemo<ServiceCallItem[]>(() => {
+    const liveItems: ServiceCallItem[] = liveServiceRequests.map((req) => ({
+      id: req.requestNumber,
+      customer: customer.name,
+      phone: customer.phone,
+      type: req.productName ? `${req.serviceCategory} - ${req.productName} (${req.serviceType})` : `${req.serviceCategory} (${req.serviceType})`,
+      priority: req.priority,
+      scheduled: `${req.scheduledDate} ${req.timeSlot}`,
+      tech: req.technicianName || "Unassigned",
+      status: req.status,
+      remarks: req.complaintRemarks || undefined,
+      problem: req.complaintRemarks || undefined,
+      productName: req.productName || undefined,
+      serviceCategory: req.serviceCategory,
+      serviceType: req.serviceType,
+      timeSlot: req.timeSlot,
+      serviceLocation: req.serviceLocation,
+      complaintRemarks: req.complaintRemarks || undefined,
+    }));
+
+    if (liveItems.length > 0) {
+      const liveIds = new Set(liveItems.map((item) => item.id));
+      const nonDuplicateLocal = serviceList.filter((item) => !liveIds.has(item.id));
+      return [...liveItems, ...nonDuplicateLocal];
+    }
+
+    return serviceList;
+  }, [liveServiceRequests, serviceList, customer.name, customer.phone]);
+
   const selectedProductAmc = useMemo(() => {
     return getProductAmcSummary(
       selectedProductDetails?.id,
@@ -1122,7 +1182,7 @@ export function CustomerDetailPage() {
   });
 
   const warrantyServices = useMemo(() => {
-    const list = serviceList.filter(
+    const list = displayServiceList.filter(
       (s) =>
         s.type === "Warranty" || s.type.toLowerCase().includes("warranty")
     );
@@ -1339,6 +1399,8 @@ export function CustomerDetailPage() {
       loadExchangeTransactions();
     } else if (activeTab === "amc" && !amcContractsLoaded && !amcContractsLoading && !isB2B) {
       loadCustomerAmcContracts();
+    } else if (activeTab === "services" && !serviceRequestsLoaded && !serviceRequestsLoading && !isB2B) {
+      loadCustomerServiceRequests();
     }
   }, [
     activeTab,
@@ -1353,12 +1415,15 @@ export function CustomerDetailPage() {
     exchangeLoading,
     amcContractsLoaded,
     amcContractsLoading,
+    serviceRequestsLoaded,
+    serviceRequestsLoading,
     isB2B,
     loadCustomerProducts,
     loadInvoices,
     loadCustomerSpareParts,
     loadExchangeTransactions,
     loadCustomerAmcContracts,
+    loadCustomerServiceRequests,
   ]);
 
   const [partsFilter, setPartsFilter] = useState("All");
@@ -3749,58 +3814,69 @@ export function CustomerDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {serviceList.map((s, i: number) => (
-                        <tr key={i} className="border-b last:border-0 hover:bg-muted/10">
-                          <td className="px-4 py-3 font-mono text-primary font-medium">{s.id}</td>
-                          <td className="px-4 py-3">{s.type}</td>
-                          <td className="px-4 py-3">
-                            <StatusBadge
-                              tone={
-                                s.priority === "Critical"
-                                  ? "destructive"
-                                  : s.priority === "High"
-                                    ? "warning"
-                                    : s.priority === "Medium"
-                                      ? "info"
-                                      : "muted"
-                              }
-                            >
-                              {s.priority}
-                            </StatusBadge>
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
-                          <td className="px-4 py-3 font-medium">{s.tech}</td>
-                          <td className="px-4 py-3">
-                            <StatusBadge
-                              tone={
-                                s.status === "Completed"
-                                  ? "success"
-                                  : s.status === "In Progress"
-                                    ? "info"
-                                    : s.status === "Pending"
-                                      ? "muted"
-                                      : "warning"
-                              }
-                            >
-                              {s.status}
-                            </StatusBadge>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedServiceDetailsPopup(s);
-                              }}
-                              className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                              title="View Service Performance Details"
-                            >
-                              <Eye className="h-4 w-4 text-primary" />
-                            </Button>
+                      {serviceRequestsLoading ? (
+                        <tr>
+                          <td colSpan={7} className="p-10 text-center text-muted-foreground">
+                            <div className="flex items-center justify-center gap-2">
+                              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                              <span>Loading service history...</span>
+                            </div>
                           </td>
                         </tr>
-                      ))}
-                      {serviceList.length === 0 && (
+                      ) : (
+                        displayServiceList.map((s, i: number) => (
+                          <tr key={s.id || i} className="border-b last:border-0 hover:bg-muted/10">
+                            <td className="px-4 py-3 font-mono text-primary font-medium">{s.id}</td>
+                            <td className="px-4 py-3">{s.type}</td>
+                            <td className="px-4 py-3">
+                              <StatusBadge
+                                tone={
+                                  s.priority === "Critical"
+                                    ? "destructive"
+                                    : s.priority === "High"
+                                      ? "warning"
+                                      : s.priority === "Medium"
+                                        ? "info"
+                                        : "muted"
+                                }
+                              >
+                                {s.priority}
+                              </StatusBadge>
+                            </td>
+                            <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
+                            <td className="px-4 py-3 font-medium">{s.tech}</td>
+                            <td className="px-4 py-3">
+                              <StatusBadge
+                                tone={
+                                  s.status === "Completed"
+                                    ? "success"
+                                    : s.status === "In Progress"
+                                      ? "info"
+                                      : s.status === "Pending"
+                                        ? "muted"
+                                        : "warning"
+                                }
+                              >
+                                {s.status}
+                              </StatusBadge>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedServiceDetailsPopup(s);
+                                }}
+                                className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                                title="View Service Performance Details"
+                              >
+                                <Eye className="h-4 w-4 text-primary" />
+                              </Button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                      {!serviceRequestsLoading && displayServiceList.length === 0 && (
                         <tr>
                           <td colSpan={7} className="p-10 text-center text-muted-foreground">
                             No service records for this customer.
@@ -3867,6 +3943,18 @@ export function CustomerDetailPage() {
                             <span className="text-muted-foreground font-medium block">Scheduled Date / Time</span>
                             <span className="font-semibold text-foreground">{s.scheduled}</span>
                           </div>
+                          {s.productName && (
+                            <div className="col-span-2 border-t pt-2 mt-1">
+                              <span className="text-muted-foreground font-medium block">Product</span>
+                              <span className="font-medium text-foreground">{s.productName}</span>
+                            </div>
+                          )}
+                          {s.complaintRemarks && (
+                            <div className="col-span-2 border-t pt-2 mt-1">
+                              <span className="text-muted-foreground font-medium block">Complaint / Remarks</span>
+                              <span className="font-medium text-foreground">{s.complaintRemarks}</span>
+                            </div>
+                          )}
                         </div>
 
                         {/* Working Hours & Timeline section */}
@@ -3914,7 +4002,7 @@ export function CustomerDetailPage() {
                             </div>
                             <div className="border-t pt-2">
                               <span className="text-muted-foreground font-medium block">Verified Completed Address</span>
-                              <span className="text-foreground leading-relaxed">Flat 302, Green Glen Layout, Bellandur, Bengaluru, Karnataka 560103</span>
+                              <span className="text-foreground leading-relaxed">{s.serviceLocation || customer.address || "Flat 302, Green Glen Layout, Bellandur, Bengaluru, Karnataka 560103"}</span>
                             </div>
                           </div>
                         </div>

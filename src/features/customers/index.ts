@@ -7,6 +7,7 @@ export { NewCustomerServicePage } from "./components/NewCustomerServicePage";
 export { customerService } from "./services/customer.service";
 export { customerProductService } from "./services/customer-product.service";
 export { customerSparePartService } from "./services/customer-spare-part.service";
+export { customerServiceRequestService } from "./services/customer-service-request.service";
 export { useCustomers } from "./hooks/useCustomers";
 export * from "@/types/customer.types";
 export type {
