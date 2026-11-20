@@ -13,7 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, Fragment } from "react";
 import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
 import { customerProductService } from "../services/customer-product.service";
@@ -33,6 +33,9 @@ import { useCompanyBranding } from "@/features/settings";
 import { salesService } from "@/features/sales/services/sales.service";
 import type { SalesOrderDetailDto, SalesOrderItemInput, SalesOrderStatus } from "@/types/sales.types";
 import type { Customer, CustomerStatus } from "@/types/customer.types";
+import { staffService } from "@/features/staff/services/staff.service";
+import { complaintService } from "@/features/contracts/services/complaint.service";
+import type { StaffOption } from "@/types/staff.types";
 import { formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
 import {
   Dialog,
@@ -73,6 +76,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  ChevronUp,
   Circle,
   Clock,
   CreditCard,
@@ -101,6 +105,7 @@ import {
   ShieldAlert,
   Printer,
   Image as ImageIcon,
+  AlertTriangle,
 } from "lucide-react";
 
 
@@ -918,117 +923,312 @@ export function CustomerDetailPage() {
 
   interface ComplaintRecord {
     id: string;
+    complaintId?: string;
+    serviceRequestId?: string;
+    serviceRequestNumber?: string | null;
+    subject?: string;
     complaintText: string;
+    priority?: "Low" | "Medium" | "High" | "Critical";
     createdDate: string;
     status: "Open" | "Assigned" | "In Progress" | "Resolved";
     assignedTech?: string;
     assignedDate?: string;
     assignedTime?: string;
+    timeSlot?: string;
+    remarks?: string;
     history: ComplaintHistoryLog[];
   }
 
-  const [complaintList, setComplaintList] = useState<ComplaintRecord[]>(() => {
-    const defaultComplaints: ComplaintRecord[] = [
-      {
-        id: "CMP-7701",
-        complaintText: "Water taste is metallic and TDS seems high.",
-        createdDate: "2026-08-01",
-        status: "Assigned",
-        assignedTech: "Rahul Sharma",
-        assignedDate: "2026-08-03",
-        assignedTime: "10:30",
-        history: [
-          { status: "Open", note: "Complaint registered by customer", date: "2026-08-01 10:00" },
-          { status: "Assigned", note: "Assigned to Rahul Sharma for visit on 2026-08-03", date: "2026-08-01 14:30" }
-        ]
-      }
-    ];
-    if (typeof window === "undefined") return defaultComplaints;
-    const saved = localStorage.getItem(`complaints_${customer.id}`);
-    return saved ? JSON.parse(saved) : defaultComplaints;
-  });
+  const [complaintList, setComplaintList] = useState<ComplaintRecord[]>([]);
+  const [complaintsLoading, setComplaintsLoading] = useState(false);
+  const [complaintsLoaded, setComplaintsLoaded] = useState(false);
 
-  const [newComplaintText, setNewComplaintText] = useState("");
-  const [complaintStep, setComplaintStep] = useState(0); // 0 = details, 1 = assignment
-  const [assignTech, setAssignTech] = useState("Rahul Sharma");
-  const [assignDate, setAssignDate] = useState(formatDateISO(new Date()));
-  const [assignTime, setAssignTime] = useState("10:00");
-  const [selectedComplaintId, setSelectedComplaintId] = useState<string | null>("CMP-7701");
-  const [statusUpdateVal, setStatusUpdateVal] = useState<"Open" | "Assigned" | "In Progress" | "Resolved">("In Progress");
-  const [statusUpdateNote, setStatusUpdateNote] = useState("");
+  const [complaintSubject, setComplaintSubject] = useState("");
+  const [complaintPriority, setComplaintPriority] = useState<"Low" | "Medium" | "High" | "Critical">("Medium");
+  const [assignTech, setAssignTech] = useState("");
+  const [assignDate, setAssignDate] = useState("");
+  const [assignTimeSlot, setAssignTimeSlot] = useState("");
+  const [complaintRemark, setComplaintRemark] = useState("");
+  const [selectedComplaintId, setSelectedComplaintId] = useState<string | null>(null);
+  const [complaintStaffList, setComplaintStaffList] = useState<StaffOption[]>([]);
 
-  const handleCreateComplaint = () => {
-    if (!newComplaintText.trim()) {
-      toast.error("Please enter complaint details first");
+  const loadCustomerComplaints = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") {
+      setComplaintsLoaded(true);
       return;
     }
-    const newId = `CMP-${Math.floor(1000 + Math.random() * 9000)}`;
-    const nowStr = formatDisplayDateTime(new Date());
+    setComplaintsLoading(true);
+    try {
+      const [items, staffOpts] = await Promise.all([
+        complaintService.listByCustomer(customer.id).catch(() => []),
+        complaintStaffList.length === 0 ? staffService.getOptions().catch(() => []) : Promise.resolve([]),
+      ]);
 
-    const newComplaint: ComplaintRecord = {
-      id: newId,
-      complaintText: newComplaintText.trim(),
-      createdDate: formatDateISO(new Date()),
-      status: "Assigned",
-      assignedTech: assignTech,
-      assignedDate: assignDate,
-      assignedTime: assignTime,
-      history: [
-        { status: "Open", note: "Complaint registered by customer", date: nowStr },
-        { status: "Assigned", note: `Assigned to ${assignTech} for visit on ${assignDate} at ${assignTime}`, date: nowStr }
-      ]
-    };
+      if (Array.isArray(staffOpts) && staffOpts.length > 0) {
+        setComplaintStaffList(staffOpts);
+      }
 
-    const updated = [newComplaint, ...complaintList];
-    setComplaintList(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`complaints_${customer.id}`, JSON.stringify(updated));
+      if (Array.isArray(items)) {
+        const mapped: ComplaintRecord[] = items.map((c) => ({
+          id: c.id,
+          complaintId: c.complaintId,
+          serviceRequestId: c.serviceRequestId,
+          serviceRequestNumber: c.serviceRequestNumber,
+          subject: c.subject,
+          complaintText: c.remarks || c.subject,
+          priority: (c.priority as "Low" | "Medium" | "High" | "Critical") || "Medium",
+          createdDate: c.raised || "",
+          status: (c.status as "Open" | "Assigned" | "In Progress" | "Resolved") || "Open",
+          assignedTech: c.assignee && c.assignee !== "Unassigned" ? c.assignee : undefined,
+          assignedDate: c.scheduledDate,
+          assignedTime: c.timeSlot ? (c.timeSlot.split(" ")[1]?.replace("(", "") || "09:00") : undefined,
+          timeSlot: c.timeSlot,
+          remarks: c.remarks,
+          history: (c.history && c.history.length > 0)
+            ? c.history.map((h: { status: string; note: string; date: string }) => ({
+                status: h.status,
+                note: h.note,
+                date: h.date,
+              }))
+            : [
+                { status: c.status, note: `Complaint registered: ${c.subject}`, date: c.raised || "" },
+                ...(c.assignee && c.assignee !== "Unassigned"
+                  ? [{ status: "Assigned", note: `Assigned to ${c.assignee}${c.scheduledDate ? ` on ${c.scheduledDate}` : ""}`, date: c.raised || "" }]
+                  : []),
+              ],
+        }));
+        setComplaintList(mapped);
+        setSelectedComplaintId((prev) => (prev && mapped.some((m) => m.id === prev) ? prev : null));
+      }
+    } catch (err: unknown) {
+      console.warn("Failed to load customer complaints from backend:", err);
+    } finally {
+      setComplaintsLoading(false);
+      setComplaintsLoaded(true);
+    }
+  }, [customer?.id, complaintStaffList.length]);
+
+  // Reset complaints cache and state when customer changes
+  useEffect(() => {
+    setComplaintList([]);
+    setComplaintsLoaded(false);
+    setComplaintsLoading(false);
+    setSelectedComplaintId(null);
+  }, [customer?.id]);
+
+  const [isCreatingComplaint, setIsCreatingComplaint] = useState(false);
+  const [isSavingComplaintEdits, setIsSavingComplaintEdits] = useState(false);
+  const [savingAllocationId, setSavingAllocationId] = useState<string | null>(null);
+
+  const handleCreateComplaint = async () => {
+    if (isCreatingComplaint) return;
+    if (!complaintSubject.trim()) {
+      toast.error("Please enter a subject / issue description");
+      return;
+    }
+    if (!complaintRemark.trim()) {
+      toast.error("Please enter remark / justification details");
+      return;
     }
 
-    // Append to timeline of the customer profile
-    const newTimelineItem = {
-      iconName: "MessageSquareWarning",
-      tone: "destructive" as const,
-      title: `Complaint registered — ${newId}`,
-      desc: newComplaintText.trim() + ` (Assigned to ${assignTech})`,
-      time: "Just now",
-    };
-    const updatedTimeline = [newTimelineItem, ...timelineList];
-    setTimelineList(updatedTimeline.map(item => ({ ...item, icon: item.iconName === "Receipt" ? Receipt : item.iconName === "MessageSquareWarning" ? MessageSquareWarning : item.iconName === "FileText" ? FileText : item.iconName === "ShieldCheck" ? ShieldCheck : item.iconName === "Package" ? Package : Wrench })));
-    localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(updatedTimeline));
+    const selectedStaff = complaintStaffList.find((s) => s.name === assignTech);
+    const isAssigned = assignTech && assignTech !== "Unassigned";
 
-    toast.success(`Complaint ticket ${newId} has been created and assigned successfully!`);
-    setNewComplaintText("");
-    setComplaintStep(0);
-    setSelectedComplaintId(newId);
+    setIsCreatingComplaint(true);
+    try {
+      const created = await complaintService.create({
+        customerType: "Existing",
+        customerId: customer.id,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        subject: complaintSubject.trim(),
+        priority: complaintPriority,
+        remarks: complaintRemark.trim(),
+        assignedAgentId: selectedStaff?.id || null,
+        assignedAgentName: isAssigned ? assignTech : "",
+        scheduledDate: assignDate || undefined,
+        timeSlot: assignTimeSlot || undefined,
+      });
+
+      // Reload live complaints from backend
+      await loadCustomerComplaints();
+
+      // If assigned, reload customer service requests so Service History updates instantly!
+      if (isAssigned) {
+        await loadCustomerServiceRequests();
+      }
+
+      toast.success(
+        `Complaint ticket ${created.id} has been created successfully!${
+          created.serviceRequestNumber ? ` (Linked SR: ${created.serviceRequestNumber})` : ""
+        }`
+      );
+
+      // Reset form
+      setComplaintSubject("");
+      setComplaintPriority("Medium");
+      setAssignTech("");
+      setAssignDate("");
+      setAssignTimeSlot("");
+      setComplaintRemark("");
+      setSelectedComplaintId(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to register complaint: ${msg}`);
+    } finally {
+      setIsCreatingComplaint(false);
+    }
   };
 
-  const handleLogStatusUpdate = () => {
-    if (!selectedComplaintId) return;
-    const nowStr = formatDisplayDateTime(new Date());
+  // State for Edit Complaint Modal
+  const [editingComplaint, setEditingComplaint] = useState<ComplaintRecord | null>(null);
+  const [editSubject, setEditSubject] = useState("");
+  const [editPriority, setEditPriority] = useState<"Low" | "Medium" | "High" | "Critical">("Medium");
+  const [editStatus, setEditStatus] = useState<"Open" | "Assigned" | "In Progress" | "Resolved">("Open");
+  const [editAssignTech, setEditAssignTech] = useState("");
+  const [editAssignDate, setEditAssignDate] = useState("");
+  const [editAssignTimeSlot, setEditAssignTimeSlot] = useState("");
+  const [editComplaintRemark, setEditComplaintRemark] = useState("");
 
-    const updated = complaintList.map((cmp) => {
-      if (cmp.id !== selectedComplaintId) return cmp;
+  const openEditComplaintModal = (cmp: ComplaintRecord) => {
+    setEditingComplaint(cmp);
+    setEditSubject(cmp.subject || cmp.complaintText || "");
+    setEditPriority(cmp.priority || "Medium");
+    setEditStatus(cmp.status || "Open");
+    setEditAssignTech(cmp.assignedTech && cmp.assignedTech !== "Unassigned" ? cmp.assignedTech : "Unassigned");
+    setEditAssignDate(cmp.assignedDate || "");
+    setEditAssignTimeSlot(cmp.timeSlot || "");
+    setEditComplaintRemark(cmp.remarks || cmp.complaintText || "");
+  };
+
+  const handleSaveComplaintEdits = async () => {
+    if (isSavingComplaintEdits) return;
+    if (!editingComplaint) return;
+    if (!editSubject.trim()) {
+      toast.error("Subject / Issue cannot be empty");
+      return;
+    }
+
+    const isAssigned = editAssignTech && editAssignTech !== "Unassigned";
+    const selectedStaff = complaintStaffList.find((s) => s.name === editAssignTech);
+    const compKey = editingComplaint.complaintId || editingComplaint.id;
+
+    let finalStatus = editStatus;
+    if (editingComplaint.status === "Open" && isAssigned && editStatus === "Open") {
+      finalStatus = "Assigned";
+    }
+
+    setIsSavingComplaintEdits(true);
+    try {
+      const updated = await complaintService.update(compKey, {
+        subject: editSubject.trim(),
+        priority: editPriority,
+        status: finalStatus,
+        assignedAgentName: isAssigned ? editAssignTech : "",
+        assignedAgentId: selectedStaff?.id || null,
+        scheduledDate: editAssignDate || null,
+        timeSlot: editAssignTimeSlot || null,
+        remarks: editComplaintRemark.trim() || undefined,
+      });
+
+      await loadCustomerComplaints();
+
+      const targetSrId = editingComplaint.serviceRequestId;
+      if (isAssigned || updated.serviceRequestNumber || targetSrId) {
+        await loadCustomerServiceRequests();
+      }
+
+      setInlineAllocations((prev) => ({
+        ...prev,
+        [editingComplaint.id]: {
+          agent: isAssigned ? editAssignTech : "",
+          date: editAssignDate,
+          timeSlot: editAssignTimeSlot,
+        },
+      }));
+
+      toast.success(`Complaint ${editingComplaint.id} updated successfully!`);
+      setEditingComplaint(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to update complaint: ${msg}`);
+    } finally {
+      setIsSavingComplaintEdits(false);
+    }
+  };
+
+  // Inline allocation state per complaint for direct field editing in expanded tracking view
+  const [inlineAllocations, setInlineAllocations] = useState<Record<string, { agent: string; date: string; timeSlot: string }>>({});
+
+  const handleUpdateInlineField = (cmpId: string, field: "agent" | "date" | "timeSlot", value: string) => {
+    setInlineAllocations((prev) => {
+      const cmp = complaintList.find((c) => c.id === cmpId);
+      const current = prev[cmpId] || {
+        agent: cmp?.assignedTech && cmp.assignedTech !== "Unassigned" ? cmp.assignedTech : "",
+        date: cmp?.assignedDate || "",
+        timeSlot: cmp?.timeSlot || "",
+      };
       return {
-        ...cmp,
-        status: statusUpdateVal,
-        history: [
-          ...cmp.history,
-          {
-            status: statusUpdateVal,
-            note: statusUpdateNote.trim() || `Status updated to ${statusUpdateVal}`,
-            date: nowStr
-          }
-        ]
+        ...prev,
+        [cmpId]: {
+          ...current,
+          [field]: value,
+        },
       };
     });
+  };
 
-    setComplaintList(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`complaints_${customer.id}`, JSON.stringify(updated));
+  const handleSaveInlineAllocation = async (cmp: ComplaintRecord) => {
+    if (savingAllocationId === cmp.id) return;
+
+    const current = inlineAllocations[cmp.id] || {
+      agent: cmp.assignedTech && cmp.assignedTech !== "Unassigned" ? cmp.assignedTech : "",
+      date: cmp.assignedDate || "",
+      timeSlot: cmp.timeSlot || "",
+    };
+
+    const selectedAgent = current.agent.trim();
+    const selectedDate = current.date.trim();
+    const selectedSlot = current.timeSlot.trim();
+
+    if (!selectedAgent && !selectedDate && !selectedSlot) {
+      toast.error("Please provide at least one detail (Agent, Scheduled Date, or Time Slot)");
+      return;
     }
-    toast.success(`Status updated to ${statusUpdateVal} for complaint ${selectedComplaintId}`);
-    setStatusUpdateNote("");
+
+    const isAssigned = selectedAgent && selectedAgent !== "Unassigned";
+    const selectedStaff = complaintStaffList.find((s) => s.name === selectedAgent);
+    const compKey = cmp.complaintId || cmp.id;
+
+    setSavingAllocationId(cmp.id);
+    try {
+      const updated = await complaintService.update(compKey, {
+        assignedAgentName: isAssigned ? selectedAgent : "",
+        assignedAgentId: selectedStaff?.id || null,
+        scheduledDate: selectedDate || null,
+        timeSlot: selectedSlot || null,
+        status: isAssigned && cmp.status === "Open" ? "Assigned" : cmp.status,
+        logNote: `Updated allocation: Agent=${selectedAgent || "None"}, Date=${selectedDate || "None"}, Slot=${selectedSlot || "None"}`,
+      });
+
+      await loadCustomerComplaints();
+
+      const targetSrId = cmp.serviceRequestId;
+      if (isAssigned || updated.serviceRequestNumber || targetSrId) {
+        await loadCustomerServiceRequests();
+      }
+
+      toast.success(
+        `Allocation & scheduling updated for ${cmp.id}!${
+          updated.serviceRequestNumber ? ` (Linked SR: ${updated.serviceRequestNumber})` : ""
+        }`
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to update allocation: ${msg}`);
+    } finally {
+      setSavingAllocationId(null);
+    }
   };
 
   const [serviceList, setServiceList] = useState<ServiceCallItem[]>(() => {
@@ -1136,14 +1336,18 @@ export function CustomerDetailPage() {
       id: req.requestNumber,
       customer: customer.name,
       phone: customer.phone,
-      type: req.productName ? `${req.serviceCategory} - ${req.productName} (${req.serviceType})` : `${req.serviceCategory} (${req.serviceType})`,
+      type: req.serviceCategory === "Customer Complaint"
+        ? "Customer Complaint"
+        : req.productName
+        ? `${req.serviceCategory} - ${req.productName} (${req.serviceType})`
+        : `${req.serviceCategory} (${req.serviceType})`,
       priority: req.priority,
       scheduled: `${req.scheduledDate} ${req.timeSlot}`,
       tech: req.technicianName || "Unassigned",
       status: req.status,
       remarks: req.complaintRemarks || undefined,
       problem: req.complaintRemarks || undefined,
-      productName: req.productName || undefined,
+      productName: req.serviceCategory === "Customer Complaint" ? undefined : (req.productName || undefined),
       serviceCategory: req.serviceCategory,
       serviceType: req.serviceType,
       timeSlot: req.timeSlot,
@@ -1401,6 +1605,8 @@ export function CustomerDetailPage() {
       loadCustomerAmcContracts();
     } else if (activeTab === "services" && !serviceRequestsLoaded && !serviceRequestsLoading && !isB2B) {
       loadCustomerServiceRequests();
+    } else if (activeTab === "complaints" && !complaintsLoaded && !complaintsLoading && !isB2B) {
+      loadCustomerComplaints();
     }
   }, [
     activeTab,
@@ -1417,6 +1623,8 @@ export function CustomerDetailPage() {
     amcContractsLoading,
     serviceRequestsLoaded,
     serviceRequestsLoading,
+    complaintsLoaded,
+    complaintsLoading,
     isB2B,
     loadCustomerProducts,
     loadInvoices,
@@ -1424,6 +1632,7 @@ export function CustomerDetailPage() {
     loadExchangeTransactions,
     loadCustomerAmcContracts,
     loadCustomerServiceRequests,
+    loadCustomerComplaints,
   ]);
 
   const [partsFilter, setPartsFilter] = useState("All");
@@ -4989,100 +5198,139 @@ export function CustomerDetailPage() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="p-5">
-                      {complaintStep === 0 ? (
-                        <div className="space-y-4">
-                          <div className="space-y-2">
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {/* 1. Subject / Issue */}
+                          <div className="space-y-1.5 sm:col-span-2">
                             <label className="text-xs font-semibold text-foreground/70">
-                              Describe Customer Complaint / Issue <span className="text-destructive">*</span>
+                              Subject / Issue <span className="text-destructive">*</span>
+                            </label>
+                            <Input
+                              placeholder="Enter complaint subject or issue (e.g. RO water leakage, compressor noise, bad taste)..."
+                              value={complaintSubject}
+                              onChange={(e) => setComplaintSubject(e.target.value)}
+                              className="h-9 text-xs"
+                            />
+                          </div>
+
+                          {/* 2. Priority Level */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">
+                              Priority Level <span className="text-destructive">*</span>
+                            </label>
+                            <Select
+                              value={complaintPriority}
+                              onValueChange={(val: "Low" | "Medium" | "High" | "Critical") =>
+                                setComplaintPriority(val)
+                              }
+                            >
+                              <SelectTrigger className="h-9 text-xs">
+                                <SelectValue placeholder="Select Priority" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Low">Low</SelectItem>
+                                <SelectItem value="Medium">Medium</SelectItem>
+                                <SelectItem value="High">High</SelectItem>
+                                <SelectItem value="Critical">Critical</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          {/* 3. Assign To Agent */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">
+                              Assign To Agent
+                            </label>
+                            <Select value={assignTech || undefined} onValueChange={setAssignTech}>
+                              <SelectTrigger className="h-9 text-xs bg-background">
+                                <SelectValue placeholder="Select Agent" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
+                                {complaintStaffList.length > 0 ? (
+                                  complaintStaffList.map((s) => (
+                                    <SelectItem key={s.id} value={s.name}>
+                                      {s.name} {s.code ? `(${s.code})` : ""}
+                                    </SelectItem>
+                                  ))
+                                ) : (
+                                  <>
+                                    <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
+                                    <SelectItem value="Amit Patel">Amit Patel</SelectItem>
+                                    <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
+                                    <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
+                                  </>
+                                )}
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          {/* 4. Scheduled Date */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">
+                              Scheduled Date
+                            </label>
+                            <Input
+                              type="date"
+                              value={assignDate}
+                              onChange={(e) => setAssignDate(e.target.value)}
+                              className="h-9 text-xs"
+                            />
+                          </div>
+
+                          {/* 5. Time Slot */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-foreground/70">
+                              Time Slot
+                            </label>
+                            <Select value={assignTimeSlot || undefined} onValueChange={setAssignTimeSlot}>
+                              <SelectTrigger className="h-9 text-xs">
+                                <SelectValue placeholder="Select Time Slot" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                                <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
+                                <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          {/* 6. Remark / Justification */}
+                          <div className="space-y-1.5 sm:col-span-2">
+                            <label className="text-xs font-semibold text-foreground/70">
+                              Remark / Justification <span className="text-destructive">*</span>
                             </label>
                             <Textarea
-                              placeholder="Enter the specific details of the complaint (e.g. RO water leakage, compressor noise, bad taste)..."
-                              value={newComplaintText}
-                              onChange={(e) => setNewComplaintText(e.target.value)}
-                              rows={4}
+                              placeholder="Enter detailed description, symptoms observed, or customer justification remarks..."
+                              value={complaintRemark}
+                              onChange={(e) => setComplaintRemark(e.target.value)}
+                              rows={3}
                               className="text-xs resize-none"
                             />
                           </div>
-                          <div className="flex justify-end pt-2">
-                            <Button
-                              size="sm"
-                              className="bg-primary text-white hover:bg-primary/90 font-bold text-xs gap-1.5 cursor-pointer"
-                              onClick={() => {
-                                if (!newComplaintText.trim()) {
-                                  toast.error("Please enter the complaint text first");
-                                  return;
-                                }
-                                setComplaintStep(1);
-                              }}
-                            >
-                              Continue to Assignment <ChevronRight className="h-4 w-4" />
-                            </Button>
-                          </div>
                         </div>
-                      ) : (
-                        <div className="space-y-4">
-                          {/* Summary of Complaint */}
-                          <div className="p-3 rounded-lg bg-muted/40 border text-xs space-y-1.5">
-                            <div className="font-bold text-foreground">Complaint Details Preview:</div>
-                            <p className="text-muted-foreground italic leading-relaxed">"{newComplaintText}"</p>
-                          </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div className="space-y-1.5">
-                              <label className="text-xs font-semibold text-foreground/70">Assign Service Technician</label>
-                              <Select value={assignTech} onValueChange={setAssignTech}>
-                                <SelectTrigger className="h-9 text-xs">
-                                  <SelectValue placeholder="Select Technician" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                                  <SelectItem value="Amit Patel">Amit Patel</SelectItem>
-                                  <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
-                                  <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <label className="text-xs font-semibold text-foreground/70">Scheduled Visit Date</label>
-                              <Input
-                                type="date"
-                                value={assignDate}
-                                onChange={(e) => setAssignDate(e.target.value)}
-                                className="h-9 text-xs"
-                              />
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <label className="text-xs font-semibold text-foreground/70">Visit Scheduled Time</label>
-                              <Input
-                                type="time"
-                                value={assignTime}
-                                onChange={(e) => setAssignTime(e.target.value)}
-                                className="h-9 text-xs"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex justify-between items-center pt-3 border-t">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-                              onClick={() => setComplaintStep(0)}
-                            >
-                              <ChevronLeft className="h-4 w-4 mr-1" /> Edit Complaint Details
-                            </Button>
-                            <Button
-                              size="sm"
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm"
-                              onClick={handleCreateComplaint}
-                            >
-                              <Check className="h-4 w-4" /> Submit & Assign Complaint
-                            </Button>
-                          </div>
+                        <div className="flex justify-end pt-3 border-t">
+                          <Button
+                            size="sm"
+                            disabled={isCreatingComplaint}
+                            className="bg-primary hover:bg-primary/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm disabled:opacity-60"
+                            onClick={handleCreateComplaint}
+                          >
+                            {isCreatingComplaint ? (
+                              <>
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                <span>Submitting...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Check className="h-4 w-4" />
+                                <span>Submit & Assign Complaint</span>
+                              </>
+                            )}
+                          </Button>
                         </div>
-                      )}
+                      </div>
                     </CardContent>
                   </Card>
 
@@ -5124,7 +5372,12 @@ export function CustomerDetailPage() {
                     <CardTitle className="text-base font-bold">Registered Complaint Ledger</CardTitle>
                   </CardHeader>
                   <CardContent className="p-0">
-                    {complaintList.length === 0 ? (
+                    {complaintsLoading ? (
+                      <div className="p-10 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                        <span>Loading complaints ledger...</span>
+                      </div>
+                    ) : complaintList.length === 0 ? (
                       <div className="p-10 text-center text-xs text-muted-foreground">
                         No complaints registered for this customer.
                       </div>
@@ -5135,61 +5388,411 @@ export function CustomerDetailPage() {
                             <tr className="border-b bg-muted/30 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
                               <th className="p-3">Complaint ID</th>
                               <th className="p-3">Registration Date</th>
-                              <th className="p-3">Complaint Description</th>
+                              <th className="p-3">Subject / Issue</th>
+                              <th className="p-3">Priority</th>
                               <th className="p-3">Assigned Tech</th>
                               <th className="p-3">Schedule Date / Time</th>
                               <th className="p-3">Status</th>
-                              <th className="p-3 text-center">Track</th>
+                              <th className="p-3 text-center">Actions</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y">
                             {complaintList.map((cmp) => {
                               const isSelected = selectedComplaintId === cmp.id;
                               return (
-                                <tr
-                                  key={cmp.id}
-                                  className={cn(
-                                    "hover:bg-muted/10 transition-colors cursor-pointer",
-                                    isSelected ? "bg-primary/5 hover:bg-primary/10 border-l-4 border-l-primary" : ""
+                                <Fragment key={cmp.id}>
+                                  <tr
+                                    className={cn(
+                                      "hover:bg-muted/10 transition-colors cursor-pointer",
+                                      isSelected ? "bg-primary/5 hover:bg-primary/10 border-l-4 border-l-primary" : ""
+                                    )}
+                                    onClick={() => {
+                                      setSelectedComplaintId(isSelected ? null : cmp.id);
+                                    }}
+                                  >
+                                    <td className="p-3 font-mono font-bold text-primary">
+                                      <div className="flex flex-col gap-0.5">
+                                        <span>{cmp.id}</span>
+                                        {cmp.serviceRequestNumber && (
+                                          <span className="text-[10px] font-normal text-blue-600 font-mono">
+                                            {cmp.serviceRequestNumber}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="p-3 text-muted-foreground whitespace-nowrap">{cmp.createdDate}</td>
+                                    <td className="p-3 font-medium text-foreground max-w-[200px] truncate" title={cmp.subject || cmp.complaintText}>
+                                      {cmp.subject || cmp.complaintText}
+                                    </td>
+                                    <td className="p-3">
+                                      <span className={cn(
+                                        "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border",
+                                        cmp.priority === "Critical" ? "bg-red-50 text-red-700 border-red-200"
+                                          : cmp.priority === "High" ? "bg-amber-50 text-amber-700 border-amber-200"
+                                            : cmp.priority === "Low" ? "bg-slate-50 text-slate-700 border-slate-200"
+                                              : "bg-blue-50 text-blue-700 border-blue-200"
+                                      )}>
+                                        {cmp.priority || "Medium"}
+                                      </span>
+                                    </td>
+                                    <td className="p-3 text-foreground font-medium">{cmp.assignedTech || "—"}</td>
+                                    <td className="p-3 text-muted-foreground">
+                                      {cmp.assignedDate ? `${cmp.assignedDate} · ${cmp.timeSlot || cmp.assignedTime || "Standard Slot"}` : "—"}
+                                    </td>
+                                    <td className="p-3">
+                                      <StatusBadge
+                                        tone={
+                                          cmp.status === "Resolved" ? "success"
+                                            : cmp.status === "In Progress" ? "primary"
+                                              : cmp.status === "Assigned" ? "warning"
+                                                : "info"
+                                        }
+                                      >
+                                        {cmp.status}
+                                      </StatusBadge>
+                                    </td>
+                                    <td className="p-3 text-center">
+                                      <div className="flex items-center justify-center gap-1.5">
+                                        <Button
+                                          size="sm"
+                                          variant={isSelected ? "default" : "outline"}
+                                          className="h-7 text-[10px] py-1 px-2.5 font-bold cursor-pointer shrink-0 gap-1"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setSelectedComplaintId(isSelected ? null : cmp.id);
+                                          }}
+                                        >
+                                          {isSelected ? (
+                                            <>
+                                              <ChevronUp className="h-3 w-3" />
+                                              <span>Collapse</span>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <ChevronDown className="h-3 w-3" />
+                                              <span>Expand</span>
+                                            </>
+                                          )}
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-primary hover:bg-primary/10"
+                                          title="Edit Complaint Details"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openEditComplaintModal(cmp);
+                                          }}
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </div>
+                                    </td>
+                                  </tr>
+
+                                  {/* Collapsible Row: Complaint Tracking Timeline & Incomplete Allocation Status */}
+                                  {isSelected && (
+                                    <tr className="bg-muted/20 border-b">
+                                      <td colSpan={8} className="p-4 sm:p-5">
+                                        <Card className="border-border/70 shadow-sm bg-card">
+                                          <CardHeader className="pb-3 border-b bg-muted/20">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                              <div className="flex flex-wrap items-center gap-2">
+                                                <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                                                  <Clock className="h-4 w-4 text-muted-foreground" />
+                                                  Complaint Tracking Timeline — {cmp.id}
+                                                </CardTitle>
+                                                {cmp.serviceRequestNumber && (
+                                                  <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 font-mono text-[10px] font-bold px-1.5 py-0 shadow-2xs">
+                                                    Linked SR: {cmp.serviceRequestNumber}
+                                                  </Badge>
+                                                )}
+                                                <StatusBadge
+                                                  tone={
+                                                    cmp.status === "Resolved" ? "success"
+                                                      : cmp.status === "In Progress" ? "primary"
+                                                        : cmp.status === "Assigned" ? "warning"
+                                                          : "info"
+                                                  }
+                                                >
+                                                  {cmp.status}
+                                                </StatusBadge>
+                                                {cmp.priority && (
+                                                  <span className={cn(
+                                                    "inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border",
+                                                    cmp.priority === "Critical" ? "bg-red-50 text-red-700 border-red-200"
+                                                      : cmp.priority === "High" ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                        : cmp.priority === "Low" ? "bg-slate-50 text-slate-700 border-slate-200"
+                                                          : "bg-blue-50 text-blue-700 border-blue-200"
+                                                  )}>
+                                                    {cmp.priority} Priority
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <div className="flex items-center gap-2">
+                                                <Button
+                                                  size="sm"
+                                                  variant="outline"
+                                                  className="h-7 px-3 text-xs font-semibold gap-1.5 rounded-full border-emerald-500 text-slate-800 bg-white hover:bg-emerald-50 hover:border-emerald-600 shadow-2xs transition-colors cursor-pointer"
+                                                  onClick={() => openEditComplaintModal(cmp)}
+                                                >
+                                                  <Pencil className="h-3.5 w-3.5 text-slate-700" />
+                                                  <span>Edit</span>
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          </CardHeader>
+                                          <CardContent className="p-5 space-y-4">
+                                            {/* Ticket Summary */}
+                                            <div className="p-3.5 rounded-lg bg-muted/30 border text-xs space-y-2">
+                                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-bold text-sm text-foreground">
+                                                  {cmp.subject || cmp.complaintText}
+                                                </span>
+                                                <span className="text-[11px] text-muted-foreground font-mono">
+                                                  Logged: {cmp.createdDate}
+                                                </span>
+                                              </div>
+                                              {cmp.remarks && cmp.remarks !== cmp.subject && (
+                                                <p className="text-muted-foreground text-xs leading-relaxed bg-background/60 p-2.5 rounded border border-border/50">
+                                                  <strong className="text-foreground">Remark / Justification:</strong> {cmp.remarks}
+                                                </p>
+                                              )}
+                                            </div>
+
+                                            {/* Allocation & Scheduling Stage Check (Agent, Scheduled Date, Time Slot) */}
+                                            {(() => {
+                                              const isAgentMissing = !cmp.assignedTech || cmp.assignedTech === "Unassigned" || cmp.assignedTech.trim() === "";
+                                              const isDateMissing = !cmp.assignedDate || cmp.assignedDate.trim() === "";
+                                              const isTimeSlotMissing = !cmp.timeSlot || cmp.timeSlot.trim() === "";
+                                              const hasMissing = isAgentMissing || isDateMissing || isTimeSlotMissing;
+
+                                              if (hasMissing) {
+                                                const currentAlloc = inlineAllocations[cmp.id] || {
+                                                  agent: cmp.assignedTech && cmp.assignedTech !== "Unassigned" ? cmp.assignedTech : "",
+                                                  date: cmp.assignedDate || "",
+                                                  timeSlot: cmp.timeSlot || "",
+                                                };
+
+                                                return (
+                                                  <div className="rounded-lg border border-amber-300/80 bg-amber-50/50 dark:bg-amber-950/20 p-4 shadow-2xs space-y-3">
+                                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/70 dark:border-amber-900/50 pb-2.5">
+                                                      <div className="space-y-0.5">
+                                                        <div className="flex items-center gap-2 font-bold text-xs text-amber-950 dark:text-amber-200">
+                                                          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                                                          <span>Incomplete Allocation & Scheduling Stage</span>
+                                                        </div>
+                                                        <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                                                          Fill the unprovided fields directly below to assign agent and schedule visit:
+                                                        </p>
+                                                      </div>
+                                                      <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center">
+                                                        {isAgentMissing && (
+                                                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border border-amber-300">
+                                                            Agent Missing
+                                                          </span>
+                                                        )}
+                                                        {isDateMissing && (
+                                                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border border-amber-300">
+                                                            Date Missing
+                                                          </span>
+                                                        )}
+                                                        {isTimeSlotMissing && (
+                                                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border border-amber-300">
+                                                            Time Slot Missing
+                                                          </span>
+                                                        )}
+                                                      </div>
+                                                    </div>
+
+                                                    {/* Directly Display the Fields */}
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-0.5">
+                                                      {/* 1. Assign To Agent */}
+                                                      <div className="space-y-1">
+                                                        <Label className="text-[11px] font-semibold text-foreground/80 flex items-center justify-between">
+                                                          <span>Assign To Agent</span>
+                                                          {isAgentMissing ? (
+                                                            <span className="text-[10px] text-destructive font-bold">Pending</span>
+                                                          ) : (
+                                                            <span className="text-[10px] text-emerald-600 font-medium">Assigned</span>
+                                                          )}
+                                                        </Label>
+                                                        <Select
+                                                          value={currentAlloc.agent || undefined}
+                                                          onValueChange={(val) => handleUpdateInlineField(cmp.id, "agent", val)}
+                                                        >
+                                                          <SelectTrigger
+                                                            className={cn(
+                                                              "h-8 text-xs bg-background",
+                                                              isAgentMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
+                                                            )}
+                                                          >
+                                                            <SelectValue placeholder="Select Agent" />
+                                                          </SelectTrigger>
+                                                          <SelectContent>
+                                                            <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
+                                                            {complaintStaffList.length > 0 ? (
+                                                              complaintStaffList.map((s) => (
+                                                                <SelectItem key={s.id} value={s.name}>
+                                                                  {s.name} {s.code ? `(${s.code})` : ""}
+                                                                </SelectItem>
+                                                              ))
+                                                            ) : (
+                                                              <>
+                                                                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
+                                                                <SelectItem value="Amit Patel">Amit Patel</SelectItem>
+                                                                <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
+                                                                <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
+                                                             </>
+                                                            )}
+                                                          </SelectContent>
+                                                        </Select>
+                                                      </div>
+
+                                                      {/* 2. Scheduled Date */}
+                                                      <div className="space-y-1">
+                                                        <Label className="text-[11px] font-semibold text-foreground/80 flex items-center justify-between">
+                                                          <span>Scheduled Date</span>
+                                                          {isDateMissing ? (
+                                                            <span className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">Pending</span>
+                                                          ) : (
+                                                            <span className="text-[10px] text-emerald-600 font-medium">Set</span>
+                                                          )}
+                                                        </Label>
+                                                        <Input
+                                                          type="date"
+                                                          value={currentAlloc.date}
+                                                          onChange={(e) => handleUpdateInlineField(cmp.id, "date", e.target.value)}
+                                                          className={cn(
+                                                            "h-8 text-xs bg-background",
+                                                            isDateMissing && "border-amber-400 focus-visible:ring-amber-400 ring-1 ring-amber-400/30"
+                                                          )}
+                                                        />
+                                                      </div>
+
+                                                      {/* 3. Time Slot */}
+                                                      <div className="space-y-1">
+                                                        <Label className="text-[11px] font-semibold text-foreground/80 flex items-center justify-between">
+                                                          <span>Time Slot</span>
+                                                          {isTimeSlotMissing ? (
+                                                            <span className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">Pending</span>
+                                                          ) : (
+                                                            <span className="text-[10px] text-emerald-600 font-medium">Set</span>
+                                                          )}
+                                                        </Label>
+                                                        <Select
+                                                          value={currentAlloc.timeSlot || undefined}
+                                                          onValueChange={(val) => handleUpdateInlineField(cmp.id, "timeSlot", val)}
+                                                        >
+                                                          <SelectTrigger
+                                                            className={cn(
+                                                              "h-8 text-xs bg-background",
+                                                              isTimeSlotMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
+                                                            )}
+                                                          >
+                                                            <SelectValue placeholder="Select Time Slot" />
+                                                          </SelectTrigger>
+                                                          <SelectContent>
+                                                            <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                                                            <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
+                                                            <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
+                                                          </SelectContent>
+                                                        </Select>
+                                                      </div>
+                                                    </div>
+
+                                                    {/* Action Button to Save */}
+                                                    <div className="flex justify-end pt-2 border-t border-amber-200/60 dark:border-amber-900/40">
+                                                      <Button
+                                                        size="sm"
+                                                        disabled={savingAllocationId === cmp.id}
+                                                        className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm h-8 disabled:opacity-60"
+                                                        onClick={() => handleSaveInlineAllocation(cmp)}
+                                                      >
+                                                        {savingAllocationId === cmp.id ? (
+                                                          <>
+                                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                            <span>Updating...</span>
+                                                          </>
+                                                        ) : (
+                                                          <>
+                                                            <Check className="h-3.5 w-3.5" />
+                                                            <span>Save & Update Allocation</span>
+                                                          </>
+                                                        )}
+                                                      </Button>
+                                                    </div>
+                                                  </div>
+                                                );
+                                              }
+
+                                              return (
+                                                <div className="rounded-lg border border-emerald-300/80 bg-emerald-50/70 dark:bg-emerald-950/20 p-3.5 shadow-2xs">
+                                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2">
+                                                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                                                      <span className="font-bold text-xs text-emerald-950 dark:text-emerald-200">
+                                                        Allocation & Scheduling Complete
+                                                      </span>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-900 dark:text-emerald-300">
+                                                      <span>
+                                                        <strong>Assigned Agent:</strong> {cmp.assignedTech}
+                                                      </span>
+                                                      <span>
+                                                        <strong>Scheduled Visit:</strong> {cmp.assignedDate} ({cmp.timeSlot || cmp.assignedTime || "Standard Slot"})
+                                                      </span>
+                                                    </div>
+                                                  </div>
+                                                </div>
+                                              );
+                                            })()}
+
+                                            {/* Milestone History */}
+                                            <div className="space-y-2 pt-2">
+                                              <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                                                <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                                                Milestone History Logs
+                                              </div>
+                                              <div className="relative ml-3 space-y-4 border-l pl-6 pt-1">
+                                                {cmp.history.map((h, index) => {
+                                                  const isLast = index === cmp.history.length - 1;
+                                                  return (
+                                                    <div key={index} className="relative">
+                                                      <div
+                                                        className={cn(
+                                                          "absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background text-white shadow-sm font-bold text-[9px]",
+                                                          h.status === "Resolved" ? "bg-emerald-500"
+                                                            : h.status === "In Progress" ? "bg-blue-500"
+                                                              : h.status === "Assigned" ? "bg-amber-500"
+                                                                : "bg-info"
+                                                        )}
+                                                      >
+                                                        {h.status === "Resolved" ? <Check className="h-3 w-3" />
+                                                          : h.status === "In Progress" ? <Clock className="h-3 w-3" />
+                                                            : h.status === "Assigned" ? <User className="h-3 w-3" />
+                                                              : <Receipt className="h-3 w-3" />}
+                                                      </div>
+                                                      <div className={cn("rounded-lg border bg-card p-3 shadow-xs", isLast ? "border-primary/45 bg-primary/2" : "")}>
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                          <div className="font-bold text-xs text-foreground">
+                                                            Status: {h.status}
+                                                          </div>
+                                                          <span className="text-[10px] text-muted-foreground font-mono">{h.date}</span>
+                                                        </div>
+                                                        <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{h.note}</p>
+                                                      </div>
+                                                    </div>
+                                                  );
+                                                })}
+                                              </div>
+                                            </div>
+                                          </CardContent>
+                                        </Card>
+                                      </td>
+                                    </tr>
                                   )}
-                                  onClick={() => setSelectedComplaintId(cmp.id)}
-                                >
-                                  <td className="p-3 font-mono font-bold text-primary">{cmp.id}</td>
-                                  <td className="p-3 text-muted-foreground">{cmp.createdDate}</td>
-                                  <td className="p-3 font-medium text-foreground max-w-[250px] truncate" title={cmp.complaintText}>
-                                    {cmp.complaintText}
-                                  </td>
-                                  <td className="p-3 text-foreground font-medium">{cmp.assignedTech || "—"}</td>
-                                  <td className="p-3 text-muted-foreground">
-                                    {cmp.assignedDate && cmp.assignedTime ? `${cmp.assignedDate} @ ${cmp.assignedTime}` : "—"}
-                                  </td>
-                                  <td className="p-3">
-                                    <StatusBadge
-                                      tone={
-                                        cmp.status === "Resolved" ? "success"
-                                          : cmp.status === "In Progress" ? "primary"
-                                            : cmp.status === "Assigned" ? "warning"
-                                              : "info"
-                                      }
-                                    >
-                                      {cmp.status}
-                                    </StatusBadge>
-                                  </td>
-                                  <td className="p-3 text-center">
-                                    <Button
-                                      size="sm"
-                                      variant={isSelected ? "default" : "outline"}
-                                      className="h-7 text-[10px] py-1 px-2.5 font-bold cursor-pointer shrink-0"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setSelectedComplaintId(cmp.id);
-                                      }}
-                                    >
-                                      <Clock className="h-3 w-3 mr-1" />
-                                      {isSelected ? "Tracking Active" : "Track Ticket"}
-                                    </Button>
-                                  </td>
-                                </tr>
+                                </Fragment>
                               );
                             })}
                           </tbody>
@@ -5199,105 +5802,171 @@ export function CustomerDetailPage() {
                   </CardContent>
                 </Card>
 
-                {/* Bottom Section: Dynamic Tracking Timeline & Status Updation */}
-                {selectedComplaintId && (() => {
-                  const activeCmp = complaintList.find(c => c.id === selectedComplaintId);
-                  if (!activeCmp) return null;
+                {/* Edit Complaint Details Dialog Modal */}
+                <Dialog open={!!editingComplaint} onOpenChange={(open) => !open && setEditingComplaint(null)}>
+                  <DialogContent className="max-w-xl">
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2 text-base font-bold">
+                        <Pencil className="h-4 w-4 text-primary" />
+                        Edit Complaint Details — {editingComplaint?.id}
+                      </DialogTitle>
+                      <DialogDescription className="text-xs text-muted-foreground">
+                        Update agent assignment, scheduled date and time slot, priority level, status, or description remarks.
+                      </DialogDescription>
+                    </DialogHeader>
 
-                  return (
-                    <div className="grid gap-6 md:grid-cols-3">
-                      {/* Status Updation Form */}
-                      <Card className="border-border/70 shadow-sm md:col-span-1 h-fit">
-                        <CardHeader className="pb-3 border-b bg-muted/20">
-                          <CardTitle className="text-sm font-bold text-foreground">
-                            Log Status Update — {activeCmp.id}
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-4 space-y-4 text-xs">
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">Change Status To</label>
-                            <Select
-                              value={statusUpdateVal}
-                              onValueChange={(val) => setStatusUpdateVal(val as "Assigned" | "In Progress" | "Open" | "Resolved")}
-                            >
-                              <SelectTrigger className="h-9 text-xs">
-                                <SelectValue placeholder="Select Status" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="Assigned">Assigned</SelectItem>
-                                <SelectItem value="In Progress">In Progress</SelectItem>
-                                <SelectItem value="Resolved">Resolved</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-2">
+                      {/* Subject / Issue */}
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label className="text-xs font-semibold text-foreground/80">
+                          Subject / Issue <span className="text-destructive">*</span>
+                        </Label>
+                        <Input
+                          value={editSubject}
+                          onChange={(e) => setEditSubject(e.target.value)}
+                          placeholder="Enter complaint issue..."
+                          className="h-9 text-xs"
+                        />
+                      </div>
 
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-foreground/70">Status Update Note</label>
-                            <Textarea
-                              placeholder="Describe visit notes, parts replaced, or diagnostic details..."
-                              value={statusUpdateNote}
-                              onChange={(e) => setStatusUpdateNote(e.target.value)}
-                              rows={3}
-                              className="text-xs resize-none"
-                            />
-                          </div>
+                      {/* Priority Level */}
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-foreground/80">Priority Level</Label>
+                        <Select
+                          value={editPriority}
+                          onValueChange={(val: "Low" | "Medium" | "High" | "Critical") => setEditPriority(val)}
+                        >
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue placeholder="Select Priority" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Low">Low</SelectItem>
+                            <SelectItem value="Medium">Medium</SelectItem>
+                            <SelectItem value="High">High</SelectItem>
+                            <SelectItem value="Critical">Critical</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
 
-                          <Button
-                            size="sm"
-                            className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm mt-1"
-                            onClick={handleLogStatusUpdate}
-                          >
-                            <Check className="h-4 w-4" /> Save Status & Update Timeline
-                          </Button>
-                        </CardContent>
-                      </Card>
+                      {/* Status */}
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-foreground/80">Status</Label>
+                        <Select
+                          value={editStatus}
+                          onValueChange={(val: "Open" | "Assigned" | "In Progress" | "Resolved") => setEditStatus(val)}
+                        >
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue placeholder="Select Status" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Open">Open</SelectItem>
+                            <SelectItem value="Assigned">Assigned</SelectItem>
+                            <SelectItem value="In Progress">In Progress</SelectItem>
+                            <SelectItem value="Resolved">Resolved</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
 
-                      {/* Interactive Tracking Timeline */}
-                      <Card className="border-border/70 shadow-sm md:col-span-2">
-                        <CardHeader className="pb-3 border-b bg-muted/20">
-                          <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                            <Clock className="h-4 w-4 text-muted-foreground" />
-                            Complaint Tracking Timeline — {activeCmp.id}
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-5">
-                          <div className="relative ml-3 space-y-4 border-l pl-6">
-                            {activeCmp.history.map((h, index) => {
-                              const isLast = index === activeCmp.history.length - 1;
-                              return (
-                                <div key={index} className="relative">
-                                  <div
-                                    className={cn(
-                                      "absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background text-white shadow-sm font-bold text-[9px]",
-                                      h.status === "Resolved" ? "bg-emerald-500"
-                                        : h.status === "In Progress" ? "bg-blue-500"
-                                          : h.status === "Assigned" ? "bg-amber-500"
-                                            : "bg-info"
-                                    )}
-                                  >
-                                    {h.status === "Resolved" ? <Check className="h-3 w-3" />
-                                      : h.status === "In Progress" ? <Clock className="h-3 w-3" />
-                                        : h.status === "Assigned" ? <User className="h-3 w-3" />
-                                          : <Receipt className="h-3 w-3" />}
-                                  </div>
-                                  <div className={cn("rounded-lg border bg-card p-3 shadow-xs", isLast ? "border-primary/45 bg-primary/2" : "")}>
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="font-bold text-xs text-foreground">
-                                        Status: {h.status}
-                                      </div>
-                                      <span className="text-[10px] text-muted-foreground font-mono">{h.date}</span>
-                                    </div>
-                                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{h.note}</p>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </CardContent>
-                      </Card>
+                      {/* Assign To Agent */}
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label className="text-xs font-semibold text-foreground/80">Assign To Agent</Label>
+                        <Select value={editAssignTech || undefined} onValueChange={setEditAssignTech}>
+                          <SelectTrigger className="h-9 text-xs bg-background">
+                            <SelectValue placeholder="Select Agent" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
+                            {complaintStaffList.length > 0 ? (
+                              complaintStaffList.map((s) => (
+                                <SelectItem key={s.id} value={s.name}>
+                                  {s.name} {s.code ? `(${s.code})` : ""}
+                                </SelectItem>
+                              ))
+                            ) : (
+                              <>
+                                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
+                                <SelectItem value="Amit Patel">Amit Patel</SelectItem>
+                                <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
+                                <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
+                              </>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Scheduled Date */}
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-foreground/80">Scheduled Date</Label>
+                        <Input
+                          type="date"
+                          value={editAssignDate}
+                          onChange={(e) => setEditAssignDate(e.target.value)}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+
+                      {/* Time Slot */}
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-foreground/80">Time Slot</Label>
+                        <Select value={editAssignTimeSlot || undefined} onValueChange={setEditAssignTimeSlot}>
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue placeholder="Select Time Slot" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                            <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
+                            <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Description / Remark / Justification */}
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label className="text-xs font-semibold text-foreground/80">
+                          Description / Remark / Justification
+                        </Label>
+                        <Textarea
+                          placeholder="Enter details, symptoms observed, or visit notes..."
+                          value={editComplaintRemark}
+                          onChange={(e) => setEditComplaintRemark(e.target.value)}
+                          rows={3}
+                          className="text-xs resize-none"
+                        />
+                      </div>
                     </div>
-                  );
-                })()}
+
+                    <DialogFooter className="pt-3 border-t flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditingComplaint(null)}
+                        className="h-8 text-xs cursor-pointer"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isSavingComplaintEdits}
+                        onClick={handleSaveComplaintEdits}
+                        className="h-8 bg-primary hover:bg-primary/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm disabled:opacity-60"
+                      >
+                        {isSavingComplaintEdits ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Saving...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Save Changes</span>
+                          </>
+                        )}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
               </div>
             </TabsContent>
           )}

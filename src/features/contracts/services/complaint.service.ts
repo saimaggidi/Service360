@@ -1,327 +1,186 @@
-import { customerService } from "@/features/customers/services/customer.service";
-import { customerProductService } from "@/features/customers/services/customer-product.service";
-import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
-import type { ComplaintData } from "../components/RaiseComplaintDrawer";
-import type { ComplaintItem } from "../components/ComplaintsPage";
+import { apiClient } from "@/services/api/api-client";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
 import type {
-  ServiceRequestPriority,
-  ServiceRequestStatus,
-} from "@/types/customer-service-request.types";
+  ComplaintDto,
+  ComplaintItem,
+  CreateComplaintPayload,
+  ListComplaintsQueryParams,
+  ListComplaintsResponse,
+  UpdateComplaintPayload,
+} from "@/types/complaint.types";
 
-const STORAGE_KEY = "complaints_list_data";
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export type { ComplaintItem };
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function resolveComplaintCreatedDateTime(dto: ComplaintDto): string {
+  if (dto.createdDate && Number(dto.createdDate) > 0) {
+    const formatted = formatDisplayDateTime(Number(dto.createdDate));
+    if (formatted && formatted !== "—") return formatted;
+  }
+  if (dto.history && dto.history.length > 0 && dto.history[0]?.date) {
+    const historyDate = dto.history[0].date;
+    const formatted = formatDisplayDateTime(historyDate);
+    return formatted !== "—" ? formatted : historyDate;
+  }
+  return formatDisplayDateTime(Date.now());
+}
+
+function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
+  const createdDateTimeStr = resolveComplaintCreatedDateTime(dto);
+  return {
+    id: dto.complaintNumber,
+    complaintId: dto.complaintId,
+    serviceRequestId: dto.serviceRequestId || undefined,
+    serviceRequestNumber: dto.serviceRequestNumber || null,
+    customer: dto.customerName,
+    customerPhone: dto.customerPhone,
+    customerId: dto.customerId || null,
+    customerType: dto.customerType,
+    assigneeId: dto.assignedAgentId || null,
+    subject: dto.subject,
+    priority: dto.priority,
+    category: "Customer Complaint",
+    description: dto.remarks,
+    assignee: dto.assignedAgentName || "Unassigned",
+    status: dto.status,
+    raised: createdDateTimeStr,
+    createdDate: createdDateTimeStr,
+    createdAt: Number(dto.createdDate) || undefined,
+    scheduledDate: dto.scheduledDate || undefined,
+    timeSlot: dto.timeSlot || undefined,
+    sla:
+      dto.priority === "Critical"
+        ? "4 hrs left"
+        : dto.priority === "High"
+        ? "8 hrs left"
+        : "24 hrs left",
+    remarks: dto.remarks,
+    history: dto.history || [],
+  };
+}
 
 class ComplaintService {
   /**
-   * Retrieves complaints from backend customer service requests (filtered by category)
+   * Retrieves organization-wide complaints from the live PostgreSQL backend.
+   * GET /api/complaints
    */
-  async list(): Promise<ComplaintItem[]> {
-    let localComplaints: ComplaintItem[] = [];
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        localComplaints = saved ? JSON.parse(saved) : [];
-      } catch {
-        localComplaints = [];
-      }
-    }
+  async list(params?: ListComplaintsQueryParams): Promise<ComplaintItem[]> {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.search?.trim()) query.set("search", params.search.trim());
+    if (params?.status && params.status !== "all") query.set("status", params.status);
+    if (params?.priority && params.priority !== "all") query.set("priority", params.priority);
+    if (params?.customerType && params.customerType !== "all") query.set("customerType", params.customerType);
+    if (params?.customerId) query.set("customerId", params.customerId);
+    if (params?.sortBy) query.set("sortBy", params.sortBy);
+    if (params?.sortOrder) query.set("sortOrder", params.sortOrder);
+
+    const qs = query.toString();
+    const url = qs ? `/api/complaints?${qs}` : "/api/complaints";
 
     try {
-      // Fetch live customer service requests from PostgreSQL API
-      const liveRes = await customerServiceRequestService.list({ limit: 100 });
-      const liveItems = liveRes?.items || [];
-
-      // Filter only complaint / breakdown tickets so normal routine AMC or paid service calls are not mixed in
-      const complaintTickets = liveItems.filter((sr) => {
-        const cat = (sr.serviceCategory || "").toLowerCase();
-        const notes = (sr.internalNotes || "").toLowerCase();
-        return (
-          cat.includes("complaint") ||
-          cat.includes("breakdown") ||
-          notes.includes("complaint") ||
-          notes.includes("raise complaint")
-        );
-      });
-
-      const mappedLiveComplaints: ComplaintItem[] = complaintTickets.map((sr) => {
-        const lines = (sr.complaintRemarks || "").split("\n\n");
-        const subject = lines[0]?.trim() || `${sr.serviceCategory} Ticket`;
-        const description = lines.slice(1).join("\n\n").trim() || sr.complaintRemarks || "";
-
-        let status = "Open";
-        if (sr.status === "Completed") status = "Resolved";
-        else if (sr.status === "Cancelled") status = "Cancelled";
-        else if (sr.status === "Assigned" || sr.status === "In Progress") status = "In Progress";
-
-        return {
-          id: sr.requestNumber,
-          serviceRequestId: sr.serviceRequestId,
-          customer: sr.customerName || "Customer",
-          customerPhone: sr.customerPhone || "",
-          customerId: sr.customerId,
-          assigneeId: sr.technicianId || null,
-          subject,
-          priority: sr.priority,
-          category: sr.serviceCategory,
-          description,
-          assignee: sr.technicianName || "Unassigned",
-          status,
-          raised: `${sr.scheduledDate} ${sr.timeSlot}`,
-          sla:
-            sr.priority === "Critical"
-              ? "4 hrs left"
-              : sr.priority === "High"
-              ? "8 hrs left"
-              : "24 hrs left",
-          remarks: sr.internalNotes || "",
-        };
-      });
-
-      // Set live complaints as the single source of truth (do not resurrect deleted tickets from local storage)
-      const combined = mappedLiveComplaints;
-
-      if (typeof window !== "undefined") {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(combined));
-        } catch {
-          // ignore localStorage quota error
-        }
-      }
-
-      return combined;
+      const res = await apiClient.get<
+        { success?: boolean; data: ComplaintDto[]; pagination: ListComplaintsResponse["pagination"] } | ComplaintDto[]
+      >(url);
+      const rawItems: ComplaintDto[] = Array.isArray(res) ? res : res?.data || [];
+      return rawItems.map(mapDtoToItem);
     } catch (err: unknown) {
-      console.warn("[ComplaintService] Failed to fetch live complaints, returning local cache:", err);
-      return localComplaints;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[ComplaintService] Failed to fetch complaints:", msg);
+      return [];
     }
   }
 
   /**
-   * Persists a newly raised complaint via PostgreSQL backend APIs:
-   * 1. Resolves / registers customer record
-   * 2. Resolves / registers product asset
-   * 3. Creates customer service request ticket
-   * 4. Updates local cache
+   * Retrieves live complaints for a specific customer.
+   * GET /api/complaints/customer/:customerId
    */
-  async create(data: ComplaintData): Promise<ComplaintItem> {
-    let targetCustomerId = data.customerId && UUID_REGEX.test(data.customerId) ? data.customerId : "";
-
-    // 1. Resolve customer by normalized mobile number if not provided.
-    // IMPORTANT: We call the raw API directly (not getOptions) so that any HTTP error
-    // is propagated as an exception instead of silently returning an empty list.
-    // A silent empty-list swallows transient outages and causes duplicate customer records.
-    if (!targetCustomerId && data.customerPhone) {
-      const rawDigits = data.customerPhone.replace(/\D/g, "").slice(-10);
-      if (rawDigits.length >= 10) {
-        // Throws on HTTP errors — caller must handle or allow to bubble up.
-        const matches = await customerService.getOptions({ search: rawDigits, limit: 5 });
-        const matched = matches.find((m) => {
-          const mDigits = (m.phone || "").replace(/\D/g, "").slice(-10);
-          return mDigits === rawDigits;
-        });
-        if (matched?.id && UUID_REGEX.test(matched.id)) {
-          targetCustomerId = matched.id;
-        }
-      }
-    }
-
-    // 2. Register customer in PostgreSQL if new
-    if (!targetCustomerId) {
-      const createdCust = await customerService.createCustomer({
-        name: data.customer.trim(),
-        phone: (data.customerPhone || "").trim(),
-        address: "Registered Address",
-        city: "Bengaluru",
-        customerSegment: "B2C",
-      });
-      if (!createdCust?.id || !UUID_REGEX.test(createdCust.id)) {
-        throw new Error("Failed to register customer in backend database");
-      }
-      targetCustomerId = createdCust.id;
-    }
-
-    // 3. Resolve or register equipment product asset.
-    // Track whether we created a new product so we can roll it back if the
-    // subsequent service-request creation fails (best-effort orphan prevention).
-    let targetProductId = "";
-    let createdProductId: string | null = null;
+  async listByCustomer(customerId: string): Promise<ComplaintItem[]> {
+    if (!customerId || !UUID_REGEX.test(customerId)) return [];
     try {
-      const products = await customerProductService.listByCustomer(targetCustomerId);
-      if (products.length > 0 && products[0]?.id) {
-        targetProductId = products[0].id;
-      }
-    } catch {
-      // ignore list error — will attempt to create below
-    }
-
-    if (!targetProductId) {
-      const newProduct = await customerProductService.create({
-        customerId: targetCustomerId,
-        productName: data.subject.trim() || "General Equipment",
-        productType: "existing",
-      });
-      if (!newProduct?.id || !UUID_REGEX.test(newProduct.id)) {
-        throw new Error("Failed to register product asset in backend database");
-      }
-      targetProductId = newProduct.id;
-      createdProductId = newProduct.id; // remember for rollback
-    }
-
-    // 4. Create Service Request / Complaint Ticket in PostgreSQL.
-    // If this call fails and we created a product just above, delete it to
-    // avoid an orphaned customer-product record (best-effort cleanup).
-    const todayStr = new Date().toISOString().split("T")[0];
-    let createdReq: Awaited<ReturnType<typeof customerServiceRequestService.createServiceRequest>>;
-    try {
-      createdReq = await customerServiceRequestService.createServiceRequest({
-        customerId: targetCustomerId,
-        customerProductId: targetProductId,
-        serviceCategory: data.category || "Customer Complaint",
-        serviceType: "Paid Service",
-        serviceLocation: "Customer Site",
-        scheduledDate: todayStr,
-        timeSlot: "Standard Slot",
-        priority: (data.priority as ServiceRequestPriority) || "Medium",
-        technicianId: data.assigneeId && UUID_REGEX.test(data.assigneeId) ? data.assigneeId : null,
-        technicianName: data.assignee && data.assignee !== "Unassigned" ? data.assignee : null,
-        complaintRemarks: `${data.subject.trim()}\n\n${data.description.trim()}`,
-        internalNotes: `Raised via Raise Complaint Drawer. Assigned to: ${data.assignee}`,
-      });
+      const res = await apiClient.get<
+        { success?: boolean; data: ComplaintDto[] } | ComplaintDto[]
+      >(`/api/complaints/customer/${customerId}`);
+      const rawItems: ComplaintDto[] = Array.isArray(res) ? res : res?.data || [];
+      return rawItems.map(mapDtoToItem);
     } catch (err: unknown) {
-      // Best-effort rollback: delete the product we just created so it doesn't remain orphaned
-      if (createdProductId) {
-        await customerProductService.delete(createdProductId).catch((delErr: unknown) => {
-          console.warn("[ComplaintService] Orphan cleanup failed for product", createdProductId, delErr);
-        });
-      }
-      throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[ComplaintService] Failed to load complaints for customer ${customerId}:`, msg);
+      return [];
     }
-
-    const newComplaint: ComplaintItem = {
-      id: createdReq.requestNumber,
-      serviceRequestId: createdReq.serviceRequestId,
-      customer: data.customer.trim(),
-      customerPhone: (data.customerPhone || "").trim(),
-      customerId: targetCustomerId,
-      assigneeId: data.assigneeId || null,
-      subject: data.subject.trim(),
-      priority: data.priority,
-      category: data.category || "General",
-      description: data.description.trim(),
-      assignee: data.assignee,
-      status: data.assignee === "Unassigned" ? "Open" : "In Progress",
-      raised: "Just now",
-      sla: data.priority === "Critical" ? "4 hrs left" : "12 hrs left",
-      remarks: "",
-    };
-
-    // 5. Update local cache
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        const list = saved ? JSON.parse(saved) : [];
-        const updated = [newComplaint, ...list];
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-
-    return newComplaint;
   }
 
   /**
-   * Persists technician assignment to the backend API
+   * Retrieves single complaint details.
+   * GET /api/complaints/:id
    */
-  async assignTechnician(
-    serviceRequestId: string,
-    technicianId: string,
-    technicianName?: string
-  ): Promise<void> {
-    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
-      console.warn("[ComplaintService] Skipping backend assignment: no valid serviceRequestId UUID");
-      return;
+  async getById(id: string): Promise<ComplaintItem | null> {
+    try {
+      const res = await apiClient.get<
+        { success?: boolean; data: ComplaintDto } | ComplaintDto
+      >(`/api/complaints/${id}`);
+      const dto: ComplaintDto = "data" in res && res.data ? res.data : (res as ComplaintDto);
+      return mapDtoToItem(dto);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[ComplaintService] Failed to get complaint ${id}:`, msg);
+      return null;
     }
-    if (!technicianId || !UUID_REGEX.test(technicianId)) {
-      throw new Error("Invalid technician ID: must be a valid staff UUID");
-    }
-    await customerServiceRequestService.assignTechnician(serviceRequestId, {
-      technicianId,
-      technicianName,
+  }
+
+  /**
+   * Registers a new complaint ticket in PostgreSQL.
+   * POST /api/complaints
+   */
+  async create(data: CreateComplaintPayload): Promise<ComplaintItem> {
+    const res = await apiClient.post<
+      { success?: boolean; data: ComplaintDto } | ComplaintDto
+    >("/api/complaints", data);
+    const dto: ComplaintDto = "data" in res && res.data ? res.data : (res as ComplaintDto);
+    return mapDtoToItem(dto);
+  }
+
+  /**
+   * Updates complaint details, status, or technician allocation.
+   * PUT /api/complaints/:id
+   */
+  async update(complaintId: string, payload: UpdateComplaintPayload): Promise<ComplaintItem> {
+    const res = await apiClient.put<
+      { success?: boolean; data: ComplaintDto } | ComplaintDto
+    >(`/api/complaints/${complaintId}`, payload);
+    const dto: ComplaintDto = "data" in res && res.data ? res.data : (res as ComplaintDto);
+    return mapDtoToItem(dto);
+  }
+
+  /**
+   * Assigns an agent to a complaint and synchronizes or provisions the linked Service Request.
+   */
+  async assignAgent(
+    complaintId: string,
+    agentId: string,
+    agentName: string,
+    scheduledDate?: string,
+    timeSlot?: string
+  ): Promise<ComplaintItem> {
+    return this.update(complaintId, {
+      assignedAgentId: agentId,
+      assignedAgentName: agentName,
+      scheduledDate: scheduledDate || null,
+      timeSlot: timeSlot || null,
+      status: "Assigned",
+      logNote: `Assigned technician ${agentName}`,
     });
   }
 
   /**
-   * Persists lifecycle status transition to the backend API
+   * Soft deletes a complaint.
+   * DELETE /api/complaints/:id
    */
-  async updateStatus(
-    serviceRequestId: string,
-    status: string,
-    notes?: string
-  ): Promise<void> {
-    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
-      console.warn("[ComplaintService] Skipping backend status update: no valid serviceRequestId UUID");
-      return;
-    }
-
-    let backendStatus: ServiceRequestStatus = "In Progress";
-    if (status === "Resolved" || status === "Completed") {
-      backendStatus = "Completed";
-    } else if (status === "Cancelled") {
-      backendStatus = "Cancelled";
-    } else if (status === "Open" || status === "Scheduled") {
-      backendStatus = "Scheduled";
-    } else if (status === "Assigned") {
-      backendStatus = "Assigned";
-    }
-
-    await customerServiceRequestService.updateStatus(serviceRequestId, {
-      status: backendStatus,
-      completionNotes: notes,
-      completedDate:
-        backendStatus === "Completed" ? new Date().toISOString().slice(0, 10) : undefined,
-    });
-  }
-
-  /**
-   * Persists details / remarks update to the backend API
-   */
-  async updateDetails(
-    serviceRequestId: string,
-    data: {
-      subject?: string;
-      category?: string;
-      priority?: string;
-      description?: string;
-      remarks?: string;
-    }
-  ): Promise<void> {
-    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
-      console.warn("[ComplaintService] Skipping backend update: no valid serviceRequestId UUID");
-      return;
-    }
-
-    const remarksPayload =
-      data.subject !== undefined || data.description !== undefined
-        ? `${(data.subject || "").trim()}\n\n${(data.description || "").trim()}`
-        : undefined;
-
-    await customerServiceRequestService.update(serviceRequestId, {
-      serviceCategory: data.category,
-      priority: data.priority as ServiceRequestPriority,
-      complaintRemarks: remarksPayload,
-      internalNotes: data.remarks,
-    });
-  }
-
-  /**
-   * Soft-deletes a complaint ticket via the backend API
-   */
-  async delete(serviceRequestId: string): Promise<void> {
-    if (!serviceRequestId || !UUID_REGEX.test(serviceRequestId)) {
-      console.warn("[ComplaintService] Skipping backend deletion: no valid serviceRequestId UUID");
-      return;
-    }
-    await customerServiceRequestService.delete(serviceRequestId);
+  async delete(complaintId: string): Promise<void> {
+    await apiClient.delete(`/api/complaints/${complaintId}`);
   }
 }
 
