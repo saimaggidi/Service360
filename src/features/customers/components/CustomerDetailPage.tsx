@@ -13,7 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useState, useMemo, useEffect, useCallback, Fragment } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, Fragment } from "react";
 import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
 import { customerProductService } from "../services/customer-product.service";
@@ -951,20 +951,26 @@ export function CustomerDetailPage() {
   const [complaintRemark, setComplaintRemark] = useState("");
   const [selectedComplaintId, setSelectedComplaintId] = useState<string | null>(null);
   const [complaintStaffList, setComplaintStaffList] = useState<StaffOption[]>([]);
+  const complaintsInFlightRef = useRef(false);
+  const complaintStaffLoadedRef = useRef(false);
+  const serviceRequestsInFlightRef = useRef(false);
 
   const loadCustomerComplaints = useCallback(async () => {
     if (!customer?.id || customer.id === "unknown") {
       setComplaintsLoaded(true);
       return;
     }
+    if (complaintsInFlightRef.current) return;
+    complaintsInFlightRef.current = true;
     setComplaintsLoading(true);
     try {
       const [items, staffOpts] = await Promise.all([
         complaintService.listByCustomer(customer.id).catch(() => []),
-        complaintStaffList.length === 0 ? staffService.getOptions().catch(() => []) : Promise.resolve([]),
+        !complaintStaffLoadedRef.current ? staffService.getOptions().catch(() => []) : Promise.resolve([]),
       ]);
 
       if (Array.isArray(staffOpts) && staffOpts.length > 0) {
+        complaintStaffLoadedRef.current = true;
         setComplaintStaffList(staffOpts);
       }
 
@@ -1003,13 +1009,17 @@ export function CustomerDetailPage() {
     } catch (err: unknown) {
       console.warn("Failed to load customer complaints from backend:", err);
     } finally {
+      complaintsInFlightRef.current = false;
       setComplaintsLoading(false);
       setComplaintsLoaded(true);
     }
-  }, [customer?.id, complaintStaffList.length]);
+  }, [customer?.id]);
 
   // Reset complaints cache and state when customer changes
   useEffect(() => {
+    complaintsInFlightRef.current = false;
+    complaintStaffLoadedRef.current = false;
+    serviceRequestsInFlightRef.current = false;
     setComplaintList([]);
     setComplaintsLoaded(false);
     setComplaintsLoading(false);
@@ -1318,6 +1328,8 @@ export function CustomerDetailPage() {
       setServiceRequestsLoaded(true);
       return;
     }
+    if (serviceRequestsInFlightRef.current) return;
+    serviceRequestsInFlightRef.current = true;
     setServiceRequestsLoading(true);
     try {
       const requests = await customerServiceRequestService.listByCustomer(customer.id);
@@ -1326,6 +1338,7 @@ export function CustomerDetailPage() {
       console.warn("Could not load customer service requests:", err);
       setLiveServiceRequests([]);
     } finally {
+      serviceRequestsInFlightRef.current = false;
       setServiceRequestsLoading(false);
       setServiceRequestsLoaded(true);
     }
@@ -5254,12 +5267,7 @@ export function CustomerDetailPage() {
                                     </SelectItem>
                                   ))
                                 ) : (
-                                  <>
-                                    <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                                    <SelectItem value="Amit Patel">Amit Patel</SelectItem>
-                                    <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
-                                    <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
-                                  </>
+                                  <SelectItem value="" disabled>No active staff members found</SelectItem>
                                 )}
                               </SelectContent>
                             </Select>
@@ -5621,10 +5629,7 @@ export function CustomerDetailPage() {
                                                           value={currentAlloc.agent || undefined}
                                                           onValueChange={(val) => handleUpdateInlineField(cmp.id, "agent", val)}
                                                         >
-                                                          <SelectTrigger
-                                                            className={cn(
-                                                              "h-8 text-xs bg-background",
-                                                              isAgentMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
+                                                          <SelectTrigger disabled={savingAllocationId === cmp.id} className={cn("h-8 text-xs bg-background disabled:opacity-60", isAgentMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
                                                             )}
                                                           >
                                                             <SelectValue placeholder="Select Agent" />
@@ -5638,12 +5643,7 @@ export function CustomerDetailPage() {
                                                                 </SelectItem>
                                                               ))
                                                             ) : (
-                                                              <>
-                                                                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                                                                <SelectItem value="Amit Patel">Amit Patel</SelectItem>
-                                                                <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
-                                                                <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
-                                                             </>
+                                                              <SelectItem value="" disabled>No active staff members found</SelectItem>
                                                             )}
                                                           </SelectContent>
                                                         </Select>
@@ -5659,9 +5659,7 @@ export function CustomerDetailPage() {
                                                             <span className="text-[10px] text-emerald-600 font-medium">Set</span>
                                                           )}
                                                         </Label>
-                                                        <Input
-                                                          type="date"
-                                                          value={currentAlloc.date}
+                                                        <Input type="date" disabled={savingAllocationId === cmp.id} value={currentAlloc.date}
                                                           onChange={(e) => handleUpdateInlineField(cmp.id, "date", e.target.value)}
                                                           className={cn(
                                                             "h-8 text-xs bg-background",
@@ -5684,10 +5682,7 @@ export function CustomerDetailPage() {
                                                           value={currentAlloc.timeSlot || undefined}
                                                           onValueChange={(val) => handleUpdateInlineField(cmp.id, "timeSlot", val)}
                                                         >
-                                                          <SelectTrigger
-                                                            className={cn(
-                                                              "h-8 text-xs bg-background",
-                                                              isTimeSlotMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
+                                                          <SelectTrigger disabled={savingAllocationId === cmp.id} className={cn("h-8 text-xs bg-background disabled:opacity-60", isTimeSlotMissing && "border-amber-400 focus:ring-amber-400 ring-1 ring-amber-400/30"
                                                             )}
                                                           >
                                                             <SelectValue placeholder="Select Time Slot" />
@@ -5883,12 +5878,7 @@ export function CustomerDetailPage() {
                                 </SelectItem>
                               ))
                             ) : (
-                              <>
-                                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                                <SelectItem value="Amit Patel">Amit Patel</SelectItem>
-                                <SelectItem value="Vikram Gowda">Vikram Gowda</SelectItem>
-                                <SelectItem value="Suresh Nair">Suresh Nair</SelectItem>
-                              </>
+                              <SelectItem value="" disabled>No active staff members found</SelectItem>
                             )}
                           </SelectContent>
                         </Select>

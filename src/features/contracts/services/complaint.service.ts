@@ -1,5 +1,5 @@
 import { apiClient } from "@/services/api/api-client";
-import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
+import { formatDisplayDateTime } from "@/lib/date-utils";
 import type {
   ComplaintDto,
   ComplaintItem,
@@ -27,7 +27,36 @@ function resolveComplaintCreatedDateTime(dto: ComplaintDto): string {
   return formatDisplayDateTime(Date.now());
 }
 
-function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
+export function isValidComplaintDto(dto: unknown): dto is ComplaintDto {
+  if (!dto || typeof dto !== "object") return false;
+  const d = dto as Record<string, unknown>;
+  return (
+    typeof d.complaintNumber === "string" &&
+    d.complaintNumber.trim().length > 0 &&
+    typeof d.subject === "string" &&
+    typeof d.customerName === "string"
+  );
+}
+
+export function extractComplaintDto(res: unknown): ComplaintDto {
+  if (!res || typeof res !== "object") {
+    throw new Error("Invalid API response: payload is empty or not an object");
+  }
+  const r = res as { success?: boolean; data?: unknown; message?: string };
+  if (r.success === false) {
+    throw new Error(r.message || "API request returned an unsuccessful status");
+  }
+  const candidate = "data" in r && r.data ? r.data : res;
+  if (!isValidComplaintDto(candidate)) {
+    throw new Error("Invalid complaint record received: missing mandatory fields (complaintNumber, subject, or customerName)");
+  }
+  return candidate;
+}
+
+export function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
+  if (!isValidComplaintDto(dto)) {
+    throw new Error("Cannot map invalid complaint DTO: missing mandatory fields");
+  }
   const createdDateTimeStr = resolveComplaintCreatedDateTime(dto);
   return {
     id: dto.complaintNumber,
@@ -35,29 +64,24 @@ function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
     serviceRequestId: dto.serviceRequestId || undefined,
     serviceRequestNumber: dto.serviceRequestNumber || null,
     customer: dto.customerName,
-    customerPhone: dto.customerPhone,
+    customerPhone: dto.customerPhone || "—",
     customerId: dto.customerId || null,
-    customerType: dto.customerType,
+    customerType: dto.customerType || "Existing",
     assigneeId: dto.assignedAgentId || null,
     subject: dto.subject,
-    priority: dto.priority,
+    priority: dto.priority || "Medium",
     category: "Customer Complaint",
-    description: dto.remarks,
-    assignee: dto.assignedAgentName || "Unassigned",
-    status: dto.status,
+    description: dto.remarks || dto.subject,
+    assignee: dto.assignedAgentName && dto.assignedAgentName.trim() ? dto.assignedAgentName.trim() : "Unassigned",
+    status: dto.status || "Open",
     raised: createdDateTimeStr,
     createdDate: createdDateTimeStr,
     createdAt: Number(dto.createdDate) || undefined,
     scheduledDate: dto.scheduledDate || undefined,
     timeSlot: dto.timeSlot || undefined,
-    sla:
-      dto.priority === "Critical"
-        ? "4 hrs left"
-        : dto.priority === "High"
-        ? "8 hrs left"
-        : "24 hrs left",
-    remarks: dto.remarks,
-    history: dto.history || [],
+    sla: "Not configured",
+    remarks: dto.remarks || "",
+    history: Array.isArray(dto.history) ? dto.history : [],
   };
 }
 
@@ -85,8 +109,15 @@ class ComplaintService {
       const res = await apiClient.get<
         { success?: boolean; data: ComplaintDto[]; pagination: ListComplaintsResponse["pagination"] } | ComplaintDto[]
       >(url);
-      const rawItems: ComplaintDto[] = Array.isArray(res) ? res : res?.data || [];
-      return rawItems.map(mapDtoToItem);
+      if (res && typeof res === "object" && "success" in res && res.success === false) {
+        throw new Error("Failed to load complaints: server returned success false");
+      }
+      const rawItems: unknown[] = Array.isArray(res)
+        ? res
+        : res && typeof res === "object" && "data" in res && Array.isArray(res.data)
+        ? res.data
+        : [];
+      return rawItems.filter(isValidComplaintDto).map(mapDtoToItem);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn("[ComplaintService] Failed to fetch complaints:", msg);
@@ -104,8 +135,15 @@ class ComplaintService {
       const res = await apiClient.get<
         { success?: boolean; data: ComplaintDto[] } | ComplaintDto[]
       >(`/api/complaints/customer/${customerId}`);
-      const rawItems: ComplaintDto[] = Array.isArray(res) ? res : res?.data || [];
-      return rawItems.map(mapDtoToItem);
+      if (res && typeof res === "object" && "success" in res && res.success === false) {
+        throw new Error("Failed to load customer complaints: server returned success false");
+      }
+      const rawItems: unknown[] = Array.isArray(res)
+        ? res
+        : res && typeof res === "object" && "data" in res && Array.isArray(res.data)
+        ? res.data
+        : [];
+      return rawItems.filter(isValidComplaintDto).map(mapDtoToItem);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(`[ComplaintService] Failed to load complaints for customer ${customerId}:`, msg);
@@ -120,9 +158,9 @@ class ComplaintService {
   async getById(id: string): Promise<ComplaintItem | null> {
     try {
       const res = await apiClient.get<
-        { success?: boolean; data: ComplaintDto } | ComplaintDto
+        { success?: boolean; data?: ComplaintDto } | ComplaintDto
       >(`/api/complaints/${id}`);
-      const dto: ComplaintDto = "data" in res && res.data ? res.data : (res as ComplaintDto);
+      const dto = extractComplaintDto(res);
       return mapDtoToItem(dto);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -137,9 +175,9 @@ class ComplaintService {
    */
   async create(data: CreateComplaintPayload): Promise<ComplaintItem> {
     const res = await apiClient.post<
-      { success?: boolean; data: ComplaintDto } | ComplaintDto
+      { success?: boolean; data?: ComplaintDto } | ComplaintDto
     >("/api/complaints", data);
-    const dto: ComplaintDto = "data" in res && res.data ? res.data : (res as ComplaintDto);
+    const dto = extractComplaintDto(res);
     return mapDtoToItem(dto);
   }
 
@@ -149,9 +187,9 @@ class ComplaintService {
    */
   async update(complaintId: string, payload: UpdateComplaintPayload): Promise<ComplaintItem> {
     const res = await apiClient.put<
-      { success?: boolean; data: ComplaintDto } | ComplaintDto
+      { success?: boolean; data?: ComplaintDto } | ComplaintDto
     >(`/api/complaints/${complaintId}`, payload);
-    const dto: ComplaintDto = "data" in res && res.data ? res.data : (res as ComplaintDto);
+    const dto = extractComplaintDto(res);
     return mapDtoToItem(dto);
   }
 

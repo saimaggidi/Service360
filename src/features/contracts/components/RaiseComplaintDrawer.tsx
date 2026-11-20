@@ -357,16 +357,15 @@ export function RaiseComplaintDrawer({
     if (e) e.preventDefault();
     if (isSubmitting) return;
 
-    if (!customerPhone.trim() && !customerName.trim()) {
-      toast.error("Please enter a customer mobile number or name.");
+    const trimmedName = customerName.trim();
+    const cleanPhone = customerPhone.replace(/\D/g, "");
+
+    if (!trimmedName || trimmedName.length < 2) {
+      toast.error("Please enter a valid customer name (at least 2 characters).");
       return;
     }
-    if (!customerPhone.trim()) {
-      toast.error("Please enter customer mobile number.");
-      return;
-    }
-    if (!customerName.trim()) {
-      toast.error("Please enter customer name.");
+    if (!customerPhone.trim() || cleanPhone.length < 10) {
+      toast.error("Please enter a valid 10-digit customer mobile number.");
       return;
     }
     if (customerType === "Existing" && !customerId) {
@@ -428,6 +427,7 @@ export function RaiseComplaintDrawer({
               <Button
                 type="button"
                 variant="outline"
+                disabled={isSubmitting}
                 onClick={() => {
                   onOpenChange(false);
                   resetForm();
@@ -611,6 +611,12 @@ export function RaiseComplaintDrawer({
                 </div>
               </div>
             </div>
+
+            {customerType === "Guest" && (
+              <p className="text-[11px] text-amber-700 bg-amber-50/80 border border-amber-200/80 rounded-md px-2.5 py-1.5 mt-2">
+                Guest complaints require a full customer name and a verified 10-digit mobile number for communication.
+              </p>
+            )}
 
             {/* Subject / Issue */}
             <div className="mt-3">

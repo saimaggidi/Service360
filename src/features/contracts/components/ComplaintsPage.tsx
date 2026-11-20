@@ -28,7 +28,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { MessageSquareWarning, AlertOctagon, CheckCircle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search, Loader2, Calendar } from "lucide-react";
+import { MessageSquareWarning, AlertOctagon, CheckCircle, CheckCircle2, AlertTriangle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search, Loader2, Calendar } from "lucide-react";
 
 export type { ComplaintItem };
 
@@ -203,11 +203,16 @@ export function ComplaintsPage() {
     setIsEditing(false);
   };
 
-  // Action loading states to prevent duplicate clicks
+  // Action loading states to prevent duplicate clicks and state mutations
   const [isSavingAssignment, setIsSavingAssignment] = useState(false);
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+
+  const isOperationPending =
+    isSavingAssignment || isSavingDetails || isResolving || isDeleting || isUpdatingStatus;
 
   // Save Assignment Dialog (persisted to backend API)
   const handleSaveAssignment = async () => {
@@ -452,9 +457,14 @@ export function ComplaintsPage() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="inline-flex items-center gap-1 text-xs font-medium text-warning-foreground bg-warning/25 rounded-full px-2 py-0.5">
+                  <div className={cn(
+                    "inline-flex items-center gap-1 text-xs font-medium rounded-full px-2 py-0.5",
+                    c.sla && c.sla !== "Not configured"
+                      ? "text-warning-foreground bg-warning/25"
+                      : "text-muted-foreground bg-muted/40 border border-border/50"
+                  )}>
                     <Clock className="h-3 w-3" />
-                    {c.sla}
+                    {c.sla || "Not configured"}
                   </div>
                 </div>
               </div>
@@ -695,7 +705,10 @@ export function ComplaintsPage() {
                     <div className="flex flex-col items-end gap-1.5">
                       <Select
                         value={editStatus}
+                        disabled={isUpdatingStatus || isOperationPending}
                         onValueChange={async (val) => {
+                          if (isUpdatingStatus || isOperationPending) return;
+                          setIsUpdatingStatus(true);
                           setEditStatus(val);
                           try {
                             const compKey = detailComplaint.complaintId || detailComplaint.id;
@@ -713,11 +726,20 @@ export function ComplaintsPage() {
                           } catch (err: unknown) {
                             const msg = err instanceof Error ? err.message : String(err);
                             toast.error(`Failed to persist status change to server: ${msg}`);
+                          } finally {
+                            setIsUpdatingStatus(false);
                           }
                         }}
                       >
-                        <SelectTrigger className="h-7 text-[10px] font-extrabold bg-background border-border shrink-0 py-0 px-2.5">
-                          <SelectValue />
+                        <SelectTrigger className="h-7 text-[10px] font-extrabold bg-background border-border shrink-0 py-0 px-2.5 disabled:opacity-60">
+                          {isUpdatingStatus ? (
+                            <div className="flex items-center gap-1 text-[10px]">
+                              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                              <span>Updating...</span>
+                            </div>
+                          ) : (
+                            <SelectValue />
+                          )}
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="Open">Open</SelectItem>
@@ -762,7 +784,7 @@ export function ComplaintsPage() {
                       </div>
                       <div>
                         <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">SLA Target</span>
-                        <span className="font-semibold text-slate-700 mt-0.5 block">{detailComplaint.sla || "24 hrs left"}</span>
+                        <span className="font-semibold text-slate-700 mt-0.5 block">{detailComplaint.sla || "Not configured"}</span>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-4 border-t pt-2.5">
@@ -803,27 +825,26 @@ export function ComplaintsPage() {
                     <Button
                       variant="destructive"
                       size="sm"
-                      disabled={isDeleting}
-                      onClick={handleDeleteComplaint}
+                      disabled={isOperationPending}
+                      onClick={() => setIsDeleteDialogOpen(true)}
                       className="cursor-pointer h-9 text-xs font-bold px-3 gap-1.5 disabled:opacity-60"
                     >
-                      {isDeleting ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          <span>Deleting...</span>
-                        </>
-                      ) : (
-                        "Delete"
-                      )}
+                      Delete
                     </Button>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setIsEditing(true)} className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isOperationPending}
+                        onClick={() => setIsEditing(true)}
+                        className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200 disabled:opacity-60"
+                      >
                         Edit details
                       </Button>
                       <Button
                         size="sm"
                         onClick={handleQuickResolve}
-                        disabled={detailComplaint.status === "Resolved" || isResolving}
+                        disabled={detailComplaint.status === "Resolved" || isOperationPending}
                         className="cursor-pointer h-9 text-xs font-bold px-4 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 disabled:opacity-60"
                       >
                         {isResolving ? (
@@ -844,6 +865,52 @@ export function ComplaintsPage() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={(v) => !isDeleting && setIsDeleteDialogOpen(v)}>
+        <DialogContent className="sm:max-w-md bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="font-black text-sm text-destructive flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4" />
+              Delete Complaint Ticket
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Are you sure you want to permanently delete complaint ticket{" "}
+              <strong className="text-foreground">{detailComplaint?.id}</strong>? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => setIsDeleteDialogOpen(false)}
+              className="cursor-pointer h-8.5 font-bold text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={isDeleting}
+              onClick={async () => {
+                await handleDeleteComplaint();
+                setIsDeleteDialogOpen(false);
+              }}
+              className="cursor-pointer h-8.5 font-bold text-xs gap-1.5 disabled:opacity-60"
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Deleting...</span>
+                </>
+              ) : (
+                "Yes, Delete Ticket"
+              )}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </AppShell>
