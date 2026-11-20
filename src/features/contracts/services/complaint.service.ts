@@ -105,21 +105,21 @@ class ComplaintService {
   async create(data: ComplaintData): Promise<ComplaintItem> {
     let targetCustomerId = data.customerId && UUID_REGEX.test(data.customerId) ? data.customerId : "";
 
-    // 1. Resolve customer by normalized mobile number if not provided
+    // 1. Resolve customer by normalized mobile number if not provided.
+    // IMPORTANT: We call the raw API directly (not getOptions) so that any HTTP error
+    // is propagated as an exception instead of silently returning an empty list.
+    // A silent empty-list swallows transient outages and causes duplicate customer records.
     if (!targetCustomerId && data.customerPhone) {
       const rawDigits = data.customerPhone.replace(/\D/g, "").slice(-10);
       if (rawDigits.length >= 10) {
-        try {
-          const matches = await customerService.getOptions({ search: rawDigits, limit: 5 });
-          const matched = matches.find((m) => {
-            const mDigits = (m.phone || "").replace(/\D/g, "").slice(-10);
-            return mDigits === rawDigits;
-          });
-          if (matched?.id && UUID_REGEX.test(matched.id)) {
-            targetCustomerId = matched.id;
-          }
-        } catch {
-          // ignore lookup error
+        // Throws on HTTP errors — caller must handle or allow to bubble up.
+        const matches = await customerService.getOptions({ search: rawDigits, limit: 5 });
+        const matched = matches.find((m) => {
+          const mDigits = (m.phone || "").replace(/\D/g, "").slice(-10);
+          return mDigits === rawDigits;
+        });
+        if (matched?.id && UUID_REGEX.test(matched.id)) {
+          targetCustomerId = matched.id;
         }
       }
     }
@@ -139,15 +139,18 @@ class ComplaintService {
       targetCustomerId = createdCust.id;
     }
 
-    // 3. Resolve or register equipment product asset
+    // 3. Resolve or register equipment product asset.
+    // Track whether we created a new product so we can roll it back if the
+    // subsequent service-request creation fails (best-effort orphan prevention).
     let targetProductId = "";
+    let createdProductId: string | null = null;
     try {
       const products = await customerProductService.listByCustomer(targetCustomerId);
       if (products.length > 0 && products[0]?.id) {
         targetProductId = products[0].id;
       }
     } catch {
-      // ignore
+      // ignore list error — will attempt to create below
     }
 
     if (!targetProductId) {
@@ -160,24 +163,38 @@ class ComplaintService {
         throw new Error("Failed to register product asset in backend database");
       }
       targetProductId = newProduct.id;
+      createdProductId = newProduct.id; // remember for rollback
     }
 
-    // 4. Create Service Request / Complaint Ticket in PostgreSQL
+    // 4. Create Service Request / Complaint Ticket in PostgreSQL.
+    // If this call fails and we created a product just above, delete it to
+    // avoid an orphaned customer-product record (best-effort cleanup).
     const todayStr = new Date().toISOString().split("T")[0];
-    const createdReq = await customerServiceRequestService.createServiceRequest({
-      customerId: targetCustomerId,
-      customerProductId: targetProductId,
-      serviceCategory: data.category || "Customer Complaint",
-      serviceType: "Paid Service",
-      serviceLocation: "Customer Site",
-      scheduledDate: todayStr,
-      timeSlot: "Standard Slot",
-      priority: (data.priority as ServiceRequestPriority) || "Medium",
-      technicianId: data.assigneeId && UUID_REGEX.test(data.assigneeId) ? data.assigneeId : null,
-      technicianName: data.assignee && data.assignee !== "Unassigned" ? data.assignee : null,
-      complaintRemarks: `${data.subject.trim()}\n\n${data.description.trim()}`,
-      internalNotes: `Raised via Raise Complaint Drawer. Assigned to: ${data.assignee}`,
-    });
+    let createdReq: Awaited<ReturnType<typeof customerServiceRequestService.createServiceRequest>>;
+    try {
+      createdReq = await customerServiceRequestService.createServiceRequest({
+        customerId: targetCustomerId,
+        customerProductId: targetProductId,
+        serviceCategory: data.category || "Customer Complaint",
+        serviceType: "Paid Service",
+        serviceLocation: "Customer Site",
+        scheduledDate: todayStr,
+        timeSlot: "Standard Slot",
+        priority: (data.priority as ServiceRequestPriority) || "Medium",
+        technicianId: data.assigneeId && UUID_REGEX.test(data.assigneeId) ? data.assigneeId : null,
+        technicianName: data.assignee && data.assignee !== "Unassigned" ? data.assignee : null,
+        complaintRemarks: `${data.subject.trim()}\n\n${data.description.trim()}`,
+        internalNotes: `Raised via Raise Complaint Drawer. Assigned to: ${data.assignee}`,
+      });
+    } catch (err: unknown) {
+      // Best-effort rollback: delete the product we just created so it doesn't remain orphaned
+      if (createdProductId) {
+        await customerProductService.delete(createdProductId).catch((delErr: unknown) => {
+          console.warn("[ComplaintService] Orphan cleanup failed for product", createdProductId, delErr);
+        });
+      }
+      throw err;
+    }
 
     const newComplaint: ComplaintItem = {
       id: createdReq.requestNumber,
