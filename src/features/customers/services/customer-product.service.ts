@@ -7,16 +7,30 @@ import type {
   ListCustomerProductsParams,
 } from "@/types/customer-product.types";
 
+function unwrapResponse<T>(res: T | { data: T }): T {
+  if (
+    res &&
+    typeof res === "object" &&
+    "data" in res &&
+    (res as { data: T }).data !== undefined &&
+    (res as { data: T }).data !== null
+  ) {
+    return (res as { data: T }).data;
+  }
+  return res as T;
+}
+
 class CustomerProductService {
   /**
    * Registers a customer product (either catalog product or existing brand device)
    * POST /api/customer-products
    */
   async create(input: CreateCustomerProductInput): Promise<CustomerProduct> {
-    return apiClient.post<CustomerProduct>(
+    const res = await apiClient.post<CustomerProduct | { data: CustomerProduct }>(
       "/api/customer-products",
       input
     );
+    return unwrapResponse(res);
   }
 
   /**
@@ -28,7 +42,7 @@ class CustomerProductService {
       "/api/customer-products",
       params as Record<string, string | number | boolean | undefined>
     );
-    if ("data" in res && res.data && typeof res.data === "object" && "data" in res.data) {
+    if ("data" in res && res.data && typeof res.data === "object" && "total" in res.data) {
       return res.data as CustomerProductListResult;
     }
     return res as CustomerProductListResult;
@@ -43,9 +57,8 @@ class CustomerProductService {
       const res = await apiClient.get<CustomerProduct[] | { data: CustomerProduct[] }>(
         `/api/customer-products/customer/${customerId}`
       );
-      if (Array.isArray(res)) return res;
-      if (res && "data" in res && Array.isArray(res.data)) return res.data;
-      return [];
+      const unwrapped = unwrapResponse(res);
+      return Array.isArray(unwrapped) ? unwrapped : [];
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(`[CustomerProductService] Failed to load products for customer ${customerId}:`, msg);
@@ -58,7 +71,8 @@ class CustomerProductService {
    * GET /api/customer-products/:id
    */
   async getById(id: string): Promise<CustomerProduct> {
-    return apiClient.get<CustomerProduct>(`/api/customer-products/${id}`);
+    const res = await apiClient.get<CustomerProduct | { data: CustomerProduct }>(`/api/customer-products/${id}`);
+    return unwrapResponse(res);
   }
 
   /**
@@ -66,10 +80,11 @@ class CustomerProductService {
    * PUT /api/customer-products/:id
    */
   async update(id: string, input: UpdateCustomerProductInput): Promise<CustomerProduct> {
-    return apiClient.put<CustomerProduct>(
+    const res = await apiClient.put<CustomerProduct | { data: CustomerProduct }>(
       `/api/customer-products/${id}`,
       input
     );
+    return unwrapResponse(res);
   }
 
   /**

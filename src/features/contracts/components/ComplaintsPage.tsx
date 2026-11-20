@@ -1,12 +1,15 @@
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, AddDrawer, Field } from "@/components/data-primitives";
+import { StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { complaints, customers } from "@/lib/mock-data";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { RaiseComplaintDrawer, type ComplaintData } from "./RaiseComplaintDrawer";
+import { complaintService } from "../services/complaint.service";
+import { staffService } from "@/features/staff/services/staff.service";
+import type { StaffOption } from "@/types/staff.types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useState, useMemo, useEffect } from "react";
@@ -26,11 +29,28 @@ import {
 } from "@/components/ui/select";
 import { MessageSquareWarning, AlertOctagon, CheckCircle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search } from "lucide-react";
 
+export interface ComplaintItem {
+  id: string;
+  serviceRequestId?: string;
+  customer: string;
+  customerPhone?: string;
+  customerId?: string | null;
+  assigneeId?: string | null;
+  subject: string;
+  priority: string;
+  category?: string;
+  description?: string;
+  assignee: string;
+  status: string;
+  raised?: string;
+  sla?: string;
+  remarks?: string;
+}
 
-function pTone(p: string): any {
+function pTone(p: string): StatusTone {
   return p === "Critical" ? "destructive" : p === "High" ? "warning" : "info";
 }
-function sTone(s: string): any {
+function sTone(s: string): StatusTone {
   return s === "Resolved"
     ? "success"
     : s === "In Progress"
@@ -41,11 +61,30 @@ function sTone(s: string): any {
 }
 
 export function ComplaintsPage() {
-  const [complaintsList, setComplaintsList] = useState<any[]>(() => {
-    if (typeof window === "undefined") return complaints;
+  const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>(() => {
+    if (typeof window === "undefined") return [];
     const saved = localStorage.getItem("complaints_list_data");
-    return saved ? JSON.parse(saved) : complaints;
+    return saved ? JSON.parse(saved) : [];
   });
+
+  // Load complaints from backend PostgreSQL API on mount
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchComplaints() {
+      try {
+        const liveItems = await complaintService.list();
+        if (isMounted) {
+          setComplaintsList(liveItems);
+        }
+      } catch (err: unknown) {
+        console.warn("[ComplaintsPage] Failed to load live complaints:", err);
+      }
+    }
+    fetchComplaints();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const [q, setQ] = useState("");
   const [statusSelectFilter, setStatusSelectFilter] = useState("all");
@@ -55,18 +94,39 @@ export function ComplaintsPage() {
 
   // Drawer / Dialog states
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [assigningComplaint, setAssigningComplaint] = useState<any | null>(null);
+  const [assigningComplaint, setAssigningComplaint] = useState<ComplaintItem | null>(null);
   const [selectedAgent, setSelectedAgent] = useState("");
-  const [detailComplaint, setDetailComplaint] = useState<any | null>(null);
+  const [detailComplaint, setDetailComplaint] = useState<ComplaintItem | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
-  // New Form Fields
-  const [newCustomer, setNewCustomer] = useState("");
-  const [newSubject, setNewSubject] = useState("");
-  const [newPriority, setNewPriority] = useState("Medium");
-  const [newCategory, setNewCategory] = useState("General");
-  const [newDescription, setNewDescription] = useState("");
-  const [newAssignee, setNewAssignee] = useState("Unassigned");
+  // Staff / Agent options loaded from live API
+  const [agents, setAgents] = useState<StaffOption[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadAgents() {
+      try {
+        const res = await staffService.getStaffList();
+        if (isMounted && res.data) {
+          setAgents(
+            res.data
+              .filter((s) => s.isActive)
+              .map((s) => ({
+                id: s.id,
+                name: s.name,
+                code: s.code,
+              }))
+          );
+        }
+      } catch (err) {
+        console.warn("Failed to load staff list for complaints:", err);
+      }
+    }
+    loadAgents();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Edit Fields
   const [editSubject, setEditSubject] = useState("");
@@ -90,6 +150,7 @@ export function ComplaintsPage() {
         !term ||
         c.id.toLowerCase().includes(term) ||
         c.customer.toLowerCase().includes(term) ||
+        (c.customerPhone && c.customerPhone.toLowerCase().includes(term)) ||
         c.subject.toLowerCase().includes(term) ||
         (c.assignee && c.assignee.toLowerCase().includes(term))
       );
@@ -105,45 +166,21 @@ export function ComplaintsPage() {
     };
   }, [complaintsList]);
 
-  // Raise Complaint Save
-  const handleCreateComplaint = () => {
-    if (!newCustomer.trim() || !newSubject.trim()) {
-      toast.error("Please enter both a customer name and a subject.");
-      return;
+  // Raise Complaint Save (persisted to PostgreSQL backend API)
+  const handleCreateComplaint = async (complaintData: ComplaintData) => {
+    try {
+      const created = await complaintService.create(complaintData);
+      setComplaintsList((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+      toast.success(`Complaint ticket ${created.id} raised and saved successfully!`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to persist complaint ticket: ${msg}`);
+      throw err;
     }
-    const newId = `CMP-${Math.floor(7700 + Math.random() * 900)}`;
-    const newComplaint = {
-      id: newId,
-      customer: newCustomer.trim(),
-      subject: newSubject.trim(),
-      priority: newPriority,
-      category: newCategory.trim() || "General",
-      description: newDescription.trim(),
-      assignee: newAssignee,
-      status: newAssignee === "Unassigned" ? "Open" : "In Progress",
-      raised: "Just now",
-      sla: "12 hrs left",
-      remarks: ""
-    };
-
-    const updated = [newComplaint, ...complaintsList];
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setIsAddOpen(false);
-
-    // Reset Form fields
-    setNewCustomer("");
-    setNewSubject("");
-    setNewPriority("Medium");
-    setNewCategory("General");
-    setNewDescription("");
-    setNewAssignee("Unassigned");
-
-    toast.success(`Complaint ${newId} raised successfully!`);
   };
 
   // Open Details Modal
-  const handleOpenDetails = (c: any) => {
+  const handleOpenDetails = (c: ComplaintItem) => {
     setDetailComplaint(c);
     setEditSubject(c.subject || "");
     setEditCustomer(c.customer || "");
@@ -156,78 +193,143 @@ export function ComplaintsPage() {
     setIsEditing(false);
   };
 
-  // Save Assignment Dialog
-  const handleSaveAssignment = () => {
+  // Save Assignment Dialog (persisted to backend API)
+  const handleSaveAssignment = async () => {
     if (!assigningComplaint || !selectedAgent) return;
-    const updated = complaintsList.map((c) => {
-      if (c.id === assigningComplaint.id) {
-        return {
-          ...c,
-          assignee: selectedAgent,
-          status: c.status === "Open" ? "In Progress" : c.status,
-        };
+    const selectedAgentObj = agents.find(
+      (a) => a.id === selectedAgent || a.name === selectedAgent
+    );
+    const techId = selectedAgentObj?.id;
+    const techName = selectedAgentObj?.name || selectedAgent;
+
+    try {
+      if (assigningComplaint.serviceRequestId && techId) {
+        await complaintService.assignTechnician(
+          assigningComplaint.serviceRequestId,
+          techId,
+          techName
+        );
       }
-      return c;
-    });
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setAssigningComplaint(null);
-    setSelectedAgent("");
-    toast.success(`Complaint ${assigningComplaint.id} assigned to ${selectedAgent}.`);
+
+      const updated = complaintsList.map((c) => {
+        if (c.id === assigningComplaint.id) {
+          return {
+            ...c,
+            assignee: techName,
+            assigneeId: techId || c.assigneeId,
+            status: c.status === "Open" ? "In Progress" : c.status,
+          };
+        }
+        return c;
+      });
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setAssigningComplaint(null);
+      setSelectedAgent("");
+      toast.success(`Complaint ${assigningComplaint.id} assigned to ${techName}.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to persist technician assignment: ${msg}`);
+    }
   };
 
-  // Save Details Edits
-  const handleSaveDetailsEdits = () => {
+  // Save Details Edits (persisted to backend API)
+  const handleSaveDetailsEdits = async () => {
     if (!detailComplaint) return;
-    const updated = complaintsList.map((c) => {
-      if (c.id === detailComplaint.id) {
-        const item = {
-          ...c,
+    try {
+      if (detailComplaint.serviceRequestId) {
+        await complaintService.updateDetails(detailComplaint.serviceRequestId, {
           subject: editSubject,
-          customer: editCustomer,
-          priority: editPriority,
           category: editCategory,
+          priority: editPriority,
           description: editDescription,
-          assignee: editAssignee,
-          status: editStatus,
           remarks: editRemarks,
-        };
-        setDetailComplaint(item);
-        return item;
+        });
+
+        if (editStatus !== detailComplaint.status) {
+          await complaintService.updateStatus(
+            detailComplaint.serviceRequestId,
+            editStatus,
+            editRemarks || detailComplaint.remarks
+          );
+        }
       }
-      return c;
-    });
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setIsEditing(false);
-    toast.success(`Complaint ${detailComplaint.id} details saved.`);
+
+      const updated = complaintsList.map((c) => {
+        if (c.id === detailComplaint.id) {
+          const item = {
+            ...c,
+            subject: editSubject,
+            customer: editCustomer,
+            priority: editPriority,
+            category: editCategory,
+            description: editDescription,
+            assignee: editAssignee,
+            status: editStatus,
+            remarks: editRemarks,
+          };
+          setDetailComplaint(item);
+          return item;
+        }
+        return c;
+      });
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setIsEditing(false);
+      toast.success(`Complaint ${detailComplaint.id} details saved.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to save complaint details: ${msg}`);
+    }
   };
 
-  // Quick Resolve status update
-  const handleQuickResolve = () => {
+  // Quick Resolve status update (persisted to backend API)
+  const handleQuickResolve = async () => {
     if (!detailComplaint) return;
-    const updated = complaintsList.map((c) => {
-      if (c.id === detailComplaint.id) {
-        const item = { ...c, status: "Resolved", remarks: editRemarks || c.remarks };
-        setDetailComplaint(item);
-        return item;
+    try {
+      if (detailComplaint.serviceRequestId) {
+        await complaintService.updateStatus(
+          detailComplaint.serviceRequestId,
+          "Resolved",
+          editRemarks || detailComplaint.remarks
+        );
       }
-      return c;
-    });
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setEditStatus("Resolved");
-    toast.success(`Complaint ${detailComplaint.id} marked as Resolved!`);
+
+      const updated = complaintsList.map((c) => {
+        if (c.id === detailComplaint.id) {
+          const item = { ...c, status: "Resolved", remarks: editRemarks || c.remarks };
+          setDetailComplaint(item);
+          return item;
+        }
+        return c;
+      });
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setEditStatus("Resolved");
+      toast.success(`Complaint ${detailComplaint.id} marked as Resolved!`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to update status on server: ${msg}`);
+    }
   };
 
-  // Delete Complaint
-  const handleDeleteComplaint = () => {
+  // Delete Complaint (persisted to backend API)
+  const handleDeleteComplaint = async () => {
     if (!detailComplaint) return;
-    const updated = complaintsList.filter(c => c.id !== detailComplaint.id);
-    setComplaintsList(updated);
-    localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-    setDetailComplaint(null);
-    toast.success(`Complaint deleted successfully.`);
+    try {
+      if (detailComplaint.serviceRequestId) {
+        await complaintService.delete(detailComplaint.serviceRequestId);
+      }
+
+      const updated = complaintsList.filter((c) => c.id !== detailComplaint.id);
+      setComplaintsList(updated);
+      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setDetailComplaint(null);
+      toast.success(`Complaint deleted successfully.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to delete complaint on server: ${msg}`);
+    }
   };
 
   return (
@@ -235,98 +337,18 @@ export function ComplaintsPage() {
       title="Complaints"
       subtitle={`${stats.open} open · SLA compliance 94.2%`}
       actions={
-        <AddDrawer
-          title="Raise Complaint"
-          open={isAddOpen}
-          onOpenChange={setIsAddOpen}
-          onSave={handleCreateComplaint}
-          onCancel={() => setIsAddOpen(false)}
-          trigger={
-            <Button size="sm" onClick={() => setIsAddOpen(true)} className="cursor-pointer font-bold bg-primary text-white hover:bg-primary/95">
-              <Plus className="h-4 w-4" />
-              New Complaint
-            </Button>
-          }
-        >
-          {/* Customer Dropdown Datalist selection or custom typing */}
-          <Field label="Customer" required>
-            <Input
-              list="customers-datalist"
-              placeholder="Select or type customer name"
-              value={newCustomer}
-              onChange={(e) => setNewCustomer(e.target.value)}
-              className="h-10 bg-background"
-            />
-            <datalist id="customers-datalist">
-              {customers.map((c) => (
-                <option key={c.id} value={c.name} />
-              ))}
-            </datalist>
-          </Field>
-
-          <Field label="Subject" required>
-            <Input
-              placeholder="Brief description"
-              value={newSubject}
-              onChange={(e) => setNewSubject(e.target.value)}
-              className="h-10 bg-background"
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Priority">
-              <Select value={newPriority} onValueChange={setNewPriority}>
-                <SelectTrigger className="h-10 bg-background">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Low">Low</SelectItem>
-                  <SelectItem value="Medium">Medium</SelectItem>
-                  <SelectItem value="High">High</SelectItem>
-                  <SelectItem value="Critical">Critical</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Category">
-              <Input
-                placeholder="Product / Service"
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                className="h-10 bg-background"
-              />
-            </Field>
-          </div>
-
-          <Field label="Description" required>
-            <Textarea
-              placeholder="Detailed description…"
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              rows={4}
-              className="bg-background resize-none"
-            />
-          </Field>
-
-          {/* Assign To Dropdown list for existing agents list */}
-          <Field label="Assign To Agent">
-            <Select value={newAssignee} onValueChange={setNewAssignee}>
-              <SelectTrigger className="h-10 bg-background">
-                <SelectValue placeholder="Select Agent" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
-                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                <SelectItem value="Priya Nair">Priya Nair</SelectItem>
-                <SelectItem value="Ahmed Khan">Ahmed Khan</SelectItem>
-                <SelectItem value="Sneha Iyer">Sneha Iyer</SelectItem>
-                <SelectItem value="Vikram Rao">Vikram Rao</SelectItem>
-                <SelectItem value="Anita Desai">Anita Desai</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-        </AddDrawer>
+        <Button size="sm" onClick={() => setIsAddOpen(true)} className="cursor-pointer font-bold bg-primary text-white hover:bg-primary/95">
+          <Plus className="h-4 w-4 mr-1.5" />
+          New Complaint
+        </Button>
       }
     >
+      {/* Raise Complaint Drawer */}
+      <RaiseComplaintDrawer
+        open={isAddOpen}
+        onOpenChange={setIsAddOpen}
+        onSubmitComplaint={handleCreateComplaint}
+      />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Open Complaints" value={String(stats.open)} icon={MessageSquareWarning} tone="warning" />
         <StatCard label="Critical" value={String(stats.critical)} hint="Escalated" icon={AlertOctagon} tone="destructive" />
@@ -395,7 +417,7 @@ export function ComplaintsPage() {
                   </div>
                   <div className="mt-1 font-medium">{c.subject}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {c.customer} · Assigned to {c.assignee} · {c.raised}
+                    {c.customer} {c.customerPhone ? `(${c.customerPhone})` : ""} · Assigned to {c.assignee} · {c.raised}
                   </div>
                 </div>
                 <div className="text-right">
@@ -436,12 +458,18 @@ export function ComplaintsPage() {
                 <SelectValue placeholder="Select Technician / Agent" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                <SelectItem value="Priya Nair">Priya Nair</SelectItem>
-                <SelectItem value="Ahmed Khan">Ahmed Khan</SelectItem>
-                <SelectItem value="Sneha Iyer">Sneha Iyer</SelectItem>
-                <SelectItem value="Vikram Rao">Vikram Rao</SelectItem>
-                <SelectItem value="Anita Desai">Anita Desai</SelectItem>
+                {agents.map((agent) => (
+                  <SelectItem key={agent.id} value={agent.name}>
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span>{agent.name}</span>
+                      {agent.code && (
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {agent.code}
+                        </span>
+                      )}
+                    </div>
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <div className="flex justify-end gap-2 pt-2 border-t">
@@ -510,12 +538,18 @@ export function ComplaintsPage() {
                       <SelectTrigger className="h-9 bg-background"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Unassigned">Unassigned (Queue)</SelectItem>
-                        <SelectItem value="Rahul Sharma">Rahul Sharma</SelectItem>
-                        <SelectItem value="Priya Nair">Priya Nair</SelectItem>
-                        <SelectItem value="Ahmed Khan">Ahmed Khan</SelectItem>
-                        <SelectItem value="Sneha Iyer">Sneha Iyer</SelectItem>
-                        <SelectItem value="Vikram Rao">Vikram Rao</SelectItem>
-                        <SelectItem value="Anita Desai">Anita Desai</SelectItem>
+                        {agents.map((agent) => (
+                          <SelectItem key={agent.id} value={agent.name}>
+                            <div className="flex items-center justify-between gap-2 w-full">
+                              <span>{agent.name}</span>
+                              {agent.code && (
+                                <span className="text-[10px] text-muted-foreground font-mono">
+                                  {agent.code}
+                                </span>
+                              )}
+                            </div>
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -541,21 +575,35 @@ export function ComplaintsPage() {
                       <span className="text-sm font-mono font-extrabold text-foreground">{detailComplaint.id}</span>
                     </div>
                     <div className="flex flex-col items-end gap-1.5">
-                      <Select value={editStatus} onValueChange={(val) => {
-                        setEditStatus(val);
-                        // Save status change immediately
-                        const updated = complaintsList.map((c) => {
-                          if (c.id === detailComplaint.id) {
-                            const item = { ...c, status: val };
-                            setDetailComplaint(item);
-                            return item;
+                      <Select
+                        value={editStatus}
+                        onValueChange={async (val) => {
+                          setEditStatus(val);
+                          try {
+                            if (detailComplaint.serviceRequestId) {
+                              await complaintService.updateStatus(
+                                detailComplaint.serviceRequestId,
+                                val,
+                                editRemarks || detailComplaint.remarks
+                              );
+                            }
+                            const updated = complaintsList.map((c) => {
+                              if (c.id === detailComplaint.id) {
+                                const item = { ...c, status: val };
+                                setDetailComplaint(item);
+                                return item;
+                              }
+                              return c;
+                            });
+                            setComplaintsList(updated);
+                            localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+                            toast.success(`Complaint status changed to ${val}.`);
+                          } catch (err: unknown) {
+                            const msg = err instanceof Error ? err.message : String(err);
+                            toast.error(`Failed to persist status change to server: ${msg}`);
                           }
-                          return c;
-                        });
-                        setComplaintsList(updated);
-                        localStorage.setItem("complaints_list_data", JSON.stringify(updated));
-                        toast.success(`Complaint status changed to ${val}.`);
-                      }}>
+                        }}
+                      >
                         <SelectTrigger className="h-7 text-[10px] font-extrabold bg-background border-border shrink-0 py-0 px-2.5">
                           <SelectValue />
                         </SelectTrigger>
@@ -575,7 +623,7 @@ export function ComplaintsPage() {
                       <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Customer</span>
                       <span className="font-semibold text-foreground text-sm flex items-center gap-1.5 mt-0.5">
                         <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        {detailComplaint.customer}
+                        {detailComplaint.customer} {detailComplaint.customerPhone ? `(${detailComplaint.customerPhone})` : ""}
                       </span>
                     </div>
                     <div>

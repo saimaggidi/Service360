@@ -1,11 +1,11 @@
 import { useRouter, useLoaderData } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
-import { technicians } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -17,8 +17,27 @@ import {
   Clock,
   Users,
   X,
+  Loader2,
+  ShieldCheck,
+  FileCheck2,
+  AlertCircle,
+  AlertOctagon,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
+import { customerProductService } from "@/features/customers/services/customer-product.service";
+import { customerWarrantyService } from "@/features/customers/services/customer-warranty.service";
+import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import { staffService } from "@/features/staff/services/staff.service";
+import { mastersService } from "@/features/masters/services/masters.service";
+import type { CustomerProduct } from "@/types/customer-product.types";
+import type { ProductWarranty } from "@/types/customer-warranty.types";
+import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
+import type { StaffDto } from "@/types/staff.types";
+import type {
+  ServiceRequestType,
+  ServiceRequestPriority,
+} from "@/types/customer-service-request.types";
 import {
   Select,
   SelectContent,
@@ -27,60 +46,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-// Mock technician profiles detailed list matching mockup structure
-interface TechnicianDetails {
-  name: string;
-  empId: string;
-  role: string;
-  avatarInitials: string;
-}
-
-const technicianProfiles: Record<string, TechnicianDetails> = {
-  "Rajesh Kumar": {
-    name: "Rajesh Kumar",
-    empId: "#TECH-991",
-    role: "Senior Technician",
-    avatarInitials: "RK",
-  },
-  "Rahul Sharma": {
-    name: "Rahul Sharma",
-    empId: "#TECH-104",
-    role: "HVAC Specialist",
-    avatarInitials: "RS",
-  },
-  "Priya Nair": {
-    name: "Priya Nair",
-    empId: "#TECH-205",
-    role: "Solar Expert",
-    avatarInitials: "PN",
-  },
-  "Ahmed Khan": {
-    name: "Ahmed Khan",
-    empId: "#TECH-302",
-    role: "Electrical Inspector",
-    avatarInitials: "AK",
-  },
-  "Sneha Iyer": {
-    name: "Sneha Iyer",
-    empId: "#TECH-409",
-    role: "Medical Devices Analyst",
-    avatarInitials: "SI",
-  },
-  "Vikram Rao": {
-    name: "Vikram Rao",
-    empId: "#TECH-501",
-    role: "Industrial Lead",
-    avatarInitials: "VR",
-  },
-  "Anita Desai": {
-    name: "Anita Desai",
-    empId: "#TECH-612",
-    role: "Appliances Repairer",
-    avatarInitials: "AD",
-  },
-};
-
-/* ──────────────── Section Card component matching AddCustomerPage ──────────────── */
 function SectionCard({
   icon: Icon,
   title,
@@ -110,13 +75,15 @@ function SectionCard({
   );
 }
 
-interface CustomerProductOption {
-  name: string;
-  id?: string;
-  serialNumber?: string | null;
+function getInitials(name: string): string {
+  if (!name) return "TC";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 export function NewCustomerServicePage() {
+  const router = useRouter();
   const loaderData = useLoaderData({ strict: false }) as { customer?: ExtendedCustomer } | undefined;
   const baseCustomer = loaderData?.customer;
   const fallbackCustomer: ExtendedCustomer = {
@@ -132,59 +99,252 @@ export function NewCustomerServicePage() {
     status: "Active",
   };
   const customer = baseCustomer || fallbackCustomer;
-  const router = useRouter();
 
-  const [customerProducts] = useState<CustomerProductOption[]>(() => {
-    const saved = localStorage.getItem(`products_${customer.id}`);
-    if (saved) {
-      try {
-        return JSON.parse(saved) as CustomerProductOption[];
-      } catch {
-        // ignore parse error and fall back
-      }
-    }
-    return [
-      { name: "Kinetic Solar Inverter Pro-X" },
-      { name: "CoolBreeze 2 Ton Split AC" },
-      { name: "AquaPure RO Purifier X7" },
-    ];
-  });
+  // Asynchronous Domain Data States
+  const [products, setProducts] = useState<CustomerProduct[]>([]);
+  const [warranties, setWarranties] = useState<ProductWarranty[]>([]);
+  const [amcContracts, setAmcContracts] = useState<CustomerAmcContractItem[]>([]);
+  const [serviceCategories, setServiceCategories] = useState<string[]>([]);
+  const [techniciansList, setTechniciansList] = useState<StaffDto[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Form Fields - Service Information
-  const [selectedProduct, setSelectedProduct] = useState(
-    customerProducts[0]?.name || "Kinetic Solar Inverter Pro-X"
-  );
-  const [serviceCategory, setServiceCategory] = useState("Repair");
-  const [serviceType, setServiceType] = useState<"Warranty" | "Out-of-Warranty" | "AMC">("Warranty");
+  const [selectedProductId, setSelectedProductId] = useState<string>("");
+  const [serviceCategory, setServiceCategory] = useState<string>("Breakdown Repair");
+  const [serviceType, setServiceType] = useState<ServiceRequestType>("Warranty");
+  const [availableCoverageTypes, setAvailableCoverageTypes] = useState<ServiceRequestType[]>([
+    "Warranty",
+    "Out-of-Warranty",
+  ]);
+  const [coverageInfo, setCoverageInfo] = useState<{
+    label: string;
+    tone: "warranty" | "amc" | "out-of-warranty";
+    reason: string;
+  }>({
+    label: "Checking Coverage...",
+    tone: "out-of-warranty",
+    reason: "",
+  });
 
-  const handleServiceTypeChange = (val: "Warranty" | "Out-of-Warranty" | "AMC") => {
-    setServiceType(val);
-  };
-  const [serviceLocation, setServiceLocation] = useState(
+  const [serviceLocation, setServiceLocation] = useState<string>(
     customer.address || "124, Rose Garden Apartments, Sector 45"
   );
-  const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().split("T")[0]);
-  const [timeSlot, setTimeSlot] = useState("Afternoon (13:00 - 16:00)");
-  const [complaintRemark, setComplaintRemark] = useState(
-    "Customer reports intermittent power fluctuations when switching to battery mode. Requires inspection of the inverter PCB and battery connection status."
+  const [scheduledDate, setScheduledDate] = useState<string>(
+    new Date().toISOString().split("T")[0]
+  );
+  const [timeSlot, setTimeSlot] = useState<string>("Afternoon (13:00 - 16:00)");
+  const [priority, setPriority] = useState<ServiceRequestPriority>("Medium");
+  const [complaintRemark, setComplaintRemark] = useState<string>(
+    "Customer reports intermittent issues. Requires thorough inspection and diagnostic testing."
   );
 
   // Form Fields - Technician Fleet
-  const [assignedTech, setAssignedTech] = useState("Rajesh Kumar");
-  const [internalNote, setInternalNote] = useState(
-    "Prioritize this visit as customer is an AMC Platinum member. Bring spare PCB kit V3.2."
+  const [selectedTechId, setSelectedTechId] = useState<string>("");
+  const [internalNote, setInternalNote] = useState<string>(
+    "Please carry standard repair toolset and relevant replacement spare kits."
   );
 
-  // Look up current technician details
-  const techDetails = technicianProfiles[assignedTech] || {
-    name: assignedTech,
-    empId: "#TECH-000",
-    role: "Technician",
-    avatarInitials: "T",
+  // Evaluate Coverage & Preselect Service Type based on Warranty & AMC validity
+  const evaluateCoverage = useCallback(
+    (prodId: string, currentProducts: CustomerProduct[], currentWarranties: ProductWarranty[], currentAmcs: CustomerAmcContractItem[]) => {
+      const prod = currentProducts.find((p) => p.id === prodId);
+      if (!prod) {
+        setAvailableCoverageTypes(["Paid Service"]);
+        setServiceType("Paid Service");
+        setPriority("Medium");
+        setCoverageInfo({
+          label: "No Registered Asset",
+          tone: "out-of-warranty",
+          reason: "No registered products on record for this customer.",
+        });
+        return;
+      }
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      // 1. Check Active Warranty
+      const matchingWarranty = currentWarranties.find((w) => w.customerProductId === prod.id);
+      const isWarrantyActive =
+        matchingWarranty?.status === "Active" ||
+        Boolean(prod.warrantyEndDate && prod.warrantyEndDate >= todayStr && (!prod.warrantyStartDate || prod.warrantyStartDate <= todayStr));
+
+      // 2. Check Active AMC Contract
+      const matchingAmc = currentAmcs.find(
+        (c) =>
+          c.customerProductId === prod.id &&
+          (c.status === "Active" || (c.startDate <= todayStr && c.endDate >= todayStr))
+      );
+      const isAmcActive = Boolean(matchingAmc);
+
+      // Scenario A: Product has Active Warranty AND AMC
+      if (isWarrantyActive && isAmcActive && matchingAmc) {
+        setAvailableCoverageTypes(["Warranty", "AMC", "Paid Service"]);
+        setServiceType("Warranty");
+        setPriority("High");
+        setCoverageInfo({
+          label: "Covered Under Warranty & AMC",
+          tone: "warranty",
+          reason: `Manufacturer warranty active until ${matchingWarranty?.endDate || prod.warrantyEndDate} · AMC Contract #${matchingAmc.contractNumber} active until ${matchingAmc.endDate}.`,
+        });
+        return;
+      }
+
+      // Scenario B: Product has Active Warranty (No AMC)
+      // "In case product has warranty: you need two options only. One is warranty preselect. One more option out of warranty."
+      if (isWarrantyActive) {
+        setAvailableCoverageTypes(["Warranty", "Out-of-Warranty"]);
+        setServiceType("Warranty");
+        setPriority("High");
+        setCoverageInfo({
+          label: "Covered Under Warranty",
+          tone: "warranty",
+          reason: `Manufacturer warranty active until ${matchingWarranty?.endDate || prod.warrantyEndDate || "valid period"}.`,
+        });
+        return;
+      }
+
+      // Scenario C: Product is under AMC (No Warranty)
+      // "In case the product have under AMC: service coverage type AMC, add one more option like paid service. AMC is the preselect AMC."
+      if (isAmcActive && matchingAmc) {
+        setAvailableCoverageTypes(["AMC", "Paid Service"]);
+        setServiceType("AMC");
+        setPriority("Medium");
+        setCoverageInfo({
+          label: `Covered Under AMC (${matchingAmc.planName || "Active Plan"})`,
+          tone: "amc",
+          reason: `AMC Contract #${matchingAmc.contractNumber} valid until ${matchingAmc.endDate}.`,
+        });
+        return;
+      }
+
+      // Scenario D: Product has No AMC and No Warranty
+      // "In case the product have no AMC, no warranty: In this scenario only see paid service"
+      setAvailableCoverageTypes(["Paid Service"]);
+      setServiceType("Paid Service");
+      setPriority("Medium");
+      setCoverageInfo({
+        label: "Out of Warranty / No Active AMC",
+        tone: "out-of-warranty",
+        reason: "No active manufacturer warranty or AMC contract found for this product. Standard paid service rates apply.",
+      });
+    },
+    []
+  );
+
+  // Load live data from backend APIs
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadData() {
+      setIsLoadingData(true);
+      try {
+        const [loadedProducts, loadedWarranties, loadedAmcs, loadedPricing, loadedStaff] =
+          await Promise.allSettled([
+            customer.id && customer.id !== "unknown"
+              ? customerProductService.listByCustomer(customer.id)
+              : Promise.resolve([]),
+            customer.id && customer.id !== "unknown"
+              ? customerWarrantyService.getWarrantiesByCustomer(customer.id)
+              : Promise.resolve([]),
+            customer.id && customer.id !== "unknown"
+              ? amcContractService.getContractsByCustomer(customer.id)
+              : Promise.resolve([]),
+            mastersService.list("service-types", { limit: 100 }),
+            staffService.getStaffList(),
+          ]);
+
+        if (!isMounted) return;
+
+        // Process Products
+        const prods = loadedProducts.status === "fulfilled" ? loadedProducts.value : [];
+        setProducts(prods);
+
+        // Process Warranties
+        const warns = loadedWarranties.status === "fulfilled" ? loadedWarranties.value : [];
+        setWarranties(warns);
+
+        // Process AMC
+        const amcs = loadedAmcs.status === "fulfilled" ? loadedAmcs.value : [];
+        setAmcContracts(amcs);
+
+        // Process Service Categories from Inventory -> Service & Pricing
+        let categories: string[] = [];
+        if (loadedPricing.status === "fulfilled" && loadedPricing.value?.data) {
+          categories = loadedPricing.value.data
+            .filter((r) => r.isActive !== false)
+            .map((r) => r.name);
+        }
+        if (categories.length === 0) {
+          categories = [
+            "Breakdown Repair",
+            "Preventive Maintenance",
+            "Installation",
+            "Inspection & Diagnostics",
+            "Filter Replacement",
+            "General Servicing",
+          ];
+        }
+        setServiceCategories(categories);
+        if (categories[0]) {
+          setServiceCategory(categories[0]);
+        }
+
+        // Process Staff Fleet
+        let staffMembers: StaffDto[] = [];
+        if (loadedStaff.status === "fulfilled" && loadedStaff.value?.data) {
+          staffMembers = loadedStaff.value.data.filter((s) => s.isActive);
+        }
+        setTechniciansList(staffMembers);
+
+        // Initialize Selected Product & Evaluate Coverage
+        if (prods.length > 0) {
+          const firstProdId = prods[0].id;
+          setSelectedProductId(firstProdId);
+          evaluateCoverage(firstProdId, prods, warns, amcs);
+        } else {
+          setAvailableCoverageTypes(["Paid Service"]);
+          setServiceType("Paid Service");
+          setCoverageInfo({
+            label: "No Registered Asset",
+            tone: "out-of-warranty",
+            reason: "No registered products on record for this customer.",
+          });
+        }
+      } catch (err: unknown) {
+        console.warn("Failed to load service request master data:", err);
+      } finally {
+        if (isMounted) setIsLoadingData(false);
+      }
+    }
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [customer.id, evaluateCoverage]);
+
+  // Handle product selection change
+  const handleProductChange = (productId: string) => {
+    setSelectedProductId(productId);
+    evaluateCoverage(productId, products, warranties, amcContracts);
   };
 
+  // Active technicians list
+  const activeTechnicians = useMemo(() => {
+    const fieldAgents = techniciansList.filter((s) => s.staffType === "Field Agent");
+    return fieldAgents.length > 0 ? fieldAgents : techniciansList;
+  }, [techniciansList]);
+
+  // Selected technician profile details - only when technician is explicitly selected
+  const selectedTech = useMemo(() => {
+    if (!selectedTechId) return null;
+    return activeTechnicians.find((t) => t.id === selectedTechId) || null;
+  }, [activeTechnicians, selectedTechId]);
+
   // Form Submission
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!serviceLocation.trim()) {
@@ -197,53 +357,59 @@ export function NewCustomerServicePage() {
       return;
     }
 
-    // Save service call to localStorage
-    const newServiceId = `SR-${Math.floor(10000 + Math.random() * 9000)}`;
-    const newService = {
-      id: newServiceId,
-      customer: customer.name,
-      type: `${serviceCategory} (${serviceType})`,
-      priority: serviceType === "Warranty" ? "High" : "Medium",
-      status: "Assigned",
-      tech: assignedTech,
-      scheduled: `${scheduledDate} ${timeSlot.split(" ")[0]}`,
-      city: customer.city,
-    };
+    if (!selectedTechId) {
+      toast.error("Please assign a field technician for this service request");
+      return;
+    }
 
-    // Update services list
-    const savedServices = localStorage.getItem(`services_${customer.id}`);
-    const servicesList = savedServices ? JSON.parse(savedServices) : [
-      {
-        id: "SR-10199",
-        customer: customer.name,
-        type: "HVAC Maintenance",
-        priority: "Medium",
-        status: "Completed",
-        tech: "Rahul Sharma",
-        scheduled: "2024-07-20",
-        city: customer.city,
-      },
-    ];
-    servicesList.unshift(newService);
-    localStorage.setItem(`services_${customer.id}`, JSON.stringify(servicesList));
+    const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
+    if (!currentProduct || !currentProduct.id) {
+      toast.error("A registered product asset is required for scheduling a service request. Please register an equipment product for this customer first.");
+      return;
+    }
 
-    // Update timeline
-    const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
-    const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
-    
-    const newTimelineItem = {
-      iconName: "Wrench",
-      tone: "info",
-      title: `Service Request Created (${newServiceId})`,
-      desc: `${serviceCategory} scheduled for ${selectedProduct} on ${scheduledDate}. Assigned to ${assignedTech}. Notes: ${complaintRemark}`,
-      time: "Just now",
-    };
-    timelineList.unshift(newTimelineItem);
-    localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
+    setIsSubmitting(true);
+    try {
+      const res = await customerServiceRequestService.createServiceRequest({
+        customerId: customer.id,
+        customerProductId: currentProduct.id,
+        serviceCategory,
+        serviceType,
+        serviceLocation,
+        scheduledDate,
+        timeSlot,
+        priority,
+        technicianId: selectedTech?.id || null,
+        technicianName: selectedTech?.name || null,
+        complaintRemarks: complaintRemark,
+        internalNotes: internalNote,
+      });
 
-    toast.success(`Service request ${newServiceId} created successfully!`);
+      // Synchronize with customer timeline
+      try {
+        const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
+        const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
+        const newTimelineItem = {
+          iconName: "Wrench",
+          tone: "info",
+          title: `Service Request Created (${res.requestNumber})`,
+          desc: `${serviceCategory} (${serviceType}) scheduled for ${currentProduct?.productName || "Equipment"} on ${scheduledDate}. Assigned to ${selectedTech?.name || "Field Agent"}. Notes: ${complaintRemark}`,
+          time: "Just now",
+        };
+        timelineList.unshift(newTimelineItem);
+        localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
+      } catch {
+        // ignore timeline localstorage cache error
+      }
 
-    router.navigate({ to: "/customers/$id", params: { id: customer.id } });
+      toast.success(`Service request ${res.requestNumber} created successfully!`);
+      router.navigate({ to: "/customers/$id", params: { id: customer.id } });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to create service request: ${msg}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -263,90 +429,116 @@ export function NewCustomerServicePage() {
       }
       subtitle="Schedule installation, inspection, or maintenance calls for this customer."
     >
-      <div className="space-y-5 pb-28">
-        {/* Customer Identity Banner */}
-        <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-          <CardContent className="p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary font-bold">
-                <User className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <span>{customer.name}</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-muted text-muted-foreground font-semibold">
-                    {customer.id}
-                  </span>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-primary/70" />
-                    {customer.city ? `${customer.city}, India` : "India"}
-                  </span>
-                  {customer.phone && (
-                    <span className="text-muted-foreground">
-                      Tel: {customer.phone}
-                    </span>
-                  )}
-                </div>
-              </div>
+      <div className="max-w-5xl mx-auto space-y-6 pb-12">
+        {/* Customer Header Summary Card */}
+        <div className="bg-card border border-border/70 rounded-xl p-4 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm shrink-0 border border-primary/20">
+              <User className="h-5 w-5" />
             </div>
-
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                {customer.status || "Active Customer"}
-              </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="font-bold text-sm text-foreground">{customer.name}</h4>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground uppercase">
+                  {customer.type || "Customer"}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {customer.phone} • {customer.city}
+              </p>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="text-right">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+              Registered Equipment
+            </span>
+            <span className="text-xs font-semibold text-primary">
+              {isLoadingData ? "Loading products..." : `${products.length} Products on File`}
+            </span>
+          </div>
+        </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* Left Column: Service Details & Scheduling (lg:col-span-2) */}
+        {/* Create Service Request Form */}
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left Column: Service Information (lg:col-span-2) */}
             <div className="lg:col-span-2 space-y-5">
               <SectionCard
                 icon={Wrench}
                 title="1. Service Details & Scheduling"
                 accentClass="bg-primary/5 text-primary"
+                rightAction={
+                  coverageInfo.tone === "warranty" ? (
+                    <Badge variant="outline" className="text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                      <ShieldCheck className="h-3 w-3" />
+                      {coverageInfo.label}
+                    </Badge>
+                  ) : coverageInfo.tone === "amc" ? (
+                    <Badge variant="outline" className="text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-blue-300 text-[11px] font-bold flex items-center gap-1">
+                      <FileCheck2 className="h-3 w-3" />
+                      {coverageInfo.label}
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-muted-foreground bg-muted/60 border-border text-[11px] font-semibold flex items-center gap-1">
+                      <AlertCircle className="h-3 w-3" />
+                      {coverageInfo.label}
+                    </Badge>
+                  )
+                }
               >
                 <div className="space-y-4">
-                  {/* Row 1: Product Selection & Service Category */}
+                  {/* Row 1: Product & Service Category */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Select Product */}
                     <div>
-                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                        Product Selection <span className="text-destructive font-bold">*</span>
+                      <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
+                        <span>Select Registered Product <span className="text-destructive font-bold">*</span></span>
                       </label>
-                      <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+                      <Select
+                        value={selectedProductId}
+                        onValueChange={handleProductChange}
+                        disabled={isLoadingData || products.length === 0}
+                      >
                         <SelectTrigger className="h-10 text-sm bg-background">
-                          <SelectValue placeholder="Select Product" />
+                          <SelectValue placeholder={isLoadingData ? "Loading products..." : products.length === 0 ? "No products registered" : "Select Product"} />
                         </SelectTrigger>
                         <SelectContent>
-                          {customerProducts.map((p, idx) => (
-                            <SelectItem key={idx} value={p.name}>
-                              {p.name}
+                          {products.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {p.productName} {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
                             </SelectItem>
                           ))}
-                          <SelectItem value="Kinetic Solar Inverter Pro-X">Kinetic Solar Inverter Pro-X</SelectItem>
+                          {products.length === 0 && (
+                            <SelectItem value="manual-asset">General Equipment / Asset</SelectItem>
+                          )}
                         </SelectContent>
                       </Select>
+                      {coverageInfo.reason && (
+                        <p className="text-[11px] text-muted-foreground mt-1 italic">
+                          ℹ️ {coverageInfo.reason}
+                        </p>
+                      )}
                     </div>
 
+                    {/* Service Category */}
                     <div>
                       <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
                         Service Category <span className="text-destructive font-bold">*</span>
                       </label>
-                      <Select value={serviceCategory} onValueChange={setServiceCategory}>
+                      <Select
+                        value={serviceCategory}
+                        onValueChange={setServiceCategory}
+                        disabled={isLoadingData}
+                      >
                         <SelectTrigger className="h-10 text-sm bg-background">
                           <SelectValue placeholder="Select Category" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="Installation">Installation</SelectItem>
-                          <SelectItem value="Maintenance">Maintenance</SelectItem>
-                          <SelectItem value="Repair">Repair</SelectItem>
-                          <SelectItem value="AMC Visit">AMC Visit</SelectItem>
-                          <SelectItem value="Audit/Testing">Audit/Testing</SelectItem>
+                          {serviceCategories.map((cat) => (
+                            <SelectItem key={cat} value={cat}>
+                              {cat}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -354,15 +546,18 @@ export function NewCustomerServicePage() {
 
                   {/* Row 2: Service Type pills selector */}
                   <div>
-                    <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                      Service Type <span className="text-destructive font-bold">*</span>
+                    <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
+                      <span>Service Coverage Type <span className="text-destructive font-bold">*</span></span>
+                      <span className="text-[10px] text-muted-foreground font-normal">
+                        {availableCoverageTypes.length === 1 ? "Applicable for this product" : "Preselected based on asset coverage"}
+                      </span>
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
-                      {(["Warranty", "Out-of-Warranty", "AMC"] as const).map((type) => (
+                      {availableCoverageTypes.map((type) => (
                         <button
                           key={type}
                           type="button"
-                          onClick={() => handleServiceTypeChange(type)}
+                          onClick={() => setServiceType(type)}
                           className={cn(
                             "px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer",
                             serviceType === type
@@ -379,7 +574,7 @@ export function NewCustomerServicePage() {
                   {/* Row 3: Service Location */}
                   <div>
                     <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                      Service Location <span className="text-destructive font-bold">*</span>
+                      Service Location / Address <span className="text-destructive font-bold">*</span>
                     </label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
@@ -395,8 +590,8 @@ export function NewCustomerServicePage() {
                     </div>
                   </div>
 
-                  {/* Row 4: Scheduled Date & Time Slot */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Row 4: Scheduled Date, Time Slot & Priority */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
                         <Calendar className="h-3.5 w-3.5 text-primary" />
@@ -427,18 +622,59 @@ export function NewCustomerServicePage() {
                         </SelectContent>
                       </Select>
                     </div>
+
+                    <div>
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
+                        <AlertOctagon className="h-3.5 w-3.5 text-primary" />
+                        <span>Priority</span> <span className="text-destructive font-bold">*</span>
+                      </label>
+                      <Select
+                        value={priority}
+                        onValueChange={(val: ServiceRequestPriority) => setPriority(val)}
+                      >
+                        <SelectTrigger className="h-10 text-sm bg-background">
+                          <SelectValue placeholder="Select Priority" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Low">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-slate-400" />
+                              Low
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="Medium">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-blue-500" />
+                              Medium
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="High">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-amber-500" />
+                              High
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="Critical">
+                            <span className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-rose-500" />
+                              Critical
+                            </span>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
 
                   {/* Row 5: Complaint / Remark */}
                   <div>
                     <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
-                      Complaint / Remark
+                      Complaint Symptoms & Instructions
                     </label>
                     <Textarea
                       value={complaintRemark}
                       onChange={(e) => setComplaintRemark(e.target.value)}
-                      placeholder="Describe the complaint or technician instructions..."
-                      rows={4}
+                      placeholder="Describe the complaint symptoms or customer issue..."
+                      rows={3}
                       className="text-sm bg-background resize-none"
                     />
                   </div>
@@ -459,15 +695,18 @@ export function NewCustomerServicePage() {
                     <label className="text-xs font-semibold text-foreground flex items-center gap-1 mb-1.5">
                       Assign Field Technician <span className="text-destructive font-bold">*</span>
                     </label>
-                    <Select value={assignedTech} onValueChange={setAssignedTech}>
+                    <Select
+                      value={selectedTechId}
+                      onValueChange={setSelectedTechId}
+                      disabled={isLoadingData || activeTechnicians.length === 0}
+                    >
                       <SelectTrigger className="h-10 text-sm bg-background">
-                        <SelectValue placeholder="Select Technician" />
+                        <SelectValue placeholder={isLoadingData ? "Loading technicians..." : activeTechnicians.length === 0 ? "No technicians found" : "Select Technician"} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Rajesh Kumar">Rajesh Kumar (Senior Technician)</SelectItem>
-                        {technicians.map((t) => (
-                          <SelectItem key={t.id} value={t.name}>
-                            {t.name} ({t.skills[0]} Specialist)
+                        {activeTechnicians.map((t) => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name} ({t.role?.name || t.staffType})
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -475,19 +714,23 @@ export function NewCustomerServicePage() {
                   </div>
 
                   {/* Technician Profile Card */}
-                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 flex items-center gap-3">
-                    <div className="h-11 w-11 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-base border border-primary/20 shrink-0">
-                      {techDetails.avatarInitials}
-                    </div>
+                  {selectedTech && (
+                    <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 flex items-center gap-3">
+                      <div className="h-11 w-11 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-base border border-primary/20 shrink-0">
+                        {getInitials(selectedTech.name)}
+                      </div>
 
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="font-bold text-foreground text-sm truncate">{techDetails.name}</div>
-                      <div className="text-xs text-muted-foreground font-semibold">Emp ID: {techDetails.empId}</div>
-                      <div className="text-[10px] uppercase font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded w-fit">
-                        {techDetails.role}
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-bold text-foreground text-sm truncate">{selectedTech.name}</div>
+                        <div className="text-xs text-muted-foreground font-semibold">
+                          Emp ID: {selectedTech.code || `#TECH-${selectedTech.id.substring(0, 4)}`}
+                        </div>
+                        <div className="text-[10px] uppercase font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded w-fit">
+                          {selectedTech.role?.name || selectedTech.staffType || "Field Engineer"}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Technician Internal Note */}
                   <div>
@@ -497,8 +740,8 @@ export function NewCustomerServicePage() {
                     <Textarea
                       value={internalNote}
                       onChange={(e) => setInternalNote(e.target.value)}
-                      placeholder="Add internal note or part kits for the field technician..."
-                      rows={4}
+                      placeholder="Add internal dispatch note or equipment instructions..."
+                      rows={3}
                       className="text-sm bg-background resize-none"
                     />
                   </div>
@@ -512,6 +755,7 @@ export function NewCustomerServicePage() {
             <Button
               type="button"
               variant="outline"
+              disabled={isSubmitting}
               onClick={() => router.navigate({ to: "/customers/$id", params: { id: customer.id } })}
               className="h-10 px-5 text-xs font-semibold gap-1.5 border-border/70 hover:bg-muted cursor-pointer"
             >
@@ -520,10 +764,20 @@ export function NewCustomerServicePage() {
             </Button>
             <Button
               type="submit"
+              disabled={isSubmitting || isLoadingData}
               className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
             >
-              <Wrench className="h-4 w-4" />
-              Assign Service Request
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Scheduling...
+                </>
+              ) : (
+                <>
+                  <Wrench className="h-4 w-4" />
+                  Confirm & Schedule Service
+                </>
+              )}
             </Button>
           </div>
         </form>

@@ -67,13 +67,18 @@ class CustomerService {
    * Fetches unpaginated, lightweight customer options for dropdowns & selection
    */
   public async getOptions(
-    params?: { search?: string; isActive?: boolean },
+    params?: { search?: string; isActive?: boolean; limit?: number; orderBy?: "name" | "createdDate" },
     options?: { signal?: AbortSignal }
   ): Promise<CustomerOptionItem[]> {
     try {
+      const queryParams: Record<string, string | number | boolean> = {};
+      if (params?.search) queryParams.search = params.search;
+      if (params?.isActive !== undefined) queryParams.isActive = params.isActive;
+      if (params?.limit) queryParams.limit = params.limit;
+      if (params?.orderBy) queryParams.orderBy = params.orderBy;
       const res = await apiClient.get<CustomerOptionItem[] | { data: CustomerOptionItem[] }>(
         "/api/customers/options",
-        params,
+        queryParams,
         options
       );
       return Array.isArray(res) ? res : Array.isArray((res as { data?: CustomerOptionItem[] })?.data) ? (res as { data: CustomerOptionItem[] }).data : [];
@@ -545,8 +550,8 @@ class CustomerService {
         resolvedId = candidateId.trim();
       }
     }
-    if (!resolvedId) {
-      resolvedId = `CUS-${Date.now()}`;
+    if (!resolvedId || !isUuid(resolvedId)) {
+      throw new Error("Backend customer registration did not return a valid customer UUID. Creation aborted.");
     }
 
     // 3. Assemble and persist the customer record locally
