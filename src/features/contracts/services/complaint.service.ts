@@ -162,9 +162,15 @@ class ComplaintService {
    * POST /api/complaints
    */
   async create(data: CreateComplaintPayload): Promise<ComplaintItem> {
+    const isGuest = data.customerType === "Guest";
+    const payload: CreateComplaintPayload = {
+      ...data,
+      customerType: data.customerType || "Existing",
+      customerId: isGuest ? null : (data.customerId ?? null),
+    };
     const res = await apiClient.post<
       { success?: boolean; data?: ComplaintDto } | ComplaintDto
-    >("/api/complaints", data);
+    >("/api/complaints", payload);
     const dto = extractComplaintDto(res);
     return mapDtoToItem(dto);
   }

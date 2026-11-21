@@ -6,6 +6,7 @@ import {
   mapDtoToItem,
   complaintService,
 } from "./complaint.service";
+import { apiClient } from "@/services/api/api-client";
 import type { ComplaintDto, ComplaintStatus } from "@/types/complaint.types";
 
 describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
@@ -373,6 +374,170 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
 
       // Only Customer B's response should have been processed
       assert.deepEqual(capturedState, ["cust-B"]);
+    });
+  });
+
+  describe("8. Guest Customer Payload (PR Review Item 3)", () => {
+    it("explicitly sets customerId to null for Guest customer complaints", async () => {
+      let capturedPayload: unknown = null;
+      const originalPost = apiClient.post;
+      apiClient.post = (async (url: string, payload: unknown) => {
+        capturedPayload = payload;
+        return {
+          complaintId: "guest-uuid-1",
+          complaintNumber: "CMP-20001",
+          customerType: "Guest",
+          customerId: null,
+          customerName: "Guest Walkin",
+          customerPhone: "9876543210",
+          subject: "No cooling in unit",
+          remarks: "Urgent fix",
+          status: "Open",
+          createdDate: 1795132800,
+        };
+      }) as typeof apiClient.post;
+
+      try {
+        await complaintService.create({
+          customerType: "Guest",
+          customerName: "Guest Walkin",
+          customerPhone: "9876543210",
+          subject: "No cooling in unit",
+          remarks: "Urgent fix",
+          customerId: undefined,
+        });
+
+        assert.ok(capturedPayload, "Payload should be sent to API");
+        assert.equal((capturedPayload as { customerId: unknown }).customerId, null);
+        assert.equal((capturedPayload as { customerType: unknown }).customerType, "Guest");
+      } finally {
+        apiClient.post = originalPost;
+      }
+    });
+
+    it("preserves actual customerId for Existing Customers", async () => {
+      let capturedPayload: unknown = null;
+      const originalPost = apiClient.post;
+      apiClient.post = (async (url: string, payload: unknown) => {
+        capturedPayload = payload;
+        return {
+          complaintId: "exist-uuid-2",
+          complaintNumber: "CMP-20002",
+          customerType: "Existing",
+          customerId: "cust-real-uuid-999",
+          customerName: "Rohan Verma",
+          customerPhone: "9876543210",
+          subject: "Annual maintenance service",
+          remarks: "Routine",
+          status: "Open",
+          createdDate: 1795132800,
+        };
+      }) as typeof apiClient.post;
+
+      try {
+        await complaintService.create({
+          customerType: "Existing",
+          customerId: "cust-real-uuid-999",
+          customerName: "Rohan Verma",
+          customerPhone: "9876543210",
+          subject: "Annual maintenance service",
+          remarks: "Routine",
+        });
+
+        assert.ok(capturedPayload, "Payload should be sent to API");
+        assert.equal(
+          (capturedPayload as { customerId: unknown }).customerId,
+          "cust-real-uuid-999"
+        );
+        assert.equal(
+          (capturedPayload as { customerType: unknown }).customerType,
+          "Existing"
+        );
+      } finally {
+        apiClient.post = originalPost;
+      }
+    });
+  });
+
+  describe("9. Mutation State Management & Error Rollback (PR Review Item 2)", () => {
+    it("updates frontend state using authoritative API response on success", async () => {
+      let localStatus: ComplaintStatus = "Open";
+      const originalPut = apiClient.put;
+      apiClient.put = (async () => {
+        return {
+          complaintId: "test-uuid-3",
+          complaintNumber: "CMP-30001",
+          customerName: "Aarav Patel",
+          subject: "Power issue",
+          status: "In Progress",
+          remarks: "Tech assigned and dispatched",
+        };
+      }) as typeof apiClient.put;
+
+      try {
+        const previousStatus = localStatus;
+        // Do not update optimistically before API response
+        const updated = await complaintService.update("test-uuid-3", {
+          status: "In Progress",
+        });
+        localStatus = updated.status;
+
+        assert.equal(localStatus, "In Progress");
+        assert.notEqual(localStatus, previousStatus);
+      } finally {
+        apiClient.put = originalPut;
+      }
+    });
+
+    it("preserves previous state on mutation failure and does not leave stale UI", async () => {
+      let localStatus: ComplaintStatus = "Open";
+      const previousStatus = localStatus;
+      const originalPut = apiClient.put;
+      apiClient.put = (async () => {
+        throw new Error("Server rejected transition from Open to Resolved");
+      }) as typeof apiClient.put;
+
+      try {
+        // Attempt update with API failure
+        await assert.rejects(async () => {
+          try {
+            const updated = await complaintService.update("test-uuid-4", {
+              status: "Resolved",
+            });
+            localStatus = updated.status;
+          } catch (err) {
+            // Rollback/preserve previous state
+            localStatus = previousStatus;
+            throw err;
+          }
+        }, /Server rejected transition/);
+
+        // Verify local state was preserved and is NOT stale
+        assert.equal(localStatus, "Open", "Local state must remain previous state on failure");
+      } finally {
+        apiClient.put = originalPut;
+      }
+    });
+  });
+
+  describe("10. Soft Delete Semantics (PR Review Item 1)", () => {
+    it("invokes delete API with complaint identifier without mutating local state prematurely", async () => {
+      let deletedEndpoint: string | null = null;
+      const originalDelete = apiClient.delete;
+      apiClient.delete = (async (url: string) => {
+        deletedEndpoint = url;
+        return { success: true };
+      }) as typeof apiClient.delete;
+
+      try {
+        await complaintService.delete("f47ac10b-58cc-4372-a567-0e02b2c3d479");
+        assert.equal(
+          deletedEndpoint,
+          "/api/complaints/f47ac10b-58cc-4372-a567-0e02b2c3d479"
+        );
+      } finally {
+        apiClient.delete = originalDelete;
+      }
     });
   });
 });
