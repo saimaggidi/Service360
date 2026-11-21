@@ -14,13 +14,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Phone, User, Loader2 } from "lucide-react";
+import { Phone, User, Users, Loader2 } from "lucide-react";
 import { customerService } from "@/features/customers/services/customer.service";
 import { staffService } from "@/features/staff/services/staff.service";
+import { formatDateISO } from "@/lib/date-utils";
+import { cn } from "@/lib/utils";
 import type { CustomerOptionItem } from "@/types/customer.types";
 import type { StaffOption } from "@/types/staff.types";
 
 export interface ComplaintData {
+  customerType?: "Existing" | "Guest";
   customer: string;
   customerPhone?: string;
   customerId?: string;
@@ -28,8 +31,11 @@ export interface ComplaintData {
   priority: string;
   category?: string;
   description: string;
+  remarks?: string;
   assignee: string;
   assigneeId?: string | null;
+  scheduledDate?: string;
+  timeSlot?: string;
 }
 
 export interface RaiseComplaintDrawerProps {
@@ -66,6 +72,7 @@ export function RaiseComplaintDrawer({
   customersList = [],
 }: RaiseComplaintDrawerProps) {
   // Customer Search & State
+  const [customerType, setCustomerType] = useState<"Existing" | "Guest">("Existing");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerId, setCustomerId] = useState("");
@@ -76,8 +83,10 @@ export function RaiseComplaintDrawer({
   // Form Fields
   const [subject, setSubject] = useState("");
   const [priority, setPriority] = useState("Medium");
+  const [scheduledDate, setScheduledDate] = useState("");
+  const [timeSlot, setTimeSlot] = useState("");
   const [description, setDescription] = useState("");
-  const [assignee, setAssignee] = useState("Unassigned");
+  const [assignee, setAssignee] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Agents Live API state
@@ -152,6 +161,7 @@ export function RaiseComplaintDrawer({
   }, []);
 
   const resetForm = useCallback(() => {
+    setCustomerType("Existing");
     setCustomerPhone("");
     setCustomerName("");
     setCustomerId("");
@@ -160,8 +170,10 @@ export function RaiseComplaintDrawer({
     setShowSuggestions(false);
     setSubject("");
     setPriority("Medium");
+    setScheduledDate("");
+    setTimeSlot("");
     setDescription("");
-    setAssignee("Unassigned");
+    setAssignee("");
   }, []);
 
   useEffect(() => {
@@ -173,6 +185,13 @@ export function RaiseComplaintDrawer({
   // Customer Mobile Number search with 300ms debounce
   const handlePhoneChange = (val: string) => {
     setCustomerPhone(val);
+
+    if (customerType === "Guest") {
+      setCustomerId("");
+      setCustomerSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
 
     if (customerId) {
       setCustomerId("");
@@ -253,6 +272,13 @@ export function RaiseComplaintDrawer({
   const handleNameChange = (val: string) => {
     setCustomerName(val);
 
+    if (customerType === "Guest") {
+      setCustomerId("");
+      setCustomerSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+
     if (customerId) {
       setCustomerId("");
     }
@@ -331,16 +357,19 @@ export function RaiseComplaintDrawer({
     if (e) e.preventDefault();
     if (isSubmitting) return;
 
-    if (!customerPhone.trim() && !customerName.trim()) {
-      toast.error("Please enter a customer mobile number or name.");
+    const trimmedName = customerName.trim();
+    const cleanPhone = customerPhone.replace(/\D/g, "");
+
+    if (!trimmedName || trimmedName.length < 2) {
+      toast.error("Please enter a valid customer name (at least 2 characters).");
       return;
     }
-    if (!customerPhone.trim()) {
-      toast.error("Please enter customer mobile number.");
+    if (!customerPhone.trim() || cleanPhone.length < 10) {
+      toast.error("Please enter a valid 10-digit customer mobile number.");
       return;
     }
-    if (!customerName.trim()) {
-      toast.error("Please enter customer name.");
+    if (customerType === "Existing" && !customerId) {
+      toast.error("Please select a registered customer from the search results, or switch to Guest Customer.");
       return;
     }
     if (!subject.trim()) {
@@ -352,19 +381,33 @@ export function RaiseComplaintDrawer({
       return;
     }
 
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (scheduledDate && scheduledDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today.");
+      return;
+    }
+    if ((scheduledDate && !timeSlot) || (!scheduledDate && timeSlot)) {
+      toast.error("Please provide both a scheduled date and a time slot together.");
+      return;
+    }
+
     const selectedAgentObj = agents.find((a) => a.name === assignee);
     setIsSubmitting(true);
     try {
       await onSubmitComplaint({
+        customerType,
         customer: customerName.trim(),
         customerPhone: customerPhone.trim(),
-        customerId: customerId || undefined,
+        customerId: customerType === "Existing" && customerId ? customerId : undefined,
         subject: subject.trim(),
         priority,
-        category: "General",
+        category: "Customer Complaint",
         description: description.trim(),
-        assignee,
+        remarks: description.trim(),
+        assignee: assignee === "Unassigned" ? "" : assignee,
         assigneeId: selectedAgentObj?.id || null,
+        scheduledDate: scheduledDate || undefined,
+        timeSlot: timeSlot || undefined,
       });
 
       onOpenChange(false);
@@ -394,6 +437,7 @@ export function RaiseComplaintDrawer({
               <Button
                 type="button"
                 variant="outline"
+                disabled={isSubmitting}
                 onClick={() => {
                   onOpenChange(false);
                   resetForm();
@@ -406,7 +450,7 @@ export function RaiseComplaintDrawer({
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => handleSubmit()}
-                className="gap-1.5 font-semibold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-xs"
+                className="gap-1.5 font-semibold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-xs disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <>
@@ -427,6 +471,46 @@ export function RaiseComplaintDrawer({
             title="Basic Information"
             hint="Customer mobile, name and complaint subject"
           >
+            {/* Customer Type Selector */}
+            <div className="flex items-center justify-between pb-3 mb-2 border-b border-border/50">
+              <label className="text-xs font-semibold text-foreground/80">
+                Customer Type <span className="text-destructive">*</span>
+              </label>
+              <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/40">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomerType("Existing");
+                  }}
+                  className={cn(
+                    "px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
+                    customerType === "Existing"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Existing Customer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomerType("Guest");
+                    setCustomerId("");
+                    setCustomerSuggestions([]);
+                    setShowSuggestions(false);
+                  }}
+                  className={cn(
+                    "px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
+                    customerType === "Guest"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Guest Customer
+                </button>
+              </div>
+            </div>
+
             {/* Customer Search Row matching Create Sales Invoice */}
             <div className="grid grid-cols-2 gap-3 items-start">
               {/* 1. Customer Mobile Number */}
@@ -435,7 +519,14 @@ export function RaiseComplaintDrawer({
                   <label className="text-xs font-semibold text-foreground/70">
                     Customer Mobile Number <span className="text-destructive">*</span>
                   </label>
-                  {Boolean(customerId) ? (
+                  {customerType === "Guest" ? (
+                    <Badge
+                      variant="outline"
+                      className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
+                    >
+                      Guest Customer
+                    </Badge>
+                  ) : Boolean(customerId) ? (
                     <Badge
                       variant="outline"
                       className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
@@ -531,6 +622,12 @@ export function RaiseComplaintDrawer({
               </div>
             </div>
 
+            {customerType === "Guest" && (
+              <p className="text-[11px] text-amber-700 bg-amber-50/80 border border-amber-200/80 rounded-md px-2.5 py-1.5 mt-2">
+                Guest complaints require a full customer name and a verified 10-digit mobile number for communication.
+              </p>
+            )}
+
             {/* Subject / Issue */}
             <div className="mt-3">
               <Field label="Subject / Issue" required>
@@ -546,7 +643,7 @@ export function RaiseComplaintDrawer({
 
           <FormSection
             title="Allocation & Routing"
-            hint="Priority level and technician/agent dispatch assignment"
+            hint="Priority level, scheduled visit slot, and agent assignment"
           >
             <div className="grid grid-cols-2 gap-3">
               <Field label="Priority Level" required>
@@ -564,7 +661,7 @@ export function RaiseComplaintDrawer({
               </Field>
 
               <Field label="Assign To Agent">
-                <Select value={assignee} onValueChange={setAssignee}>
+                <Select value={assignee || undefined} onValueChange={setAssignee}>
                   <SelectTrigger className="bg-background">
                     <SelectValue placeholder={loadingAgents ? "Loading agents..." : "Select Agent"} />
                   </SelectTrigger>
@@ -592,6 +689,29 @@ export function RaiseComplaintDrawer({
                   </SelectContent>
                 </Select>
               </Field>
+
+              <Field label="Scheduled Date">
+                <Input
+                  type="date"
+                  min={new Date().toISOString().split("T")[0]}
+                  value={scheduledDate}
+                  onChange={(e) => setScheduledDate(e.target.value)}
+                  className="bg-background"
+                />
+              </Field>
+
+              <Field label="Time Slot">
+                <Select value={timeSlot || undefined} onValueChange={setTimeSlot}>
+                  <SelectTrigger className="bg-background">
+                    <SelectValue placeholder="Select Time Slot" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                    <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
+                    <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
             </div>
           </FormSection>
 
@@ -609,6 +729,37 @@ export function RaiseComplaintDrawer({
               />
             </Field>
           </FormSection>
+
+          {/* Bottom Action Footer */}
+          <div className="flex items-center justify-end gap-2 pt-4 border-t">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSubmitting}
+              onClick={() => {
+                onOpenChange(false);
+                resetForm();
+              }}
+              className="cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSubmit()}
+              className="gap-1.5 font-semibold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-xs disabled:opacity-60"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Submitting...</span>
+                </>
+              ) : (
+                "Submit Complaint"
+              )}
+            </Button>
+          </div>
         </div>
       </SheetContent>
     </Sheet>

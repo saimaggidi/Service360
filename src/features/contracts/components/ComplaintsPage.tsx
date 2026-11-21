@@ -8,11 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { RaiseComplaintDrawer, type ComplaintData } from "./RaiseComplaintDrawer";
 import { complaintService } from "../services/complaint.service";
+import type { ComplaintItem, ComplaintPriority, ComplaintStatus } from "@/types/complaint.types";
 import { staffService } from "@/features/staff/services/staff.service";
 import type { StaffOption } from "@/types/staff.types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -27,25 +28,9 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { MessageSquareWarning, AlertOctagon, CheckCircle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search } from "lucide-react";
+import { MessageSquareWarning, AlertOctagon, CheckCircle, CheckCircle2, AlertTriangle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search, Loader2, Calendar } from "lucide-react";
 
-export interface ComplaintItem {
-  id: string;
-  serviceRequestId?: string;
-  customer: string;
-  customerPhone?: string;
-  customerId?: string | null;
-  assigneeId?: string | null;
-  subject: string;
-  priority: string;
-  category?: string;
-  description?: string;
-  assignee: string;
-  status: string;
-  raised?: string;
-  sla?: string;
-  remarks?: string;
-}
+export type { ComplaintItem };
 
 function pTone(p: string): StatusTone {
   return p === "Critical" ? "destructive" : p === "High" ? "warning" : "info";
@@ -61,30 +46,29 @@ function sTone(s: string): StatusTone {
 }
 
 export function ComplaintsPage() {
-  const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    const saved = localStorage.getItem("complaints_list_data");
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>([]);
+  const [isLoadingComplaints, setIsLoadingComplaints] = useState(true);
+  const [complaintsError, setComplaintsError] = useState<string | null>(null);
 
-  // Load complaints from backend PostgreSQL API on mount
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchComplaints() {
-      try {
-        const liveItems = await complaintService.list();
-        if (isMounted) {
-          setComplaintsList(liveItems);
-        }
-      } catch (err: unknown) {
-        console.warn("[ComplaintsPage] Failed to load live complaints:", err);
-      }
+  // Load complaints from backend PostgreSQL API
+  const fetchComplaints = useCallback(async () => {
+    setIsLoadingComplaints(true);
+    setComplaintsError(null);
+    try {
+      const liveItems = await complaintService.list();
+      setComplaintsList(liveItems);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[ComplaintsPage] Failed to load live complaints:", msg);
+      setComplaintsError(msg);
+    } finally {
+      setIsLoadingComplaints(false);
     }
-    fetchComplaints();
-    return () => {
-      isMounted = false;
-    };
   }, []);
+
+  useEffect(() => {
+    fetchComplaints();
+  }, [fetchComplaints]);
 
   const [q, setQ] = useState("");
   const [statusSelectFilter, setStatusSelectFilter] = useState("all");
@@ -96,8 +80,17 @@ export function ComplaintsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [assigningComplaint, setAssigningComplaint] = useState<ComplaintItem | null>(null);
   const [selectedAgent, setSelectedAgent] = useState("");
+  const [assignScheduledDate, setAssignScheduledDate] = useState("");
+  const [assignTimeSlot, setAssignTimeSlot] = useState("");
   const [detailComplaint, setDetailComplaint] = useState<ComplaintItem | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+
+  const handleOpenAssignDialog = (c: ComplaintItem) => {
+    setAssigningComplaint(c);
+    setSelectedAgent(c.assignee && c.assignee !== "Unassigned" ? c.assignee : "");
+    setAssignScheduledDate(c.scheduledDate || "");
+    setAssignTimeSlot(c.timeSlot || "");
+  };
 
   // Staff / Agent options loaded from live API
   const [agents, setAgents] = useState<StaffOption[]>([]);
@@ -137,6 +130,8 @@ export function ComplaintsPage() {
   const [editAssignee, setEditAssignee] = useState("");
   const [editStatus, setEditStatus] = useState("");
   const [editRemarks, setEditRemarks] = useState("");
+  const [editScheduledDate, setEditScheduledDate] = useState("");
+  const [editTimeSlot, setEditTimeSlot] = useState("");
 
   // Search filtered rows
   const rows = useMemo(() => {
@@ -169,9 +164,25 @@ export function ComplaintsPage() {
   // Raise Complaint Save (persisted to PostgreSQL backend API)
   const handleCreateComplaint = async (complaintData: ComplaintData) => {
     try {
-      const created = await complaintService.create(complaintData);
+      const created = await complaintService.create({
+        customerType: complaintData.customerType || "Existing",
+        customerId: complaintData.customerId,
+        customerName: complaintData.customer,
+        customerPhone: complaintData.customerPhone || "",
+        subject: complaintData.subject,
+        priority: (complaintData.priority as ComplaintPriority) || "Medium",
+        remarks: complaintData.description || complaintData.remarks || "",
+        assignedAgentId: complaintData.assigneeId,
+        assignedAgentName: complaintData.assignee === "Unassigned" ? "" : complaintData.assignee,
+        scheduledDate: complaintData.scheduledDate,
+        timeSlot: complaintData.timeSlot,
+      });
       setComplaintsList((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
-      toast.success(`Complaint ticket ${created.id} raised and saved successfully!`);
+      toast.success(
+        `Complaint ticket ${created.id} raised successfully!${
+          created.serviceRequestNumber ? ` (Linked SR: ${created.serviceRequestNumber})` : ""
+        }`
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to persist complaint ticket: ${msg}`);
@@ -185,157 +196,187 @@ export function ComplaintsPage() {
     setEditSubject(c.subject || "");
     setEditCustomer(c.customer || "");
     setEditPriority(c.priority || "Medium");
-    setEditCategory(c.category || "General");
+    setEditCategory(c.category || "Customer Complaint");
     setEditDescription(c.description || "");
     setEditAssignee(c.assignee || "Unassigned");
     setEditStatus(c.status || "Open");
     setEditRemarks(c.remarks || "");
+    setEditScheduledDate(c.scheduledDate || "");
+    setEditTimeSlot(c.timeSlot || "");
     setIsEditing(false);
   };
 
+  // Action loading states to prevent duplicate clicks and state mutations
+  const [isSavingAssignment, setIsSavingAssignment] = useState(false);
+  const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [isResolving, setIsResolving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+
+  const isOperationPending =
+    isSavingAssignment || isSavingDetails || isResolving || isDeleting || isUpdatingStatus;
+
   // Save Assignment Dialog (persisted to backend API)
   const handleSaveAssignment = async () => {
+    if (isSavingAssignment) return;
     if (!assigningComplaint || !selectedAgent) return;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (assignScheduledDate && assignScheduledDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today.");
+      return;
+    }
+    if ((assignScheduledDate && !assignTimeSlot) || (!assignScheduledDate && assignTimeSlot)) {
+      toast.error("Please provide both scheduled date and time slot together.");
+      return;
+    }
+
     const selectedAgentObj = agents.find(
       (a) => a.id === selectedAgent || a.name === selectedAgent
     );
     const techId = selectedAgentObj?.id;
     const techName = selectedAgentObj?.name || selectedAgent;
+    const compKey = assigningComplaint.complaintId || assigningComplaint.id;
+    const displayTicketNumber = assigningComplaint.complaintNumber || assigningComplaint.id;
 
+    if (!compKey) {
+      toast.error("Complaint identifier is missing. Please refresh the ticket.");
+      return;
+    }
+
+    setIsSavingAssignment(true);
     try {
-      if (assigningComplaint.serviceRequestId && techId) {
-        await complaintService.assignTechnician(
-          assigningComplaint.serviceRequestId,
-          techId,
-          techName
-        );
-      }
+      const updatedComp = await complaintService.assignAgent(
+        compKey,
+        techId || "",
+        techName,
+        assignScheduledDate || undefined,
+        assignTimeSlot || undefined
+      );
 
-      const updated = complaintsList.map((c) => {
-        if (c.id === assigningComplaint.id) {
-          return {
-            ...c,
-            assignee: techName,
-            assigneeId: techId || c.assigneeId,
-            status: c.status === "Open" ? "In Progress" : c.status,
-          };
-        }
-        return c;
-      });
-      setComplaintsList(updated);
-      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      setComplaintsList((prev) =>
+        prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
+      );
       setAssigningComplaint(null);
       setSelectedAgent("");
-      toast.success(`Complaint ${assigningComplaint.id} assigned to ${techName}.`);
+      setAssignScheduledDate("");
+      setAssignTimeSlot("");
+      toast.success(
+        `Complaint ${displayTicketNumber} assigned to ${techName}${
+          updatedComp.serviceRequestNumber ? ` (Linked to ${updatedComp.serviceRequestNumber})` : ""
+        }.`
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to persist technician assignment: ${msg}`);
+    } finally {
+      setIsSavingAssignment(false);
     }
   };
 
   // Save Details Edits (persisted to backend API)
   const handleSaveDetailsEdits = async () => {
+    if (isSavingDetails) return;
     if (!detailComplaint) return;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (editScheduledDate && editScheduledDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today.");
+      return;
+    }
+    if ((editScheduledDate && !editTimeSlot) || (!editScheduledDate && editTimeSlot)) {
+      toast.error("Please provide both scheduled date and time slot together.");
+      return;
+    }
+
+    const compKey = detailComplaint.complaintId || detailComplaint.id;
+    const displayTicketNumber = detailComplaint.complaintNumber || detailComplaint.id;
+
+    if (!compKey) {
+      toast.error("Complaint identifier is missing. Please refresh the ticket.");
+      return;
+    }
+
+    setIsSavingDetails(true);
     try {
-      if (detailComplaint.serviceRequestId) {
-        await complaintService.updateDetails(detailComplaint.serviceRequestId, {
-          subject: editSubject,
-          category: editCategory,
-          priority: editPriority,
-          description: editDescription,
-          remarks: editRemarks,
-        });
-
-        if (editStatus !== detailComplaint.status) {
-          await complaintService.updateStatus(
-            detailComplaint.serviceRequestId,
-            editStatus,
-            editRemarks || detailComplaint.remarks
-          );
-        }
-      }
-
-      const updated = complaintsList.map((c) => {
-        if (c.id === detailComplaint.id) {
-          const item = {
-            ...c,
-            subject: editSubject,
-            customer: editCustomer,
-            priority: editPriority,
-            category: editCategory,
-            description: editDescription,
-            assignee: editAssignee,
-            status: editStatus,
-            remarks: editRemarks,
-          };
-          setDetailComplaint(item);
-          return item;
-        }
-        return c;
+      const selectedAgentObj = agents.find((a) => a.name === editAssignee);
+      const updatedComp = await complaintService.update(compKey, {
+        subject: editSubject,
+        priority: (editPriority as ComplaintPriority) || undefined,
+        remarks: editRemarks || editDescription,
+        assignedAgentName: editAssignee === "Unassigned" ? "" : editAssignee,
+        assignedAgentId: selectedAgentObj?.id || null,
+        scheduledDate: editScheduledDate || null,
+        timeSlot: editTimeSlot || null,
+        status: (editStatus as ComplaintStatus) || undefined,
+        customerName: editCustomer,
       });
-      setComplaintsList(updated);
-      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+
+      setComplaintsList((prev) =>
+        prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
+      );
+      setDetailComplaint(updatedComp);
       setIsEditing(false);
-      toast.success(`Complaint ${detailComplaint.id} details saved.`);
+      toast.success(`Complaint ${displayTicketNumber} details saved.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to save complaint details: ${msg}`);
+    } finally {
+      setIsSavingDetails(false);
     }
   };
 
   // Quick Resolve status update (persisted to backend API)
   const handleQuickResolve = async () => {
+    if (isResolving) return;
     if (!detailComplaint) return;
+    const compKey = detailComplaint.complaintId || detailComplaint.id;
+    setIsResolving(true);
     try {
-      if (detailComplaint.serviceRequestId) {
-        await complaintService.updateStatus(
-          detailComplaint.serviceRequestId,
-          "Resolved",
-          editRemarks || detailComplaint.remarks
-        );
-      }
-
-      const updated = complaintsList.map((c) => {
-        if (c.id === detailComplaint.id) {
-          const item = { ...c, status: "Resolved", remarks: editRemarks || c.remarks };
-          setDetailComplaint(item);
-          return item;
-        }
-        return c;
+      const updatedComp = await complaintService.update(compKey, {
+        status: "Resolved",
+        remarks: editRemarks || detailComplaint.remarks,
+        logNote: "Marked as Resolved",
       });
-      setComplaintsList(updated);
-      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+
+      setComplaintsList((prev) =>
+        prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
+      );
+      setDetailComplaint(updatedComp);
       setEditStatus("Resolved");
-      toast.success(`Complaint ${detailComplaint.id} marked as Resolved!`);
+      toast.success(`Complaint ${detailComplaint.complaintNumber || detailComplaint.id} marked as Resolved!`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to update status on server: ${msg}`);
+    } finally {
+      setIsResolving(false);
     }
   };
 
   // Delete Complaint (persisted to backend API)
   const handleDeleteComplaint = async () => {
+    if (isDeleting) return;
     if (!detailComplaint) return;
+    const compKey = detailComplaint.complaintId || detailComplaint.id;
+    setIsDeleting(true);
     try {
-      if (detailComplaint.serviceRequestId) {
-        await complaintService.delete(detailComplaint.serviceRequestId);
-      }
-
-      const updated = complaintsList.filter((c) => c.id !== detailComplaint.id);
-      setComplaintsList(updated);
-      localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+      await complaintService.delete(compKey);
+      setComplaintsList((prev) => prev.filter((c) => (c.complaintId || c.id) !== compKey));
       setDetailComplaint(null);
-      toast.success(`Complaint deleted successfully.`);
+      toast.success(`Complaint ${detailComplaint.complaintNumber || detailComplaint.id} deleted successfully.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to delete complaint on server: ${msg}`);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   return (
     <AppShell
       title="Complaints"
-      subtitle={`${stats.open} open · SLA compliance 94.2%`}
+      subtitle={`${stats.open} open ticket${stats.open === 1 ? "" : "s"}`}
       actions={
         <Button size="sm" onClick={() => setIsAddOpen(true)} className="cursor-pointer font-bold bg-primary text-white hover:bg-primary/95">
           <Plus className="h-4 w-4 mr-1.5" />
@@ -414,21 +455,61 @@ export function ComplaintsPage() {
                     <span className="font-mono text-xs text-primary font-bold">{c.id}</span>
                     <StatusBadge tone={pTone(c.priority)}>{c.priority}</StatusBadge>
                     <StatusBadge tone={sTone(c.status)}>{c.status}</StatusBadge>
+                    {c.customerType === "Guest" ? (
+                      <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
+                        Guest Customer
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
+                        Existing
+                      </Badge>
+                    )}
+                    {c.serviceRequestNumber && (
+                      <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 font-mono text-[10px] font-bold px-1.5 py-0 shadow-2xs">
+                        Linked SR: {c.serviceRequestNumber}
+                      </Badge>
+                    )}
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium bg-muted/40 px-2 py-0.5 rounded-full border border-border/60">
+                      <Clock className="h-3 w-3 text-muted-foreground/80 shrink-0" />
+                      <span>Created: {c.raised || c.createdDate}</span>
+                    </span>
                   </div>
                   <div className="mt-1 font-medium">{c.subject}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    {c.customer} {c.customerPhone ? `(${c.customerPhone})` : ""} · Assigned to {c.assignee} · {c.raised}
+                  <div className="mt-0.5 text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="flex items-center gap-1">
+                      <User className="h-3 w-3 text-muted-foreground shrink-0" />
+                      <strong>{c.customer}</strong> {c.customerPhone ? `(${c.customerPhone})` : ""}
+                    </span>
+                    <span>·</span>
+                    <span className="flex items-center gap-1">
+                      <Users className="h-3 w-3 text-muted-foreground shrink-0" />
+                      Assigned to <strong className="text-foreground">{c.assignee}</strong>
+                    </span>
+                    {c.scheduledDate && (
+                      <>
+                        <span>·</span>
+                        <span className="flex items-center gap-1">
+                          <Calendar className="h-3 w-3 text-muted-foreground shrink-0" />
+                          Visit: <strong className="text-foreground">{c.scheduledDate} {c.timeSlot ? `(${c.timeSlot})` : ""}</strong>
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="inline-flex items-center gap-1 text-xs font-medium text-warning-foreground bg-warning/25 rounded-full px-2 py-0.5">
+                  <div className={cn(
+                    "inline-flex items-center gap-1 text-xs font-medium rounded-full px-2 py-0.5",
+                    c.sla && c.sla !== "Not configured"
+                      ? "text-warning-foreground bg-warning/25"
+                      : "text-muted-foreground bg-muted/40 border border-border/50"
+                  )}>
                     <Clock className="h-3 w-3" />
-                    {c.sla}
+                    {c.sla || "Not configured"}
                   </div>
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => setAssigningComplaint(c)} className="cursor-pointer h-8 text-xs font-bold border-slate-200">
+                <Button size="sm" variant="outline" onClick={() => handleOpenAssignDialog(c)} className="cursor-pointer h-8 text-xs font-bold border-slate-200">
                   Assign
                 </Button>
                 <Button size="sm" onClick={() => handleOpenDetails(c)} className="cursor-pointer h-8 text-xs font-bold bg-primary text-white">Open</Button>
@@ -436,7 +517,25 @@ export function ComplaintsPage() {
             </CardContent>
           </Card>
         ))}
-        {rows.length === 0 && (
+        {isLoadingComplaints && (
+          <div className="p-12 text-center text-muted-foreground border rounded-xl bg-card text-xs flex flex-col items-center justify-center gap-2">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            <span>Loading complaints from server...</span>
+          </div>
+        )}
+        {!isLoadingComplaints && complaintsError && (
+          <div className="p-8 text-center border rounded-xl bg-destructive/5 border-destructive/20 text-xs flex flex-col items-center justify-center gap-3">
+            <AlertTriangle className="h-6 w-6 text-destructive" />
+            <div className="space-y-1">
+              <div className="font-bold text-destructive">Failed to load complaints from backend</div>
+              <div className="text-muted-foreground">{complaintsError}</div>
+            </div>
+            <Button size="sm" variant="outline" onClick={fetchComplaints} className="cursor-pointer text-xs font-bold gap-1.5">
+              Retry
+            </Button>
+          </div>
+        )}
+        {!isLoadingComplaints && !complaintsError && rows.length === 0 && (
           <div className="p-10 text-center text-muted-foreground border rounded-xl bg-card italic text-xs">
             No complaints matching the search query are currently raised.
           </div>
@@ -444,37 +543,111 @@ export function ComplaintsPage() {
       </div>
 
       {/* Assign Agent Dialog Modal */}
-      <Dialog open={!!assigningComplaint} onOpenChange={(v) => !v && setAssigningComplaint(null)}>
-        <DialogContent className="sm:max-w-sm bg-card border-border">
+      <Dialog
+        open={!!assigningComplaint}
+        onOpenChange={(v) => {
+          if (!v) {
+            setAssigningComplaint(null);
+            setSelectedAgent("");
+            setAssignScheduledDate("");
+            setAssignTimeSlot("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md bg-card border-border">
           <DialogHeader>
             <DialogTitle className="font-black text-sm text-foreground">Assign Dispatch Agent</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Select a field engineer or service coordinator to assign to {assigningComplaint?.id}.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <Select value={selectedAgent} onValueChange={setSelectedAgent}>
-              <SelectTrigger className="w-full bg-background h-10">
-                <SelectValue placeholder="Select Technician / Agent" />
-              </SelectTrigger>
-              <SelectContent>
-                {agents.map((agent) => (
-                  <SelectItem key={agent.id} value={agent.name}>
-                    <div className="flex items-center justify-between gap-2 w-full">
-                      <span>{agent.name}</span>
-                      {agent.code && (
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          {agent.code}
-                        </span>
-                      )}
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="space-y-3.5 py-2">
+            {/* 1. Agent Selection */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground/80">
+                Select Technician / Agent <span className="text-destructive">*</span>
+              </label>
+              <Select value={selectedAgent || undefined} onValueChange={setSelectedAgent}>
+                <SelectTrigger className="w-full bg-background h-9 text-xs">
+                  <SelectValue placeholder="Select Technician / Agent" />
+                </SelectTrigger>
+                <SelectContent>
+                  {agents.map((agent) => (
+                    <SelectItem key={agent.id} value={agent.name}>
+                      <div className="flex items-center justify-between gap-2 w-full">
+                        <span>{agent.name}</span>
+                        {agent.code && (
+                          <span className="text-[10px] text-muted-foreground font-mono">
+                            {agent.code}
+                          </span>
+                        )}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 2. Scheduled Date */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground/80">
+                Scheduled Date
+              </label>
+              <Input
+                type="date"
+                min={new Date().toISOString().split("T")[0]}
+                value={assignScheduledDate}
+                onChange={(e) => setAssignScheduledDate(e.target.value)}
+                className="h-9 text-xs bg-background"
+              />
+            </div>
+
+            {/* 3. Time Slot */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground/80">
+                Time Slot
+              </label>
+              <Select value={assignTimeSlot || undefined} onValueChange={setAssignTimeSlot}>
+                <SelectTrigger className="w-full bg-background h-9 text-xs">
+                  <SelectValue placeholder="Select Time Slot" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                  <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
+                  <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="flex justify-end gap-2 pt-2 border-t">
-              <Button variant="outline" size="sm" onClick={() => setAssigningComplaint(null)} className="cursor-pointer h-8.5 font-bold text-xs">Cancel</Button>
-              <Button size="sm" onClick={handleSaveAssignment} disabled={!selectedAgent} className="cursor-pointer h-8.5 font-bold text-xs bg-primary text-white">Confirm</Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setAssigningComplaint(null);
+                  setSelectedAgent("");
+                  setAssignScheduledDate("");
+                  setAssignTimeSlot("");
+                }}
+                className="cursor-pointer h-8.5 font-bold text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleSaveAssignment}
+                disabled={!selectedAgent || isSavingAssignment}
+                className="cursor-pointer h-8.5 font-bold text-xs bg-primary text-white gap-1.5 disabled:opacity-60"
+              >
+                {isSavingAssignment ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Assigning...</span>
+                  </>
+                ) : (
+                  "Confirm"
+                )}
+              </Button>
             </div>
           </div>
         </DialogContent>
@@ -553,6 +726,31 @@ export function ComplaintsPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-500 uppercase tracking-wide text-[10px]">Scheduled Date</label>
+                      <Input
+                        type="date"
+                        min={new Date().toISOString().split("T")[0]}
+                        value={editScheduledDate}
+                        onChange={(e) => setEditScheduledDate(e.target.value)}
+                        className="h-9 bg-background text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-500 uppercase tracking-wide text-[10px]">Time Slot</label>
+                      <Select value={editTimeSlot || undefined} onValueChange={setEditTimeSlot}>
+                        <SelectTrigger className="h-9 bg-background text-xs">
+                          <SelectValue placeholder="Select Slot" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                          <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
+                          <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
                   <div className="space-y-1">
                     <label className="font-bold text-slate-500 uppercase tracking-wide text-[10px]">Description</label>
                     <Textarea value={editDescription} onChange={(e) => setEditDescription(e.target.value)} rows={3} className="bg-background resize-none" />
@@ -563,7 +761,21 @@ export function ComplaintsPage() {
                   </div>
                   <div className="flex gap-2 pt-2 border-t">
                     <Button variant="outline" size="sm" onClick={() => setIsEditing(false)} className="flex-1 cursor-pointer h-8.5 font-bold text-xs">Cancel</Button>
-                    <Button size="sm" onClick={handleSaveDetailsEdits} className="flex-1 cursor-pointer h-8.5 font-bold text-xs bg-primary text-white">Save Changes</Button>
+                    <Button
+                      size="sm"
+                      disabled={isSavingDetails}
+                      onClick={handleSaveDetailsEdits}
+                      className="flex-1 cursor-pointer h-8.5 font-bold text-xs bg-primary text-white gap-1.5 disabled:opacity-60"
+                    >
+                      {isSavingDetails ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>Saving...</span>
+                        </>
+                      ) : (
+                        "Save Changes"
+                      )}
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -577,35 +789,41 @@ export function ComplaintsPage() {
                     <div className="flex flex-col items-end gap-1.5">
                       <Select
                         value={editStatus}
+                        disabled={isUpdatingStatus || isOperationPending}
                         onValueChange={async (val) => {
+                          if (isUpdatingStatus || isOperationPending) return;
+                          setIsUpdatingStatus(true);
                           setEditStatus(val);
                           try {
-                            if (detailComplaint.serviceRequestId) {
-                              await complaintService.updateStatus(
-                                detailComplaint.serviceRequestId,
-                                val,
-                                editRemarks || detailComplaint.remarks
-                              );
-                            }
-                            const updated = complaintsList.map((c) => {
-                              if (c.id === detailComplaint.id) {
-                                const item = { ...c, status: val };
-                                setDetailComplaint(item);
-                                return item;
-                              }
-                              return c;
+                            const compKey = detailComplaint.complaintId || detailComplaint.id;
+                            const updatedComp = await complaintService.update(compKey, {
+                              status: val as ComplaintStatus,
+                              remarks: editRemarks || detailComplaint.remarks,
+                              logNote: `Status changed to ${val}`,
                             });
-                            setComplaintsList(updated);
-                            localStorage.setItem("complaints_list_data", JSON.stringify(updated));
+
+                            setComplaintsList((prev) =>
+                              prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
+                            );
+                            setDetailComplaint(updatedComp);
                             toast.success(`Complaint status changed to ${val}.`);
                           } catch (err: unknown) {
                             const msg = err instanceof Error ? err.message : String(err);
                             toast.error(`Failed to persist status change to server: ${msg}`);
+                          } finally {
+                            setIsUpdatingStatus(false);
                           }
                         }}
                       >
-                        <SelectTrigger className="h-7 text-[10px] font-extrabold bg-background border-border shrink-0 py-0 px-2.5">
-                          <SelectValue />
+                        <SelectTrigger className="h-7 text-[10px] font-extrabold bg-background border-border shrink-0 py-0 px-2.5 disabled:opacity-60">
+                          {isUpdatingStatus ? (
+                            <div className="flex items-center gap-1 text-[10px]">
+                              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                              <span>Updating...</span>
+                            </div>
+                          ) : (
+                            <SelectValue />
+                          )}
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="Open">Open</SelectItem>
@@ -636,6 +854,34 @@ export function ComplaintsPage() {
                         <span className="font-semibold text-slate-700 mt-0.5 block">{detailComplaint.category || "General"}</span>
                       </div>
                       <div>
+                        <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Customer Type</span>
+                        <span className="font-semibold text-slate-700 mt-0.5 block">{detailComplaint.customerType || "Existing"} Customer</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4 border-t pt-2.5">
+                      <div>
+                        <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Created Date & Time</span>
+                        <span className="font-semibold text-slate-700 mt-0.5 flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          {detailComplaint.raised || detailComplaint.createdDate || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">SLA Target</span>
+                        <span className="font-semibold text-slate-700 mt-0.5 block">{detailComplaint.sla || "Not configured"}</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4 border-t pt-2.5">
+                      <div>
+                        <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Scheduled Visit</span>
+                        <span className="font-semibold text-slate-700 mt-0.5 flex items-center gap-1">
+                          <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          {detailComplaint.scheduledDate
+                            ? `${detailComplaint.scheduledDate} · ${detailComplaint.timeSlot || "Standard Slot"}`
+                            : "Not Scheduled"}
+                        </span>
+                      </div>
+                      <div>
                         <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Assigned Engineer</span>
                         <span className="font-semibold text-slate-700 mt-0.5 flex items-center gap-1">
                           <Users className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -660,15 +906,42 @@ export function ComplaintsPage() {
                   </div>
 
                   <div className="flex gap-2 pt-2 border-t mt-4 justify-between">
-                    <Button variant="destructive" size="sm" onClick={handleDeleteComplaint} className="cursor-pointer h-9 text-xs font-bold px-3">
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={isOperationPending}
+                      onClick={() => setIsDeleteDialogOpen(true)}
+                      className="cursor-pointer h-9 text-xs font-bold px-3 gap-1.5 disabled:opacity-60"
+                    >
                       Delete
                     </Button>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setIsEditing(true)} className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isOperationPending}
+                        onClick={() => setIsEditing(true)}
+                        className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200 disabled:opacity-60"
+                      >
                         Edit details
                       </Button>
-                      <Button size="sm" onClick={handleQuickResolve} disabled={detailComplaint.status === "Resolved"} className="cursor-pointer h-9 text-xs font-bold px-4 bg-emerald-600 hover:bg-emerald-700 text-white gap-1">
-                        <CheckCircle className="h-3.5 w-3.5" /> Resolve Ticket
+                      <Button
+                        size="sm"
+                        onClick={handleQuickResolve}
+                        disabled={detailComplaint.status === "Resolved" || isOperationPending}
+                        className="cursor-pointer h-9 text-xs font-bold px-4 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 disabled:opacity-60"
+                      >
+                        {isResolving ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Resolving...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle className="h-3.5 w-3.5" />
+                            <span>Resolve Ticket</span>
+                          </>
+                        )}
                       </Button>
                     </div>
                   </div>
@@ -676,6 +949,52 @@ export function ComplaintsPage() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={(v) => !isDeleting && setIsDeleteDialogOpen(v)}>
+        <DialogContent className="sm:max-w-md bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="font-black text-sm text-destructive flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4" />
+              Delete Complaint Ticket
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Are you sure you want to permanently delete complaint ticket{" "}
+              <strong className="text-foreground">{detailComplaint?.id}</strong>? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => setIsDeleteDialogOpen(false)}
+              className="cursor-pointer h-8.5 font-bold text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={isDeleting}
+              onClick={async () => {
+                await handleDeleteComplaint();
+                setIsDeleteDialogOpen(false);
+              }}
+              className="cursor-pointer h-8.5 font-bold text-xs gap-1.5 disabled:opacity-60"
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Deleting...</span>
+                </>
+              ) : (
+                "Yes, Delete Ticket"
+              )}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </AppShell>
