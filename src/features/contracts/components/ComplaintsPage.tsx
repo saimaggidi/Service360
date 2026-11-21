@@ -258,6 +258,13 @@ export function ComplaintsPage() {
       setComplaintsList((prev) =>
         prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
       );
+      if (detailComplaint && (detailComplaint.complaintId === compKey || detailComplaint.id === compKey)) {
+        setDetailComplaint(updatedComp);
+        setEditAssignee(updatedComp.assignee);
+        setEditStatus(updatedComp.status);
+        setEditScheduledDate(updatedComp.scheduledDate || "");
+        setEditTimeSlot(updatedComp.timeSlot || "");
+      }
       setAssigningComplaint(null);
       setSelectedAgent("");
       setAssignScheduledDate("");
@@ -792,22 +799,31 @@ export function ComplaintsPage() {
                         disabled={isUpdatingStatus || isOperationPending}
                         onValueChange={async (val) => {
                           if (isUpdatingStatus || isOperationPending) return;
+                          if (!detailComplaint) return;
+                          const compKey = detailComplaint.complaintId || detailComplaint.id;
+                          if (!compKey) {
+                            toast.error("Complaint identifier is missing. Please refresh the ticket.");
+                            return;
+                          }
+                          const previousStatus = editStatus;
                           setIsUpdatingStatus(true);
-                          setEditStatus(val);
                           try {
-                            const compKey = detailComplaint.complaintId || detailComplaint.id;
                             const updatedComp = await complaintService.update(compKey, {
                               status: val as ComplaintStatus,
                               remarks: editRemarks || detailComplaint.remarks,
                               logNote: `Status changed to ${val}`,
                             });
 
+                            // Update frontend state strictly from successful API response
                             setComplaintsList((prev) =>
                               prev.map((c) => ((c.complaintId || c.id) === compKey ? updatedComp : c))
                             );
                             setDetailComplaint(updatedComp);
+                            setEditStatus(updatedComp.status);
                             toast.success(`Complaint status changed to ${val}.`);
                           } catch (err: unknown) {
+                            // Preserve previous state on failure
+                            setEditStatus(previousStatus);
                             const msg = err instanceof Error ? err.message : String(err);
                             toast.error(`Failed to persist status change to server: ${msg}`);
                           } finally {
@@ -952,7 +968,7 @@ export function ComplaintsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
+      {/* Soft Delete Confirmation Dialog */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={(v) => !isDeleting && setIsDeleteDialogOpen(v)}>
         <DialogContent className="sm:max-w-md bg-card border-border">
           <DialogHeader>
@@ -961,8 +977,8 @@ export function ComplaintsPage() {
               Delete Complaint Ticket
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Are you sure you want to permanently delete complaint ticket{" "}
-              <strong className="text-foreground">{detailComplaint?.id}</strong>? This action cannot be undone.
+              Are you sure you want to delete complaint ticket{" "}
+              <strong className="text-foreground">{detailComplaint?.complaintNumber || detailComplaint?.id}</strong>? The ticket will be soft-deleted, marked as cancelled, and archived.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2 pt-3 border-t">
@@ -991,7 +1007,7 @@ export function ComplaintsPage() {
                   <span>Deleting...</span>
                 </>
               ) : (
-                "Yes, Delete Ticket"
+                "Delete Ticket"
               )}
             </Button>
           </div>
