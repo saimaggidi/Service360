@@ -61,6 +61,7 @@ export function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
   return {
     id: dto.complaintNumber,
     complaintId: dto.complaintId,
+    complaintNumber: dto.complaintNumber,
     serviceRequestId: dto.serviceRequestId || undefined,
     serviceRequestNumber: dto.serviceRequestNumber || null,
     customer: dto.customerName,
@@ -105,24 +106,18 @@ class ComplaintService {
     const qs = query.toString();
     const url = qs ? `/api/complaints?${qs}` : "/api/complaints";
 
-    try {
-      const res = await apiClient.get<
-        { success?: boolean; data: ComplaintDto[]; pagination: ListComplaintsResponse["pagination"] } | ComplaintDto[]
-      >(url);
-      if (res && typeof res === "object" && "success" in res && res.success === false) {
-        throw new Error("Failed to load complaints: server returned success false");
-      }
-      const rawItems: unknown[] = Array.isArray(res)
-        ? res
-        : res && typeof res === "object" && "data" in res && Array.isArray(res.data)
-        ? res.data
-        : [];
-      return rawItems.filter(isValidComplaintDto).map(mapDtoToItem);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn("[ComplaintService] Failed to fetch complaints:", msg);
-      return [];
+    const res = await apiClient.get<
+      { success?: boolean; data: ComplaintDto[]; pagination: ListComplaintsResponse["pagination"] } | ComplaintDto[]
+    >(url);
+    if (res && typeof res === "object" && "success" in res && res.success === false) {
+      throw new Error("Failed to load complaints: server returned success false");
     }
+    const rawItems: unknown[] = Array.isArray(res)
+      ? res
+      : res && typeof res === "object" && "data" in res && Array.isArray(res.data)
+      ? res.data
+      : [];
+    return rawItems.filter(isValidComplaintDto).map(mapDtoToItem);
   }
 
   /**
@@ -130,43 +125,36 @@ class ComplaintService {
    * GET /api/complaints/customer/:customerId
    */
   async listByCustomer(customerId: string): Promise<ComplaintItem[]> {
-    if (!customerId || !UUID_REGEX.test(customerId)) return [];
-    try {
-      const res = await apiClient.get<
-        { success?: boolean; data: ComplaintDto[] } | ComplaintDto[]
-      >(`/api/complaints/customer/${customerId}`);
-      if (res && typeof res === "object" && "success" in res && res.success === false) {
-        throw new Error("Failed to load customer complaints: server returned success false");
-      }
-      const rawItems: unknown[] = Array.isArray(res)
-        ? res
-        : res && typeof res === "object" && "data" in res && Array.isArray(res.data)
-        ? res.data
-        : [];
-      return rawItems.filter(isValidComplaintDto).map(mapDtoToItem);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn(`[ComplaintService] Failed to load complaints for customer ${customerId}:`, msg);
-      return [];
+    if (!customerId || !UUID_REGEX.test(customerId)) {
+      throw new Error(`Invalid customer ID '${customerId}': must be a valid UUID`);
     }
+    const res = await apiClient.get<
+      { success?: boolean; data: ComplaintDto[] } | ComplaintDto[]
+    >(`/api/complaints/customer/${customerId}`);
+    if (res && typeof res === "object" && "success" in res && res.success === false) {
+      throw new Error("Failed to load customer complaints: server returned success false");
+    }
+    const rawItems: unknown[] = Array.isArray(res)
+      ? res
+      : res && typeof res === "object" && "data" in res && Array.isArray(res.data)
+      ? res.data
+      : [];
+    return rawItems.filter(isValidComplaintDto).map(mapDtoToItem);
   }
 
   /**
    * Retrieves single complaint details.
    * GET /api/complaints/:id
    */
-  async getById(id: string): Promise<ComplaintItem | null> {
-    try {
-      const res = await apiClient.get<
-        { success?: boolean; data?: ComplaintDto } | ComplaintDto
-      >(`/api/complaints/${id}`);
-      const dto = extractComplaintDto(res);
-      return mapDtoToItem(dto);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn(`[ComplaintService] Failed to get complaint ${id}:`, msg);
-      return null;
+  async getById(id: string): Promise<ComplaintItem> {
+    if (!id || !id.trim()) {
+      throw new Error("Complaint ID is required to fetch details");
     }
+    const res = await apiClient.get<
+      { success?: boolean; data?: ComplaintDto } | ComplaintDto
+    >(`/api/complaints/${id.trim()}`);
+    const dto = extractComplaintDto(res);
+    return mapDtoToItem(dto);
   }
 
   /**
@@ -186,9 +174,12 @@ class ComplaintService {
    * PUT /api/complaints/:id
    */
   async update(complaintId: string, payload: UpdateComplaintPayload): Promise<ComplaintItem> {
+    if (!complaintId || !complaintId.trim()) {
+      throw new Error("Cannot update complaint: complaint ID is required");
+    }
     const res = await apiClient.put<
       { success?: boolean; data?: ComplaintDto } | ComplaintDto
-    >(`/api/complaints/${complaintId}`, payload);
+    >(`/api/complaints/${complaintId.trim()}`, payload);
     const dto = extractComplaintDto(res);
     return mapDtoToItem(dto);
   }
@@ -218,7 +209,10 @@ class ComplaintService {
    * DELETE /api/complaints/:id
    */
   async delete(complaintId: string): Promise<void> {
-    await apiClient.delete(`/api/complaints/${complaintId}`);
+    if (!complaintId || !complaintId.trim()) {
+      throw new Error("Cannot delete complaint: complaint ID is required");
+    }
+    await apiClient.delete(`/api/complaints/${complaintId.trim()}`);
   }
 }
 

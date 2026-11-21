@@ -43,6 +43,7 @@ export interface ComplaintDto {
 export interface ComplaintItem {
   id: string;
   complaintId?: string;
+  complaintNumber?: string;
   serviceRequestId?: string;
   serviceRequestNumber?: string | null;
   customerType?: ComplaintCustomerType;

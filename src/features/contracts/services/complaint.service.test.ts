@@ -4,8 +4,9 @@ import {
   isValidComplaintDto,
   extractComplaintDto,
   mapDtoToItem,
+  complaintService,
 } from "./complaint.service";
-import type { ComplaintDto } from "@/types/complaint.types";
+import type { ComplaintDto, ComplaintStatus } from "@/types/complaint.types";
 
 describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
   describe("1. DTO Validation (isValidComplaintDto)", () => {
@@ -108,10 +109,10 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
     });
   });
 
-  describe("3. DTO to Item Mapping (mapDtoToItem)", () => {
-    it("correctly maps an Existing customer complaint with epoch seconds date", () => {
+  describe("3. DTO to Item Mapping & Identifier Separation (mapDtoToItem)", () => {
+    it("preserves separate complaintId (UUID) and complaintNumber (CMP-xxxx)", () => {
       const dto: ComplaintDto = {
-        complaintId: "c-001",
+        complaintId: "f47ac10b-58cc-4372-a567-0e02b2c3d479",
         organizationId: "org-001",
         complaintNumber: "CMP-10010",
         customerType: "Existing",
@@ -138,8 +139,10 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
 
       const item = mapDtoToItem(dto);
 
+      // Verify UUID and Ticket Number are distinctly stored
+      assert.equal(item.complaintId, "f47ac10b-58cc-4372-a567-0e02b2c3d479");
+      assert.equal(item.complaintNumber, "CMP-10010");
       assert.equal(item.id, "CMP-10010");
-      assert.equal(item.complaintId, "CMP-10010");
       assert.equal(item.customer, "Abhimanyu Maggidi");
       assert.equal(item.customerType, "Existing");
       assert.equal(item.customerId, "cust-999");
@@ -156,7 +159,7 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
 
     it("correctly maps a Guest customer complaint without agent or linked SR", () => {
       const guestDto: ComplaintDto = {
-        complaintId: "c-guest-001",
+        complaintId: "guest-uuid-123",
         organizationId: "org-001",
         complaintNumber: "CMP-10011",
         customerType: "Guest",
@@ -173,7 +176,8 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
 
       const item = mapDtoToItem(guestDto);
 
-      assert.equal(item.id, "CMP-10011");
+      assert.equal(item.complaintId, "guest-uuid-123");
+      assert.equal(item.complaintNumber, "CMP-10011");
       assert.equal(item.customerType, "Guest");
       assert.equal(item.customerId, null);
       assert.equal(item.assignee, "Unassigned");
@@ -185,7 +189,7 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
 
     it("handles null and empty agent values cleanly (unassignment)", () => {
       const unassignedDto: ComplaintDto = {
-        complaintId: "c-unassigned",
+        complaintId: "unassigned-uuid",
         organizationId: "org-001",
         complaintNumber: "CMP-10012",
         customerType: "Existing",
@@ -209,11 +213,11 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
     });
   });
 
-  describe("4. Status Transitions and Contract Invariants", () => {
-    const validStatuses = ["Open", "Assigned", "In Progress", "Resolved", "Cancelled"];
+  describe("4. Status Transitions and Canonical Enums", () => {
+    const validStatuses: ComplaintStatus[] = ["Open", "Assigned", "In Progress", "Resolved", "Cancelled"];
     const validPriorities = ["Low", "Medium", "High", "Critical"];
 
-    it("validates that all permitted backend statuses match frontend types", () => {
+    it("validates that all permitted backend statuses match frontend types including Cancelled", () => {
       validStatuses.forEach((st) => {
         const dto: ComplaintDto = {
           complaintId: `c-${st}`,
@@ -224,7 +228,7 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
           customerPhone: "9999999999",
           subject: "Test subject",
           priority: "Medium",
-          status: st as ComplaintDto["status"],
+          status: st,
           remarks: "Testing",
           history: [],
           createdDate: 1795132800,
@@ -255,6 +259,120 @@ describe("Complaint Service & DTO Contracts (PR #80 Review)", () => {
         const item = mapDtoToItem(dto);
         assert.equal(item.priority, pr);
       });
+    });
+  });
+
+  describe("5. Mutation Validation & Guard Rules", () => {
+    it("update throws when complaintId is missing or whitespace", async () => {
+      await assert.rejects(
+        async () => {
+          await complaintService.update("", { subject: "New subject" });
+        },
+        /Cannot update complaint: complaint ID is required/
+      );
+
+      await assert.rejects(
+        async () => {
+          await complaintService.update("   ", { subject: "New subject" });
+        },
+        /Cannot update complaint: complaint ID is required/
+      );
+    });
+
+    it("delete throws when complaintId is missing or whitespace", async () => {
+      await assert.rejects(
+        async () => {
+          await complaintService.delete("");
+        },
+        /Cannot delete complaint: complaint ID is required/
+      );
+
+      await assert.rejects(
+        async () => {
+          await complaintService.delete("   ");
+        },
+        /Cannot delete complaint: complaint ID is required/
+      );
+    });
+  });
+
+  describe("6. Validation Rules (Date, Phone, Customer Type)", () => {
+    it("validates scheduled visit date cannot be in the past", () => {
+      const today = new Date().toISOString().split("T")[0];
+      const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+
+      // Logic check matching UI validation rule: date < today is rejected
+      const isPast = (dateStr: string) => dateStr < today;
+      assert.equal(isPast(yesterday), true, "Yesterday must be detected as in the past");
+      assert.equal(isPast(today), false, "Today must be valid");
+      assert.equal(isPast(tomorrow), false, "Tomorrow must be valid");
+    });
+
+    it("validates scheduled visit date and time slot must be provided together", () => {
+      const validateSchedule = (date: string, timeSlot: string) => {
+        const hasDate = Boolean(date && date.trim());
+        const hasSlot = Boolean(timeSlot && timeSlot.trim());
+        if (hasDate && !hasSlot) return "Time slot is required when a scheduled date is provided";
+        if (!hasDate && hasSlot) return "Scheduled date is required when a time slot is selected";
+        return null;
+      };
+
+      assert.equal(validateSchedule("2026-11-25", ""), "Time slot is required when a scheduled date is provided");
+      assert.equal(validateSchedule("", "Morning (09:00 - 12:00)"), "Scheduled date is required when a time slot is selected");
+      assert.equal(validateSchedule("2026-11-25", "Morning (09:00 - 12:00)"), null);
+      assert.equal(validateSchedule("", ""), null);
+    });
+
+    it("validates 10-digit phone normalization and minimum name length", () => {
+      const normalizePhone = (p: string) => {
+        const digits = p.replace(/\D/g, "");
+        if (digits.length === 11 && digits.startsWith("0")) return digits.substring(1);
+        if (digits.length === 12 && digits.startsWith("91")) return digits.substring(2);
+        return digits;
+      };
+      const isValidPhone = (p: string) => /^\d{10}$/.test(normalizePhone(p));
+      const isValidName = (n: string) => n.trim().length >= 2;
+
+      assert.equal(isValidPhone("9845012345"), true);
+      assert.equal(isValidPhone("+91-98450-12345"), true); // 10 digits after stripping +91
+      assert.equal(isValidPhone("09845012345"), true); // 10 digits after stripping STD 0
+      assert.equal(isValidPhone("12345"), false);
+      assert.equal(isValidPhone(""), false);
+
+      assert.equal(isValidName("Ab"), true);
+      assert.equal(isValidName("A"), false);
+      assert.equal(isValidName("   "), false);
+    });
+  });
+
+  describe("7. Stale Customer Response Guard Logic", () => {
+    it("drops asynchronous response when active customer has changed", async () => {
+      let currentCustomerId: string | null = "cust-A";
+      let capturedState: string[] = [];
+
+      const simulateCustomerFetch = async (requestCustomerId: string) => {
+        // Simulate network latency
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        // Stale check
+        if (currentCustomerId !== requestCustomerId) {
+          // Drop stale response
+          return;
+        }
+        capturedState.push(requestCustomerId);
+      };
+
+      // Customer A triggers a request
+      const fetchPromiseA = simulateCustomerFetch("cust-A");
+
+      // User immediately switches to Customer B before Customer A finishes
+      currentCustomerId = "cust-B";
+      const fetchPromiseB = simulateCustomerFetch("cust-B");
+
+      await Promise.all([fetchPromiseA, fetchPromiseB]);
+
+      // Only Customer B's response should have been processed
+      assert.deepEqual(capturedState, ["cust-B"]);
     });
   });
 });

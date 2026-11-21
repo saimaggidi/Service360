@@ -13,7 +13,7 @@ import { staffService } from "@/features/staff/services/staff.service";
 import type { StaffOption } from "@/types/staff.types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -46,30 +46,29 @@ function sTone(s: string): StatusTone {
 }
 
 export function ComplaintsPage() {
-  const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    const saved = localStorage.getItem("complaints_list_data");
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>([]);
+  const [isLoadingComplaints, setIsLoadingComplaints] = useState(true);
+  const [complaintsError, setComplaintsError] = useState<string | null>(null);
 
-  // Load complaints from backend PostgreSQL API on mount
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchComplaints() {
-      try {
-        const liveItems = await complaintService.list();
-        if (isMounted) {
-          setComplaintsList(liveItems);
-        }
-      } catch (err: unknown) {
-        console.warn("[ComplaintsPage] Failed to load live complaints:", err);
-      }
+  // Load complaints from backend PostgreSQL API
+  const fetchComplaints = useCallback(async () => {
+    setIsLoadingComplaints(true);
+    setComplaintsError(null);
+    try {
+      const liveItems = await complaintService.list();
+      setComplaintsList(liveItems);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[ComplaintsPage] Failed to load live complaints:", msg);
+      setComplaintsError(msg);
+    } finally {
+      setIsLoadingComplaints(false);
     }
-    fetchComplaints();
-    return () => {
-      isMounted = false;
-    };
   }, []);
+
+  useEffect(() => {
+    fetchComplaints();
+  }, [fetchComplaints]);
 
   const [q, setQ] = useState("");
   const [statusSelectFilter, setStatusSelectFilter] = useState("all");
@@ -131,6 +130,8 @@ export function ComplaintsPage() {
   const [editAssignee, setEditAssignee] = useState("");
   const [editStatus, setEditStatus] = useState("");
   const [editRemarks, setEditRemarks] = useState("");
+  const [editScheduledDate, setEditScheduledDate] = useState("");
+  const [editTimeSlot, setEditTimeSlot] = useState("");
 
   // Search filtered rows
   const rows = useMemo(() => {
@@ -200,6 +201,8 @@ export function ComplaintsPage() {
     setEditAssignee(c.assignee || "Unassigned");
     setEditStatus(c.status || "Open");
     setEditRemarks(c.remarks || "");
+    setEditScheduledDate(c.scheduledDate || "");
+    setEditTimeSlot(c.timeSlot || "");
     setIsEditing(false);
   };
 
@@ -218,12 +221,29 @@ export function ComplaintsPage() {
   const handleSaveAssignment = async () => {
     if (isSavingAssignment) return;
     if (!assigningComplaint || !selectedAgent) return;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (assignScheduledDate && assignScheduledDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today.");
+      return;
+    }
+    if ((assignScheduledDate && !assignTimeSlot) || (!assignScheduledDate && assignTimeSlot)) {
+      toast.error("Please provide both scheduled date and time slot together.");
+      return;
+    }
+
     const selectedAgentObj = agents.find(
       (a) => a.id === selectedAgent || a.name === selectedAgent
     );
     const techId = selectedAgentObj?.id;
     const techName = selectedAgentObj?.name || selectedAgent;
     const compKey = assigningComplaint.complaintId || assigningComplaint.id;
+    const displayTicketNumber = assigningComplaint.complaintNumber || assigningComplaint.id;
+
+    if (!compKey) {
+      toast.error("Complaint identifier is missing. Please refresh the ticket.");
+      return;
+    }
 
     setIsSavingAssignment(true);
     try {
@@ -243,7 +263,7 @@ export function ComplaintsPage() {
       setAssignScheduledDate("");
       setAssignTimeSlot("");
       toast.success(
-        `Complaint ${assigningComplaint.id} assigned to ${techName}${
+        `Complaint ${displayTicketNumber} assigned to ${techName}${
           updatedComp.serviceRequestNumber ? ` (Linked to ${updatedComp.serviceRequestNumber})` : ""
         }.`
       );
@@ -259,7 +279,25 @@ export function ComplaintsPage() {
   const handleSaveDetailsEdits = async () => {
     if (isSavingDetails) return;
     if (!detailComplaint) return;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (editScheduledDate && editScheduledDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today.");
+      return;
+    }
+    if ((editScheduledDate && !editTimeSlot) || (!editScheduledDate && editTimeSlot)) {
+      toast.error("Please provide both scheduled date and time slot together.");
+      return;
+    }
+
     const compKey = detailComplaint.complaintId || detailComplaint.id;
+    const displayTicketNumber = detailComplaint.complaintNumber || detailComplaint.id;
+
+    if (!compKey) {
+      toast.error("Complaint identifier is missing. Please refresh the ticket.");
+      return;
+    }
+
     setIsSavingDetails(true);
     try {
       const selectedAgentObj = agents.find((a) => a.name === editAssignee);
@@ -269,6 +307,8 @@ export function ComplaintsPage() {
         remarks: editRemarks || editDescription,
         assignedAgentName: editAssignee === "Unassigned" ? "" : editAssignee,
         assignedAgentId: selectedAgentObj?.id || null,
+        scheduledDate: editScheduledDate || null,
+        timeSlot: editTimeSlot || null,
         status: (editStatus as ComplaintStatus) || undefined,
         customerName: editCustomer,
       });
@@ -278,7 +318,7 @@ export function ComplaintsPage() {
       );
       setDetailComplaint(updatedComp);
       setIsEditing(false);
-      toast.success(`Complaint ${detailComplaint.id} details saved.`);
+      toast.success(`Complaint ${displayTicketNumber} details saved.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to save complaint details: ${msg}`);
@@ -305,7 +345,7 @@ export function ComplaintsPage() {
       );
       setDetailComplaint(updatedComp);
       setEditStatus("Resolved");
-      toast.success(`Complaint ${detailComplaint.id} marked as Resolved!`);
+      toast.success(`Complaint ${detailComplaint.complaintNumber || detailComplaint.id} marked as Resolved!`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to update status on server: ${msg}`);
@@ -324,7 +364,7 @@ export function ComplaintsPage() {
       await complaintService.delete(compKey);
       setComplaintsList((prev) => prev.filter((c) => (c.complaintId || c.id) !== compKey));
       setDetailComplaint(null);
-      toast.success(`Complaint deleted successfully.`);
+      toast.success(`Complaint ${detailComplaint.complaintNumber || detailComplaint.id} deleted successfully.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to delete complaint on server: ${msg}`);
@@ -336,7 +376,7 @@ export function ComplaintsPage() {
   return (
     <AppShell
       title="Complaints"
-      subtitle={`${stats.open} open · SLA compliance 94.2%`}
+      subtitle={`${stats.open} open ticket${stats.open === 1 ? "" : "s"}`}
       actions={
         <Button size="sm" onClick={() => setIsAddOpen(true)} className="cursor-pointer font-bold bg-primary text-white hover:bg-primary/95">
           <Plus className="h-4 w-4 mr-1.5" />
@@ -477,7 +517,25 @@ export function ComplaintsPage() {
             </CardContent>
           </Card>
         ))}
-        {rows.length === 0 && (
+        {isLoadingComplaints && (
+          <div className="p-12 text-center text-muted-foreground border rounded-xl bg-card text-xs flex flex-col items-center justify-center gap-2">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            <span>Loading complaints from server...</span>
+          </div>
+        )}
+        {!isLoadingComplaints && complaintsError && (
+          <div className="p-8 text-center border rounded-xl bg-destructive/5 border-destructive/20 text-xs flex flex-col items-center justify-center gap-3">
+            <AlertTriangle className="h-6 w-6 text-destructive" />
+            <div className="space-y-1">
+              <div className="font-bold text-destructive">Failed to load complaints from backend</div>
+              <div className="text-muted-foreground">{complaintsError}</div>
+            </div>
+            <Button size="sm" variant="outline" onClick={fetchComplaints} className="cursor-pointer text-xs font-bold gap-1.5">
+              Retry
+            </Button>
+          </div>
+        )}
+        {!isLoadingComplaints && !complaintsError && rows.length === 0 && (
           <div className="p-10 text-center text-muted-foreground border rounded-xl bg-card italic text-xs">
             No complaints matching the search query are currently raised.
           </div>
@@ -537,6 +595,7 @@ export function ComplaintsPage() {
               </label>
               <Input
                 type="date"
+                min={new Date().toISOString().split("T")[0]}
                 value={assignScheduledDate}
                 onChange={(e) => setAssignScheduledDate(e.target.value)}
                 className="h-9 text-xs bg-background"
@@ -666,6 +725,31 @@ export function ComplaintsPage() {
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-500 uppercase tracking-wide text-[10px]">Scheduled Date</label>
+                      <Input
+                        type="date"
+                        min={new Date().toISOString().split("T")[0]}
+                        value={editScheduledDate}
+                        onChange={(e) => setEditScheduledDate(e.target.value)}
+                        className="h-9 bg-background text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-500 uppercase tracking-wide text-[10px]">Time Slot</label>
+                      <Select value={editTimeSlot || undefined} onValueChange={setEditTimeSlot}>
+                        <SelectTrigger className="h-9 bg-background text-xs">
+                          <SelectValue placeholder="Select Slot" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Morning (09:00 - 12:00)">Morning (09:00 - 12:00)</SelectItem>
+                          <SelectItem value="Afternoon (12:00 - 15:00)">Afternoon (12:00 - 15:00)</SelectItem>
+                          <SelectItem value="Evening (15:00 - 18:00)">Evening (15:00 - 18:00)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <div className="space-y-1">
                     <label className="font-bold text-slate-500 uppercase tracking-wide text-[10px]">Description</label>

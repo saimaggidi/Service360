@@ -381,6 +381,16 @@ export function RaiseComplaintDrawer({
       return;
     }
 
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (scheduledDate && scheduledDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today.");
+      return;
+    }
+    if ((scheduledDate && !timeSlot) || (!scheduledDate && timeSlot)) {
+      toast.error("Please provide both a scheduled date and a time slot together.");
+      return;
+    }
+
     const selectedAgentObj = agents.find((a) => a.name === assignee);
     setIsSubmitting(true);
     try {
@@ -683,6 +693,7 @@ export function RaiseComplaintDrawer({
               <Field label="Scheduled Date">
                 <Input
                   type="date"
+                  min={new Date().toISOString().split("T")[0]}
                   value={scheduledDate}
                   onChange={(e) => setScheduledDate(e.target.value)}
                   className="bg-background"

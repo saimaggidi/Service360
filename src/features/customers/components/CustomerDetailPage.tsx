@@ -35,6 +35,7 @@ import type { SalesOrderDetailDto, SalesOrderItemInput, SalesOrderStatus } from 
 import type { Customer, CustomerStatus } from "@/types/customer.types";
 import { staffService } from "@/features/staff/services/staff.service";
 import { complaintService } from "@/features/contracts/services/complaint.service";
+import type { ComplaintStatus } from "@/types/complaint.types";
 import type { StaffOption } from "@/types/staff.types";
 import { formatDisplayDate, formatDisplayDateTime, toSafeDate, formatDateISO } from "@/lib/date-utils";
 import {
@@ -924,13 +925,14 @@ export function CustomerDetailPage() {
   interface ComplaintRecord {
     id: string;
     complaintId?: string;
+    complaintNumber?: string;
     serviceRequestId?: string;
     serviceRequestNumber?: string | null;
     subject?: string;
     complaintText: string;
     priority?: "Low" | "Medium" | "High" | "Critical";
     createdDate: string;
-    status: "Open" | "Assigned" | "In Progress" | "Resolved";
+    status: ComplaintStatus;
     assignedTech?: string;
     assignedDate?: string;
     assignedTime?: string;
@@ -942,6 +944,7 @@ export function CustomerDetailPage() {
   const [complaintList, setComplaintList] = useState<ComplaintRecord[]>([]);
   const [complaintsLoading, setComplaintsLoading] = useState(false);
   const [complaintsLoaded, setComplaintsLoaded] = useState(false);
+  const [complaintsError, setComplaintsError] = useState<string | null>(null);
 
   const [complaintSubject, setComplaintSubject] = useState("");
   const [complaintPriority, setComplaintPriority] = useState<"Low" | "Medium" | "High" | "Critical">("Medium");
@@ -954,20 +957,32 @@ export function CustomerDetailPage() {
   const complaintsInFlightRef = useRef(false);
   const complaintStaffLoadedRef = useRef(false);
   const serviceRequestsInFlightRef = useRef(false);
+  const currentCustomerIdRef = useRef<string | null>(customer?.id || null);
+
+  useEffect(() => {
+    currentCustomerIdRef.current = customer?.id || null;
+  }, [customer?.id]);
 
   const loadCustomerComplaints = useCallback(async () => {
     if (!customer?.id || customer.id === "unknown") {
       setComplaintsLoaded(true);
       return;
     }
+    const requestCustomerId = customer.id;
     if (complaintsInFlightRef.current) return;
     complaintsInFlightRef.current = true;
     setComplaintsLoading(true);
+    setComplaintsError(null);
     try {
       const [items, staffOpts] = await Promise.all([
-        complaintService.listByCustomer(customer.id).catch(() => []),
+        complaintService.listByCustomer(requestCustomerId),
         !complaintStaffLoadedRef.current ? staffService.getOptions().catch(() => []) : Promise.resolve([]),
       ]);
+
+      // Guard against stale response if user switched active customer
+      if (currentCustomerIdRef.current !== requestCustomerId) {
+        return;
+      }
 
       if (Array.isArray(staffOpts) && staffOpts.length > 0) {
         complaintStaffLoadedRef.current = true;
@@ -976,15 +991,16 @@ export function CustomerDetailPage() {
 
       if (Array.isArray(items)) {
         const mapped: ComplaintRecord[] = items.map((c) => ({
-          id: c.id,
+          id: c.complaintNumber || c.id,
           complaintId: c.complaintId,
+          complaintNumber: c.complaintNumber || c.id,
           serviceRequestId: c.serviceRequestId,
           serviceRequestNumber: c.serviceRequestNumber,
           subject: c.subject,
           complaintText: c.remarks || c.subject,
           priority: (c.priority as "Low" | "Medium" | "High" | "Critical") || "Medium",
           createdDate: c.raised || "",
-          status: (c.status as "Open" | "Assigned" | "In Progress" | "Resolved") || "Open",
+          status: (c.status as ComplaintStatus) || "Open",
           assignedTech: c.assignee && c.assignee !== "Unassigned" ? c.assignee : undefined,
           assignedDate: c.scheduledDate,
           assignedTime: c.timeSlot ? (c.timeSlot.split(" ")[1]?.replace("(", "") || "09:00") : undefined,
@@ -992,14 +1008,14 @@ export function CustomerDetailPage() {
           remarks: c.remarks,
           history: (c.history && c.history.length > 0)
             ? c.history.map((h: { status: string; note: string; date: string }) => ({
-                status: h.status,
+                status: (h.status as ComplaintStatus) || "Open",
                 note: h.note,
                 date: h.date,
               }))
             : [
-                { status: c.status, note: `Complaint registered: ${c.subject}`, date: c.raised || "" },
+                { status: (c.status as ComplaintStatus) || "Open", note: `Complaint registered: ${c.subject}`, date: c.raised || "" },
                 ...(c.assignee && c.assignee !== "Unassigned"
-                  ? [{ status: "Assigned", note: `Assigned to ${c.assignee}${c.scheduledDate ? ` on ${c.scheduledDate}` : ""}`, date: c.raised || "" }]
+                  ? [{ status: "Assigned" as ComplaintStatus, note: `Assigned to ${c.assignee}${c.scheduledDate ? ` on ${c.scheduledDate}` : ""}`, date: c.raised || "" }]
                   : []),
               ],
         }));
@@ -1007,11 +1023,16 @@ export function CustomerDetailPage() {
         setSelectedComplaintId((prev) => (prev && mapped.some((m) => m.id === prev) ? prev : null));
       }
     } catch (err: unknown) {
-      console.warn("Failed to load customer complaints from backend:", err);
+      if (currentCustomerIdRef.current !== requestCustomerId) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("Failed to load customer complaints from backend:", msg);
+      setComplaintsError(msg);
     } finally {
-      complaintsInFlightRef.current = false;
-      setComplaintsLoading(false);
-      setComplaintsLoaded(true);
+      if (currentCustomerIdRef.current === requestCustomerId) {
+        complaintsInFlightRef.current = false;
+        setComplaintsLoading(false);
+        setComplaintsLoaded(true);
+      }
     }
   }, [customer?.id]);
 
@@ -1032,12 +1053,22 @@ export function CustomerDetailPage() {
 
   const handleCreateComplaint = async () => {
     if (isCreatingComplaint) return;
-    if (!complaintSubject.trim()) {
-      toast.error("Please enter a subject / issue description");
+    if (!complaintSubject.trim() || complaintSubject.trim().length < 2) {
+      toast.error("Please enter a subject / issue description (at least 2 characters)");
       return;
     }
     if (!complaintRemark.trim()) {
       toast.error("Please enter remark / justification details");
+      return;
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (assignDate && assignDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today");
+      return;
+    }
+    if ((assignDate && !assignTimeSlot) || (!assignDate && assignTimeSlot)) {
+      toast.error("Please provide both a scheduled date and a time slot together");
       return;
     }
 
@@ -1060,16 +1091,41 @@ export function CustomerDetailPage() {
         timeSlot: assignTimeSlot || undefined,
       });
 
-      // Reload live complaints from backend
-      await loadCustomerComplaints();
+      // Update state directly with authoritative response
+      const newRecord: ComplaintRecord = {
+        id: created.complaintNumber || created.id,
+        complaintId: created.complaintId,
+        complaintNumber: created.complaintNumber || created.id,
+        serviceRequestId: created.serviceRequestId,
+        serviceRequestNumber: created.serviceRequestNumber,
+        subject: created.subject,
+        complaintText: created.remarks || created.subject,
+        priority: created.priority,
+        createdDate: created.raised || "",
+        status: created.status,
+        assignedTech: created.assignee && created.assignee !== "Unassigned" ? created.assignee : undefined,
+        assignedDate: created.scheduledDate,
+        timeSlot: created.timeSlot,
+        remarks: created.remarks,
+        history: (created.history || []).map((h) => ({
+          status: h.status,
+          note: h.note,
+          date: h.date,
+        })),
+      };
+
+      setComplaintList((prev) => [
+        newRecord,
+        ...prev.filter((c) => (c.complaintId || c.id) !== (created.complaintId || created.id)),
+      ]);
 
       // If assigned, reload customer service requests so Service History updates instantly!
-      if (isAssigned) {
+      if (isAssigned || created.serviceRequestNumber) {
         await loadCustomerServiceRequests();
       }
 
       toast.success(
-        `Complaint ticket ${created.id} has been created successfully!${
+        `Complaint ticket ${created.complaintNumber || created.id} has been created successfully!${
           created.serviceRequestNumber ? ` (Linked SR: ${created.serviceRequestNumber})` : ""
         }`
       );
@@ -1094,7 +1150,7 @@ export function CustomerDetailPage() {
   const [editingComplaint, setEditingComplaint] = useState<ComplaintRecord | null>(null);
   const [editSubject, setEditSubject] = useState("");
   const [editPriority, setEditPriority] = useState<"Low" | "Medium" | "High" | "Critical">("Medium");
-  const [editStatus, setEditStatus] = useState<"Open" | "Assigned" | "In Progress" | "Resolved">("Open");
+  const [editStatus, setEditStatus] = useState<ComplaintStatus>("Open");
   const [editAssignTech, setEditAssignTech] = useState("");
   const [editAssignDate, setEditAssignDate] = useState("");
   const [editAssignTimeSlot, setEditAssignTimeSlot] = useState("");
@@ -1114,14 +1170,30 @@ export function CustomerDetailPage() {
   const handleSaveComplaintEdits = async () => {
     if (isSavingComplaintEdits) return;
     if (!editingComplaint) return;
-    if (!editSubject.trim()) {
-      toast.error("Subject / Issue cannot be empty");
+    if (!editSubject.trim() || editSubject.trim().length < 2) {
+      toast.error("Subject / Issue description must be at least 2 characters");
+      return;
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (editAssignDate && editAssignDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today");
+      return;
+    }
+    if ((editAssignDate && !editAssignTimeSlot) || (!editAssignDate && editAssignTimeSlot)) {
+      toast.error("Please provide both a scheduled date and a time slot together");
       return;
     }
 
     const isAssigned = editAssignTech && editAssignTech !== "Unassigned";
     const selectedStaff = complaintStaffList.find((s) => s.name === editAssignTech);
     const compKey = editingComplaint.complaintId || editingComplaint.id;
+    const displayTicketNumber = editingComplaint.complaintNumber || editingComplaint.id;
+
+    if (!compKey) {
+      toast.error("Complaint identifier is missing. Please refresh before modifying.");
+      return;
+    }
 
     let finalStatus = editStatus;
     if (editingComplaint.status === "Open" && isAssigned && editStatus === "Open") {
@@ -1141,7 +1213,30 @@ export function CustomerDetailPage() {
         remarks: editComplaintRemark.trim() || undefined,
       });
 
-      await loadCustomerComplaints();
+      // Directly update state with authoritative response
+      setComplaintList((prev) =>
+        prev.map((c) =>
+          c.complaintId === compKey || c.id === editingComplaint.id
+            ? {
+                ...c,
+                subject: updated.subject,
+                priority: updated.priority,
+                status: updated.status,
+                assignedTech: updated.assignee && updated.assignee !== "Unassigned" ? updated.assignee : undefined,
+                assignedDate: updated.scheduledDate,
+                timeSlot: updated.timeSlot,
+                remarks: updated.remarks,
+                serviceRequestId: updated.serviceRequestId || c.serviceRequestId,
+                serviceRequestNumber: updated.serviceRequestNumber || c.serviceRequestNumber,
+                history: (updated.history || []).map((h) => ({
+                  status: h.status,
+                  note: h.note,
+                  date: h.date,
+                })),
+              }
+            : c
+        )
+      );
 
       const targetSrId = editingComplaint.serviceRequestId;
       if (isAssigned || updated.serviceRequestNumber || targetSrId) {
@@ -1157,7 +1252,7 @@ export function CustomerDetailPage() {
         },
       }));
 
-      toast.success(`Complaint ${editingComplaint.id} updated successfully!`);
+      toast.success(`Complaint ${displayTicketNumber} updated successfully!`);
       setEditingComplaint(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1206,9 +1301,25 @@ export function CustomerDetailPage() {
       return;
     }
 
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (selectedDate && selectedDate < todayStr) {
+      toast.error("Scheduled visit date cannot be earlier than today");
+      return;
+    }
+    if ((selectedDate && !selectedSlot) || (!selectedDate && selectedSlot)) {
+      toast.error("Please provide both a scheduled date and a time slot together");
+      return;
+    }
+
     const isAssigned = selectedAgent && selectedAgent !== "Unassigned";
     const selectedStaff = complaintStaffList.find((s) => s.name === selectedAgent);
     const compKey = cmp.complaintId || cmp.id;
+    const displayTicketNumber = cmp.complaintNumber || cmp.id;
+
+    if (!compKey) {
+      toast.error("Complaint identifier is missing. Please refresh before modifying.");
+      return;
+    }
 
     setSavingAllocationId(cmp.id);
     try {
@@ -1221,7 +1332,27 @@ export function CustomerDetailPage() {
         logNote: `Updated allocation: Agent=${selectedAgent || "None"}, Date=${selectedDate || "None"}, Slot=${selectedSlot || "None"}`,
       });
 
-      await loadCustomerComplaints();
+      // Directly update state with authoritative response
+      setComplaintList((prev) =>
+        prev.map((c) =>
+          c.complaintId === compKey || c.id === cmp.id
+            ? {
+                ...c,
+                assignedTech: updated.assignee && updated.assignee !== "Unassigned" ? updated.assignee : undefined,
+                assignedDate: updated.scheduledDate,
+                timeSlot: updated.timeSlot,
+                status: updated.status,
+                serviceRequestId: updated.serviceRequestId || c.serviceRequestId,
+                serviceRequestNumber: updated.serviceRequestNumber || c.serviceRequestNumber,
+                history: (updated.history || []).map((h) => ({
+                  status: h.status,
+                  note: h.note,
+                  date: h.date,
+                })),
+              }
+            : c
+        )
+      );
 
       const targetSrId = cmp.serviceRequestId;
       if (isAssigned || updated.serviceRequestNumber || targetSrId) {
@@ -1229,7 +1360,7 @@ export function CustomerDetailPage() {
       }
 
       toast.success(
-        `Allocation & scheduling updated for ${cmp.id}!${
+        `Allocation & scheduling updated for ${displayTicketNumber}!${
           updated.serviceRequestNumber ? ` (Linked SR: ${updated.serviceRequestNumber})` : ""
         }`
       );
@@ -1328,19 +1459,24 @@ export function CustomerDetailPage() {
       setServiceRequestsLoaded(true);
       return;
     }
+    const requestCustomerId = customer.id;
     if (serviceRequestsInFlightRef.current) return;
     serviceRequestsInFlightRef.current = true;
     setServiceRequestsLoading(true);
     try {
-      const requests = await customerServiceRequestService.listByCustomer(customer.id);
+      const requests = await customerServiceRequestService.listByCustomer(requestCustomerId);
+      if (currentCustomerIdRef.current !== requestCustomerId) return;
       setLiveServiceRequests(requests || []);
     } catch (err: unknown) {
+      if (currentCustomerIdRef.current !== requestCustomerId) return;
       console.warn("Could not load customer service requests:", err);
       setLiveServiceRequests([]);
     } finally {
-      serviceRequestsInFlightRef.current = false;
-      setServiceRequestsLoading(false);
-      setServiceRequestsLoaded(true);
+      if (currentCustomerIdRef.current === requestCustomerId) {
+        serviceRequestsInFlightRef.current = false;
+        setServiceRequestsLoading(false);
+        setServiceRequestsLoaded(true);
+      }
     }
   }, [customer?.id]);
 
@@ -5280,6 +5416,7 @@ export function CustomerDetailPage() {
                             </label>
                             <Input
                               type="date"
+                              min={new Date().toISOString().split("T")[0]}
                               value={assignDate}
                               onChange={(e) => setAssignDate(e.target.value)}
                               className="h-9 text-xs"
@@ -5385,6 +5522,15 @@ export function CustomerDetailPage() {
                         <Loader2 className="h-5 w-5 animate-spin text-primary" />
                         <span>Loading complaints ledger...</span>
                       </div>
+                    ) : complaintsError ? (
+                      <div className="p-8 flex flex-col items-center justify-center gap-2 text-xs text-center">
+                        <AlertTriangle className="h-5 w-5 text-destructive" />
+                        <div className="font-bold text-destructive">Failed to load customer complaints</div>
+                        <div className="text-muted-foreground">{complaintsError}</div>
+                        <Button size="sm" variant="outline" onClick={loadCustomerComplaints} className="mt-2 text-xs font-bold gap-1.5 cursor-pointer">
+                          Retry
+                        </Button>
+                      </div>
                     ) : complaintList.length === 0 ? (
                       <div className="p-10 text-center text-xs text-muted-foreground">
                         No complaints registered for this customer.
@@ -5453,7 +5599,8 @@ export function CustomerDetailPage() {
                                           cmp.status === "Resolved" ? "success"
                                             : cmp.status === "In Progress" ? "primary"
                                               : cmp.status === "Assigned" ? "warning"
-                                                : "info"
+                                                : cmp.status === "Cancelled" ? "muted"
+                                                  : "info"
                                         }
                                       >
                                         {cmp.status}
@@ -5520,7 +5667,8 @@ export function CustomerDetailPage() {
                                                     cmp.status === "Resolved" ? "success"
                                                       : cmp.status === "In Progress" ? "primary"
                                                         : cmp.status === "Assigned" ? "warning"
-                                                          : "info"
+                                                          : cmp.status === "Cancelled" ? "muted"
+                                                            : "info"
                                                   }
                                                 >
                                                   {cmp.status}
@@ -5659,7 +5807,7 @@ export function CustomerDetailPage() {
                                                             <span className="text-[10px] text-emerald-600 font-medium">Set</span>
                                                           )}
                                                         </Label>
-                                                        <Input type="date" disabled={savingAllocationId === cmp.id} value={currentAlloc.date}
+                                                        <Input type="date" min={new Date().toISOString().split("T")[0]} disabled={savingAllocationId === cmp.id} value={currentAlloc.date}
                                                           onChange={(e) => handleUpdateInlineField(cmp.id, "date", e.target.value)}
                                                           className={cn(
                                                             "h-8 text-xs bg-background",
@@ -5760,13 +5908,15 @@ export function CustomerDetailPage() {
                                                           h.status === "Resolved" ? "bg-emerald-500"
                                                             : h.status === "In Progress" ? "bg-blue-500"
                                                               : h.status === "Assigned" ? "bg-amber-500"
-                                                                : "bg-info"
+                                                                : h.status === "Cancelled" ? "bg-slate-500"
+                                                                  : "bg-info"
                                                         )}
                                                       >
                                                         {h.status === "Resolved" ? <Check className="h-3 w-3" />
                                                           : h.status === "In Progress" ? <Clock className="h-3 w-3" />
                                                             : h.status === "Assigned" ? <User className="h-3 w-3" />
-                                                              : <Receipt className="h-3 w-3" />}
+                                                              : h.status === "Cancelled" ? <X className="h-3 w-3" />
+                                                                : <Receipt className="h-3 w-3" />}
                                                       </div>
                                                       <div className={cn("rounded-lg border bg-card p-3 shadow-xs", isLast ? "border-primary/45 bg-primary/2" : "")}>
                                                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -5848,7 +5998,7 @@ export function CustomerDetailPage() {
                         <Label className="text-xs font-semibold text-foreground/80">Status</Label>
                         <Select
                           value={editStatus}
-                          onValueChange={(val: "Open" | "Assigned" | "In Progress" | "Resolved") => setEditStatus(val)}
+                          onValueChange={(val: ComplaintStatus) => setEditStatus(val)}
                         >
                           <SelectTrigger className="h-9 text-xs">
                             <SelectValue placeholder="Select Status" />
@@ -5858,6 +6008,7 @@ export function CustomerDetailPage() {
                             <SelectItem value="Assigned">Assigned</SelectItem>
                             <SelectItem value="In Progress">In Progress</SelectItem>
                             <SelectItem value="Resolved">Resolved</SelectItem>
+                            <SelectItem value="Cancelled">Cancelled</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -5889,6 +6040,7 @@ export function CustomerDetailPage() {
                         <Label className="text-xs font-semibold text-foreground/80">Scheduled Date</Label>
                         <Input
                           type="date"
+                          min={new Date().toISOString().split("T")[0]}
                           value={editAssignDate}
                           onChange={(e) => setEditAssignDate(e.target.value)}
                           className="h-9 text-xs"
