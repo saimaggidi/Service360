@@ -556,6 +556,9 @@ export interface ItemSearchResultItem {
   description?: string;
   isActive?: boolean;
   stock?: number;
+  storeStock?: number;
+  fieldStock?: number;
+  totalStock?: number;
   negativeStockAllowed?: boolean;
   warrantyMonths?: number | null;
   warrantyName?: string | null;
@@ -566,6 +569,8 @@ export interface ItemSearchParams {
   context?: "purchase" | "sales";
   limit?: number;
   onlyProducts?: boolean;
+  onlySpares?: boolean;
+  type?: "all" | "spare_parts" | "products";
 }
 
 export interface UpdateRoleInput {

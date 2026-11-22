@@ -1384,6 +1384,13 @@ class MastersService {
       context: params?.context || "sales",
       limit: params?.limit || 100,
     };
+    if (params?.type) {
+      queryParams.type = params.type;
+    } else if (params?.onlySpares) {
+      queryParams.type = "spare_parts";
+    } else if (params?.onlyProducts) {
+      queryParams.type = "products";
+    }
 
     try {
       const res = await apiClient.get<unknown>(
@@ -1408,24 +1415,27 @@ class MastersService {
         const svcs = Array.isArray(pObj.serviceTypes) ? pObj.serviceTypes : [];
 
         const combined: ItemSearchResultItem[] = [];
+        const isSparesOnly = Boolean(params?.onlySpares || params?.type === "spare_parts");
 
-        prods.forEach((p) => {
-          if (p && typeof p === "object") {
-            const item = p as ItemSearchResultItem;
-            combined.push({
-              ...item,
-              type: (p as { type?: string }).type || "Product",
-              category: (p as { category?: string }).category || "Product",
-              warrantyMonths: (p as { warrantyMonths?: number | null }).warrantyMonths ?? null,
-              warrantyName: (p as { warrantyName?: string | null }).warrantyName ?? null,
-              stock: (p as { stock?: number }).stock !== undefined ? Number((p as { stock?: number }).stock) : undefined,
-              negativeStockAllowed: Boolean((p as { negativeStockAllowed?: boolean }).negativeStockAllowed),
-            });
+        if (!isSparesOnly) {
+          prods.forEach((p) => {
+            if (p && typeof p === "object") {
+              const item = p as ItemSearchResultItem;
+              combined.push({
+                ...item,
+                type: (p as { type?: string }).type || "Product",
+                category: (p as { category?: string }).category || "Product",
+                warrantyMonths: (p as { warrantyMonths?: number | null }).warrantyMonths ?? null,
+                warrantyName: (p as { warrantyName?: string | null }).warrantyName ?? null,
+                stock: (p as { stock?: number }).stock !== undefined ? Number((p as { stock?: number }).stock) : undefined,
+                negativeStockAllowed: Boolean((p as { negativeStockAllowed?: boolean }).negativeStockAllowed),
+              });
+            }
+          });
+
+          if (params?.onlyProducts) {
+            return combined;
           }
-        });
-
-        if (params?.onlyProducts) {
-          return combined;
         }
 
         spares.forEach((s) => {
@@ -1441,16 +1451,18 @@ class MastersService {
           }
         });
 
-        svcs.forEach((svc) => {
-          if (svc && typeof svc === "object") {
-            const item = svc as ItemSearchResultItem;
-            combined.push({
-              ...item,
-              type: (svc as { type?: string }).type || "Service",
-              category: (svc as { category?: string }).category || "Service",
-            });
-          }
-        });
+        if (!isSparesOnly) {
+          svcs.forEach((svc) => {
+            if (svc && typeof svc === "object") {
+              const item = svc as ItemSearchResultItem;
+              combined.push({
+                ...item,
+                type: (svc as { type?: string }).type || "Service",
+                category: (svc as { category?: string }).category || "Service",
+              });
+            }
+          });
+        }
 
         if (combined.length > 0) return combined;
 

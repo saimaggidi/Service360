@@ -77,6 +77,9 @@ export interface CatalogViewItem {
   warrantyType?: string;
   warrantyTypeId?: string;
   stock?: number | string;
+  storeStock?: number;
+  fieldStock?: number;
+  totalStock?: number;
   reorder?: number | string;
   reorderLevel?: number | string;
   allowNegative?: boolean;
@@ -532,7 +535,14 @@ export function CatalogViewDrawer({
                         ],
                         ["HSN Code", item.hsn || "—"],
                         ["Unit of Measurement (UoM)", item.uom || "—"],
-                        ["Stock on Hand", item.stock ?? "—"],
+                        ["Stock on Hand (Store)", item.storeStock ?? item.stock ?? "—"],
+                        ["Field Agent Stock", item.fieldStock ?? 0],
+                        [
+                          "Total Stock",
+                          item.totalStock ??
+                            (Number(item.storeStock ?? item.stock ?? 0) +
+                              Number(item.fieldStock ?? 0)),
+                        ],
                         ["Reorder Alert Level", item.reorder ?? item.reorderLevel ?? "—"],
                         ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
                         [
@@ -670,24 +680,52 @@ export function CatalogViewDrawer({
             {/* ────────── INVENTORY STOCK TAB ────────── */}
             {isProductish && (
               <TabsContent value="inventory" className="mt-4 space-y-4">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <MetaTile
-                    label="On Hand"
-                    value={`${item.stock ?? 0} ${item.uom || ""}`}
-                    tone="primary"
-                  />
-                  <MetaTile
-                    label="Reorder Lvl"
-                    value={
-                      Number(item.reorder || item.reorderLevel || 0) > 0
-                        ? `${item.reorder || item.reorderLevel} ${item.uom || ""}`.trim()
-                        : "—"
-                    }
-                    tone="warning"
-                  />
-                  <MetaTile label="UoM" value={item.uom || "—"} />
-                  <MetaTile label="HSN" value={item.hsn || "—"} />
-                </div>
+                {type === "spare" ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <MetaTile
+                      label="Store Stock"
+                      value={`${item.storeStock ?? item.stock ?? 0} ${item.uom || "PCS"}`}
+                      tone="primary"
+                    />
+                    <MetaTile
+                      label="Field Staff Stock"
+                      value={`${item.fieldStock ?? 0} ${item.uom || "PCS"}`}
+                      tone="warning"
+                    />
+                    <MetaTile
+                      label="Total Physical"
+                      value={`${item.totalStock ?? (Number(item.storeStock ?? item.stock ?? 0) + Number(item.fieldStock ?? 0))} ${item.uom || "PCS"}`}
+                      tone="primary"
+                    />
+                    <MetaTile
+                      label="Reorder Lvl"
+                      value={
+                        Number(item.reorder || item.reorderLevel || 0) > 0
+                          ? `${item.reorder || item.reorderLevel} ${item.uom || ""}`.trim()
+                          : "—"
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <MetaTile
+                      label="On Hand"
+                      value={`${item.stock ?? 0} ${item.uom || ""}`}
+                      tone="primary"
+                    />
+                    <MetaTile
+                      label="Reorder Lvl"
+                      value={
+                        Number(item.reorder || item.reorderLevel || 0) > 0
+                          ? `${item.reorder || item.reorderLevel} ${item.uom || ""}`.trim()
+                          : "—"
+                      }
+                      tone="warning"
+                    />
+                    <MetaTile label="UoM" value={item.uom || "—"} />
+                    <MetaTile label="HSN" value={item.hsn || "—"} />
+                  </div>
+                )}
 
                 <Card className="border border-border/70 p-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
@@ -720,7 +758,7 @@ export function CatalogViewDrawer({
                     {Number(item.cost || 0) > 0 && (
                       <div className="flex items-center justify-between last:border-0 pb-1">
                         <span className="text-muted-foreground font-medium">Total Inventory Valuation</span>
-                        <span className="font-bold tabular-nums text-foreground">{formatMoney(Number(item.stock || 0) * Number(item.cost))}</span>
+                        <span className="font-bold tabular-nums text-foreground">{formatMoney(Number(item.totalStock ?? item.stock ?? 0) * Number(item.cost))}</span>
                       </div>
                     )}
                   </div>

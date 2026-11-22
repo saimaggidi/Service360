@@ -74,6 +74,9 @@ export interface CatalogSpareItem {
   cost: number;
   mrp: number;
   stock: number;
+  storeStock?: number;
+  fieldStock?: number;
+  totalStock?: number;
   reorder: number;
   allowNegative?: boolean;
   negativeStockAllowed?: boolean;

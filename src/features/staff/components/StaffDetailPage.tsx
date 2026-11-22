@@ -1,5 +1,5 @@
 import { Link, useLoaderData, useParams, useRouter } from "@tanstack/react-router";
-import { useMemo, useState, useEffect, useCallback } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type Column, DataTable } from "@/components/data-primitives";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -12,7 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { formatDisplayDate, formatShiftRange } from "@/lib/date-utils";
+import { ProductSelectCombobox, type CatalogProductItem } from "@/components/shared/catalog/ProductSelectCombobox";
 import { staffService } from "@/features/staff/services/staff.service";
+import { staffSparesService, type StaffTrunkItem } from "@/features/staff/services/staff-spares.service";
+import { apiClient } from "@/services/api/api-client";
 import type { StaffDto } from "@/types/staff.types";
 import {
   allowanceHeads, attendanceLog, collectionLog, fieldTargets, findStaff, saveStaff, inr, leaveBalance, leaveLog,
@@ -22,6 +25,7 @@ import {
 import {
   ChevronLeft, ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, IndianRupee, Mail, AlertCircle,
   MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil, Award, RefreshCw, Loader2,
+  Search, X, Wrench, Package,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
@@ -671,99 +675,101 @@ export function StaffDetailPage() {
     toast.success(`Today's payout of ${money(submitTotal)} settled successfully!`);
   };
 
-  // Catalog parts list
-  const catalogParts = [
-    { name: "GuardEye 4MP Dome Camera", sku: "GE-4MD" },
-    { name: "RO Filter Membrane", sku: "RO-FM" },
-    { name: "PureWater Carbon Filter", sku: "PW-CF" },
-    { name: "10m Cat6 Ethernet Cable", sku: "EC-10M" },
-    { name: "Power Adapter 12V 2A", sku: "PA-12V" }
-  ];
-
-  const [trunkInventory, setTrunkInventory] = useState<{ name: string; sku: string; qty: number }[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(`staff_trunk_${staffId}`);
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch (e) {}
-      }
-    }
-    // Default mock data
-    return [
-      { name: "GuardEye 4MP Dome Camera", sku: "GE-4MD", qty: 2 }
-    ];
-  });
-
+  // Live Catalog Spare Part selection (matches Billing Page single-field combobox with internal search)
+  const [selectedPart, setSelectedPart] = useState<CatalogProductItem | null>(null);
   const [selectedPartSku, setSelectedPartSku] = useState("");
   const [assignQty, setAssignQty] = useState(1);
-
-  const [returningPart, setReturningPart] = useState<{ name: string; sku: string; maxQty: number } | null>(null);
+  const [trunkInventory, setTrunkInventory] = useState<StaffTrunkItem[]>([]);
+  const [isLoadingTrunk, setIsLoadingTrunk] = useState(false);
+  const [isSubmittingAssign, setIsSubmittingAssign] = useState(false);
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
+  const [returningPart, setReturningPart] = useState<StaffTrunkItem | null>(null);
   const [returnQty, setReturnQty] = useState(1);
 
-  const handleAssignPart = () => {
-    if (!selectedPartSku) {
+  const loadTrunkInventory = useCallback(async () => {
+    if (!staffId || !isField) return;
+    setIsLoadingTrunk(true);
+    try {
+      const items = await staffSparesService.getStaffTrunk(staffId);
+      setTrunkInventory(items);
+    } catch (err: unknown) {
+      console.error("Failed to load staff trunk inventory:", err);
+    } finally {
+      setIsLoadingTrunk(false);
+    }
+  }, [staffId, isField]);
+
+  useEffect(() => {
+    if (isField) {
+      void loadTrunkInventory();
+    }
+  }, [isField, loadTrunkInventory]);
+
+  const handleAssignPart = async () => {
+    if (!selectedPart || !selectedPartSku || !staffId) {
       toast.error("Please select a spare part from the catalog!");
       return;
     }
-    const part = catalogParts.find(p => p.sku === selectedPartSku);
-    if (!part) return;
 
-    let updated = [...trunkInventory];
-    const existingIndex = updated.findIndex(item => item.sku === selectedPartSku);
-    if (existingIndex > -1) {
-      updated[existingIndex].qty += Number(assignQty) || 1;
-    } else {
-      updated.push({ name: part.name, sku: part.sku, qty: Number(assignQty) || 1 });
-    }
-
-    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
-    setTrunkInventory(updated);
-    toast.success(`Assigned ${assignQty} unit(s) of ${part.name} to handheld trunk.`);
-    setAssignQty(1);
-    setSelectedPartSku("");
-  };
-
-  const handleUpdateQty = (sku: string, delta: number) => {
-    const updated = trunkInventory.map(item => {
-      if (item.sku === sku) {
-        const nextQty = Math.max(0, item.qty + delta);
-        return { ...item, qty: nextQty };
-      }
-      return item;
-    }).filter(item => item.qty > 0); // Remove if Qty goes to 0
-
-    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
-    setTrunkInventory(updated);
-  };
-
-  const handleRemovePart = (sku: string) => {
-    const updated = trunkInventory.filter(item => item.sku !== sku);
-    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
-    setTrunkInventory(updated);
-    toast.info("Spare part returned to main inventory.");
-  };
-
-  const handleReturnPart = () => {
-    if (!returningPart) return;
-    const qtyToReturn = Number(returnQty) || 1;
-    
-    if (qtyToReturn <= 0 || qtyToReturn > returningPart.maxQty) {
-      toast.error(`Invalid quantity! Must be between 1 and ${returningPart.maxQty}.`);
+    const qtyToAssign = Number(assignQty) || 1;
+    if (qtyToAssign <= 0) {
+      toast.error("Quantity must be greater than zero!");
       return;
     }
 
-    const updated = trunkInventory.map(item => {
-      if (item.sku === returningPart.sku) {
-        return { ...item, qty: item.qty - qtyToReturn };
-      }
-      return item;
-    }).filter(item => item.qty > 0);
+    const storeStock = Number(selectedPart.stock) || 0;
+    if (storeStock > 0 && qtyToAssign > storeStock) {
+      toast.error(`Exceeds available store balance (${storeStock} PCS)`);
+      return;
+    }
 
-    localStorage.setItem(`staff_trunk_${staffId}`, JSON.stringify(updated));
-    setTrunkInventory(updated);
-    toast.success(`Returned ${qtyToReturn} unit(s) of ${returningPart.name} to main inventory.`);
-    setReturningPart(null);
+    try {
+      setIsSubmittingAssign(true);
+      const updated = await staffSparesService.assignSpareToStaff({
+        staffMemberId: staffId,
+        sparePartId: selectedPart.id,
+        quantity: qtyToAssign,
+        notes: `Allocated to ${member?.name || "technician"} trunk`,
+      });
+      setTrunkInventory(updated);
+      toast.success(`Assigned ${qtyToAssign} unit(s) of ${selectedPart.name} to handheld trunk.`);
+      setAssignQty(1);
+      setSelectedPartSku("");
+      setSelectedPart(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to assign spare part: ${msg}`);
+    } finally {
+      setIsSubmittingAssign(false);
+    }
+  };
+
+  const handleReturnPart = async () => {
+    if (!returningPart || !staffId) return;
+    const qtyToReturn = Number(returnQty) || 1;
+    
+    if (qtyToReturn <= 0 || qtyToReturn > returningPart.quantity) {
+      toast.error(`Invalid quantity! Must be between 1 and ${returningPart.quantity}.`);
+      return;
+    }
+
+    try {
+      setIsSubmittingReturn(true);
+      const updated = await staffSparesService.returnSpareFromStaff({
+        staffMemberId: staffId,
+        sparePartId: returningPart.sparePartId,
+        quantity: qtyToReturn,
+        notes: `Returned from ${member?.name || "technician"} trunk to store`,
+      });
+      setTrunkInventory(updated);
+      toast.success(`Returned ${qtyToReturn} unit(s) of ${returningPart.name} to main inventory.`);
+      setReturningPart(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to return spare part: ${msg}`);
+    } finally {
+      setIsSubmittingReturn(false);
+    }
   };
 
   const serviceCols: Column<StaffService>[] = [
@@ -1692,44 +1698,106 @@ export function StaffDetailPage() {
             <Card className="border-border/70 shadow-[var(--shadow-elegant)] h-fit">
               <CardContent className="p-4 space-y-4">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-800">Assign Spare Part</h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                      <Wrench className="h-4 w-4 text-primary" />
+                      Assign Spare Part
+                    </h3>
+                    <Badge variant="outline" className="text-[10px] text-muted-foreground border-slate-200">
+                      Spares Only
+                    </Badge>
+                  </div>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Allocate spare parts inventory to this technician's handheld trunk.
                   </p>
                 </div>
 
+                {/* Single Combobox Field: Select Spare Part with internal popover search (Same as Billing Page) */}
                 <div className="space-y-1">
                   <Label className="text-[10px] uppercase font-bold text-slate-500">Select Spare Part</Label>
-                  <Select value={selectedPartSku} onValueChange={setSelectedPartSku}>
-                    <SelectTrigger className="h-10 text-xs cursor-pointer">
-                      <SelectValue placeholder="Choose Catalog Part" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {catalogParts.map((p) => (
-                        <SelectItem key={p.sku} value={p.sku}>
-                          {p.name} ({p.sku})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <ProductSelectCombobox
+                    value={selectedPartSku}
+                    valueName={selectedPart?.name}
+                    onlySpares={true}
+                    disableTaxFetch={true}
+                    context="sales"
+                    placeholder="Choose Catalog Part"
+                    searchPlaceholder="Search spare parts by name, SKU, code..."
+                    allowClear={true}
+                    showPrice={true}
+                    showCode={true}
+                    showCategory={true}
+                    className="h-10 text-xs"
+                    onSelect={(item) => {
+                      setSelectedPart(item);
+                      setSelectedPartSku(item.sku || item.code || item.id);
+                    }}
+                    onClear={() => {
+                      setSelectedPart(null);
+                      setSelectedPartSku("");
+                    }}
+                  />
                 </div>
 
+                {/* Selected Part Details Preview */}
+                {selectedPart && (
+                  <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-900 truncate">{selectedPart.name}</span>
+                      <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0 bg-white">
+                        {selectedPart.sku || selectedPart.code || "SPARE"}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-0.5">
+                      <span>Rate: ₹{(Number(selectedPart.sellPrice || selectedPart.price || selectedPart.mrp || 0)).toLocaleString("en-IN")}</span>
+                      <span>
+                        Store Stock:{" "}
+                        <strong className={(Number(selectedPart.stock) || 0) > 0 ? "text-emerald-700" : "text-destructive"}>
+                          {selectedPart.stock ?? 0} PCS
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1">
-                  <Label className="text-[10px] uppercase font-bold text-slate-500">Quantity to Assign</Label>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-[10px] uppercase font-bold text-slate-500">Quantity to Assign</Label>
+                    {selectedPart && (Number(selectedPart.stock) || 0) > 0 && (
+                      <span className="text-[10px] text-muted-foreground">
+                        Max available: {selectedPart.stock} PCS
+                      </span>
+                    )}
+                  </div>
                   <Input
                     type="number"
                     min={1}
+                    max={selectedPart?.stock && selectedPart.stock > 0 ? selectedPart.stock : undefined}
                     value={assignQty}
                     onChange={(e) => setAssignQty(Math.max(1, Number(e.target.value)))}
                     className="h-10 text-xs"
                   />
+                  {selectedPart && (Number(selectedPart.stock) || 0) > 0 && assignQty > (selectedPart.stock || 0) && (
+                    <p className="text-[11px] text-destructive font-medium">
+                      Exceeds available store balance ({selectedPart.stock} PCS)
+                    </p>
+                  )}
                 </div>
 
                 <Button 
                   onClick={handleAssignPart}
+                  disabled={isSubmittingAssign || !selectedPartSku || (selectedPart?.stock !== undefined && selectedPart.stock > 0 && assignQty > selectedPart.stock)}
                   className="w-full h-10 text-xs font-bold cursor-pointer gap-1.5"
                 >
-                  <span className="text-sm font-medium">+</span> Assign Stock Part
+                  {isSubmittingAssign ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Assigning...
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-sm font-medium">+</span> Assign Stock Part
+                    </>
+                  )}
                 </Button>
               </CardContent>
             </Card>
@@ -1737,57 +1805,81 @@ export function StaffDetailPage() {
             {/* Right Card: Handheld trunk Inventory */}
             <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
               <CardContent className="p-4 space-y-4">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-800">Handheld trunk Inventory</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Real-time stock checklist held by {member.name}.
-                  </p>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800">Handheld trunk Inventory</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Real-time stock checklist held by {member?.name || "technician"}.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void loadTrunkInventory()}
+                    disabled={isLoadingTrunk}
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer gap-1"
+                    title="Refresh trunk stock"
+                  >
+                    <RefreshCw className={cn("h-3 w-3", isLoadingTrunk && "animate-spin")} />
+                    Refresh
+                  </Button>
                 </div>
 
                 <div className="overflow-x-auto border rounded-md">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                        <th className="px-4 py-3">Part Name</th>
-                        <th className="px-4 py-3">SKU Code</th>
-                        <th className="px-4 py-3 text-center">Qty Held</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {trunkInventory.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">
-                            No spare parts currently assigned in handheld trunk.
-                          </td>
+                  {isLoadingTrunk ? (
+                    <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs">
+                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      <span>Loading handheld trunk stock...</span>
+                    </div>
+                  ) : (
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b bg-muted/40 text-left text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                          <th className="px-4 py-3">Part Name</th>
+                          <th className="px-4 py-3">SKU Code</th>
+                          <th className="px-4 py-3 text-center">Qty Held</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
                         </tr>
-                      ) : (
-                        trunkInventory.map((item) => (
-                          <tr key={item.sku} className="border-b last:border-0 hover:bg-slate-50/50">
-                            <td className="px-4 py-3.5 font-bold text-slate-700">{item.name}</td>
-                            <td className="px-4 py-3.5 font-mono text-[10px] text-slate-500">{item.sku}</td>
-                            <td className="px-4 py-3.5 text-center font-bold text-slate-800 text-xs">
-                              {item.qty} units
-                            </td>
-                            <td className="px-4 py-3.5 text-right">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-7 w-7 text-slate-400 hover:text-slate-600 cursor-pointer"
-                                title="Return / Remove Part"
-                                onClick={() => {
-                                  setReturningPart({ name: item.name, sku: item.sku, maxQty: item.qty });
-                                  setReturnQty(1);
-                                }}
-                              >
-                                <Upload className="h-3.5 w-3.5 rotate-180" />
-                              </Button>
+                      </thead>
+                      <tbody>
+                        {trunkInventory.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">
+                              No spare parts currently assigned in handheld trunk.
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ) : (
+                          trunkInventory.map((item) => (
+                            <tr key={item.staffSparePartId || item.sparePartId} className="border-b last:border-0 hover:bg-slate-50/50">
+                              <td className="px-4 py-3.5 font-bold text-slate-700">
+                                <div>{item.name}</div>
+                                {item.code && <div className="text-[10px] text-muted-foreground font-mono">{item.code}</div>}
+                              </td>
+                              <td className="px-4 py-3.5 font-mono text-[10px] text-slate-500">{item.sku}</td>
+                              <td className="px-4 py-3.5 text-center font-bold text-slate-800 text-xs">
+                                {item.quantity} {item.uom || "units"}
+                              </td>
+                              <td className="px-4 py-3.5 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2.5 text-xs text-slate-600 hover:text-slate-900 gap-1 cursor-pointer"
+                                  title="Return Part to Main Store"
+                                  onClick={() => {
+                                    setReturningPart(item);
+                                    setReturnQty(1);
+                                  }}
+                                >
+                                  <Upload className="h-3 w-3 rotate-180" />
+                                  Return
+                                </Button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -2428,16 +2520,16 @@ export function StaffDetailPage() {
             </div>
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-600">
-                Quantity to Return (Max: {returningPart?.maxQty || 1})
+                Quantity to Return (Max: {returningPart?.quantity || 1})
               </Label>
               <Input
                 type="number"
                 min={1}
-                max={returningPart?.maxQty || 1}
+                max={returningPart?.quantity || 1}
                 value={returnQty}
                 onChange={(e) => {
                   const val = Number(e.target.value);
-                  const max = returningPart?.maxQty || 1;
+                  const max = returningPart?.quantity || 1;
                   setReturnQty(Math.min(max, Math.max(1, val)));
                 }}
                 className="h-10 text-sm"
@@ -2445,10 +2537,20 @@ export function StaffDetailPage() {
             </div>
 
             <div className="flex gap-2 justify-end pt-3 border-t">
-              <Button variant="outline" className="cursor-pointer" onClick={() => setReturningPart(null)}>
+              <Button
+                variant="outline"
+                className="cursor-pointer"
+                onClick={() => setReturningPart(null)}
+                disabled={isSubmittingReturn}
+              >
                 Cancel
               </Button>
-              <Button className="cursor-pointer" onClick={handleReturnPart}>
+              <Button
+                className="cursor-pointer gap-1.5"
+                onClick={handleReturnPart}
+                disabled={isSubmittingReturn}
+              >
+                {isSubmittingReturn && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Submit Return
               </Button>
             </div>
