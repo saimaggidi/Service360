@@ -110,12 +110,12 @@ export function CompleteProductSetupModal({
     async function fetchMasters() {
       try {
         const [staffRes, warrantiesRes] = await Promise.allSettled([
-          staffService.getStaffList(),
+          staffService.getFieldStaffList({ isActive: true }),
           mastersService.getOptions("warranties"),
         ]);
         if (!isMounted) return;
         if (staffRes.status === "fulfilled" && staffRes.value?.data) {
-          setStaffList(staffRes.value.data);
+          setStaffList(staffRes.value.data.filter((s) => s.staffType === "Field Agent" && s.isActive !== false));
         }
         if (warrantiesRes.status === "fulfilled" && Array.isArray(warrantiesRes.value)) {
           setWarrantyOptions(warrantiesRes.value);

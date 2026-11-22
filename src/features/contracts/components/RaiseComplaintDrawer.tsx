@@ -101,24 +101,24 @@ export function RaiseComplaintDrawer({
     async function loadStaffAgents() {
       try {
         setLoadingAgents(true);
-        const list = await staffService.getOptions().catch(() => []);
+        const list = await staffService.getFieldAgents().catch(() => []);
         if (isMounted) {
           if (Array.isArray(list) && list.length > 0) {
             setAgents(list);
           } else {
-            const staffRes = await staffService.getStaffList().catch(() => null);
+            const staffRes = await staffService.getFieldStaffList({ isActive: true }).catch(() => null);
             if (isMounted && staffRes?.data) {
               setAgents(
                 staffRes.data
                   .filter((s) => s.isActive)
-                  .map((s) => ({ id: s.id, name: s.name, code: s.code }))
+                  .map((s) => ({ id: s.id, name: s.name, code: s.code, staffType: s.staffType }))
               );
             }
           }
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        console.error("Failed to load staff agents:", msg);
+        console.error("Failed to load field agents:", msg);
       } finally {
         if (isMounted) setLoadingAgents(false);
       }

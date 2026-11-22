@@ -976,7 +976,7 @@ export function CustomerDetailPage() {
     try {
       const [items, staffOpts] = await Promise.all([
         complaintService.listByCustomer(requestCustomerId),
-        !complaintStaffLoadedRef.current ? staffService.getOptions().catch(() => []) : Promise.resolve([]),
+        !complaintStaffLoadedRef.current ? staffService.getFieldAgents().catch(() => []) : Promise.resolve([]),
       ]);
 
       // Guard against stale response if user switched active customer
@@ -986,7 +986,7 @@ export function CustomerDetailPage() {
 
       if (Array.isArray(staffOpts) && staffOpts.length > 0) {
         complaintStaffLoadedRef.current = true;
-        setComplaintStaffList(staffOpts);
+        setComplaintStaffList(staffOpts.filter((s) => !s.staffType || s.staffType === "Field Agent"));
       }
 
       if (Array.isArray(items)) {
