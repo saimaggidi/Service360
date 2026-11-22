@@ -32,6 +32,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
+import { staffService } from "@/features/staff/services/staff.service";
+import type { StaffOption } from "@/types/staff.types";
 import {
   Search,
   Clock,
@@ -128,15 +130,6 @@ const productOptions = [
   "Water Purifier Industrial",
   "Medical Sterilizer",
   "VRF System",
-];
-
-const technicianOptions = [
-  { name: "Rahul Sharma", role: "Senior HVAC Specialist", empId: "#TECH-104" },
-  { name: "Priya Nair", role: "Solar & Water Expert", empId: "#TECH-205" },
-  { name: "Ahmed Khan", role: "Electrical Inspector", empId: "#TECH-302" },
-  { name: "Sneha Iyer", role: "Medical Devices Analyst", empId: "#TECH-409" },
-  { name: "Vikram Rao", role: "Industrial Lead Technician", empId: "#TECH-501" },
-  { name: "Anita Desai", role: "Appliances Specialist", empId: "#TECH-612" },
 ];
 
 /* ─────────────────── Tone helpers ─────────────────── */
@@ -244,6 +237,26 @@ export function ServiceListPage() {
       setRefusalRemarks("");
     }
   }, [isPopupOpen]);
+
+  const [fieldAgentOptions, setFieldAgentOptions] = useState<StaffOption[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadAgents() {
+      try {
+        const agents = await staffService.getFieldAgents();
+        if (isMounted) {
+          setFieldAgentOptions(agents);
+        }
+      } catch (err: unknown) {
+        console.warn("Failed to load field agents in ServiceListPage:", err);
+      }
+    }
+    void loadAgents();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleSaveReschedule = () => {
     if (!tempScheduleVal.trim()) {
@@ -958,11 +971,11 @@ export function ServiceListPage() {
                               className="flex-1 rounded border border-border/70 bg-background px-2 py-1 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
                             >
                               <option value="">— Unassign —</option>
-                              <option value="Priya Nair">Priya Nair</option>
-                              <option value="Ahmed Khan">Ahmed Khan</option>
-                              <option value="Vikram Rao">Vikram Rao</option>
-                              <option value="Rahul Sharma">Rahul Sharma</option>
-                              <option value="Sneha Iyer">Sneha Iyer</option>
+                              {fieldAgentOptions.map((agent) => (
+                                <option key={agent.id} value={agent.name}>
+                                  {agent.name} {agent.code ? `(${agent.code})` : ""}
+                                </option>
+                              ))}
                             </select>
                             <Button
                               size="sm"

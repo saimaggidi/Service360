@@ -347,7 +347,7 @@ export function NewServicePage() {
       try {
         const [loadedPricing, loadedStaff] = await Promise.allSettled([
           mastersService.list("service-types", { limit: 100 }),
-          staffService.getStaffList(),
+          staffService.getFieldStaffList({ isActive: true }),
         ]);
 
         if (!isMounted) return;
@@ -374,10 +374,10 @@ export function NewServicePage() {
           setServiceCategory(categories[0]);
         }
 
-        // 2. Process Staff Fleet
+        // 2. Process Staff Fleet (Field Agents only)
         let staffMembers: StaffDto[] = [];
         if (loadedStaff.status === "fulfilled" && loadedStaff.value?.data) {
-          staffMembers = loadedStaff.value.data.filter((s) => s.isActive);
+          staffMembers = loadedStaff.value.data.filter((s) => s.isActive && s.staffType === "Field Agent");
         }
         setTechniciansList(staffMembers);
       } catch (err: unknown) {
@@ -546,10 +546,9 @@ export function NewServicePage() {
     evaluateCoverage(productId, products, warranties, amcContracts);
   };
 
-  // Active technicians list
+  // Active technicians list (exclusively Field Agents)
   const activeTechnicians = useMemo(() => {
-    const fieldAgents = techniciansList.filter((s) => s.staffType === "Field Agent");
-    return fieldAgents.length > 0 ? fieldAgents : techniciansList;
+    return techniciansList.filter((s) => s.staffType === "Field Agent" && s.isActive !== false);
   }, [techniciansList]);
 
   // Selected technician profile details - only when technician is explicitly selected

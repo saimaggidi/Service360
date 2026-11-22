@@ -63,9 +63,14 @@ export interface StaffDto {
 export interface StaffListParams {
   pageOffset?: number;
   pageSize?: number;
+  page?: number;
+  limit?: number;
   search?: string;
-  staffType?: string;
+  staffType?: StaffType;
+  roleId?: string;
   isActive?: boolean;
+  sortBy?: "createdAt" | "name" | "code" | "joiningDate" | "monthlyBaseSalary" | string;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface StaffListResponse {

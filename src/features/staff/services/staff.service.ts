@@ -26,10 +26,24 @@ class StaffService {
 
   /**
    * GET /api/staff
-   * Fetches staff list from the live backend
+   * Fetches staff list from the live backend with optional filters
    */
-  public async getStaffList(): Promise<StaffListResponse> {
-    const res = await apiClient.get<StaffListResponse | StaffDto[]>("/api/staff");
+  public async getStaffList(params?: StaffListParams): Promise<StaffListResponse> {
+    const queryParams: Record<string, string | number | boolean | undefined> = {};
+    if (params) {
+      if (params.page !== undefined) queryParams.page = params.page;
+      else if (params.pageOffset !== undefined) queryParams.page = params.pageOffset + 1;
+      if (params.limit !== undefined) queryParams.limit = params.limit;
+      else if (params.pageSize !== undefined) queryParams.limit = params.pageSize;
+      if (params.search) queryParams.search = params.search;
+      if (params.staffType) queryParams.staffType = params.staffType;
+      if (params.roleId) queryParams.roleId = params.roleId;
+      if (params.isActive !== undefined) queryParams.isActive = params.isActive;
+      if (params.sortBy) queryParams.sortBy = params.sortBy;
+      if (params.sortOrder) queryParams.sortOrder = params.sortOrder;
+    }
+
+    const res = await apiClient.get<StaffListResponse | StaffDto[]>("/api/staff", queryParams);
 
     if (Array.isArray(res)) {
       return {
@@ -69,6 +83,39 @@ class StaffService {
       return (res as { data: StaffOption[] }).data;
     }
     return [];
+  }
+
+  /**
+   * GET /api/staff/options?staffType=Field%20Agent
+   * Fetches lightweight dropdown options exclusively for Field Agents.
+   * Defensively filters out any non-Field-Agent records from the response.
+   */
+  public async getFieldAgents(params?: {
+    search?: string;
+    roleId?: string;
+  }): Promise<StaffOption[]> {
+    const options = await this.getOptions({
+      staffType: "Field Agent",
+      search: params?.search,
+      roleId: params?.roleId,
+    });
+    // Ensure strict filtering: only return Field Agents
+    return options.filter((s) => !s.staffType || s.staffType === "Field Agent");
+  }
+
+  /**
+   * GET /api/staff?staffType=Field%20Agent
+   * Fetches full staff profile list filtered strictly to Field Agents
+   */
+  public async getFieldStaffList(params?: Omit<StaffListParams, "staffType">): Promise<StaffListResponse> {
+    const res = await this.getStaffList({
+      ...params,
+      staffType: "Field Agent",
+    });
+    return {
+      ...res,
+      data: res.data.filter((s) => s.staffType === "Field Agent"),
+    };
   }
 
   /**

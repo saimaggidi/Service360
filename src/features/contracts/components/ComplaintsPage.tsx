@@ -99,20 +99,26 @@ export function ComplaintsPage() {
     let isMounted = true;
     async function loadAgents() {
       try {
-        const res = await staffService.getStaffList();
-        if (isMounted && res.data) {
-          setAgents(
-            res.data
-              .filter((s) => s.isActive)
-              .map((s) => ({
-                id: s.id,
-                name: s.name,
-                code: s.code,
-              }))
-          );
+        const fieldAgents = await staffService.getFieldAgents();
+        if (isMounted && Array.isArray(fieldAgents) && fieldAgents.length > 0) {
+          setAgents(fieldAgents);
+        } else {
+          const res = await staffService.getFieldStaffList({ isActive: true });
+          if (isMounted && res.data) {
+            setAgents(
+              res.data
+                .filter((s) => s.isActive)
+                .map((s) => ({
+                  id: s.id,
+                  name: s.name,
+                  code: s.code,
+                  staffType: s.staffType,
+                }))
+            );
+          }
         }
       } catch (err) {
-        console.warn("Failed to load staff list for complaints:", err);
+        console.warn("Failed to load field agents list for complaints:", err);
       }
     }
     loadAgents();

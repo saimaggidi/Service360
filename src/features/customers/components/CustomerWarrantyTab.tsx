@@ -164,10 +164,10 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
   const loadStaffOptions = useCallback(async () => {
     setLoadingStaff(true);
     try {
-      const options = await staffService.getOptions();
-      setStaffOptions(options);
+      const options = await staffService.getFieldAgents();
+      setStaffOptions(options.filter((s) => !s.staffType || s.staffType === "Field Agent"));
     } catch (err: unknown) {
-      console.warn("Could not load staff options:", err);
+      console.warn("Could not load field agent options:", err);
     } finally {
       setLoadingStaff(false);
     }

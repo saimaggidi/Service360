@@ -537,7 +537,7 @@ export function AddCustomerProductPage() {
           mastersService.getOptions("taxes"),
           mastersService.getOptions("payment-modes"),
           mastersService.getOptions("warranties"),
-          staffService.getOptions(),
+          staffService.getFieldAgents(),
         ]);
 
         if (!isMounted) return;
@@ -608,7 +608,7 @@ export function AddCustomerProductPage() {
         }
 
         if (staffRes.status === "fulfilled" && Array.isArray(staffRes.value)) {
-          setStaffOptions(staffRes.value);
+          setStaffOptions(staffRes.value.filter((s) => !s.staffType || s.staffType === "Field Agent"));
         }
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
