@@ -302,7 +302,10 @@ export function InventoryPage() {
     if (!spareRows || spareRows.length === 0) return [];
     return spareRows.map((r) => {
       const m = r.meta || {};
-      const stock = Number(m.stock || 0);
+      const storeStock = Number(m.storeStock !== undefined ? m.storeStock : (m.stock || 0));
+      const fieldStock = Number(m.fieldStock || 0);
+      const totalStock = Number(m.totalStock !== undefined ? m.totalStock : (storeStock + fieldStock));
+      const stock = storeStock;
       const reorder = Number(m.reorder || m.reorderLevel || 0);
       const status = stock <= 0
         ? "Out of Stock"
@@ -324,6 +327,9 @@ export function InventoryPage() {
         cost: Number(m.cost || 0),
         mrp: Number(m.mrp || 0),
         stock,
+        storeStock,
+        fieldStock,
+        totalStock,
         reorder,
         allowNegative: Boolean(m.negativeStockAllowed ?? m.allowNegative),
         negativeStockAllowed: Boolean(m.negativeStockAllowed ?? m.allowNegative),
@@ -548,22 +554,35 @@ export function InventoryPage() {
       },
       {
         key: "stock",
-        header: "Stock",
+        header: "Stock (Store / Field)",
         align: "right",
         cell: (r) => (
-          <div className="text-right tabular-nums">
-            <span
-              className={cn(
-                "font-semibold",
-                Number(r.stock) === 0 || r.status === "Out of Stock"
-                  ? "text-destructive"
-                  : Number(r.stock) <= Number(r.reorder) || r.status === "Low Stock"
-                  ? "text-warning"
-                  : "text-foreground"
-              )}
-            >
-              {r.stock ?? "—"} {r.uom && r.uom !== "—" ? r.uom : ""}
-            </span>
+          <div className="text-right tabular-nums space-y-0.5">
+            <div>
+              <span
+                className={cn(
+                  "font-semibold text-xs",
+                  Number(r.stock) === 0 || r.status === "Out of Stock"
+                    ? "text-destructive"
+                    : Number(r.stock) <= Number(r.reorder) || r.status === "Low Stock"
+                    ? "text-warning"
+                    : "text-foreground"
+                )}
+                title={`Store Stock: ${r.stock} ${r.uom || ""}`}
+              >
+                {r.stock ?? "—"} {r.uom && r.uom !== "—" ? r.uom : ""} (Store)
+              </span>
+            </div>
+            {Number(r.fieldStock) > 0 ? (
+              <div className="flex items-center justify-end gap-1 text-[10px]">
+                <span className="text-primary font-medium" title="Stock held across field agents' trunks">
+                  +{r.fieldStock} in Field
+                </span>
+                <span className="text-muted-foreground">
+                  ({(r.totalStock ?? (r.stock + (r.fieldStock || 0)))} Total)
+                </span>
+              </div>
+            ) : null}
           </div>
         ),
       },
@@ -1353,7 +1372,15 @@ export function InventoryPage() {
                         <div className="grid grid-cols-3 gap-2 text-xs">
                           <MetaTile label="Parent" value={s.parentProduct || s.brand || "—"} />
                           <MetaTile label="MRP / Sell" value={formatMoney(s.price)} tone="primary" />
-                          <MetaTile label="Stock" value={`${s.stock ?? "—"} ${s.uom && s.uom !== "—" ? s.uom : ""}`.trim()} tone={Number(s.stock) <= Number(s.reorder) ? "warning" : "muted"} />
+                          <MetaTile
+                            label="Stock"
+                            value={
+                              s.fieldStock > 0
+                                ? `${s.storeStock} (+${s.fieldStock} field)`
+                                : `${s.stock ?? "—"} ${s.uom && s.uom !== "—" ? s.uom : ""}`.trim()
+                            }
+                            tone={Number(s.stock) <= Number(s.reorder) ? "warning" : "muted"}
+                          />
                         </div>
                         <div className="flex items-center justify-between border-t pt-3" onClick={(e) => e.stopPropagation()}>
                           <div className="text-[11px] text-muted-foreground">Updated {s.updatedAt ? formatDisplayDate(s.updatedAt) : "Recently"}</div>

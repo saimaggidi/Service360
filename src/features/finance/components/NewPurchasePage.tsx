@@ -521,6 +521,9 @@ export function NewPurchasePage() {
                 gstRate: gstRateVal,
                 taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
                 stock: r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined,
+                storeStock: r.storeStock !== undefined && r.storeStock !== null ? Number(r.storeStock) : (r.stock !== undefined ? Number(r.stock) : undefined),
+                fieldStock: r.fieldStock !== undefined && r.fieldStock !== null ? Number(r.fieldStock) : undefined,
+                totalStock: r.totalStock !== undefined && r.totalStock !== null ? Number(r.totalStock) : undefined,
                 negativeStockAllowed: Boolean(r.negativeStockAllowed),
               };
             });
@@ -624,6 +627,9 @@ export function NewPurchasePage() {
               gstRate: gst,
               taxId: item.taxId ? String(item.taxId) : undefined,
               stock: item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined,
+              storeStock: item.storeStock !== undefined && item.storeStock !== null ? Number(item.storeStock) : (item.stock !== undefined ? Number(item.stock) : undefined),
+              fieldStock: item.fieldStock !== undefined && item.fieldStock !== null ? Number(item.fieldStock) : undefined,
+              totalStock: item.totalStock !== undefined && item.totalStock !== null ? Number(item.totalStock) : undefined,
               negativeStockAllowed: Boolean(item.negativeStockAllowed),
             };
           });
@@ -1541,15 +1547,37 @@ export function NewPurchasePage() {
                                 {p.code && <span className="bg-muted px-1 rounded">SKU: {p.code}</span>}
                                 {p.hsn && <span>HSN: {p.hsn}</span>}
                                 {p.category && <span className="text-muted-foreground/80">• {p.category}</span>}
-                                {p.stock !== undefined && (
-                                  p.stock <= 0 ? (
-                                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
-                                      Out of Stock
+                                {Boolean(p.category && String(p.category).toLowerCase().includes("spare")) ||
+                                (p.fieldStock !== undefined && p.fieldStock > 0) ||
+                                (p.storeStock !== undefined && p.totalStock !== undefined) ? (
+                                  <div className="inline-flex items-center gap-1 shrink-0 flex-wrap">
+                                    <span
+                                      className={`px-1.5 py-0.2 rounded font-sans font-semibold text-[10px] border ${
+                                        Number(p.storeStock ?? p.stock ?? 0) > 0
+                                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                                          : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+                                      }`}
+                                    >
+                                      Store: {p.storeStock ?? p.stock ?? 0}
                                     </span>
-                                  ) : (
-                                    <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
-                                      Stock: {p.stock}
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px] border border-amber-500/20">
+                                      Field: {p.fieldStock ?? 0}
                                     </span>
+                                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-primary/10 text-primary dark:text-primary text-[10px] border border-primary/20">
+                                      Total: {p.totalStock ?? (Number(p.storeStock ?? p.stock ?? 0) + Number(p.fieldStock ?? 0))}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  p.stock !== undefined && (
+                                    p.stock <= 0 ? (
+                                      <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
+                                        Out of Stock
+                                      </span>
+                                    ) : (
+                                      <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
+                                        Stock: {p.stock}
+                                      </span>
+                                    )
                                   )
                                 )}
                               </div>

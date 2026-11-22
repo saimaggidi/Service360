@@ -1284,15 +1284,37 @@ export function RequestOrderPage() {
                                     {p.code && <span className="bg-muted px-1 rounded">SKU: {p.code}</span>}
                                     {p.hsn && <span>HSN: {p.hsn}</span>}
                                     {p.category && <span className="text-muted-foreground/80">• {p.category}</span>}
-                                    {p.stock !== undefined && (
-                                      p.stock <= 0 ? (
-                                        <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
-                                          Out of Stock
+                                    {Boolean(p.category && String(p.category).toLowerCase().includes("spare")) ||
+                                    (p.fieldStock !== undefined && p.fieldStock > 0) ||
+                                    (p.storeStock !== undefined && p.totalStock !== undefined) ? (
+                                      <div className="inline-flex items-center gap-1 shrink-0 flex-wrap">
+                                        <span
+                                          className={`px-1.5 py-0.2 rounded font-sans font-semibold text-[10px] border ${
+                                            Number(p.storeStock ?? p.stock ?? 0) > 0
+                                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                                              : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+                                          }`}
+                                        >
+                                          Store: {p.storeStock ?? p.stock ?? 0}
                                         </span>
-                                      ) : (
-                                        <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
-                                          Stock: {p.stock}
+                                        <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px] border border-amber-500/20">
+                                          Field: {p.fieldStock ?? 0}
                                         </span>
+                                        <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-primary/10 text-primary dark:text-primary text-[10px] border border-primary/20">
+                                          Total: {p.totalStock ?? (Number(p.storeStock ?? p.stock ?? 0) + Number(p.fieldStock ?? 0))}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      p.stock !== undefined && (
+                                        p.stock <= 0 ? (
+                                          <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] border border-rose-500/20">
+                                            Out of Stock
+                                          </span>
+                                        ) : (
+                                          <span className="px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] border border-emerald-500/20">
+                                            Stock: {p.stock}
+                                          </span>
+                                        )
                                       )
                                     )}
                                   </div>
