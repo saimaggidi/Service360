@@ -105,6 +105,8 @@ export interface ProductSelectComboboxProps {
   showCategory?: boolean;
   /** Search context for live /api/masters/item-search (e.g. "purchase" | "sales") */
   context?: "purchase" | "sales";
+  /** Explicit item type filter passed to mastersService.itemSearch ('all' | 'spare_parts' | 'products') */
+  type?: "all" | "spare_parts" | "products";
   /** Whether to only show and search products (omits spare parts) */
   onlyProducts?: boolean;
   /** Whether to only show and search spare parts (omits products and services) */
@@ -127,10 +129,28 @@ function parseMasterProductRecords(res: MasterListResult | MasterRecord[] | null
 /**
  * Determines whether an inventory item is considered out of stock for billing/sales operations
  */
-export function isItemOutOfStock(stock?: number | null, negativeStockAllowed?: boolean): boolean {
-  const isUnavailable = stock === undefined || stock === null;
-  const isZeroOrNegative = stock !== undefined && stock !== null && stock <= 0;
+export function isItemOutOfStock(stock?: number | null, negativeStockAllowed?: boolean, storeStock?: number | null): boolean {
+  const effective = storeStock !== undefined && storeStock !== null ? storeStock : stock;
+  const isUnavailable = effective === undefined || effective === null;
+  const isZeroOrNegative = effective !== undefined && effective !== null && effective <= 0;
   return (isUnavailable || isZeroOrNegative) && !negativeStockAllowed;
+}
+
+/** Pure helper to determine if an item is a spare part using explicit flags and canonical types */
+export function isSparePartItem(
+  item?: Partial<CatalogProductItem> | { type?: string; category?: string; isSparePart?: boolean } | null,
+  onlySpares = false
+): boolean {
+  if (!item) return false;
+  if (onlySpares) return true;
+  if ("isSparePart" in item && item.isSparePart === true) return true;
+  const rawType = (item as { type?: string }).type;
+  if (rawType === "spare_parts" || rawType === "Spare Part") return true;
+  const cat = String(item.category || "").toLowerCase();
+  const typeStr = String(rawType || "").toLowerCase();
+  if (cat.includes("spare") || typeStr.includes("spare")) return true;
+  if ("fieldStock" in item && item.fieldStock !== undefined && Number(item.fieldStock) > 0) return true;
+  return false;
 }
 
 /**
@@ -246,6 +266,7 @@ export function ProductSelectCombobox({
   showCategory = true,
   showCode = true,
   context,
+  type: propType,
   onlyProducts = false,
   onlySpares = false,
   disableTaxFetch = false,
@@ -276,14 +297,15 @@ export function ProductSelectCombobox({
         setInternalLoading(true);
         // Do not fetch taxes when onlySpares is true or disableTaxFetch is set
         const shouldFetchTaxes = !parentTaxRateMap && !onlySpares && !disableTaxFetch;
-        const limit = onlySpares ? 15 : 100;
+        const limit = onlySpares || propType === "spare_parts" ? 15 : 100;
+        const resolvedType = propType || (onlySpares ? "spare_parts" : (onlyProducts ? "products" : undefined));
         const [prodRes, taxRes] = await Promise.allSettled([
           mastersService.itemSearch({
             context: context || "sales",
             limit,
             onlyProducts,
             onlySpares,
-            type: onlySpares ? "spare_parts" : (onlyProducts ? "products" : undefined),
+            type: resolvedType,
           }),
           shouldFetchTaxes ? mastersService.getOptions("taxes") : Promise.resolve([]),
         ]);
@@ -308,7 +330,7 @@ export function ProductSelectCombobox({
         // Fallback to options if itemSearch returned empty
         if (rawProds.length === 0) {
           try {
-            const optRes = await mastersService.getOptions(onlySpares ? "spare-parts" : "products");
+            const optRes = await mastersService.getOptions(onlySpares || propType === "spare_parts" ? "spare-parts" : "products");
             if (Array.isArray(optRes) && optRes.length > 0) {
               rawProds = optRes.map((o) => ({
                 id: String(o.id || o.code || ""),
@@ -323,7 +345,8 @@ export function ProductSelectCombobox({
                 warrantyMonths: (o as { warrantyMonths?: number | null }).warrantyMonths,
                 taxId: (o as { taxId?: string | null }).taxId ?? undefined,
                 isActive: true,
-                category: onlySpares ? "Spare Part" : undefined,
+                category: onlySpares || propType === "spare_parts" ? "Spare Part" : undefined,
+                isSparePart: onlySpares || propType === "spare_parts",
               }));
             }
           } catch {}
@@ -373,6 +396,7 @@ export function ProductSelectCombobox({
               fieldStock: r.fieldStock !== undefined && r.fieldStock !== null && !isNaN(Number(r.fieldStock)) ? Number(r.fieldStock) : undefined,
               totalStock: r.totalStock !== undefined && r.totalStock !== null && !isNaN(Number(r.totalStock)) ? Number(r.totalStock) : undefined,
               negativeStockAllowed: Boolean(r.negativeStockAllowed),
+              isSparePart: isSparePartItem(r, onlySpares || propType === "spare_parts"),
               warrantyMonths: r.warrantyMonths ?? null,
               warrantyName: r.warrantyName ?? null,
             };
@@ -391,24 +415,18 @@ export function ProductSelectCombobox({
     return () => {
       isMounted = false;
     };
-  }, [isAutonomous, context, onlyProducts, onlySpares, disableTaxFetch, parentTaxRateMap]);
+  }, [isAutonomous, context, propType, onlyProducts, onlySpares, disableTaxFetch, parentTaxRateMap]);
 
   const rawProducts = parentProducts ?? internalProducts;
   const allProducts = useMemo(() => {
-    if (onlySpares) {
-      return rawProducts.filter((p) => {
-        const cat = (p.category || "").toLowerCase();
-        const type = ((p as { type?: string }).type || "").toLowerCase();
-        return !cat.includes("product") && !type.includes("product") && !cat.includes("service") && !type.includes("service");
-      });
+    if (onlySpares || propType === "spare_parts") {
+      return rawProducts.filter((p) => isSparePartItem(p, true));
     }
-    if (!onlyProducts) return rawProducts;
-    return rawProducts.filter((p) => {
-      const cat = (p.category || "").toLowerCase();
-      const type = ((p as { type?: string }).type || "").toLowerCase();
-      return !cat.includes("spare") && !type.includes("spare") && !cat.includes("service") && !type.includes("service");
-    });
-  }, [rawProducts, onlyProducts, onlySpares]);
+    if (onlyProducts || propType === "products") {
+      return rawProducts.filter((p) => !isSparePartItem(p, false));
+    }
+    return rawProducts;
+  }, [rawProducts, onlyProducts, onlySpares, propType]);
   const isLoading = parentLoading ?? internalLoading;
 
   // Normalized exclusion set
@@ -447,9 +465,9 @@ export function ProductSelectCombobox({
     );
   }, [allProducts, multiple, value, valueName]);
 
-  // Live item-search for purchase/sales context via GET /api/masters/item-search?q=<text>&context=purchase&limit=10
+  // Live item-search for purchase/sales/spares context via GET /api/masters/item-search?q=<text>&limit=10
   useEffect(() => {
-    if (!context) return;
+    if (!context && !onlySpares && !propType) return;
     const q = searchQuery.trim();
     if (!q) {
       setLiveSearchResults([]);
@@ -460,13 +478,14 @@ export function ProductSelectCombobox({
     const timer = setTimeout(async () => {
       setIsSearchingLive(true);
       try {
+        const resolvedType = propType || (onlySpares ? "spare_parts" : (onlyProducts ? "products" : undefined));
         const results = await mastersService.itemSearch({
           q,
-          context,
-          limit: onlySpares ? 15 : 10,
+          context: context || "sales",
+          limit: onlySpares || resolvedType === "spare_parts" ? 15 : 10,
           onlyProducts,
           onlySpares,
-          type: onlySpares ? "spare_parts" : (onlyProducts ? "products" : undefined),
+          type: resolvedType,
         });
 
         if (Array.isArray(results) && results.length > 0) {
@@ -498,7 +517,7 @@ export function ProductSelectCombobox({
               fieldStock: item.fieldStock !== undefined && item.fieldStock !== null && !isNaN(Number(item.fieldStock)) ? Number(item.fieldStock) : undefined,
               totalStock: item.totalStock !== undefined && item.totalStock !== null && !isNaN(Number(item.totalStock)) ? Number(item.totalStock) : undefined,
               negativeStockAllowed: Boolean(item.negativeStockAllowed),
-              isSparePart: Boolean(item.isSparePart || onlySpares || (item.category && String(item.category).toLowerCase().includes("spare")) || (item.type && String(item.type).toLowerCase().includes("spare"))),
+              isSparePart: isSparePartItem(item, onlySpares || resolvedType === "spare_parts"),
               uom: item.unit || "PCS",
               warrantyMonths: item.warrantyMonths ?? null,
               warrantyName: item.warrantyName ?? null,
@@ -516,7 +535,7 @@ export function ProductSelectCombobox({
     }, 200);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, context, onlyProducts, onlySpares]);
+  }, [searchQuery, context, propType, onlyProducts, onlySpares]);
 
   // Filter available products by search query and merge live results
   const filteredProducts = useMemo(() => {
@@ -556,15 +575,11 @@ export function ProductSelectCombobox({
 
   const handleItemClick = useCallback(
     (product: CatalogProductItem) => {
-      const isOutOfStock = isItemOutOfStock(product.stock, product.negativeStockAllowed);
-
-      if (onlySpares && isOutOfStock) {
-        toast.error(`"${product.name}" is currently Out of Stock (${product.stock ?? 0} available) in store.`);
-        return;
-      }
+      const isOutOfStock = isItemOutOfStock(product.stock, product.negativeStockAllowed, product.storeStock);
 
       if (context === "sales" && isOutOfStock) {
-        toast.error(`"${product.name}" is currently Out of Stock (${product.stock ?? 0} available) and cannot be selected for billing.`);
+        const storeQty = product.storeStock !== undefined && product.storeStock !== null ? product.storeStock : (product.stock ?? 0);
+        toast.error(`"${product.name}" is currently Out of Stock (${storeQty} available) and cannot be selected for billing.`);
         return;
       }
 
@@ -780,8 +795,9 @@ export function ProductSelectCombobox({
                     (value && p.id === value) ||
                     (valueName && p.name.toLowerCase() === valueName.toLowerCase())
               );
-              const isOutOfStock = isItemOutOfStock(p.stock, p.negativeStockAllowed);
+              const isOutOfStock = isItemOutOfStock(p.stock, p.negativeStockAllowed, p.storeStock);
               const isBlocked = context === "sales" && isOutOfStock;
+              const isSpareItem = isSparePartItem(p, onlySpares || propType === "spare_parts");
 
               return (
                 <div
@@ -796,7 +812,7 @@ export function ProductSelectCombobox({
                       ? "bg-primary/10 text-primary font-bold"
                       : "text-foreground"
                   )}
-                  title={isBlocked ? `${p.name} is Out of Stock (${p.stock ?? 0} available)` : undefined}
+                  title={isBlocked ? `${p.name} is Out of Stock (${p.storeStock ?? p.stock ?? 0} available)` : undefined}
                 >
                   <div className="flex items-center gap-2 min-w-0 pr-2 flex-1">
                     {multiple && (
@@ -825,13 +841,7 @@ export function ProductSelectCombobox({
                         storeStock={p.storeStock}
                         fieldStock={p.fieldStock}
                         totalStock={p.totalStock}
-                        isSpare={
-                          onlySpares ||
-                          (Boolean(p.category) && String(p.category).toLowerCase().includes("spare")) ||
-                          (Boolean((p as { type?: string }).type) && String((p as { type?: string }).type).toLowerCase().includes("spare")) ||
-                          (p.fieldStock !== undefined && p.fieldStock > 0) ||
-                          (p.storeStock !== undefined && p.totalStock !== undefined)
-                        }
+                        isSpare={isSpareItem}
                         negativeStockAllowed={p.negativeStockAllowed}
                       />
                     </div>

@@ -725,9 +725,12 @@ export function StaffDetailPage() {
       return;
     }
 
-    const storeStock = Number(selectedPart.storeStock ?? selectedPart.stock) || 0;
+    const storeStock =
+      selectedPart.storeStock !== undefined && selectedPart.storeStock !== null
+        ? Number(selectedPart.storeStock)
+        : Number(selectedPart.stock ?? 0);
     const isNegativeAllowed = Boolean(selectedPart.negativeStockAllowed);
-    if (!isNegativeAllowed && storeStock >= 0 && qtyToAssign > storeStock) {
+    if (!isNegativeAllowed && qtyToAssign > storeStock) {
       toast.error(`Exceeds available store balance (${storeStock} ${selectedPart.uom || "PCS"})`);
       return;
     }
@@ -1729,8 +1732,8 @@ export function StaffDetailPage() {
                     value={selectedPartSku}
                     valueName={selectedPart?.name}
                     onlySpares={true}
+                    type="spare_parts"
                     disableTaxFetch={true}
-                    context="sales"
                     placeholder="Choose Catalog Part"
                     searchPlaceholder="Search spare parts by name, SKU, code..."
                     allowClear={true}
@@ -1762,8 +1765,8 @@ export function StaffDetailPage() {
                       <span>Rate: ₹{(Number(selectedPart.sellPrice || selectedPart.price || selectedPart.mrp || 0)).toLocaleString("en-IN")}</span>
                       <span>
                         Store Stock:{" "}
-                        <strong className={(Number(selectedPart.stock) || 0) > 0 ? "text-emerald-700" : "text-destructive"}>
-                          {selectedPart.stock ?? 0} PCS
+                        <strong className={(Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 ? "text-emerald-700" : "text-destructive"}>
+                          {selectedPart.storeStock ?? selectedPart.stock ?? 0} {selectedPart.uom || "PCS"}
                         </strong>
                       </span>
                     </div>
@@ -1773,9 +1776,9 @@ export function StaffDetailPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-[10px] uppercase font-bold text-slate-500">Quantity to Assign</Label>
-                    {selectedPart && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 && (
+                    {selectedPart && (
                       <span className="text-[10px] text-muted-foreground">
-                        Store Stock: {selectedPart.storeStock ?? selectedPart.stock} {selectedPart.uom || "PCS"}
+                        Store Stock: {selectedPart.storeStock ?? selectedPart.stock ?? 0} {selectedPart.uom || "PCS"}
                         {selectedPart.negativeStockAllowed && " (Backorder Allowed)"}
                       </span>
                     )}
@@ -1783,17 +1786,23 @@ export function StaffDetailPage() {
                   <Input
                     type="number"
                     min={1}
-                    max={selectedPart ? (!selectedPart.negativeStockAllowed && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 ? Number(selectedPart.storeStock ?? selectedPart.stock) : undefined) : undefined}
+                    max={
+                      selectedPart && !selectedPart.negativeStockAllowed
+                        ? Math.max(0, Number(selectedPart.storeStock ?? selectedPart.stock ?? 0))
+                        : undefined
+                    }
                     value={assignQty}
                     onChange={(e) => setAssignQty(Math.max(1, Number(e.target.value)))}
                     className="h-10 text-xs"
                     disabled={isActionInProgress}
                   />
-                  {selectedPart && !selectedPart.negativeStockAllowed && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 && assignQty > (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) && (
-                    <p className="text-[11px] text-destructive font-medium">
-                      Exceeds available store balance ({selectedPart.storeStock ?? selectedPart.stock} {selectedPart.uom || "PCS"})
-                    </p>
-                  )}
+                  {selectedPart &&
+                    !selectedPart.negativeStockAllowed &&
+                    assignQty > (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) && (
+                      <p className="text-[11px] text-destructive font-medium">
+                        Exceeds available store balance ({selectedPart.storeStock ?? selectedPart.stock ?? 0} {selectedPart.uom || "PCS"})
+                      </p>
+                    )}
                 </div>
 
                 <Button 
@@ -1802,7 +1811,6 @@ export function StaffDetailPage() {
                     isActionInProgress ||
                     !selectedPartSku ||
                     (!selectedPart?.negativeStockAllowed &&
-                      (Number(selectedPart?.storeStock ?? selectedPart?.stock) || 0) > 0 &&
                       assignQty > (Number(selectedPart?.storeStock ?? selectedPart?.stock) || 0))
                   }
                   className="w-full h-10 text-xs font-bold cursor-pointer gap-1.5"
