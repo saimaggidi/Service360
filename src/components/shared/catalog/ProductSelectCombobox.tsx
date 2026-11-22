@@ -347,6 +347,10 @@ export function ProductSelectCombobox({
                 isActive: true,
                 category: onlySpares || propType === "spare_parts" ? "Spare Part" : undefined,
                 isSparePart: onlySpares || propType === "spare_parts",
+                uom: extractSafeProductString(
+                  ((o as { uom?: SafePrimitiveOrRecord }).uom || (o as { unit?: SafePrimitiveOrRecord }).unit) as SafePrimitiveOrRecord,
+                  "PCS"
+                ),
               }));
             }
           } catch {}
@@ -397,6 +401,10 @@ export function ProductSelectCombobox({
               totalStock: r.totalStock !== undefined && r.totalStock !== null && !isNaN(Number(r.totalStock)) ? Number(r.totalStock) : undefined,
               negativeStockAllowed: Boolean(r.negativeStockAllowed),
               isSparePart: isSparePartItem(r, onlySpares || propType === "spare_parts"),
+              uom: extractSafeProductString(
+                ((r as { uom?: SafePrimitiveOrRecord }).uom || (r as { unit?: SafePrimitiveOrRecord }).unit) as SafePrimitiveOrRecord,
+                "PCS"
+              ),
               warrantyMonths: r.warrantyMonths ?? null,
               warrantyName: r.warrantyName ?? null,
             };
@@ -518,7 +526,10 @@ export function ProductSelectCombobox({
               totalStock: item.totalStock !== undefined && item.totalStock !== null && !isNaN(Number(item.totalStock)) ? Number(item.totalStock) : undefined,
               negativeStockAllowed: Boolean(item.negativeStockAllowed),
               isSparePart: isSparePartItem(item, onlySpares || resolvedType === "spare_parts"),
-              uom: item.unit || "PCS",
+              uom: extractSafeProductString(
+                ((item as { uom?: SafePrimitiveOrRecord }).uom || (item as { unit?: SafePrimitiveOrRecord }).unit) as SafePrimitiveOrRecord,
+                "PCS"
+              ),
               warrantyMonths: item.warrantyMonths ?? null,
               warrantyName: item.warrantyName ?? null,
             };

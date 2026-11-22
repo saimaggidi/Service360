@@ -552,7 +552,8 @@ export interface ItemSearchResultItem {
   rate?: number;
   tax?: { rate?: number; id?: string; name?: string } | number | string;
   taxId?: string;
-  unit?: string;
+  unit?: { id?: string; name?: string } | string;
+  uom?: string;
   description?: string;
   isActive?: boolean;
   stock?: number;
