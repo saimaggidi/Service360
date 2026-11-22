@@ -1421,6 +1421,7 @@ class MastersService {
           prods.forEach((p) => {
             if (p && typeof p === "object") {
               const item = p as ItemSearchResultItem;
+              const uomVal = extractStringValue((p as { uom?: unknown }).uom || (p as { unit?: unknown }).unit) || "PCS";
               combined.push({
                 ...item,
                 type: (p as { type?: string }).type || "Product",
@@ -1429,6 +1430,7 @@ class MastersService {
                 warrantyName: (p as { warrantyName?: string | null }).warrantyName ?? null,
                 stock: (p as { stock?: number }).stock !== undefined ? Number((p as { stock?: number }).stock) : undefined,
                 negativeStockAllowed: Boolean((p as { negativeStockAllowed?: boolean }).negativeStockAllowed),
+                uom: uomVal,
               });
             }
           });
@@ -1441,6 +1443,7 @@ class MastersService {
         spares.forEach((s) => {
           if (s && typeof s === "object") {
             const item = s as ItemSearchResultItem;
+            const uomVal = extractStringValue((s as { uom?: unknown }).uom || (s as { unit?: unknown }).unit) || "PCS";
             combined.push({
               ...item,
               type: (s as { type?: string }).type || "Spare Part",
@@ -1451,6 +1454,7 @@ class MastersService {
               fieldStock: (s as { fieldStock?: number }).fieldStock !== undefined ? Number((s as { fieldStock?: number }).fieldStock) : undefined,
               totalStock: (s as { totalStock?: number }).totalStock !== undefined ? Number((s as { totalStock?: number }).totalStock) : undefined,
               negativeStockAllowed: Boolean((s as { negativeStockAllowed?: boolean }).negativeStockAllowed),
+              uom: uomVal,
             });
           }
         });

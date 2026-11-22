@@ -16,7 +16,7 @@ export default defineConfig({
     server: {
       proxy: {
         "/api": {
-          target: "https://service-api.paychey.in",
+          target: process.env.VITE_BACKEND_PROXY_URL || "http://localhost:9000",
           changeOrigin: true,
           secure: false,
           configure: (proxy) => {

@@ -12,7 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { formatDisplayDate, formatShiftRange } from "@/lib/date-utils";
-import { ProductSelectCombobox, type CatalogProductItem } from "@/components/shared/catalog/ProductSelectCombobox";
+import {
+  ProductSelectCombobox,
+  type CatalogProductItem,
+  extractSafeProductString,
+  type SafePrimitiveOrRecord,
+} from "@/components/shared/catalog/ProductSelectCombobox";
 import { staffService } from "@/features/staff/services/staff.service";
 import { staffSparesService, type StaffTrunkItem } from "@/features/staff/services/staff-spares.service";
 import { apiClient } from "@/services/api/api-client";
@@ -725,10 +730,14 @@ export function StaffDetailPage() {
       return;
     }
 
-    const storeStock = Number(selectedPart.storeStock ?? selectedPart.stock) || 0;
+    const storeStock =
+      selectedPart.storeStock !== undefined && selectedPart.storeStock !== null
+        ? Number(selectedPart.storeStock)
+        : Number(selectedPart.stock ?? 0);
     const isNegativeAllowed = Boolean(selectedPart.negativeStockAllowed);
-    if (!isNegativeAllowed && storeStock >= 0 && qtyToAssign > storeStock) {
-      toast.error(`Exceeds available store balance (${storeStock} ${selectedPart.uom || "PCS"})`);
+    const safeUom = extractSafeProductString(selectedPart.uom as SafePrimitiveOrRecord, "PCS");
+    if (!isNegativeAllowed && qtyToAssign > storeStock) {
+      toast.error(`Exceeds available store balance (${storeStock} ${safeUom})`);
       return;
     }
 
@@ -1729,8 +1738,8 @@ export function StaffDetailPage() {
                     value={selectedPartSku}
                     valueName={selectedPart?.name}
                     onlySpares={true}
+                    type="spare_parts"
                     disableTaxFetch={true}
-                    context="sales"
                     placeholder="Choose Catalog Part"
                     searchPlaceholder="Search spare parts by name, SKU, code..."
                     allowClear={true}
@@ -1750,32 +1759,38 @@ export function StaffDetailPage() {
                 </div>
 
                 {/* Selected Part Details Preview */}
-                {selectedPart && (
-                  <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-900 truncate">{selectedPart.name}</span>
-                      <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0 bg-white">
-                        {selectedPart.sku || selectedPart.code || "SPARE"}
-                      </Badge>
+                {selectedPart && (() => {
+                  const safeUom = extractSafeProductString(selectedPart.uom as SafePrimitiveOrRecord, "PCS");
+                  const safeName = extractSafeProductString(selectedPart.name as SafePrimitiveOrRecord, "Spare Part");
+                  const safeSku = extractSafeProductString((selectedPart.sku || selectedPart.code) as SafePrimitiveOrRecord, "SPARE");
+                  const storeBalance = Number(selectedPart.storeStock ?? selectedPart.stock ?? 0);
+                  return (
+                    <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-900 truncate">{safeName}</span>
+                        <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0 bg-white">
+                          {safeSku}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-0.5">
+                        <span>Rate: ₹{(Number(selectedPart.sellPrice || selectedPart.price || selectedPart.mrp || 0)).toLocaleString("en-IN")}</span>
+                        <span>
+                          Store Stock:{" "}
+                          <strong className={storeBalance > 0 ? "text-emerald-700" : "text-destructive"}>
+                            {storeBalance} {safeUom}
+                          </strong>
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-0.5">
-                      <span>Rate: ₹{(Number(selectedPart.sellPrice || selectedPart.price || selectedPart.mrp || 0)).toLocaleString("en-IN")}</span>
-                      <span>
-                        Store Stock:{" "}
-                        <strong className={(Number(selectedPart.stock) || 0) > 0 ? "text-emerald-700" : "text-destructive"}>
-                          {selectedPart.stock ?? 0} PCS
-                        </strong>
-                      </span>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-[10px] uppercase font-bold text-slate-500">Quantity to Assign</Label>
-                    {selectedPart && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 && (
+                    {selectedPart && (
                       <span className="text-[10px] text-muted-foreground">
-                        Store Stock: {selectedPart.storeStock ?? selectedPart.stock} {selectedPart.uom || "PCS"}
+                        Store Stock: {Number(selectedPart.storeStock ?? selectedPart.stock ?? 0)} {extractSafeProductString(selectedPart.uom as SafePrimitiveOrRecord, "PCS")}
                         {selectedPart.negativeStockAllowed && " (Backorder Allowed)"}
                       </span>
                     )}
@@ -1783,17 +1798,23 @@ export function StaffDetailPage() {
                   <Input
                     type="number"
                     min={1}
-                    max={selectedPart ? (!selectedPart.negativeStockAllowed && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 ? Number(selectedPart.storeStock ?? selectedPart.stock) : undefined) : undefined}
+                    max={
+                      selectedPart && !selectedPart.negativeStockAllowed
+                        ? Math.max(0, Number(selectedPart.storeStock ?? selectedPart.stock ?? 0))
+                        : undefined
+                    }
                     value={assignQty}
                     onChange={(e) => setAssignQty(Math.max(1, Number(e.target.value)))}
                     className="h-10 text-xs"
                     disabled={isActionInProgress}
                   />
-                  {selectedPart && !selectedPart.negativeStockAllowed && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 && assignQty > (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) && (
-                    <p className="text-[11px] text-destructive font-medium">
-                      Exceeds available store balance ({selectedPart.storeStock ?? selectedPart.stock} {selectedPart.uom || "PCS"})
-                    </p>
-                  )}
+                  {selectedPart &&
+                    !selectedPart.negativeStockAllowed &&
+                    assignQty > (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) && (
+                      <p className="text-[11px] text-destructive font-medium">
+                        Exceeds available store balance ({Number(selectedPart.storeStock ?? selectedPart.stock ?? 0)} {extractSafeProductString(selectedPart.uom as SafePrimitiveOrRecord, "PCS")})
+                      </p>
+                    )}
                 </div>
 
                 <Button 
@@ -1802,7 +1823,6 @@ export function StaffDetailPage() {
                     isActionInProgress ||
                     !selectedPartSku ||
                     (!selectedPart?.negativeStockAllowed &&
-                      (Number(selectedPart?.storeStock ?? selectedPart?.stock) || 0) > 0 &&
                       assignQty > (Number(selectedPart?.storeStock ?? selectedPart?.stock) || 0))
                   }
                   className="w-full h-10 text-xs font-bold cursor-pointer gap-1.5"
@@ -1895,7 +1915,7 @@ export function StaffDetailPage() {
                               </td>
                               <td className="px-4 py-3.5 font-mono text-[10px] text-slate-500">{item.sku}</td>
                               <td className="px-4 py-3.5 text-center font-bold text-slate-800 text-xs">
-                                {item.quantity} {item.uom || "units"}
+                                {item.quantity} {extractSafeProductString(item.uom as SafePrimitiveOrRecord, "units")}
                               </td>
                               <td className="px-4 py-3.5 text-right">
                                 <Button
