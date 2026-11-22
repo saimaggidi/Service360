@@ -1445,7 +1445,11 @@ class MastersService {
               ...item,
               type: (s as { type?: string }).type || "Spare Part",
               category: (s as { category?: string }).category || "Spare Part",
+              isSparePart: true,
               stock: (s as { stock?: number }).stock !== undefined ? Number((s as { stock?: number }).stock) : undefined,
+              storeStock: (s as { storeStock?: number }).storeStock !== undefined ? Number((s as { storeStock?: number }).storeStock) : ((s as { stock?: number }).stock !== undefined ? Number((s as { stock?: number }).stock) : undefined),
+              fieldStock: (s as { fieldStock?: number }).fieldStock !== undefined ? Number((s as { fieldStock?: number }).fieldStock) : undefined,
+              totalStock: (s as { totalStock?: number }).totalStock !== undefined ? Number((s as { totalStock?: number }).totalStock) : undefined,
               negativeStockAllowed: Boolean((s as { negativeStockAllowed?: boolean }).negativeStockAllowed),
             });
           }

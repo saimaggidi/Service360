@@ -681,19 +681,26 @@ export function StaffDetailPage() {
   const [assignQty, setAssignQty] = useState(1);
   const [trunkInventory, setTrunkInventory] = useState<StaffTrunkItem[]>([]);
   const [isLoadingTrunk, setIsLoadingTrunk] = useState(false);
+  const [trunkError, setTrunkError] = useState<string | null>(null);
   const [isSubmittingAssign, setIsSubmittingAssign] = useState(false);
   const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
   const [returningPart, setReturningPart] = useState<StaffTrunkItem | null>(null);
   const [returnQty, setReturnQty] = useState(1);
 
+  const isActionInProgress = isSubmittingAssign || isSubmittingReturn;
+
   const loadTrunkInventory = useCallback(async () => {
     if (!staffId || !isField) return;
     setIsLoadingTrunk(true);
+    setTrunkError(null);
     try {
       const items = await staffSparesService.getStaffTrunk(staffId);
       setTrunkInventory(items);
     } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error("Failed to load staff trunk inventory:", err);
+      setTrunkError(msg);
+      toast.error(`Failed to load staff trunk inventory: ${msg}`);
     } finally {
       setIsLoadingTrunk(false);
     }
@@ -706,6 +713,7 @@ export function StaffDetailPage() {
   }, [isField, loadTrunkInventory]);
 
   const handleAssignPart = async () => {
+    if (isActionInProgress) return;
     if (!selectedPart || !selectedPartSku || !staffId) {
       toast.error("Please select a spare part from the catalog!");
       return;
@@ -717,9 +725,10 @@ export function StaffDetailPage() {
       return;
     }
 
-    const storeStock = Number(selectedPart.stock) || 0;
-    if (storeStock > 0 && qtyToAssign > storeStock) {
-      toast.error(`Exceeds available store balance (${storeStock} PCS)`);
+    const storeStock = Number(selectedPart.storeStock ?? selectedPart.stock) || 0;
+    const isNegativeAllowed = Boolean(selectedPart.negativeStockAllowed);
+    if (!isNegativeAllowed && storeStock >= 0 && qtyToAssign > storeStock) {
+      toast.error(`Exceeds available store balance (${storeStock} ${selectedPart.uom || "PCS"})`);
       return;
     }
 
@@ -745,6 +754,7 @@ export function StaffDetailPage() {
   };
 
   const handleReturnPart = async () => {
+    if (isActionInProgress) return;
     if (!returningPart || !staffId) return;
     const qtyToReturn = Number(returnQty) || 1;
     
@@ -1763,30 +1773,38 @@ export function StaffDetailPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-[10px] uppercase font-bold text-slate-500">Quantity to Assign</Label>
-                    {selectedPart && (Number(selectedPart.stock) || 0) > 0 && (
+                    {selectedPart && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 && (
                       <span className="text-[10px] text-muted-foreground">
-                        Max available: {selectedPart.stock} PCS
+                        Store Stock: {selectedPart.storeStock ?? selectedPart.stock} {selectedPart.uom || "PCS"}
+                        {selectedPart.negativeStockAllowed && " (Backorder Allowed)"}
                       </span>
                     )}
                   </div>
                   <Input
                     type="number"
                     min={1}
-                    max={selectedPart?.stock && selectedPart.stock > 0 ? selectedPart.stock : undefined}
+                    max={selectedPart ? (!selectedPart.negativeStockAllowed && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 ? Number(selectedPart.storeStock ?? selectedPart.stock) : undefined) : undefined}
                     value={assignQty}
                     onChange={(e) => setAssignQty(Math.max(1, Number(e.target.value)))}
                     className="h-10 text-xs"
+                    disabled={isActionInProgress}
                   />
-                  {selectedPart && (Number(selectedPart.stock) || 0) > 0 && assignQty > (selectedPart.stock || 0) && (
+                  {selectedPart && !selectedPart.negativeStockAllowed && (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) > 0 && assignQty > (Number(selectedPart.storeStock ?? selectedPart.stock) || 0) && (
                     <p className="text-[11px] text-destructive font-medium">
-                      Exceeds available store balance ({selectedPart.stock} PCS)
+                      Exceeds available store balance ({selectedPart.storeStock ?? selectedPart.stock} {selectedPart.uom || "PCS"})
                     </p>
                   )}
                 </div>
 
                 <Button 
                   onClick={handleAssignPart}
-                  disabled={isSubmittingAssign || !selectedPartSku || (selectedPart?.stock !== undefined && selectedPart.stock > 0 && assignQty > selectedPart.stock)}
+                  disabled={
+                    isActionInProgress ||
+                    !selectedPartSku ||
+                    (!selectedPart?.negativeStockAllowed &&
+                      (Number(selectedPart?.storeStock ?? selectedPart?.stock) || 0) > 0 &&
+                      assignQty > (Number(selectedPart?.storeStock ?? selectedPart?.stock) || 0))
+                  }
                   className="w-full h-10 text-xs font-bold cursor-pointer gap-1.5"
                 >
                   {isSubmittingAssign ? (
@@ -1816,7 +1834,7 @@ export function StaffDetailPage() {
                     size="sm"
                     variant="ghost"
                     onClick={() => void loadTrunkInventory()}
-                    disabled={isLoadingTrunk}
+                    disabled={isLoadingTrunk || isActionInProgress}
                     className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer gap-1"
                     title="Refresh trunk stock"
                   >
@@ -1830,6 +1848,26 @@ export function StaffDetailPage() {
                     <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs">
                       <Loader2 className="h-4 w-4 animate-spin text-primary" />
                       <span>Loading handheld trunk stock...</span>
+                    </div>
+                  ) : trunkError ? (
+                    <div className="py-8 px-4 text-center space-y-2.5">
+                      <AlertCircle className="h-6 w-6 text-destructive mx-auto" />
+                      <div className="text-xs font-semibold text-destructive">
+                        Failed to load handheld trunk inventory
+                      </div>
+                      <p className="text-[11px] text-muted-foreground max-w-sm mx-auto">
+                        {trunkError}
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void loadTrunkInventory()}
+                        disabled={isLoadingTrunk || isActionInProgress}
+                        className="mt-2 text-xs gap-1.5 cursor-pointer"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Retry Loading
+                      </Button>
                     </div>
                   ) : (
                     <table className="w-full text-xs">
@@ -1865,6 +1903,7 @@ export function StaffDetailPage() {
                                   variant="outline"
                                   className="h-7 px-2.5 text-xs text-slate-600 hover:text-slate-900 gap-1 cursor-pointer"
                                   title="Return Part to Main Store"
+                                  disabled={isActionInProgress}
                                   onClick={() => {
                                     setReturningPart(item);
                                     setReturnQty(1);
@@ -2541,14 +2580,14 @@ export function StaffDetailPage() {
                 variant="outline"
                 className="cursor-pointer"
                 onClick={() => setReturningPart(null)}
-                disabled={isSubmittingReturn}
+                disabled={isActionInProgress}
               >
                 Cancel
               </Button>
               <Button
                 className="cursor-pointer gap-1.5"
                 onClick={handleReturnPart}
-                disabled={isSubmittingReturn}
+                disabled={isActionInProgress}
               >
                 {isSubmittingReturn && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Submit Return

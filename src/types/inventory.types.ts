@@ -41,9 +41,13 @@ export interface CatalogProductItem {
   warrantyTypeId?: string;
   taxRate?: number;
   stock: number;
+  storeStock?: number;
+  fieldStock?: number;
+  totalStock?: number;
   reorder: number;
   allowNegative?: boolean;
   negativeStockAllowed?: boolean;
+  isSparePart?: boolean;
   barcode?: string;
   barcodeOption?: "auto" | "manual" | string;
   status: string;
@@ -80,6 +84,7 @@ export interface CatalogSpareItem {
   reorder: number;
   allowNegative?: boolean;
   negativeStockAllowed?: boolean;
+  isSparePart?: boolean;
   barcode?: string;
   barcodeOption?: "auto" | "manual" | string;
   uom: string;
@@ -169,6 +174,7 @@ export interface CatalogFormData {
   reorderLevel?: number | string;
   allowNegative?: boolean;
   negativeStockAllowed?: boolean;
+  isSparePart?: boolean;
   barcode?: string;
   barcodeOption?: "auto" | "manual" | string;
   specs?: Array<[string, string]>;
@@ -230,6 +236,7 @@ export interface CatalogItemInput {
   reorderLevel?: number | string;
   allowNegative?: boolean;
   negativeStockAllowed?: boolean;
+  isSparePart?: boolean;
   barcode?: string;
   barcodeOption?: "auto" | "manual" | string;
   specs?: Array<[string, string]> | MasterSpecs;

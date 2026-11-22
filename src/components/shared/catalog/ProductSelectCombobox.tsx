@@ -47,6 +47,8 @@ export interface CatalogProductItem {
   fieldStock?: number;
   totalStock?: number;
   negativeStockAllowed?: boolean;
+  isSparePart?: boolean;
+  uom?: string;
   warrantyMonths?: number | null;
   warrantyName?: string | null;
   warrantyId?: string | null;
@@ -496,6 +498,8 @@ export function ProductSelectCombobox({
               fieldStock: item.fieldStock !== undefined && item.fieldStock !== null && !isNaN(Number(item.fieldStock)) ? Number(item.fieldStock) : undefined,
               totalStock: item.totalStock !== undefined && item.totalStock !== null && !isNaN(Number(item.totalStock)) ? Number(item.totalStock) : undefined,
               negativeStockAllowed: Boolean(item.negativeStockAllowed),
+              isSparePart: Boolean(item.isSparePart || onlySpares || (item.category && String(item.category).toLowerCase().includes("spare")) || (item.type && String(item.type).toLowerCase().includes("spare"))),
+              uom: item.unit || "PCS",
               warrantyMonths: item.warrantyMonths ?? null,
               warrantyName: item.warrantyName ?? null,
             };

@@ -560,6 +560,7 @@ export interface ItemSearchResultItem {
   fieldStock?: number;
   totalStock?: number;
   negativeStockAllowed?: boolean;
+  isSparePart?: boolean;
   warrantyMonths?: number | null;
   warrantyName?: string | null;
 }
