@@ -38,6 +38,7 @@ import { customerServiceRequestService } from "@/features/customers/services/cus
 import type {
   CustomerServiceRequest,
   CustomerServiceRequestStats,
+  SchedulePeriodFilter,
 } from "@/types/customer-service-request.types";
 import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
 import {
@@ -105,8 +106,15 @@ function getDateLabel(dateStr?: string | null): string {
   if (diffDays < 0) return "Overdue";
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Tomorrow";
-  if (diffDays <= 7) return "This Week";
-  if (diffDays <= 14) return "Next Week";
+
+  // Align with ISO calendar week (Sunday as end of week) matching backend queries
+  const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+  const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
+  const endOfWeekDays = daysUntilSunday;
+  const nextWeekEndDays = daysUntilSunday + 7;
+
+  if (diffDays <= endOfWeekDays) return "This Week";
+  if (diffDays <= nextWeekEndDays) return "Next Week";
   if (diffDays <= 30) return "This Month";
   return "Later";
 }
@@ -223,11 +231,24 @@ export function ServiceListPage() {
   const fetchServices = useCallback(async () => {
     try {
       setIsLoading(true);
+      const schedulePeriodMap: Record<string, SchedulePeriodFilter> = {
+        Today: "today",
+        Tomorrow: "tomorrow",
+        "This Week": "this_week",
+        "Next Week": "next_week",
+        Overdue: "overdue",
+      };
+      const schedulePeriod =
+        scheduleFilter !== "all" && scheduleFilter !== "Custom Date"
+          ? schedulePeriodMap[scheduleFilter]
+          : undefined;
+
       const res = await customerServiceRequestService.list({
         search: q.trim() || undefined,
         status: statusFilter !== "all" ? statusFilter : undefined,
         serviceType: typeFilter !== "all" ? typeFilter : undefined,
         tab: serviceTab !== "all" ? serviceTab : undefined,
+        schedulePeriod,
         scheduledDate: scheduleFilter === "Custom Date" && customDate ? customDate : undefined,
         page: currentPage,
         limit: pageSize,
@@ -549,7 +570,7 @@ export function ServiceListPage() {
               value="next_day_cancelled"
               className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0"
             >
-              Next-Day Cancelled ({stats ? stats.tomorrowCount : 0})
+              Next-Day Cancelled ({stats ? stats.nextDayCancelledCount : 0})
             </TabsTrigger>
           </TabsList>
         </Tabs>

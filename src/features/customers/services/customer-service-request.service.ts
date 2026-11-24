@@ -6,6 +6,7 @@ import type {
   CustomerServiceRequest,
   CustomerServiceRequestStats,
   ListCustomerServiceRequestsResponse,
+  SchedulePeriodFilter,
   UpdateCustomerServiceRequestPayload,
   UpdateServiceRequestStatusPayload,
 } from "@/types/customer-service-request.types";
@@ -71,6 +72,7 @@ class CustomerServiceRequestServiceClass {
     search?: string;
     tab?: string;
     scheduledDate?: string;
+    schedulePeriod?: SchedulePeriodFilter | string;
     page?: number;
     limit?: number;
   }): Promise<ListCustomerServiceRequestsResponse> {
@@ -82,6 +84,7 @@ class CustomerServiceRequestServiceClass {
     if (params?.search?.trim()) query.set("search", params.search.trim());
     if (params?.tab && params.tab !== "all") query.set("tab", params.tab);
     if (params?.scheduledDate?.trim()) query.set("scheduledDate", params.scheduledDate.trim());
+    if (params?.schedulePeriod && params.schedulePeriod !== "all") query.set("schedulePeriod", params.schedulePeriod);
     if (params?.page) query.set("page", String(params.page));
     if (params?.limit) query.set("limit", String(params.limit));
 

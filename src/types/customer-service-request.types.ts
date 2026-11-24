@@ -23,7 +23,7 @@ export interface CustomerServiceRequest {
   customerId: string;
   customerName?: string;
   customerPhone?: string | null;
-  customerProductId: string;
+  customerProductId?: string | null;
   productName?: string;
   brand?: string | null;
   modelName?: string | null;
@@ -92,7 +92,10 @@ export interface CustomerServiceRequestStats {
   tomorrowCount: number;
   nextWeekCount: number;
   overdueCount: number;
+  nextDayCancelledCount: number;
 }
+
+export type SchedulePeriodFilter = 'all' | 'today' | 'tomorrow' | 'this_week' | 'next_week' | 'overdue';
 
 export interface CreateCustomerServiceRequestPayload {
   customerId?: string | null;
