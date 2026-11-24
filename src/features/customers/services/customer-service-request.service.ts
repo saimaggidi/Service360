@@ -4,6 +4,7 @@ import type {
   CompleteAndCloseServiceRequestPayload,
   CreateCustomerServiceRequestPayload,
   CustomerServiceRequest,
+  CustomerServiceRequestStats,
   ListCustomerServiceRequestsResponse,
   UpdateCustomerServiceRequestPayload,
   UpdateServiceRequestStatusPayload,
@@ -68,6 +69,8 @@ class CustomerServiceRequestServiceClass {
     priority?: string;
     customerId?: string;
     search?: string;
+    tab?: string;
+    scheduledDate?: string;
     page?: number;
     limit?: number;
   }): Promise<ListCustomerServiceRequestsResponse> {
@@ -77,6 +80,8 @@ class CustomerServiceRequestServiceClass {
     if (params?.priority && params.priority !== "All") query.set("priority", params.priority);
     if (params?.customerId && UUID_REGEX.test(params.customerId)) query.set("customerId", params.customerId);
     if (params?.search?.trim()) query.set("search", params.search.trim());
+    if (params?.tab && params.tab !== "all") query.set("tab", params.tab);
+    if (params?.scheduledDate?.trim()) query.set("scheduledDate", params.scheduledDate.trim());
     if (params?.page) query.set("page", String(params.page));
     if (params?.limit) query.set("limit", String(params.limit));
 
@@ -85,6 +90,17 @@ class CustomerServiceRequestServiceClass {
     const res = await apiClient.get<
       ListCustomerServiceRequestsResponse | { data: ListCustomerServiceRequestsResponse }
     >(endpoint);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Retrieves organization-wide aggregate service request KPIs.
+   * GET /api/customer-service-requests/stats
+   */
+  async getStats(): Promise<CustomerServiceRequestStats> {
+    const res = await apiClient.get<
+      CustomerServiceRequestStats | { data: CustomerServiceRequestStats }
+    >("/api/customer-service-requests/stats");
     return unwrapResponse(res);
   }
 

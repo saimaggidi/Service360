@@ -74,6 +74,26 @@ export interface ListCustomerServiceRequestsResponse {
   };
 }
 
+export interface CustomerServiceRequestStats {
+  total: number;
+  scheduled: number;
+  assigned: number;
+  inProgress: number;
+  completed: number;
+  cancelled: number;
+  unassigned: number;
+  byType: {
+    warranty: number;
+    outOfWarranty: number;
+    amc: number;
+    paidService: number;
+  };
+  todayCount: number;
+  tomorrowCount: number;
+  nextWeekCount: number;
+  overdueCount: number;
+}
+
 export interface CreateCustomerServiceRequestPayload {
   customerId?: string | null;
   customerType?: 'Existing' | 'Guest';
