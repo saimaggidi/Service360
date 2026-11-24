@@ -115,6 +115,7 @@ export type Customer = {
   documents?: Array<{ name: string; type: string; size: string; data?: string }>;
   productsCount?: number;
   totalSpent?: number;
+  isGuest?: boolean;
   products?: CustomerProduct[];
   services?: CustomerServiceRecord[];
   createdAt?: number | string;
@@ -198,6 +199,7 @@ export interface CustomerApiItem {
   sourceLeadId?: string | null;
   totalSpent?: number;
   productsCount?: number;
+  isGuest?: boolean;
   createdAt?: number | string;
   updatedAt?: number | string;
 }
@@ -221,6 +223,7 @@ export interface CustomerQueryParams {
   categoryId?: string;
   sourceId?: string;
   productId?: string;
+  isGuest?: boolean;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
 }
@@ -238,6 +241,7 @@ export interface CustomerTypeStat {
 
 export interface CustomerStatsApiResponse {
   total: number;
+  guestTotal?: number;
   byStatus: CustomerStatusStat[];
   byType: CustomerTypeStat[];
   totalSpent: number;

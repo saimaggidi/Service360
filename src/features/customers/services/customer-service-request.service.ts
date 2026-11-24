@@ -1,6 +1,7 @@
 import { apiClient } from "@/services/api/api-client";
 import type {
   AssignServiceRequestTechnicianPayload,
+  CompleteAndCloseServiceRequestPayload,
   CreateCustomerServiceRequestPayload,
   CustomerServiceRequest,
   ListCustomerServiceRequestsResponse,
@@ -141,6 +142,23 @@ class CustomerServiceRequestServiceClass {
     const res = await apiClient.put<
       CustomerServiceRequest | { data: CustomerServiceRequest }
     >(`/api/customer-service-requests/${id}/status`, payload);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Completes and closes a service call with spare parts consumption, billing invoice creation, due payment tracking, and technician cash reconciliation.
+   * POST /api/customer-service-requests/:id/closure
+   */
+  async completeAndClose(
+    id: string,
+    payload: CompleteAndCloseServiceRequestPayload
+  ): Promise<CustomerServiceRequest> {
+    if (!id || !UUID_REGEX.test(id)) {
+      throw new Error("Invalid service request ID format");
+    }
+    const res = await apiClient.post<
+      CustomerServiceRequest | { data: CustomerServiceRequest }
+    >(`/api/customer-service-requests/${id}/closure`, payload);
     return unwrapResponse(res);
   }
 

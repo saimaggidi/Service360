@@ -6,10 +6,23 @@ import { customerService } from "../services/customer.service";
 import type { CustomerApiItem, CustomerStatsApiResponse } from "@/types/customer.types";
 import type { MasterOptionItem } from "@/types/masters.types";
 import { mastersService } from "@/features/masters";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   UserRound,
   UserCheck,
   UserX,
+  UserPlus,
   Plus,
   Search,
   LayoutGrid,
@@ -19,6 +32,7 @@ import {
   ChevronRight,
   Loader2,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -50,6 +64,9 @@ export function CustomersPage() {
   const [productFilter, setProductFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [customerTypeTab, setCustomerTypeTab] = useState<"registered" | "guest">("registered");
+  const [convertingGuest, setConvertingGuest] = useState<CustomerApiItem | null>(null);
+  const [isConverting, setIsConverting] = useState(false);
 
   const [customersList, setCustomersList] = useState<CustomerApiItem[]>([]);
   const [totalElements, setTotalElements] = useState(0);
@@ -112,6 +129,22 @@ export function CustomersPage() {
     return () => clearTimeout(timer);
   }, [q, debouncedQ]);
 
+  const handleConfirmConvert = async () => {
+    if (!convertingGuest) return;
+    try {
+      setIsConverting(true);
+      await customerService.convertGuestToRegular(convertingGuest.id);
+      toast.success(`${convertingGuest.name} successfully converted to regular registered customer!`);
+      setConvertingGuest(null);
+      fetchCustomers();
+      fetchStats();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to convert guest customer");
+    } finally {
+      setIsConverting(false);
+    }
+  };
+
   // Fetch customers from GET /api/customers
   const fetchCustomers = useCallback(() => {
     setLoading(true);
@@ -126,6 +159,7 @@ export function CustomersPage() {
         status: statusFilter !== "All" ? statusFilter : undefined,
         tagId: statusFilter !== "All" ? statusFilter : undefined,
         productId: productFilter !== "All" ? productFilter : undefined,
+        isGuest: customerTypeTab === "guest",
       })
       .then((res) => {
         if (!isCancelled) {
@@ -144,7 +178,7 @@ export function CustomersPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, productFilter]);
+  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, productFilter, customerTypeTab]);
 
   useEffect(() => {
     return fetchCustomers();
@@ -190,13 +224,76 @@ export function CustomersPage() {
   const inactiveStatObj = stats?.byStatus?.find((s) => s.status.toLowerCase() === "inactive");
   const inactiveCustomerCount = inactiveStatObj !== undefined ? inactiveStatObj.count : inactiveCount;
 
+  const statCardsData = useMemo(() => {
+    if (customerTypeTab === "guest") {
+      const guestTotal = stats?.guestTotal ?? totalElements;
+      const totalServices = customersList.reduce((sum, c) => sum + (c.productsCount || 0), 0);
+      const totalRevenue = customersList.reduce((sum, c) => sum + (c.totalSpent || 0), 0);
+      return [
+        {
+          label: "Total Guest Customers",
+          value: guestTotal.toLocaleString("en-IN"),
+          icon: UserX,
+          subtext: "Temporary / direct walk-in contacts",
+          tone: "text-amber-600 dark:text-amber-400",
+        },
+        {
+          label: "Guest Service Calls",
+          value: totalServices.toLocaleString("en-IN"),
+          icon: UserCheck,
+          subtext: "Service requests logged for guests",
+          tone: "text-foreground",
+        },
+        {
+          label: "Guest Spend & Dues",
+          value: `₹${totalRevenue.toLocaleString("en-IN")}`,
+          icon: UserRound,
+          subtext: "Revenue collected & outstanding",
+          tone: "text-emerald-600 dark:text-emerald-400",
+        },
+      ];
+    }
+    return [
+      {
+        label: "Total Customer",
+        value: totalCustomerCount.toLocaleString("en-IN"),
+        icon: UserRound,
+        subtext: stats?.newThisMonth ? `+${stats.newThisMonth} this month` : undefined,
+        tone: "text-foreground",
+      },
+      {
+        label: "Active Customer",
+        value: activeCustomerCount.toLocaleString("en-IN"),
+        icon: UserCheck,
+        subtext: totalCustomerCount > 0 ? `${Math.round((activeCustomerCount / totalCustomerCount) * 100)}% active rate` : undefined,
+        tone: "text-emerald-600 dark:text-emerald-400",
+      },
+      {
+        label: "Inactive Customer",
+        value: inactiveCustomerCount.toLocaleString("en-IN"),
+        icon: UserX,
+        subtext: "Needs re-engagement",
+        tone: "text-muted-foreground",
+      },
+    ];
+  }, [customerTypeTab, stats, totalElements, customersList, totalCustomerCount, activeCustomerCount, inactiveCustomerCount]);
+
   const startIndex = (currentPage - 1) * pageSize;
   const endIndex = Math.min(startIndex + customersList.length, totalElements);
 
   return (
     <AppShell>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">All Customer List</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {customerTypeTab === "guest" ? "Guest Customers Directory" : "All Customer List"}
+          </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {customerTypeTab === "guest"
+              ? "Separated list of guest walk-ins and one-time service clients without contractual profiles"
+              : "Registered customers with complete profiles, assets, AMC contracts, and warranties"}
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <Button
             size="sm"
@@ -206,7 +303,7 @@ export function CustomersPage() {
               fetchStats();
             }}
             disabled={loading}
-            className="h-9 gap-1.5"
+            className="h-9 gap-1.5 cursor-pointer"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
             Refresh
@@ -214,38 +311,67 @@ export function CustomersPage() {
 
           <Button size="sm" asChild>
             <Link to="/customers/new">
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 mr-1" />
               Add Customer
             </Link>
           </Button>
         </div>
       </div>
 
+      {/* Customer Category Segmented Tabs */}
+      <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1.5 p-1 bg-muted/60 rounded-xl border border-border/80">
+          <button
+            type="button"
+            onClick={() => {
+              setCustomerTypeTab("registered");
+              setCurrentPage(1);
+            }}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+              customerTypeTab === "registered"
+                ? "bg-background text-foreground shadow-xs font-bold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <UserRound className="h-3.5 w-3.5" />
+            <span>Registered Customers</span>
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-primary/10 text-primary font-bold">
+              {stats?.total ?? 0}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCustomerTypeTab("guest");
+              setCurrentPage(1);
+            }}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+              customerTypeTab === "guest"
+                ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 shadow-xs font-bold border border-amber-500/30"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <UserX className="h-3.5 w-3.5" />
+            <span>Guest Customers</span>
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500/25 text-amber-800 dark:text-amber-300 font-bold">
+              {stats?.guestTotal ?? 0}
+            </span>
+          </button>
+        </div>
+
+        {customerTypeTab === "guest" && (
+          <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+            <span>Guest customers have simplified profiles (no AMC/Warranty tabs) and can be converted to registered anytime.</span>
+          </div>
+        )}
+      </div>
+
       {/* Stat cards */}
-      <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-        {[
-          {
-            label: "Total Customer",
-            value: totalCustomerCount.toLocaleString("en-IN"),
-            icon: UserRound,
-            subtext: stats?.newThisMonth ? `+${stats.newThisMonth} this month` : undefined,
-            tone: "text-foreground",
-          },
-          {
-            label: "Active Customer",
-            value: activeCustomerCount.toLocaleString("en-IN"),
-            icon: UserCheck,
-            subtext: totalCustomerCount > 0 ? `${Math.round((activeCustomerCount / totalCustomerCount) * 100)}% active rate` : undefined,
-            tone: "text-emerald-600 dark:text-emerald-400",
-          },
-          {
-            label: "Inactive Customer",
-            value: inactiveCustomerCount.toLocaleString("en-IN"),
-            icon: UserX,
-            subtext: "Needs re-engagement",
-            tone: "text-muted-foreground",
-          },
-        ].map((s) => (
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+        {statCardsData.map((s) => (
           <Card key={s.label} className="border-border/70 shadow-[var(--shadow-elegant)]">
             <CardContent className="flex items-start justify-between gap-3 p-5">
               <div>
@@ -439,11 +565,11 @@ export function CustomersPage() {
               <thead>
                 <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3 font-semibold">SL.No.</th>
-                  <th className="px-4 py-3 font-semibold">Customer</th>
+                  <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "Guest Customer" : "Customer"}</th>
                   <th className="px-4 py-3 font-semibold">Area / City</th>
-                  <th className="px-4 py-3 font-semibold">Products</th>
-                  <th className="px-4 py-3 font-semibold">Created Date</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "Service Calls / Visits" : "Products"}</th>
+                  <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "First Visit Date" : "Created Date"}</th>
+                  <th className="px-4 py-3 font-semibold">Status / Type</th>
                   <th className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
@@ -515,7 +641,11 @@ export function CustomersPage() {
                         </td>
                         <td className="px-4 py-4 text-foreground/90">
                           <div className="font-medium text-xs">
-                            {r.productsCount ?? 0} {r.productsCount === 1 ? "Product" : "Products"}
+                            {customerTypeTab === "guest" ? (
+                              <span>{r.productsCount ?? 0} {r.productsCount === 1 ? "Service Visit" : "Service Visits"}</span>
+                            ) : (
+                              <span>{r.productsCount ?? 0} {r.productsCount === 1 ? "Product" : "Products"}</span>
+                            )}
                           </div>
                           {r.totalSpent !== undefined && r.totalSpent > 0 && (
                             <div className="text-xs text-muted-foreground mt-0.5">
@@ -527,16 +657,36 @@ export function CustomersPage() {
                           {createdFormatted}
                         </td>
                         <td className="px-4 py-4">
-                          <StatusBadge tone={r.status === "Active" ? "success" : r.status === "VIP" ? "info" : "muted"}>
-                            {r.status || "Active"}
-                          </StatusBadge>
+                          {customerTypeTab === "guest" || r.isGuest ? (
+                            <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] font-bold">
+                              Guest Client
+                            </Badge>
+                          ) : (
+                            <StatusBadge tone={r.status === "Active" ? "success" : r.status === "VIP" ? "info" : "muted"}>
+                              {r.status || "Active"}
+                            </StatusBadge>
+                          )}
                         </td>
                         <td className="px-4 py-4 text-right">
-                          <Button variant="outline" size="sm" asChild className="h-8 text-xs font-semibold">
-                            <Link to="/customers/$id" params={{ id: r.id }}>
-                              View
-                            </Link>
-                          </Button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button variant="outline" size="sm" asChild className="h-8 text-xs font-semibold cursor-pointer">
+                              <Link to="/customers/$id" params={{ id: r.id }}>
+                                View
+                              </Link>
+                            </Button>
+                            {(customerTypeTab === "guest" || r.isGuest) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setConvertingGuest(r)}
+                                className="h-8 text-xs font-semibold text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-800 dark:hover:bg-emerald-950/40 cursor-pointer"
+                                title="Convert to full registered customer"
+                              >
+                                <UserPlus className="h-3.5 w-3.5 mr-1" />
+                                Convert
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -580,11 +730,25 @@ export function CustomersPage() {
                       {formatCustomerDate(r.createdAt)}
                     </span>
                   </span>
-                  <Button variant="outline" size="sm" asChild className="h-7 text-xs">
-                    <Link to="/customers/$id" params={{ id: r.id }}>
-                      View
-                    </Link>
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button variant="outline" size="sm" asChild className="h-7 text-xs">
+                      <Link to="/customers/$id" params={{ id: r.id }}>
+                        View
+                      </Link>
+                    </Button>
+                    {(customerTypeTab === "guest" || r.isGuest) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setConvertingGuest(r)}
+                        className="h-7 text-xs font-semibold text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-800 dark:hover:bg-emerald-950/40 cursor-pointer"
+                        title="Convert to full registered customer"
+                      >
+                        <UserPlus className="h-3 w-3 mr-1" />
+                        Convert
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -682,6 +846,46 @@ export function CustomersPage() {
           </Button>
         </div>
       </div>
+
+      {/* Convert Guest Customer Confirmation Dialog */}
+      <AlertDialog open={Boolean(convertingGuest)} onOpenChange={(open) => !open && setConvertingGuest(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <UserPlus className="h-5 w-5 text-emerald-600" />
+              Convert to Registered Customer
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2 pt-1 text-sm">
+              <div>
+                Are you sure you want to convert <span className="font-semibold text-foreground">{convertingGuest?.name}</span> ({convertingGuest?.phone}) into a full registered customer?
+              </div>
+              <div className="text-xs text-muted-foreground bg-muted/50 p-2.5 rounded-lg border">
+                This will grant this customer a full profile with support for AMC contracts, warranties, product registrations, and documents.
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isConverting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isConverting}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmConvert();
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+            >
+              {isConverting ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  Converting...
+                </>
+              ) : (
+                "Confirm & Convert"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppShell>
   );
 }

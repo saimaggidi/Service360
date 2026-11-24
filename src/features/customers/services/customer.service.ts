@@ -259,6 +259,7 @@ class CustomerService {
         referenceSource: sourceName,
         customerSourceId: sourceId,
       },
+      isGuest: Boolean(item.isGuest),
       products: [],
       services: [],
       createdAt: item.createdAt,
@@ -343,6 +344,7 @@ class CustomerService {
     if (params?.categoryId && params.categoryId !== "All") queryParams.categoryId = params.categoryId;
     if (params?.sourceId && params.sourceId !== "All") queryParams.sourceId = params.sourceId;
     if (params?.productId && params.productId !== "All") queryParams.productId = params.productId;
+    if (params?.isGuest !== undefined) queryParams.isGuest = params.isGuest;
     if (params?.sortBy) queryParams.sortBy = params.sortBy;
     if (params?.sortOrder) queryParams.sortOrder = params.sortOrder;
 
@@ -471,6 +473,7 @@ class CustomerService {
         if (response && typeof response === "object") {
           return {
             total: typeof response.total === "number" ? response.total : 0,
+            guestTotal: typeof response.guestTotal === "number" ? response.guestTotal : 0,
             byStatus: Array.isArray(response.byStatus) ? response.byStatus : [],
             byType: Array.isArray(response.byType) ? response.byType : [],
             totalSpent: typeof response.totalSpent === "number" ? response.totalSpent : 0,
@@ -486,18 +489,21 @@ class CustomerService {
 
       // Graceful fallback from repository
       const all = this.repo.getAll();
-      const active = all.filter((c) => c.status === "Active").length;
-      const inactive = all.filter((c) => c.status === "Inactive").length;
+      const regular = all.filter((c) => !c.isGuest);
+      const guest = all.filter((c) => Boolean(c.isGuest));
+      const active = regular.filter((c) => c.status === "Active").length;
+      const inactive = regular.filter((c) => c.status === "Inactive").length;
       return {
-        total: all.length,
+        total: regular.length,
+        guestTotal: guest.length,
         byStatus: [
           { status: "Active", count: active },
           { status: "Inactive", count: inactive },
         ],
         byType: [],
-        totalSpent: all.reduce((sum, c) => sum + (c.totalSpent || 0), 0),
-        productsSold: all.reduce((sum, c) => sum + (c.productsCount || 0), 0),
-        newThisMonth: all.length,
+        totalSpent: regular.reduce((sum, c) => sum + (c.totalSpent || 0), 0),
+        productsSold: regular.reduce((sum, c) => sum + (c.productsCount || 0), 0),
+        newThisMonth: regular.length,
       };
     })();
 
@@ -776,6 +782,21 @@ class CustomerService {
     }
 
     return updated;
+  }
+
+  public async convertGuestToRegular(customerId: string): Promise<Customer> {
+    const res = await apiClient.post<Record<string, unknown> | { data: CustomerApiItem }>(
+      `/api/customers/${customerId}/convert-guest`
+    );
+    const item = (res && typeof res === "object" && "data" in res && res.data ? res.data : res) as CustomerApiItem;
+    const mapped = this.mapApiItemToCustomer(item);
+    const exists = this.repo.getById(mapped.id);
+    if (exists) {
+      this.repo.update(mapped.id, mapped);
+    } else {
+      this.repo.create(mapped);
+    }
+    return mapped;
   }
 
   public deleteCustomer(id: string): boolean {

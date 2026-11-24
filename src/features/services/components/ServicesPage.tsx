@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { staffService } from "@/features/staff/services/staff.service";
+import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
 import type {
   CustomerServiceRequest,
   ServiceRequestStatus,
@@ -58,6 +59,8 @@ import {
   CalendarDays,
   FileText,
   Copy,
+  Receipt,
+  Paperclip,
 } from "lucide-react";
 
 type StatusTone = "success" | "info" | "warning" | "destructive" | "muted" | "primary";
@@ -118,6 +121,7 @@ export function ServicesPage() {
 
   // View / Lifecycle Detail Modal States
   const [detailRequest, setDetailRequest] = useState<CustomerServiceRequest | null>(null);
+  const [closureModalRequest, setClosureModalRequest] = useState<CustomerServiceRequest | null>(null);
   const [isStatusUpdating, setIsStatusUpdating] = useState<boolean>(false);
   const [completionNotes, setCompletionNotes] = useState<string>("");
   const [cancellationReason, setCancellationReason] = useState<string>("");
@@ -516,8 +520,13 @@ export function ServicesPage() {
                           <span className="font-mono text-xs text-primary font-bold">{s.requestNumber}</span>
                           <StatusBadge tone={priorityTone(s.priority)}>{s.priority}</StatusBadge>
                         </div>
-                        <CardTitle className="mt-1 truncate text-base font-bold text-foreground">
-                          {s.customerName || "Customer"}
+                        <CardTitle className="mt-1 truncate text-base font-bold text-foreground flex items-center gap-1.5">
+                          <span className="truncate">{s.customerName || "Customer"}</span>
+                          {s.customerType === "Guest" && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border border-violet-200 shrink-0">
+                              ⚡ Guest
+                            </span>
+                          )}
                         </CardTitle>
                       </div>
                       <StatusBadge tone={statusTone(s.status)}>{s.status}</StatusBadge>
@@ -627,7 +636,14 @@ export function ServicesPage() {
                         {s.requestNumber}
                       </td>
                       <td className="px-4 py-3.5 font-semibold text-foreground">
-                        {s.customerName || "Customer"}
+                        <div className="flex items-center gap-1.5">
+                          <span>{s.customerName || "Customer"}</span>
+                          {s.customerType === "Guest" && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border border-violet-200 shrink-0">
+                              ⚡ Guest
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-foreground/80">
                         {s.serviceCategory}
@@ -1045,8 +1061,13 @@ export function ServicesPage() {
                     {detailRequest?.status}
                   </StatusBadge>
                 </div>
-                <DialogTitle className="text-base font-bold text-foreground pt-1">
-                  {detailRequest?.customerName || "Customer Details"}
+                <DialogTitle className="text-base font-bold text-foreground pt-1 flex items-center gap-2">
+                  <span>{detailRequest?.customerName || "Customer Details"}</span>
+                  {detailRequest?.customerType === "Guest" && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border border-violet-200">
+                      ⚡ Guest Customer
+                    </span>
+                  )}
                 </DialogTitle>
               </div>
             </div>
@@ -1153,6 +1174,82 @@ export function ServicesPage() {
                 </div>
               )}
 
+              {/* Section 4: Office Closure & Billing Details */}
+              {(detailRequest.manualBillNumber || (detailRequest.totalCharges !== undefined && detailRequest.totalCharges !== null)) && (
+                <div className="p-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <Receipt className="h-3.5 w-3.5" />
+                      Invoice & Office Settlement Record
+                    </span>
+                    {detailRequest.billScanUrl && (
+                      <a
+                        href={detailRequest.billScanUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] font-semibold text-primary underline flex items-center gap-1 hover:text-primary/80"
+                      >
+                        <Paperclip className="h-3 w-3" />
+                        View Attached Bill Scan
+                      </a>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1">
+                    <div className="bg-background/80 p-2 rounded border">
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Manual Bill</span>
+                      <span className="font-mono font-bold text-foreground">{detailRequest.manualBillNumber || "—"}</span>
+                      {detailRequest.billDate && <span className="block text-[10px] text-muted-foreground">{detailRequest.billDate}</span>}
+                    </div>
+                    <div className="bg-background/80 p-2 rounded border">
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Bill</span>
+                      <span className="font-bold text-foreground">₹{(Number(detailRequest.totalCharges) || 0).toLocaleString("en-IN")}</span>
+                    </div>
+                    <div className="bg-background/80 p-2 rounded border">
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Paid by Customer</span>
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400">₹{(Number(detailRequest.customerPaidAmount) || 0).toLocaleString("en-IN")}</span>
+                      <span className="block text-[10px] text-muted-foreground">{detailRequest.paymentMode || "Cash"}</span>
+                    </div>
+                    <div className="bg-background/80 p-2 rounded border">
+                      <span className="text-muted-foreground block text-[10px] uppercase font-bold">Customer Due</span>
+                      <span className={`font-bold ${(Number(detailRequest.customerBalanceDue) || 0) > 0 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+                        ₹{(Number(detailRequest.customerBalanceDue) || 0).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </div>
+                  {detailRequest.paymentMode === "Cash" && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-1">
+                      <div className="bg-background/80 p-2 rounded border">
+                        <span className="text-muted-foreground block text-[10px] uppercase font-bold">Tech Cash Handover</span>
+                        <span className="font-bold text-foreground">₹{(Number(detailRequest.cashHandedOver) || 0).toLocaleString("en-IN")}</span>
+                      </div>
+                      <div className="bg-background/80 p-2 rounded border">
+                        <span className="text-muted-foreground block text-[10px] uppercase font-bold">Office Verified Cash</span>
+                        <span className="font-bold text-foreground">₹{(Number(detailRequest.officeVerifiedCash) || 0).toLocaleString("en-IN")}</span>
+                      </div>
+                      {detailRequest.cashShortfall != null && Number(detailRequest.cashShortfall) > 0 && (
+                        <div className="bg-amber-500/10 border border-amber-500/20 p-2 rounded col-span-2 sm:col-span-1">
+                          <span className="text-amber-800 dark:text-amber-300 block text-[10px] uppercase font-bold">Shortfall</span>
+                          <span className="font-bold text-destructive font-mono">₹{Number(detailRequest.cashShortfall).toLocaleString("en-IN")}</span>
+                          <span className="block text-[10px] text-muted-foreground truncate">{detailRequest.shortfallReason || "Unspecified"}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Section 5: Office Closure / Resolution Audit */}
+              {detailRequest.completionNotes && (
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
+                    Completion & Office Closure Audit Details
+                  </Label>
+                  <div className="p-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 text-foreground font-mono text-[11px] whitespace-pre-wrap">
+                    {detailRequest.completionNotes}
+                  </div>
+                </div>
+              )}
+
               {/* Action Prompts: Cancellation & Completion Notes */}
               {showCancelPrompt && (
                 <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/5 space-y-2">
@@ -1180,36 +1277,6 @@ export function ServicesPage() {
                   </div>
                 </div>
               )}
-
-              {showCompletePrompt && (
-                <div className="p-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
-                  <Label className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                    Completion Notes / Resolution Summary
-                  </Label>
-                  <Textarea
-                    placeholder="Document work completed, parts used, customer sign-off…"
-                    value={completionNotes}
-                    onChange={(e) => setCompletionNotes(e.target.value)}
-                    className="text-xs"
-                    rows={2}
-                  />
-                  <div className="flex justify-end gap-2 pt-1">
-                    <Button size="sm" variant="outline" onClick={() => setShowCompletePrompt(false)}>
-                      Back
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                      disabled={isStatusUpdating}
-                      onClick={() =>
-                        void handleUpdateStatus(detailRequest, "Completed", { completionNotes })
-                      }
-                    >
-                      {isStatusUpdating ? "Completing…" : "Confirm Completion"}
-                    </Button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -1221,7 +1288,7 @@ export function ServicesPage() {
                   variant="outline"
                   className="text-destructive border-destructive/40 hover:bg-destructive/10 text-xs cursor-pointer"
                   onClick={() => setShowCancelPrompt(true)}
-                  disabled={showCancelPrompt || showCompletePrompt}
+                  disabled={showCancelPrompt}
                 >
                   Cancel Call
                 </Button>
@@ -1235,7 +1302,7 @@ export function ServicesPage() {
                   variant="outline"
                   className="text-primary border-primary/30 text-xs cursor-pointer"
                   onClick={() => void handleUpdateStatus(detailRequest, "In Progress")}
-                  disabled={isStatusUpdating || showCancelPrompt || showCompletePrompt}
+                  disabled={isStatusUpdating || showCancelPrompt}
                 >
                   Start Service (In Progress)
                 </Button>
@@ -1245,8 +1312,12 @@ export function ServicesPage() {
                 <Button
                   size="sm"
                   className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                  onClick={() => setShowCompletePrompt(true)}
-                  disabled={isStatusUpdating || showCancelPrompt || showCompletePrompt}
+                  onClick={() => {
+                    const target = detailRequest;
+                    setDetailRequest(null);
+                    setClosureModalRequest(target);
+                  }}
+                  disabled={isStatusUpdating || showCancelPrompt}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
                   Mark Completed
@@ -1265,6 +1336,21 @@ export function ServicesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ─────────────────────────────────────────────────────────────
+          Modal 3: Service Completion & Office Closure Modal
+      ───────────────────────────────────────────────────────────── */}
+      <ServiceCompletionClosureModal
+        open={Boolean(closureModalRequest)}
+        onOpenChange={(open) => {
+          if (!open) setClosureModalRequest(null);
+        }}
+        serviceRequest={closureModalRequest}
+        onSuccess={() => {
+          setClosureModalRequest(null);
+          void loadData(true);
+        }}
+      />
     </AppShell>
   );
 }

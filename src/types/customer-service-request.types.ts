@@ -18,6 +18,8 @@ export interface CustomerServiceRequest {
   serviceRequestId: string;
   organizationId: string;
   requestNumber: string;
+  customerType?: 'Existing' | 'Guest';
+  isGuest?: boolean;
   customerId: string;
   customerName?: string;
   customerPhone?: string | null;
@@ -42,6 +44,22 @@ export interface CustomerServiceRequest {
   completedBy?: string | null;
   completionNotes?: string | null;
   cancellationReason?: string | null;
+  invoiceId?: string | null;
+  manualBillNumber?: string | null;
+  billDate?: string | null;
+  billScanUrl?: string | null;
+  totalCharges?: number | null;
+  customerPaidAmount?: number | null;
+  customerBalanceDue?: number | null;
+  paymentMode?: string | null;
+  paymentReference?: string | null;
+  cashHandedOver?: number | null;
+  officeVerifiedCash?: number | null;
+  cashShortfall?: number | null;
+  shortfallReason?: string | null;
+  shortfallSettlementNotes?: string | null;
+  closedBy?: string | null;
+  closureTimestamp?: number | null;
   createdDate: number;
   updatedDate: number;
 }
@@ -57,8 +75,12 @@ export interface ListCustomerServiceRequestsResponse {
 }
 
 export interface CreateCustomerServiceRequestPayload {
-  customerId: string;
-  customerProductId: string;
+  customerId?: string | null;
+  customerType?: 'Existing' | 'Guest';
+  customerName?: string | null;
+  customerPhone?: string | null;
+  customerAddress?: string | null;
+  customerProductId?: string | null;
   serviceCategory: string;
   serviceType: ServiceRequestType;
   serviceLocation: string;
@@ -96,4 +118,44 @@ export interface UpdateServiceRequestStatusPayload {
   completedBy?: string;
   completionNotes?: string;
   cancellationReason?: string;
+}
+
+export interface CompleteAndCloseUsedPartPayload {
+  sparePartId: string;
+  name?: string | null;
+  sku?: string | null;
+  source: 'trunk' | 'store';
+  quantity: number;
+  unitPrice: number;
+  isCovered?: boolean;
+}
+
+export interface CompleteAndCloseServiceRequestPayload {
+  workVerified?: boolean;
+  verificationRemarks?: string | null;
+  customerProductId?: string | null;
+  guestEquipmentName?: string | null;
+  usedParts?: CompleteAndCloseUsedPartPayload[];
+  labourFee?: number;
+  diagnosticFee?: number;
+  conveyanceFee?: number;
+  discountAmount?: number;
+  isFullCoverage?: boolean;
+  taxMode?: 'included' | 'excluded';
+  coverageWaiverAmount?: number;
+  billType?: 'manual' | 'system';
+  manualBillNumber?: string | null;
+  billDate?: string | null;
+  billScanUrl?: string | null;
+  customerPaidAmount?: number;
+  customerPaymentMode?: 'Cash' | 'Direct Company UPI / QR' | 'Card / POS' | 'Bank Transfer';
+  paymentTransactionRef?: string | null;
+  expectedClearanceDate?: string | null;
+  customerDueNotes?: string | null;
+  cashHandedOver?: number | null;
+  officeVerifiedCash?: number | null;
+  shortfallReason?: string | null;
+  settlementRemarks?: string | null;
+  verifiedBy: string;
+  officeNotes?: string | null;
 }

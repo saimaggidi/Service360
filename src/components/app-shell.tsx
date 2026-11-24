@@ -371,12 +371,12 @@ export function AppShell({
                   </h1>
                 )}
                 {subtitle && (
-                  <p className="mt-0.5 text-sm text-muted-foreground flex items-center gap-2">
+                  <div className="mt-0.5 text-sm text-muted-foreground flex items-center gap-2">
                     {subtitle}
                     <Badge variant="secondary" className="ml-1 font-normal">
                       Live
                     </Badge>
-                  </p>
+                  </div>
                 )}
               </div>
               {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
