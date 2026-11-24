@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Phone, User, Users, Loader2 } from "lucide-react";
+import { Phone, User, Users, Loader2, MapPin } from "lucide-react";
 import { customerService } from "@/features/customers/services/customer.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import { formatDateISO } from "@/lib/date-utils";
@@ -27,6 +27,7 @@ export interface ComplaintData {
   customer: string;
   customerPhone?: string;
   customerId?: string;
+  customerAddress?: string;
   subject: string;
   priority: string;
   category?: string;
@@ -76,6 +77,7 @@ export function RaiseComplaintDrawer({
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerId, setCustomerId] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
   const [customerSuggestions, setCustomerSuggestions] = useState<CustomerOptionItem[]>([]);
   const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -165,6 +167,7 @@ export function RaiseComplaintDrawer({
     setCustomerPhone("");
     setCustomerName("");
     setCustomerId("");
+    setCustomerAddress("");
     setCustomerSuggestions([]);
     setIsSearchingCustomer(false);
     setShowSuggestions(false);
@@ -399,6 +402,7 @@ export function RaiseComplaintDrawer({
         customer: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerId: customerType === "Existing" && customerId ? customerId : undefined,
+        customerAddress: customerAddress.trim() || undefined,
         subject: subject.trim(),
         priority,
         category: "Customer Complaint",
@@ -623,9 +627,28 @@ export function RaiseComplaintDrawer({
             </div>
 
             {customerType === "Guest" && (
-              <p className="text-[11px] text-amber-700 bg-amber-50/80 border border-amber-200/80 rounded-md px-2.5 py-1.5 mt-2">
-                Guest complaints require a full customer name and a verified 10-digit mobile number for communication.
-              </p>
+              <>
+                <div className="space-y-1.5 mt-3">
+                  <div className="flex items-center justify-between min-h-[20px]">
+                    <label className="text-xs font-semibold text-foreground/70">
+                      Service / Site Address
+                    </label>
+                  </div>
+                  <div className="relative">
+                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Enter physical service location address..."
+                      value={customerAddress}
+                      onChange={(e) => setCustomerAddress(e.target.value)}
+                      className="pl-9 h-10 text-xs font-medium bg-background"
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-amber-700 bg-amber-50/80 border border-amber-200/80 rounded-md px-2.5 py-1.5 mt-2">
+                  Guest complaints automatically register a service call when assigned to a technician. Provide contact and address details.
+                </p>
+              </>
             )}
 
             {/* Subject / Issue */}

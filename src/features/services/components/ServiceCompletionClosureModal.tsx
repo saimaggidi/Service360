@@ -1,0 +1,824 @@
+import { useState, useEffect, useMemo, useCallback } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/data-primitives";
+import { toast } from "sonner";
+import { type CatalogProductItem } from "@/components/shared/catalog/ProductSelectCombobox";
+import { staffSparesService, type StaffTrunkItem } from "@/features/staff/services/staff-spares.service";
+import { customerProductService } from "@/features/customers/services/customer-product.service";
+import type { CustomerProduct } from "@/types/customer-product.types";
+import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
+import { apiClient } from "@/services/api/api-client";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import type {
+  CustomerServiceRequest,
+  CompleteAndCloseServiceRequestPayload,
+} from "@/types/customer-service-request.types";
+import {
+  Check,
+  CheckCircle2,
+  ArrowRight,
+  ArrowLeft,
+  Loader2,
+} from "lucide-react";
+import {
+  calculateClosureTotals,
+  calculateShortfallDiscrepancies,
+  isProductUnderWarranty,
+  type ClosureUsedPartItem,
+} from "../utils/service-closure-calculations";
+import { ClosureStep1Verification } from "./closure-steps/ClosureStep1Verification";
+import { ClosureStep2PartsBilling } from "./closure-steps/ClosureStep2PartsBilling";
+import { ClosureStep3ManualBill } from "./closure-steps/ClosureStep3ManualBill";
+import { ClosureStep4Settlement } from "./closure-steps/ClosureStep4Settlement";
+
+export interface ServiceCompletionClosureModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  serviceRequest: CustomerServiceRequest | null;
+  onSuccess: () => void;
+}
+
+export type UsedSparePartItem = ClosureUsedPartItem;
+export { isProductUnderWarranty };
+
+export function ServiceCompletionClosureModal({
+  open,
+  onOpenChange,
+  serviceRequest,
+  onSuccess,
+}: ServiceCompletionClosureModalProps) {
+  // Wizard Navigation: Step 1 -> 2 -> 3 -> 4
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
+
+  // Step 1: Verification & Asset Detection
+  const [workVerified, setWorkVerified] = useState<boolean>(true);
+  const [verificationRemarks, setVerificationRemarks] = useState<string>("");
+  const [registeredProducts, setRegisteredProducts] = useState<CustomerProduct[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState<boolean>(false);
+  const [selectedProductId, setSelectedProductId] = useState<string>("");
+  const [guestEquipmentName, setGuestEquipmentName] = useState<string>("");
+  const [activeAmcContract, setActiveAmcContract] = useState<CustomerAmcContractItem | null>(null);
+  const [hasActiveAmcOrWarranty, setHasActiveAmcOrWarranty] = useState<boolean>(false);
+  const [checkingCoverage, setCheckingCoverage] = useState<boolean>(false);
+
+  // Step 2: Spare Parts & Billing Options
+  const [usedParts, setUsedParts] = useState<ClosureUsedPartItem[]>([]);
+  const [technicianTrunk, setTechnicianTrunk] = useState<StaffTrunkItem[]>([]);
+  const [loadingTrunk, setLoadingTrunk] = useState<boolean>(false);
+  const [selectedComboboxPart, setSelectedComboboxPart] = useState<CatalogProductItem | null>(null);
+  const [partSource, setPartSource] = useState<"trunk" | "store">("trunk");
+  const [partQuantity, setPartQuantity] = useState<number>(1);
+  const [partIsCovered, setPartIsCovered] = useState<boolean>(false);
+  const [isFullCoverage, setIsFullCoverage] = useState<boolean>(false);
+  const [taxMode, setTaxMode] = useState<"included" | "excluded">("included");
+  const [labourFee, setLabourFee] = useState<number>(350);
+  const [diagnosticFee, setDiagnosticFee] = useState<number>(0);
+  const [conveyanceFee, setConveyanceFee] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+
+  // Step 3: Manual Bill & Customer Payment
+  const [billType, setBillType] = useState<"manual" | "system">("manual");
+  const [manualBillNo, setManualBillNo] = useState<string>("");
+  const [manualBillDate, setManualBillDate] = useState<string>(() =>
+    new Date().toISOString().split("T")[0]
+  );
+  const [billFile, setBillFile] = useState<File | null>(null);
+  const [billFilePreview, setBillFilePreview] = useState<string | null>(null);
+  const [customerPaidAmount, setCustomerPaidAmount] = useState<number>(0);
+  const [isCustomPaidAmount, setIsCustomPaidAmount] = useState<boolean>(false);
+  const [isCustomCashHandedOver, setIsCustomCashHandedOver] = useState<boolean>(false);
+  const [isCustomOfficeVerifiedCash, setIsCustomOfficeVerifiedCash] = useState<boolean>(false);
+  const [customerPaymentMode, setCustomerPaymentMode] = useState<
+    "Cash" | "Direct Company UPI / QR" | "Card / POS" | "Bank Transfer"
+  >("Cash");
+  const [transactionRef, setTransactionRef] = useState<string>("");
+  const [expectedClearanceDate, setExpectedClearanceDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split("T")[0];
+  });
+  const [customerDueNotes, setCustomerDueNotes] = useState<string>("");
+
+  // Step 4: Technician Handover & Settlement
+  const [cashHandedOver, setCashHandedOver] = useState<number>(0);
+  const [officeVerifiedCash, setOfficeVerifiedCash] = useState<number>(0);
+  const [shortfallReason, setShortfallReason] = useState<string>("Emergency Fuel & Travel Advance");
+  const [settlementRemarks, setSettlementRemarks] = useState<string>("");
+  const [officeStaffName, setOfficeStaffName] = useState<string>("Office Admin");
+  const [finalOfficeNotes, setFinalOfficeNotes] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  const isGuestCustomer = Boolean(
+    serviceRequest?.customerType === "Guest" ||
+      serviceRequest?.isGuest ||
+      !serviceRequest?.customerId
+  );
+
+  // Reset / initialize state when modal opens
+  useEffect(() => {
+    if (open && serviceRequest) {
+      setCurrentStep(1);
+      setWorkVerified(true);
+      setVerificationRemarks(serviceRequest.complaintRemarks || "");
+      setSelectedProductId(serviceRequest.customerProductId || "");
+      setGuestEquipmentName("");
+      setUsedParts([]);
+      setSelectedComboboxPart(null);
+      setPartQuantity(1);
+      setIsCustomPaidAmount(false);
+      setIsCustomCashHandedOver(false);
+      setIsCustomOfficeVerifiedCash(false);
+      setCustomerPaidAmount(0);
+      setCashHandedOver(0);
+      setOfficeVerifiedCash(0);
+      setManualBillNo("");
+      setManualBillDate(serviceRequest.scheduledDate || new Date().toISOString().split("T")[0]);
+      setBillFile(null);
+      setBillFilePreview(null);
+      setTaxMode("included");
+      setDiagnosticFee(0);
+      setConveyanceFee(0);
+      setDiscountAmount(0);
+      setCustomerPaymentMode("Cash");
+      setTransactionRef("");
+      setSettlementRemarks("");
+      setFinalOfficeNotes("");
+
+      const isAmcOrWarrantyType =
+        serviceRequest.serviceType === "AMC" || serviceRequest.serviceType === "Warranty";
+
+      if (!isGuestCustomer && serviceRequest.customerId) {
+        setLoadingProducts(true);
+        setCheckingCoverage(true);
+
+        Promise.allSettled([
+          customerProductService.listByCustomer(serviceRequest.customerId),
+          amcContractService.getContractsByCustomer(serviceRequest.customerId),
+        ])
+          .then(([prodsRes, amcRes]) => {
+            const prods =
+              prodsRes.status === "fulfilled" && Array.isArray(prodsRes.value) ? prodsRes.value : [];
+            const amcs =
+              amcRes.status === "fulfilled" && Array.isArray(amcRes.value) ? amcRes.value : [];
+
+            setRegisteredProducts(prods);
+
+            if (!serviceRequest.customerProductId && prods.length === 1) {
+              setSelectedProductId(prods[0].id);
+            }
+
+            const activeContract = amcs.find((c) => c.status === "Active") || null;
+            setActiveAmcContract(activeContract);
+
+            const hasActiveAmc = Boolean(activeContract);
+            const hasCoverage = isAmcOrWarrantyType || hasActiveAmc;
+
+            setHasActiveAmcOrWarranty(hasCoverage);
+            setIsFullCoverage(hasCoverage);
+            setPartIsCovered(hasCoverage);
+            setLabourFee(hasCoverage ? 0 : 350);
+          })
+          .catch((err) => {
+            console.warn("[ClosureModal] Error checking customer products and AMC:", err);
+            setRegisteredProducts([]);
+            setActiveAmcContract(null);
+            setHasActiveAmcOrWarranty(isAmcOrWarrantyType);
+            setIsFullCoverage(isAmcOrWarrantyType);
+            setPartIsCovered(isAmcOrWarrantyType);
+            setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+          })
+          .finally(() => {
+            setLoadingProducts(false);
+            setCheckingCoverage(false);
+          });
+      } else {
+        setRegisteredProducts([]);
+        setActiveAmcContract(null);
+        setHasActiveAmcOrWarranty(isAmcOrWarrantyType);
+        setIsFullCoverage(isAmcOrWarrantyType);
+        setPartIsCovered(isAmcOrWarrantyType);
+        setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+      }
+
+      if (serviceRequest.technicianId) {
+        setLoadingTrunk(true);
+        staffSparesService
+          .getStaffTrunk(serviceRequest.technicianId)
+          .then((items) => setTechnicianTrunk(items || []))
+          .catch((err) => {
+            console.warn("[ClosureModal] Could not fetch technician trunk:", err);
+            setTechnicianTrunk([]);
+          })
+          .finally(() => setLoadingTrunk(false));
+      } else {
+        setTechnicianTrunk([]);
+      }
+    }
+  }, [open, serviceRequest, isGuestCustomer]);
+
+  // Handle bill scan attachment
+  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setBillFile(file);
+      if (file.type.startsWith("image/")) {
+        const reader = new FileReader();
+        reader.onload = () => setBillFilePreview(reader.result as string);
+        reader.readAsDataURL(file);
+      } else {
+        setBillFilePreview(null);
+      }
+    }
+  }, []);
+
+  const handleRemoveFile = useCallback(() => {
+    setBillFile(null);
+    setBillFilePreview(null);
+  }, []);
+
+  // Live stock counts for selected part
+  const currentPartTrunkStock = useMemo(() => {
+    if (!selectedComboboxPart) return 0;
+    const match = technicianTrunk.find(
+      (t) =>
+        t.sparePartId === selectedComboboxPart.id ||
+        (t.sku && (t.sku === selectedComboboxPart.sku || t.sku === selectedComboboxPart.code))
+    );
+    return match ? match.quantity : 0;
+  }, [selectedComboboxPart, technicianTrunk]);
+
+  const currentPartStoreStock = useMemo(() => {
+    if (!selectedComboboxPart) return 0;
+    return Number(selectedComboboxPart.storeStock ?? selectedComboboxPart.stock ?? 0);
+  }, [selectedComboboxPart]);
+
+  // Auto-select inventory source
+  useEffect(() => {
+    if (selectedComboboxPart) {
+      if (currentPartTrunkStock > 0 && serviceRequest?.technicianId) {
+        setPartSource("trunk");
+      } else if (currentPartStoreStock > 0) {
+        setPartSource("store");
+      }
+    }
+  }, [selectedComboboxPart, currentPartTrunkStock, currentPartStoreStock, serviceRequest?.technicianId]);
+
+  // Add spare part row
+  const handleAddPart = () => {
+    try {
+      if (!selectedComboboxPart) {
+        toast.error("Please select a spare part from the catalog combobox.");
+        return;
+      }
+      if (partQuantity <= 0) {
+        toast.error("Quantity must be greater than 0.");
+        return;
+      }
+
+      const available = partSource === "trunk" ? currentPartTrunkStock : currentPartStoreStock;
+      if (available < partQuantity) {
+        toast.warning(
+          `${partSource === "trunk" ? "Technician trunk" : "Store warehouse"} has only ${available} unit(s). Excess will require store stock replenishment.`
+        );
+      }
+
+      const rawPrice = Number(
+        selectedComboboxPart.sellPrice ||
+          selectedComboboxPart.price ||
+          selectedComboboxPart.mrp ||
+          0
+      );
+
+      const partIdStr = String(selectedComboboxPart.id || `P-${Date.now()}`);
+      const resolvedSku =
+        selectedComboboxPart.sku ||
+        selectedComboboxPart.code ||
+        `SP-${partIdStr.length >= 8 ? partIdStr.substring(0, 8) : partIdStr}`;
+
+      const newItem: ClosureUsedPartItem = {
+        id: `PART-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        partId: partIdStr,
+        name: selectedComboboxPart.name || "Spare Part",
+        sku: resolvedSku,
+        source: partSource,
+        availableStock: available,
+        installedQty: partQuantity,
+        unitPrice: rawPrice,
+        isCovered: isFullCoverage || partIsCovered,
+        taxRate: 18,
+      };
+
+      setUsedParts((prev) => [...prev, newItem]);
+      setSelectedComboboxPart(null);
+      setPartQuantity(1);
+      setPartIsCovered(isFullCoverage);
+      toast.success(`Added ${newItem.name} (${partQuantity} qty)`);
+    } catch (err: unknown) {
+      console.error("[ClosureModal] Error adding spare part:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to add spare part.");
+    }
+  };
+
+  const handleRemovePart = (id: string) => {
+    setUsedParts((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  // Pure Financial Billing Calculation
+  const billingSummary = useMemo(() => {
+    return calculateClosureTotals({
+      usedParts,
+      labourFee,
+      diagnosticFee,
+      conveyanceFee,
+      discountAmount,
+      isFullCoverage,
+      taxMode,
+    });
+  }, [usedParts, labourFee, diagnosticFee, conveyanceFee, discountAmount, isFullCoverage, taxMode]);
+
+  // Synchronize payment amounts when grand total or full coverage changes
+  useEffect(() => {
+    if (isFullCoverage || billingSummary.grandTotal === 0) {
+      setCustomerPaidAmount(0);
+      setCashHandedOver(0);
+      setOfficeVerifiedCash(0);
+    } else if (!isCustomPaidAmount) {
+      setCustomerPaidAmount(billingSummary.grandTotal);
+      if (customerPaymentMode === "Cash") {
+        if (!isCustomCashHandedOver) {
+          setCashHandedOver(billingSummary.grandTotal);
+        }
+        if (!isCustomOfficeVerifiedCash) {
+          setOfficeVerifiedCash(billingSummary.grandTotal);
+        }
+      }
+    }
+  }, [
+    billingSummary.grandTotal,
+    isFullCoverage,
+    isCustomPaidAmount,
+    isCustomCashHandedOver,
+    isCustomOfficeVerifiedCash,
+    customerPaymentMode,
+  ]);
+
+  // Customer payment & cash handover synchronization handlers
+  const handleCustomerPaidChange = useCallback(
+    (val: number) => {
+      const sanitized = Math.max(0, val);
+      setIsCustomPaidAmount(true);
+      setCustomerPaidAmount(sanitized);
+
+      if (customerPaymentMode === "Cash") {
+        if (!isCustomCashHandedOver) {
+          setCashHandedOver(sanitized);
+        }
+        if (!isCustomOfficeVerifiedCash) {
+          setOfficeVerifiedCash(isCustomCashHandedOver ? cashHandedOver : sanitized);
+        }
+      }
+    },
+    [customerPaymentMode, isCustomCashHandedOver, isCustomOfficeVerifiedCash, cashHandedOver]
+  );
+
+  const handleCustomerPaymentModeChange = useCallback(
+    (mode: "Cash" | "Direct Company UPI / QR" | "Card / POS" | "Bank Transfer") => {
+      setCustomerPaymentMode(mode);
+      if (mode !== "Cash") {
+        // Physical cash handed over to tech and drawer count are 0 in non-cash modes
+        setCashHandedOver(0);
+        setOfficeVerifiedCash(0);
+      } else {
+        // Re-entering cash mode restores the cash handover to customer paid amount
+        const targetCash = isCustomPaidAmount ? customerPaidAmount : billingSummary.grandTotal;
+        setCashHandedOver(targetCash);
+        setOfficeVerifiedCash(targetCash);
+        setIsCustomCashHandedOver(false);
+        setIsCustomOfficeVerifiedCash(false);
+      }
+    },
+    [billingSummary.grandTotal, customerPaidAmount, isCustomPaidAmount]
+  );
+
+  const handleCashHandedOverChange = useCallback(
+    (val: number) => {
+      const sanitized = Math.max(0, val);
+      setIsCustomCashHandedOver(true);
+      setCashHandedOver(sanitized);
+      if (!isCustomOfficeVerifiedCash) {
+        setOfficeVerifiedCash(sanitized);
+      }
+    },
+    [isCustomOfficeVerifiedCash]
+  );
+
+  const handleOfficeVerifiedCashChange = useCallback((val: number) => {
+    setIsCustomOfficeVerifiedCash(true);
+    setOfficeVerifiedCash(Math.max(0, val));
+  }, []);
+
+  const handleToggleFullCoverage = useCallback((val: boolean) => {
+    setIsFullCoverage(val);
+    if (val) {
+      setIsCustomPaidAmount(false);
+      setIsCustomCashHandedOver(false);
+      setIsCustomOfficeVerifiedCash(false);
+      setCustomerPaidAmount(0);
+      setCashHandedOver(0);
+      setOfficeVerifiedCash(0);
+    }
+  }, []);
+
+  // Customer due & shortfall math
+  const customerDueAmount = useMemo(() => {
+    return Math.max(0, billingSummary.grandTotal - customerPaidAmount);
+  }, [billingSummary.grandTotal, customerPaidAmount]);
+
+  const shortfallData = useMemo(() => {
+    return calculateShortfallDiscrepancies({
+      paymentMode: customerPaymentMode,
+      customerPaidAmount,
+      cashHandedOver,
+      officeVerifiedCash,
+      isFullCoverage,
+    });
+  }, [customerPaymentMode, customerPaidAmount, cashHandedOver, officeVerifiedCash, isFullCoverage]);
+
+  const handleSelectProduct = (val: string) => {
+    setSelectedProductId(val);
+    const prod = registeredProducts.find((p) => p.id === val);
+    if (prod && isProductUnderWarranty(prod)) {
+      setHasActiveAmcOrWarranty(true);
+      setIsFullCoverage(true);
+      setPartIsCovered(true);
+      setLabourFee(0);
+    }
+  };
+
+  const handleNextStep = () => {
+    if (currentStep === 1) {
+      if (!workVerified) {
+        toast.error("Please confirm that on-site work is verified before proceeding.");
+        return;
+      }
+      if (!isGuestCustomer && !selectedProductId && !serviceRequest?.customerProductId && !serviceRequest?.productName) {
+        toast.error("Please select the customer's registered equipment that was serviced.");
+        return;
+      }
+    }
+    setCurrentStep((prev) => (prev + 1) as 1 | 2 | 3 | 4);
+  };
+
+  const handleFinalClosure = async () => {
+    if (!serviceRequest) return;
+    if (customerDueAmount > 0 && !expectedClearanceDate) {
+      toast.error("Please specify an expected clearance date for customer outstanding due.");
+      return;
+    }
+    if (shortfallData.hasCashShortfall && !settlementRemarks.trim()) {
+      toast.error("Please record settlement remarks for the cash shortfall / office discrepancy.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      let uploadedBillScanUrl: string | null = null;
+      if (billFilePreview) {
+        try {
+          const uploadRes = await apiClient.post<{ success: boolean; url: string }>("/api/uploads", {
+            file: billFilePreview,
+            filename: billFile?.name || `manual-bill-${manualBillNo.trim()}.png`,
+          });
+          if (uploadRes?.url) {
+            uploadedBillScanUrl = uploadRes.url;
+          }
+        } catch (uploadErr: unknown) {
+          console.warn("Upload fallback to preview data URL:", uploadErr);
+          uploadedBillScanUrl = billFilePreview;
+        }
+      }
+
+      const closurePayload: CompleteAndCloseServiceRequestPayload = {
+        workVerified,
+        verificationRemarks: verificationRemarks.trim() || null,
+        customerProductId: selectedProductId || serviceRequest.customerProductId || null,
+        guestEquipmentName: isGuestCustomer ? guestEquipmentName.trim() || null : null,
+        isFullCoverage,
+        taxMode,
+        coverageWaiverAmount: billingSummary.coverageWaiverAmount,
+        usedParts: usedParts.map((p) => ({
+          sparePartId: p.partId,
+          name: p.name,
+          sku: p.sku,
+          source: p.source,
+          quantity: p.installedQty,
+          unitPrice: p.unitPrice,
+          isCovered: p.isCovered,
+        })),
+        labourFee: isFullCoverage ? 0 : labourFee,
+        diagnosticFee: isFullCoverage ? 0 : diagnosticFee,
+        conveyanceFee: isFullCoverage ? 0 : conveyanceFee,
+        discountAmount: isFullCoverage ? 0 : discountAmount,
+        billType,
+        manualBillNumber: manualBillNo.trim() || null,
+        billDate: manualBillDate || null,
+        billScanUrl: uploadedBillScanUrl,
+        customerPaidAmount: isFullCoverage ? 0 : customerPaidAmount,
+        customerPaymentMode: isFullCoverage ? "Cash" : customerPaymentMode,
+        paymentTransactionRef: isFullCoverage ? null : transactionRef.trim() || null,
+        expectedClearanceDate: !isFullCoverage && customerDueAmount > 0 ? expectedClearanceDate : null,
+        customerDueNotes: !isFullCoverage ? customerDueNotes.trim() || null : null,
+        cashHandedOver: shortfallData.isCashMode ? (isFullCoverage ? 0 : cashHandedOver) : 0,
+        officeVerifiedCash: shortfallData.isCashMode ? (isFullCoverage ? 0 : officeVerifiedCash) : 0,
+        shortfallReason: shortfallData.hasCashShortfall ? shortfallReason : null,
+        settlementRemarks: shortfallData.hasCashShortfall ? settlementRemarks.trim() : null,
+        verifiedBy: officeStaffName.trim() || "Office Admin",
+        officeNotes:
+          [
+            isFullCoverage ? "100% Covered under AMC / Warranty (₹0 Customer Bill)" : "",
+            finalOfficeNotes.trim(),
+          ]
+            .filter(Boolean)
+            .join(" • ") || null,
+      };
+
+      await customerServiceRequestService.completeAndClose(
+        serviceRequest.serviceRequestId,
+        closurePayload
+      );
+
+      toast.success(
+        `Service ${serviceRequest.requestNumber} successfully closed and reconciled!`
+      );
+      onOpenChange(false);
+      onSuccess();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Failed to complete office closure: " + msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!serviceRequest) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[92vh] flex flex-col p-0 overflow-hidden">
+        {/* Header */}
+        <DialogHeader className="p-5 pb-4 border-b bg-muted/20">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+                  {serviceRequest.requestNumber}
+                </span>
+                <StatusBadge tone="primary">{serviceRequest.serviceType}</StatusBadge>
+                <Badge variant="outline" className="text-xs font-semibold">
+                  {serviceRequest.serviceCategory}
+                </Badge>
+              </div>
+              <DialogTitle className="text-base font-bold text-foreground mt-1">
+                Service Completion & Office Closure
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Reconcile manual bill, spare parts inventory, customer payment and technician cash handover.
+              </DialogDescription>
+            </div>
+
+            {/* Stepper Tabs */}
+            <div className="flex items-center gap-1.5 bg-background border p-1 rounded-lg self-start sm:self-auto shadow-xs">
+              {[
+                { step: 1, label: "Verification" },
+                { step: 2, label: "Parts & Billing" },
+                { step: 3, label: "Manual Bill" },
+                { step: 4, label: "Handover & Close" },
+              ].map((s) => (
+                <button
+                  key={s.step}
+                  type="button"
+                  onClick={() => setCurrentStep(s.step as 1 | 2 | 3 | 4)}
+                  className={`px-2.5 py-1 rounded text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                    currentStep === s.step
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : currentStep > s.step
+                      ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40"
+                      : "text-muted-foreground hover:bg-muted"
+                  }`}
+                >
+                  {currentStep > s.step ? (
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  ) : (
+                    <span>{s.step}.</span>
+                  )}
+                  <span className="hidden md:inline">{s.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </DialogHeader>
+
+        {/* Scrollable Wizard Body */}
+        <div className="p-6 overflow-y-auto flex-1 space-y-6 text-xs">
+          {currentStep === 1 && (
+            <ClosureStep1Verification
+              serviceRequest={serviceRequest}
+              isGuestCustomer={isGuestCustomer}
+              workVerified={workVerified}
+              setWorkVerified={setWorkVerified}
+              verificationRemarks={verificationRemarks}
+              setVerificationRemarks={setVerificationRemarks}
+              registeredProducts={registeredProducts}
+              loadingProducts={loadingProducts}
+              selectedProductId={selectedProductId}
+              onSelectProduct={handleSelectProduct}
+              guestEquipmentName={guestEquipmentName}
+              setGuestEquipmentName={setGuestEquipmentName}
+              activeAmcContract={activeAmcContract}
+              checkingCoverage={checkingCoverage}
+            />
+          )}
+
+          {currentStep === 2 && (
+            <ClosureStep2PartsBilling
+              serviceRequest={serviceRequest}
+              isFullCoverage={isFullCoverage}
+              setIsFullCoverage={handleToggleFullCoverage}
+              taxMode={taxMode}
+              setTaxMode={setTaxMode}
+              usedParts={usedParts}
+              selectedComboboxPart={selectedComboboxPart}
+              setSelectedComboboxPart={setSelectedComboboxPart}
+              partSource={partSource}
+              setPartSource={setPartSource}
+              partQuantity={partQuantity}
+              setPartQuantity={setPartQuantity}
+              partIsCovered={partIsCovered}
+              setPartIsCovered={setPartIsCovered}
+              currentPartTrunkStock={currentPartTrunkStock}
+              currentPartStoreStock={currentPartStoreStock}
+              loadingTrunk={loadingTrunk}
+              onAddPart={handleAddPart}
+              onRemovePart={handleRemovePart}
+              hasActiveAmcOrWarranty={hasActiveAmcOrWarranty}
+              labourFee={labourFee}
+              setLabourFee={setLabourFee}
+              diagnosticFee={diagnosticFee}
+              setDiagnosticFee={setDiagnosticFee}
+              conveyanceFee={conveyanceFee}
+              setConveyanceFee={setConveyanceFee}
+              discountAmount={discountAmount}
+              setDiscountAmount={setDiscountAmount}
+              billingSummary={billingSummary}
+            />
+          )}
+
+          {currentStep === 3 && (
+            <ClosureStep3ManualBill
+              billType={billType}
+              setBillType={setBillType}
+              manualBillNo={manualBillNo}
+              setManualBillNo={setManualBillNo}
+              manualBillDate={manualBillDate}
+              setManualBillDate={setManualBillDate}
+              billFile={billFile}
+              billFilePreview={billFilePreview}
+              onFileChange={handleFileChange}
+              onRemoveFile={handleRemoveFile}
+              isFullCoverage={isFullCoverage}
+              billingSummary={billingSummary}
+              customerPaidAmount={customerPaidAmount}
+              onCustomerPaidChange={handleCustomerPaidChange}
+              customerPaymentMode={customerPaymentMode}
+              setCustomerPaymentMode={handleCustomerPaymentModeChange}
+              transactionRef={transactionRef}
+              setTransactionRef={setTransactionRef}
+              customerDueAmount={customerDueAmount}
+              expectedClearanceDate={expectedClearanceDate}
+              setExpectedClearanceDate={setExpectedClearanceDate}
+              customerDueNotes={customerDueNotes}
+              setCustomerDueNotes={setCustomerDueNotes}
+            />
+          )}
+
+          {currentStep === 4 && (
+            <ClosureStep4Settlement
+              isFullCoverage={isFullCoverage}
+              isCashMode={shortfallData.isCashMode}
+              customerPaidAmount={customerPaidAmount}
+              cashHandedOver={cashHandedOver}
+              setCashHandedOver={handleCashHandedOverChange}
+              officeVerifiedCash={officeVerifiedCash}
+              setOfficeVerifiedCash={handleOfficeVerifiedCashChange}
+              customerPaymentMode={customerPaymentMode}
+              technicianShortfall={shortfallData.technicianShortfall}
+              officeShortfall={shortfallData.officeShortfall}
+              officeDiscrepancy={shortfallData.officeDiscrepancy}
+              hasCashShortfall={shortfallData.hasCashShortfall}
+              shortfallReason={shortfallReason}
+              setShortfallReason={setShortfallReason}
+              settlementRemarks={settlementRemarks}
+              setSettlementRemarks={setSettlementRemarks}
+              officeStaffName={officeStaffName}
+              setOfficeStaffName={setOfficeStaffName}
+              finalOfficeNotes={finalOfficeNotes}
+              setFinalOfficeNotes={setFinalOfficeNotes}
+            />
+          )}
+        </div>
+
+        {/* Sticky Footer */}
+        <DialogFooter className="p-4 border-t bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-xs w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+            <span className="font-bold text-foreground">
+              Bill: <strong className="text-primary font-mono">₹{billingSummary.grandTotal.toLocaleString("en-IN")}</strong>
+            </span>
+            <span className="text-muted-foreground">|</span>
+            <span className="text-muted-foreground">
+              Cust Paid: <strong className="text-emerald-700 font-mono">₹{customerPaidAmount.toLocaleString("en-IN")}</strong>
+            </span>
+            {customerDueAmount > 0 && (
+              <>
+                <span className="text-muted-foreground">|</span>
+                <span className="text-amber-700 font-bold">
+                  Cust Due: <strong className="font-mono">₹{customerDueAmount.toLocaleString("en-IN")}</strong>
+                </span>
+              </>
+            )}
+            {shortfallData.isCashMode && shortfallData.hasCashShortfall && (
+              <>
+                <span className="text-muted-foreground">|</span>
+                <span className="text-destructive font-bold">
+                  Cash Shortfall: <strong className="font-mono">₹{Math.max(shortfallData.technicianShortfall, shortfallData.officeShortfall).toLocaleString("en-IN")}</strong>
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              className="text-xs cursor-pointer"
+            >
+              Cancel
+            </Button>
+
+            {currentStep > 1 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4)}
+                className="text-xs cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                Back
+              </Button>
+            )}
+
+            {currentStep < 4 ? (
+              <Button
+                size="sm"
+                onClick={handleNextStep}
+                className="text-xs font-bold cursor-pointer"
+              >
+                Next Step
+                <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                onClick={() => void handleFinalClosure()}
+                disabled={isSubmitting}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Closing Service…
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
+                    Confirm Office Closure
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

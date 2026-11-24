@@ -49,6 +49,8 @@ export interface ComplaintItem {
   customerType?: ComplaintCustomerType;
   customer: string;
   customerPhone?: string;
+  customerEmail?: string | null;
+  customerAddress?: string | null;
   customerId?: string | null;
   assigneeId?: string | null;
   subject: string;

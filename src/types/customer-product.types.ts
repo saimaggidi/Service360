@@ -59,6 +59,7 @@ export interface CustomerProduct {
   serviceTimeline?: string | null;
   warrantyStartDate: string | null;
   warrantyEndDate: string | null;
+  warrantyStatus?: string | null;
   firstServiceDate: string | null;
   installationRequired: boolean;
   installationDate: string | null;

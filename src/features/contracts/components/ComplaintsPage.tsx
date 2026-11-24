@@ -29,6 +29,9 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { MessageSquareWarning, AlertOctagon, CheckCircle, CheckCircle2, AlertTriangle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search, Loader2, Calendar } from "lucide-react";
+import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
+import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 
 export type { ComplaintItem };
 
@@ -84,6 +87,55 @@ export function ComplaintsPage() {
   const [assignTimeSlot, setAssignTimeSlot] = useState("");
   const [detailComplaint, setDetailComplaint] = useState<ComplaintItem | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+
+  // Office closure modal states
+  const [closureModalRequest, setClosureModalRequest] = useState<CustomerServiceRequest | null>(null);
+  const [isClosureModalOpen, setIsClosureModalOpen] = useState(false);
+  const [isLoadingClosureRequest, setIsLoadingClosureRequest] = useState(false);
+
+  const handleOpenClosureForComplaint = async (c: ComplaintItem) => {
+    if (!c.serviceRequestId) {
+      toast.error(
+        "This complaint does not have a linked Service Request. Please assign an agent or schedule a service visit before completing office closure."
+      );
+      return;
+    }
+
+    setIsLoadingClosureRequest(true);
+    try {
+      const req = await customerServiceRequestService.getById(c.serviceRequestId);
+      if (!req) {
+        toast.error(
+          "Linked Service Request record was not found on the server. Please refresh and try again."
+        );
+        return;
+      }
+      setClosureModalRequest(req);
+      setIsClosureModalOpen(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Failed to load linked service request: " + msg);
+    } finally {
+      setIsLoadingClosureRequest(false);
+    }
+  };
+
+  const handleClosureSuccess = async () => {
+    toast.success("Service call completed and Complaint ticket resolved successfully!");
+    setIsClosureModalOpen(false);
+    setClosureModalRequest(null);
+    if (detailComplaint) {
+      const compKey = detailComplaint.complaintId || detailComplaint.id;
+      try {
+        await complaintService.update(compKey, {
+          status: "Resolved",
+          remarks: "Resolved via Service Office Closure Flow",
+        });
+      } catch {}
+      setDetailComplaint(null);
+    }
+    fetchComplaints();
+  };
 
   const handleOpenAssignDialog = (c: ComplaintItem) => {
     setAssigningComplaint(c);
@@ -175,6 +227,7 @@ export function ComplaintsPage() {
         customerId: complaintData.customerId,
         customerName: complaintData.customer,
         customerPhone: complaintData.customerPhone || "",
+        customerAddress: complaintData.customerAddress,
         subject: complaintData.subject,
         priority: (complaintData.priority as ComplaintPriority) || "Medium",
         remarks: complaintData.description || complaintData.remarks || "",
@@ -947,24 +1000,36 @@ export function ComplaintsPage() {
                       >
                         Edit details
                       </Button>
-                      <Button
-                        size="sm"
-                        onClick={handleQuickResolve}
-                        disabled={detailComplaint.status === "Resolved" || isOperationPending}
-                        className="cursor-pointer h-9 text-xs font-bold px-4 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 disabled:opacity-60"
-                      >
-                        {isResolving ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>Resolving...</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle className="h-3.5 w-3.5" />
-                            <span>Resolve Ticket</span>
-                          </>
-                        )}
-                      </Button>
+                      {detailComplaint.status !== "Resolved" && detailComplaint.status !== "Cancelled" && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleOpenClosureForComplaint(detailComplaint)}
+                          disabled={isLoadingClosureRequest || isOperationPending}
+                          className="cursor-pointer h-9 text-xs font-bold px-4 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-xs disabled:opacity-60"
+                        >
+                          {isLoadingClosureRequest ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <span>Loading...</span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Proceed to Complete (Office Closure)</span>
+                            </>
+                          )}
+                        </Button>
+                      )}
+                      {detailComplaint.status === "Resolved" && (
+                        <Button
+                          size="sm"
+                          disabled={true}
+                          className="h-9 text-xs font-bold px-4 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300"
+                        >
+                          <CheckCircle className="h-3.5 w-3.5 mr-1" />
+                          Ticket Resolved
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1019,6 +1084,19 @@ export function ComplaintsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Unified Service Completion & Office Closure Modal */}
+      {closureModalRequest && (
+        <ServiceCompletionClosureModal
+          open={isClosureModalOpen}
+          onOpenChange={(open) => {
+            setIsClosureModalOpen(open);
+            if (!open) setClosureModalRequest(null);
+          }}
+          serviceRequest={closureModalRequest}
+          onSuccess={handleClosureSuccess}
+        />
+      )}
     </AppShell>
   );
 }

@@ -20,6 +20,17 @@ import { customerProductService } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
 import { customerServiceRequestService } from "../services/customer-service-request.service";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
+import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { exchangeService } from "@/features/exchange/services/exchange.service";
 import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import type { ExchangeTransaction } from "@/types/exchange.types";
@@ -107,6 +118,7 @@ import {
   Printer,
   Image as ImageIcon,
   AlertTriangle,
+  UserPlus,
 } from "lucide-react";
 
 
@@ -1390,6 +1402,18 @@ export function CustomerDetailPage() {
 
   // Controlled active tab state
   const [activeTab, setActiveTab] = useState("timeline");
+
+  // Check if current customer is a guest customer
+  const isGuest = useMemo(() => {
+    return Boolean(customer?.isGuest);
+  }, [customer?.isGuest]);
+
+  // Office closure and convert modal states
+  const [closureModalRequest, setClosureModalRequest] = useState<CustomerServiceRequest | null>(null);
+  const [isClosureModalOpen, setIsClosureModalOpen] = useState(false);
+  const [isConvertDialogOpen, setIsConvertDialogOpen] = useState(false);
+  const [isConvertingCustomer, setIsConvertingCustomer] = useState(false);
+
   // Robust B2B detection across customerSegment, customer_segment, master type, and GSTIN
   const isB2B = useMemo(() => {
     const seg = (customer?.customerSegment || customer?.customer_segment || "").toString().toUpperCase().trim();
@@ -1401,9 +1425,14 @@ export function CustomerDetailPage() {
     return false;
   }, [customer?.customerSegment, customer?.customer_segment, customer?.customerType, customer?.type, customer?.gstin]);
 
-  // Prevent active tab from remaining on hidden tabs when viewing a B2B customer profile
+  // Prevent active tab from remaining on hidden tabs when viewing a Guest or B2B customer profile
   useEffect(() => {
-    if (
+    if (isGuest) {
+      const allowedGuestTabs = ["services", "complaints", "invoices", "payments", "spare-parts"];
+      if (!allowedGuestTabs.includes(activeTab)) {
+        setActiveTab("services");
+      }
+    } else if (
       isB2B &&
       (activeTab === "products" ||
         activeTab === "spare-parts" ||
@@ -1414,7 +1443,7 @@ export function CustomerDetailPage() {
     ) {
       setActiveTab("invoices");
     }
-  }, [isB2B, activeTab]);
+  }, [isGuest, isB2B, activeTab]);
 
   // Company branding for standard sales invoice rendering
   const { branding } = useCompanyBranding();
@@ -2449,7 +2478,24 @@ export function CustomerDetailPage() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!isB2B ? (
+          {isGuest ? (
+            <>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/customers/$id/new-service" params={{ id: customer?.id || baseCustomer?.id || "" }}>
+                  <Wrench className="mr-1.5 h-4 w-4" />
+                  New Service
+                </Link>
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => setIsConvertDialogOpen(true)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 text-xs shadow-xs cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                Convert to Regular Customer
+              </Button>
+            </>
+          ) : !isB2B ? (
             <>
               <Button variant="outline" size="sm" asChild>
                 <Link to="/customers/$id/new-service" params={{ id: customer?.id || baseCustomer?.id || "" }}>
@@ -2503,16 +2549,22 @@ export function CustomerDetailPage() {
                   <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 bg-muted/50 border-border/80 text-foreground font-semibold">
                     {customer.code || customer.sl || customer.id}
                   </Badge>
-                  <span
-                    className={cn(
-                      "inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border",
-                      customer.customerSegment === "B2B"
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
-                        : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
-                    )}
-                  >
-                    {customer.customerSegment === "B2B" ? "🏢 B2B Commercial" : "👤 B2C Individual"}
-                  </span>
+                  {isGuest ? (
+                    <Badge variant="outline" className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 text-xs font-bold px-2.5 py-0.5">
+                      ⚡ Guest Customer
+                    </Badge>
+                  ) : (
+                    <span
+                      className={cn(
+                        "inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border",
+                        customer.customerSegment === "B2B"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                          : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                      )}
+                    >
+                      {customer.customerSegment === "B2B" ? "🏢 B2B Commercial" : "👤 B2C Individual"}
+                    </span>
+                  )}
                   <StatusBadge tone={customer.status === "VIP" ? "warning" : customer.status === "Inactive" ? "muted" : customer.status === "Blacklisted" || customer.status === "Blocked" ? "destructive" : "success"}>
                     {customer.status}
                   </StatusBadge>
@@ -2690,7 +2742,21 @@ export function CustomerDetailPage() {
             tone={totalPendingDue > 0 ? "warning" : "success"}
           />
         </div>
-        {isB2B ? (
+        {isGuest ? (
+          <div
+            onClick={() => setActiveTab("services")}
+            className="cursor-pointer transition-transform hover:scale-[1.01]"
+            title="Click to view Service History"
+          >
+            <StatCard
+              label="Service Calls"
+              value={`${displayServiceList.length} ${displayServiceList.length === 1 ? "Service Visit" : "Service Visits"}`}
+              hint="Guest Service Calls"
+              icon={Wrench}
+              tone="primary"
+            />
+          </div>
+        ) : isB2B ? (
           <div
             onClick={() => setActiveTab("invoices")}
             className="cursor-pointer transition-transform hover:scale-[1.01]"
@@ -2725,19 +2791,31 @@ export function CustomerDetailPage() {
       <div className="mt-4">
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
-            <TabsTrigger value="timeline">Timeline</TabsTrigger>
-            {!isB2B && <TabsTrigger value="products">Products</TabsTrigger>}
-            <TabsTrigger value="invoices">Invoices</TabsTrigger>
-            <TabsTrigger value="payments">Due Payments</TabsTrigger>
-            {!isB2B && <TabsTrigger value="amc">AMC</TabsTrigger>}
-            {!isB2B && <TabsTrigger value="warranty">Warranty</TabsTrigger>}
-            {!isB2B && <TabsTrigger value="complaints">Complaints</TabsTrigger>}
-            {!isB2B && <TabsTrigger value="services">Service History</TabsTrigger>}
-            {!isB2B && <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>}
-            <TabsTrigger value="exchange">Exchange History</TabsTrigger>
-            <TabsTrigger value="documents">Documents</TabsTrigger>
-            <TabsTrigger value="ledger">Ledger</TabsTrigger>
-            <TabsTrigger value="notes">Notes</TabsTrigger>
+            {isGuest ? (
+              <>
+                <TabsTrigger value="services">Service History</TabsTrigger>
+                <TabsTrigger value="complaints">Complaints</TabsTrigger>
+                <TabsTrigger value="invoices">Invoices & Bills</TabsTrigger>
+                <TabsTrigger value="payments">Due Payments</TabsTrigger>
+                <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>
+              </>
+            ) : (
+              <>
+                <TabsTrigger value="timeline">Timeline</TabsTrigger>
+                {!isB2B && <TabsTrigger value="products">Products</TabsTrigger>}
+                <TabsTrigger value="invoices">Invoices</TabsTrigger>
+                <TabsTrigger value="payments">Due Payments</TabsTrigger>
+                {!isB2B && <TabsTrigger value="amc">AMC</TabsTrigger>}
+                {!isB2B && <TabsTrigger value="warranty">Warranty</TabsTrigger>}
+                {!isB2B && <TabsTrigger value="complaints">Complaints</TabsTrigger>}
+                {!isB2B && <TabsTrigger value="services">Service History</TabsTrigger>}
+                {!isB2B && <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>}
+                <TabsTrigger value="exchange">Exchange History</TabsTrigger>
+                <TabsTrigger value="documents">Documents</TabsTrigger>
+                <TabsTrigger value="ledger">Ledger</TabsTrigger>
+                <TabsTrigger value="notes">Notes</TabsTrigger>
+              </>
+            )}
           </TabsList>
 
           <TabsContent value="timeline" className="mt-4">
@@ -4494,11 +4572,47 @@ export function CustomerDetailPage() {
                           </div>
                         </div>
 
-                        <div className="flex justify-end pt-2 border-t">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t">
+                          {!isCompleted && s.status !== "Cancelled" ? (
+                            <Button
+                              size="sm"
+                              onClick={async () => {
+                                const match = liveServiceRequests.find(
+                                  (r) => r.requestNumber === s.id || r.serviceRequestId === s.id
+                                );
+                                if (match) {
+                                  setClosureModalRequest(match);
+                                  setSelectedServiceDetailsPopup(null);
+                                  setIsClosureModalOpen(true);
+                                  return;
+                                }
+                                try {
+                                  const fetched = await customerServiceRequestService.getById(s.id);
+                                  if (fetched) {
+                                    setClosureModalRequest(fetched);
+                                    setSelectedServiceDetailsPopup(null);
+                                    setIsClosureModalOpen(true);
+                                  } else {
+                                    toast.error("Could not find this service request record on the server.");
+                                  }
+                                } catch (fetchErr: unknown) {
+                                  const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+                                  toast.error("Failed to load service request: " + msg);
+                                }
+                              }}
+                              className="h-9 px-4 text-xs font-bold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-xs"
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                              Proceed to Complete (Office Closure)
+                            </Button>
+                          ) : (
+                            <div />
+                          )}
                           <Button
                             size="sm"
+                            variant="outline"
                             onClick={() => setSelectedServiceDetailsPopup(null)}
-                            className="h-9 px-5 text-xs font-bold cursor-pointer bg-primary text-white hover:bg-primary/90"
+                            className="h-9 px-5 text-xs font-bold cursor-pointer"
                           >
                             Close Details
                           </Button>
@@ -4712,8 +4826,29 @@ export function CustomerDetailPage() {
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-muted-foreground">{p.saleDate}</td>
-                            <td className="px-4 py-3 text-muted-foreground font-medium">{p.replacementDueDate}</td>
+                            <td className="px-4 py-3 text-muted-foreground">
+                              {p.saleDate ? formatDisplayDate(p.saleDate) : "—"}
+                            </td>
+                            <td className="px-4 py-3 font-medium">
+                              {p.replacementDueDate && p.replacementDueDate !== "—" ? (
+                                <div className="space-y-0.5">
+                                  <span className="text-foreground font-semibold">
+                                    {formatDisplayDate(p.replacementDueDate)}
+                                  </span>
+                                  {new Date(p.replacementDueDate) <= new Date() ? (
+                                    <span className="block text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                                      ⚠️ Replacement Overdue
+                                    </span>
+                                  ) : (
+                                    <span className="block text-[10px] text-muted-foreground">
+                                      Scheduled Renewal
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
                             <td className="px-4 py-3 font-extrabold text-slate-800 dark:text-slate-100 text-right">
                               {p.unitPrice === null || p.salePrice === null || p.mappingType === "PRODUCT_MAPPED" ? (
                                 <div className="flex flex-col items-end gap-1">
@@ -7634,6 +7769,77 @@ export function CustomerDetailPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Unified Service Completion & Office Closure Modal */}
+      {closureModalRequest && (
+        <ServiceCompletionClosureModal
+          open={isClosureModalOpen}
+          onOpenChange={(open) => {
+            setIsClosureModalOpen(open);
+            if (!open) setClosureModalRequest(null);
+          }}
+          serviceRequest={closureModalRequest}
+          onSuccess={() => {
+            toast.success("Service call completed and office closure finalized!");
+            setIsClosureModalOpen(false);
+            setClosureModalRequest(null);
+            void loadCustomerServiceRequests();
+            void loadCustomerSpareParts();
+            void loadInvoices();
+          }}
+        />
+      )}
+
+      {/* Convert Guest Confirmation Dialog */}
+      <AlertDialog open={isConvertDialogOpen} onOpenChange={setIsConvertDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <UserPlus className="h-5 w-5 text-emerald-600" />
+              Convert to Registered Customer
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2 pt-1 text-sm">
+              <div>
+                Are you sure you want to convert <span className="font-semibold text-foreground">{customer.name}</span> ({customer.phone}) into a full registered customer?
+              </div>
+              <div className="text-xs text-muted-foreground bg-muted/50 p-2.5 rounded-lg border">
+                This will unlock the full registered profile: registered products, AMC agreements, warranties, exchange history, and document uploads.
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isConvertingCustomer}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isConvertingCustomer}
+              onClick={async (e) => {
+                e.preventDefault();
+                try {
+                  setIsConvertingCustomer(true);
+                  await customerService.convertGuestToRegular(customer.id);
+                  toast.success(`${customer.name} converted to registered customer!`);
+                  setIsConvertDialogOpen(false);
+                  await customerService.fetchCustomerById(customer.id, true);
+                  window.location.reload();
+                } catch (err: unknown) {
+                  toast.error(err instanceof Error ? err.message : "Failed to convert guest customer");
+                } finally {
+                  setIsConvertingCustomer(false);
+                }
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+            >
+              {isConvertingCustomer ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  Converting...
+                </>
+              ) : (
+                "Confirm & Convert"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
     </AppShell>
   );
