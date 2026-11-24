@@ -96,6 +96,8 @@ export function ServiceCompletionClosureModal({
   const [billFilePreview, setBillFilePreview] = useState<string | null>(null);
   const [customerPaidAmount, setCustomerPaidAmount] = useState<number>(0);
   const [isCustomPaidAmount, setIsCustomPaidAmount] = useState<boolean>(false);
+  const [isCustomCashHandedOver, setIsCustomCashHandedOver] = useState<boolean>(false);
+  const [isCustomOfficeVerifiedCash, setIsCustomOfficeVerifiedCash] = useState<boolean>(false);
   const [customerPaymentMode, setCustomerPaymentMode] = useState<
     "Cash" | "Direct Company UPI / QR" | "Card / POS" | "Bank Transfer"
   >("Cash");
@@ -134,7 +136,11 @@ export function ServiceCompletionClosureModal({
       setSelectedComboboxPart(null);
       setPartQuantity(1);
       setIsCustomPaidAmount(false);
+      setIsCustomCashHandedOver(false);
+      setIsCustomOfficeVerifiedCash(false);
       setCustomerPaidAmount(0);
+      setCashHandedOver(0);
+      setOfficeVerifiedCash(0);
       setManualBillNo("");
       setManualBillDate(serviceRequest.scheduledDate || new Date().toISOString().split("T")[0]);
       setBillFile(null);
@@ -340,7 +346,7 @@ export function ServiceCompletionClosureModal({
     });
   }, [usedParts, labourFee, diagnosticFee, conveyanceFee, discountAmount, isFullCoverage, taxMode]);
 
-  // Synchronize payment amounts when grand total changes
+  // Synchronize payment amounts when grand total or full coverage changes
   useEffect(() => {
     if (isFullCoverage || billingSummary.grandTotal === 0) {
       setCustomerPaidAmount(0);
@@ -348,10 +354,90 @@ export function ServiceCompletionClosureModal({
       setOfficeVerifiedCash(0);
     } else if (!isCustomPaidAmount) {
       setCustomerPaidAmount(billingSummary.grandTotal);
-      setCashHandedOver(billingSummary.grandTotal);
-      setOfficeVerifiedCash(billingSummary.grandTotal);
+      if (customerPaymentMode === "Cash") {
+        if (!isCustomCashHandedOver) {
+          setCashHandedOver(billingSummary.grandTotal);
+        }
+        if (!isCustomOfficeVerifiedCash) {
+          setOfficeVerifiedCash(billingSummary.grandTotal);
+        }
+      }
     }
-  }, [billingSummary.grandTotal, isFullCoverage, isCustomPaidAmount]);
+  }, [
+    billingSummary.grandTotal,
+    isFullCoverage,
+    isCustomPaidAmount,
+    isCustomCashHandedOver,
+    isCustomOfficeVerifiedCash,
+    customerPaymentMode,
+  ]);
+
+  // Customer payment & cash handover synchronization handlers
+  const handleCustomerPaidChange = useCallback(
+    (val: number) => {
+      const sanitized = Math.max(0, val);
+      setIsCustomPaidAmount(true);
+      setCustomerPaidAmount(sanitized);
+
+      if (customerPaymentMode === "Cash") {
+        if (!isCustomCashHandedOver) {
+          setCashHandedOver(sanitized);
+        }
+        if (!isCustomOfficeVerifiedCash) {
+          setOfficeVerifiedCash(isCustomCashHandedOver ? cashHandedOver : sanitized);
+        }
+      }
+    },
+    [customerPaymentMode, isCustomCashHandedOver, isCustomOfficeVerifiedCash, cashHandedOver]
+  );
+
+  const handleCustomerPaymentModeChange = useCallback(
+    (mode: "Cash" | "Direct Company UPI / QR" | "Card / POS" | "Bank Transfer") => {
+      setCustomerPaymentMode(mode);
+      if (mode !== "Cash") {
+        // Physical cash handed over to tech and drawer count are 0 in non-cash modes
+        setCashHandedOver(0);
+        setOfficeVerifiedCash(0);
+      } else {
+        // Re-entering cash mode restores the cash handover to customer paid amount
+        const targetCash = isCustomPaidAmount ? customerPaidAmount : billingSummary.grandTotal;
+        setCashHandedOver(targetCash);
+        setOfficeVerifiedCash(targetCash);
+        setIsCustomCashHandedOver(false);
+        setIsCustomOfficeVerifiedCash(false);
+      }
+    },
+    [billingSummary.grandTotal, customerPaidAmount, isCustomPaidAmount]
+  );
+
+  const handleCashHandedOverChange = useCallback(
+    (val: number) => {
+      const sanitized = Math.max(0, val);
+      setIsCustomCashHandedOver(true);
+      setCashHandedOver(sanitized);
+      if (!isCustomOfficeVerifiedCash) {
+        setOfficeVerifiedCash(sanitized);
+      }
+    },
+    [isCustomOfficeVerifiedCash]
+  );
+
+  const handleOfficeVerifiedCashChange = useCallback((val: number) => {
+    setIsCustomOfficeVerifiedCash(true);
+    setOfficeVerifiedCash(Math.max(0, val));
+  }, []);
+
+  const handleToggleFullCoverage = useCallback((val: boolean) => {
+    setIsFullCoverage(val);
+    if (val) {
+      setIsCustomPaidAmount(false);
+      setIsCustomCashHandedOver(false);
+      setIsCustomOfficeVerifiedCash(false);
+      setCustomerPaidAmount(0);
+      setCashHandedOver(0);
+      setOfficeVerifiedCash(0);
+    }
+  }, []);
 
   // Customer due & shortfall math
   const customerDueAmount = useMemo(() => {
@@ -367,11 +453,6 @@ export function ServiceCompletionClosureModal({
       isFullCoverage,
     });
   }, [customerPaymentMode, customerPaidAmount, cashHandedOver, officeVerifiedCash, isFullCoverage]);
-
-  // Synchronize office verified cash with cash handed over
-  useEffect(() => {
-    setOfficeVerifiedCash(cashHandedOver);
-  }, [cashHandedOver]);
 
   const handleSelectProduct = (val: string) => {
     setSelectedProductId(val);
@@ -572,7 +653,7 @@ export function ServiceCompletionClosureModal({
             <ClosureStep2PartsBilling
               serviceRequest={serviceRequest}
               isFullCoverage={isFullCoverage}
-              setIsFullCoverage={setIsFullCoverage}
+              setIsFullCoverage={handleToggleFullCoverage}
               taxMode={taxMode}
               setTaxMode={setTaxMode}
               usedParts={usedParts}
@@ -617,12 +698,9 @@ export function ServiceCompletionClosureModal({
               isFullCoverage={isFullCoverage}
               billingSummary={billingSummary}
               customerPaidAmount={customerPaidAmount}
-              onCustomerPaidChange={(val) => {
-                setIsCustomPaidAmount(true);
-                setCustomerPaidAmount(val);
-              }}
+              onCustomerPaidChange={handleCustomerPaidChange}
               customerPaymentMode={customerPaymentMode}
-              setCustomerPaymentMode={setCustomerPaymentMode}
+              setCustomerPaymentMode={handleCustomerPaymentModeChange}
               transactionRef={transactionRef}
               setTransactionRef={setTransactionRef}
               customerDueAmount={customerDueAmount}
@@ -639,9 +717,9 @@ export function ServiceCompletionClosureModal({
               isCashMode={shortfallData.isCashMode}
               customerPaidAmount={customerPaidAmount}
               cashHandedOver={cashHandedOver}
-              setCashHandedOver={setCashHandedOver}
+              setCashHandedOver={handleCashHandedOverChange}
               officeVerifiedCash={officeVerifiedCash}
-              setOfficeVerifiedCash={setOfficeVerifiedCash}
+              setOfficeVerifiedCash={handleOfficeVerifiedCashChange}
               customerPaymentMode={customerPaymentMode}
               technicianShortfall={shortfallData.technicianShortfall}
               officeShortfall={shortfallData.officeShortfall}
