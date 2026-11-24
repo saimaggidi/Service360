@@ -4576,37 +4576,29 @@ export function CustomerDetailPage() {
                           {!isCompleted && s.status !== "Cancelled" ? (
                             <Button
                               size="sm"
-                              onClick={() => {
+                              onClick={async () => {
                                 const match = liveServiceRequests.find(
                                   (r) => r.requestNumber === s.id || r.serviceRequestId === s.id
                                 );
                                 if (match) {
                                   setClosureModalRequest(match);
-                                } else {
-                                  setClosureModalRequest({
-                                    serviceRequestId: s.id,
-                                    organizationId: "org-default",
-                                    requestNumber: s.id,
-                                    customerId: customer.id,
-                                    customerProductId: "prod-default",
-                                    customerName: customer.name,
-                                    customerPhone: customer.phone,
-                                    serviceCategory: s.serviceCategory || "General Service",
-                                    serviceType: "Paid Service",
-                                    priority: "Medium",
-                                    status: "Assigned",
-                                    technicianId: "tech-1",
-                                    technicianName: s.tech || "Assigned Technician",
-                                    scheduledDate: s.scheduled ? s.scheduled.split(" ")[0] : new Date().toISOString().split("T")[0],
-                                    timeSlot: s.timeSlot || "Morning (09:00 - 12:00)",
-                                    serviceLocation: customer.address || "On-site",
-                                    complaintRemarks: s.complaintRemarks || s.problem,
-                                    createdDate: Date.now(),
-                                    updatedDate: Date.now(),
-                                  });
+                                  setSelectedServiceDetailsPopup(null);
+                                  setIsClosureModalOpen(true);
+                                  return;
                                 }
-                                setSelectedServiceDetailsPopup(null);
-                                setIsClosureModalOpen(true);
+                                try {
+                                  const fetched = await customerServiceRequestService.getById(s.id);
+                                  if (fetched) {
+                                    setClosureModalRequest(fetched);
+                                    setSelectedServiceDetailsPopup(null);
+                                    setIsClosureModalOpen(true);
+                                  } else {
+                                    toast.error("Could not find this service request record on the server.");
+                                  }
+                                } catch (fetchErr: unknown) {
+                                  const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+                                  toast.error("Failed to load service request: " + msg);
+                                }
                               }}
                               className="h-9 px-4 text-xs font-bold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-xs"
                             >

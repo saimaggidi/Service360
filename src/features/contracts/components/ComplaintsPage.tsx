@@ -94,41 +94,27 @@ export function ComplaintsPage() {
   const [isLoadingClosureRequest, setIsLoadingClosureRequest] = useState(false);
 
   const handleOpenClosureForComplaint = async (c: ComplaintItem) => {
+    if (!c.serviceRequestId) {
+      toast.error(
+        "This complaint does not have a linked Service Request. Please assign an agent or schedule a service visit before completing office closure."
+      );
+      return;
+    }
+
     setIsLoadingClosureRequest(true);
     try {
-      let req: CustomerServiceRequest | null = null;
-      if (c.serviceRequestId) {
-        try {
-          req = await customerServiceRequestService.getById(c.serviceRequestId);
-        } catch {}
-      }
+      const req = await customerServiceRequestService.getById(c.serviceRequestId);
       if (!req) {
-        req = {
-          serviceRequestId: c.serviceRequestId || c.complaintId || c.id,
-          organizationId: "org-default",
-          requestNumber: c.serviceRequestNumber || `SR-${c.complaintNumber || c.id}`,
-          customerId: c.customerId || "guest-customer",
-          customerProductId: "prod-default",
-          customerName: c.customer,
-          customerPhone: c.customerPhone || null,
-          serviceCategory: "Customer Complaint",
-          serviceType: "Paid Service",
-          priority: c.priority === "Critical" ? "Critical" : c.priority === "High" ? "High" : "Medium",
-          status: "Assigned",
-          technicianId: c.assigneeId || null,
-          technicianName: c.assignee && c.assignee !== "Unassigned" ? c.assignee : "Assigned Agent",
-          scheduledDate: c.scheduledDate || new Date().toISOString().split("T")[0],
-          timeSlot: c.timeSlot || "Morning (09:00 - 12:00)",
-          serviceLocation: c.customerAddress || "Customer Location",
-          complaintRemarks: c.description || c.subject,
-          createdDate: Date.now(),
-          updatedDate: Date.now(),
-        };
+        toast.error(
+          "Linked Service Request record was not found on the server. Please refresh and try again."
+        );
+        return;
       }
       setClosureModalRequest(req);
       setIsClosureModalOpen(true);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to open closure modal");
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Failed to load linked service request: " + msg);
     } finally {
       setIsLoadingClosureRequest(false);
     }
