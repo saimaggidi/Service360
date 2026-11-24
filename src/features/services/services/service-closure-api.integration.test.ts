@@ -279,8 +279,8 @@ describe("Service Closure UI & API Integration Contract Suite", () => {
       assert.strictEqual(payload.customerPaidAmount, 800);
       assert.strictEqual(payload.cashHandedOver, 800);
       assert.strictEqual(payload.officeVerifiedCash, 800);
-      assert.strictEqual(payload.usedParts.length, 1);
-      assert.strictEqual(payload.usedParts[0].quantity, 1);
+      assert.strictEqual(payload.usedParts?.length, 1);
+      assert.strictEqual(payload.usedParts?.[0].quantity, 1);
     });
 
     it("should unwrap backend API response wrapper { success: true, data: result }", () => {
@@ -382,7 +382,9 @@ describe("Service Closure UI & API Integration Contract Suite", () => {
     it("should accurately parse AMC contracts and detect active maintenance agreements", () => {
       const mockContracts: CustomerAmcContractItem[] = [
         {
-          id: "amc-1",
+          amcContractId: "amc-1",
+          amcPlanId: "plan-1",
+          customerProductId: "prod-1",
           organizationId: "org-1",
           customerId: "cust-1",
           customerName: "Sharma Enterprises",
@@ -394,15 +396,25 @@ describe("Service Closure UI & API Integration Contract Suite", () => {
           endDate: "2026-12-31",
           totalVisits: 4,
           completedVisits: 2,
-          contractAmount: 12000,
-          paidAmount: 12000,
-          balanceAmount: 0,
-          paymentStatus: "Paid",
-          createdAt: 1730000000,
-          updatedAt: 1732000000,
+          visitsRatio: "2/4",
+          daysRemaining: 180,
+          basePrice: 10169.49,
+          taxAmount: 1830.51,
+          discountAmount: 0,
+          grandTotal: 12000,
+          amountPaid: 12000,
+          balanceDue: 0,
+          invoiceId: null,
+          paymentMethod: "Cash",
+          dueDate: null,
+          notes: null,
+          createdDate: 1730000000,
+          updatedDate: 1732000000,
         },
         {
-          id: "amc-old",
+          amcContractId: "amc-old",
+          amcPlanId: "plan-old",
+          customerProductId: "prod-old",
           organizationId: "org-1",
           customerId: "cust-1",
           customerName: "Sharma Enterprises",
@@ -414,12 +426,20 @@ describe("Service Closure UI & API Integration Contract Suite", () => {
           endDate: "2025-12-31",
           totalVisits: 2,
           completedVisits: 2,
-          contractAmount: 3500,
-          paidAmount: 3500,
-          balanceAmount: 0,
-          paymentStatus: "Paid",
-          createdAt: 1700000000,
-          updatedAt: 1705000000,
+          visitsRatio: "2/2",
+          daysRemaining: 0,
+          basePrice: 2966.1,
+          taxAmount: 533.9,
+          discountAmount: 0,
+          grandTotal: 3500,
+          amountPaid: 3500,
+          balanceDue: 0,
+          invoiceId: null,
+          paymentMethod: "Cash",
+          dueDate: null,
+          notes: null,
+          createdDate: 1700000000,
+          updatedDate: 1705000000,
         },
       ];
 

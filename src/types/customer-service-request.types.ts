@@ -23,7 +23,7 @@ export interface CustomerServiceRequest {
   customerId: string;
   customerName?: string;
   customerPhone?: string | null;
-  customerProductId: string;
+  customerProductId?: string | null;
   productName?: string;
   brand?: string | null;
   modelName?: string | null;
@@ -73,6 +73,29 @@ export interface ListCustomerServiceRequestsResponse {
     totalPages: number;
   };
 }
+
+export interface CustomerServiceRequestStats {
+  total: number;
+  scheduled: number;
+  assigned: number;
+  inProgress: number;
+  completed: number;
+  cancelled: number;
+  unassigned: number;
+  byType: {
+    warranty: number;
+    outOfWarranty: number;
+    amc: number;
+    paidService: number;
+  };
+  todayCount: number;
+  tomorrowCount: number;
+  nextWeekCount: number;
+  overdueCount: number;
+  nextDayCancelledCount: number;
+}
+
+export type SchedulePeriodFilter = 'all' | 'today' | 'tomorrow' | 'this_week' | 'next_week' | 'overdue';
 
 export interface CreateCustomerServiceRequestPayload {
   customerId?: string | null;
