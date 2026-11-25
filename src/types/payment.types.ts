@@ -7,7 +7,7 @@ export interface PaymentAllocationItem {
 }
 
 export interface CollectPaymentPayload {
-  customerId: string;
+  customerId: string | null;
   paymentDate?: number | string;
   paymentMode: PaymentMode;
   transactionReference?: string | null;
@@ -41,7 +41,7 @@ export interface PaymentTransactionRecord {
   paymentTransactionId: string;
   organizationId: string;
   receiptNumber: string;
-  customerId: string;
+  customerId: string | null;
   customerName: string;
   customerPhone?: string | null;
   paymentDate: number;
@@ -83,7 +83,7 @@ export interface PaymentReceiptData {
   transaction: PaymentTransactionRecord;
   allocations: PaymentAllocationRecord[];
   customer: {
-    customerId: string;
+    customerId: string | null;
     code: string;
     name: string;
     phone?: string | null;
@@ -137,4 +137,44 @@ export interface InvoicePaymentHistoryItem {
   status?: string;
   reversalReason?: string | null;
   notes?: string | null;
+}
+
+export type DueCustomerType = 'regular' | 'service_guest' | 'walkin';
+
+export interface DueCustomerInvoiceItem {
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceCategory: string;
+  sourceType: string;
+  invoiceDate: number;
+  createdDate?: number;
+  dueDate: number | null;
+  grandTotal: number;
+  amountPaid: number;
+  balanceDue: number;
+  status: string;
+  notes: string | null;
+  dueNote?: string | null;
+}
+
+export interface DueCustomerSummaryRecord {
+  customerKey: string;
+  customerId: string | null;
+  customerCode: string;
+  customerType: DueCustomerType;
+  isGuest: boolean;
+  customerName: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  city: string | null;
+  totalBilled: number;
+  totalPaid: number;
+  totalDueAmount: number;
+  overdueAmount: number;
+  activeDueInvoicesCount: number;
+  clearedDueInvoicesCount: number;
+  earliestDueDate: number | null;
+  latestCreatedDate?: number;
+  invoices: DueCustomerInvoiceItem[];
 }

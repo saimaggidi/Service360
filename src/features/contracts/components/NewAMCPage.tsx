@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/data-primitives";
+import { BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -62,6 +63,31 @@ export interface PaymentModeOption {
   id: string;
   name: string;
   code: string;
+}
+
+export interface GeneratedAmcRecord {
+  id: string;
+  customer: string;
+  customerId: string;
+  product: string;
+  customerProductId: string;
+  model: string;
+  serial: string;
+  plan: string;
+  visits: string;
+  value: number;
+  start: string;
+  expiry: string;
+  status: string;
+  phone: string;
+  address: string;
+  days: number;
+  nextVisit: string;
+  invoiceNumber: string;
+  amountPaid: number;
+  balanceDue: number;
+  paymentMethod: string;
+  dueDate: string | null;
 }
 
 /* ──────────────── Section Card component matching AddCustomerPage ──────────────── */
@@ -546,25 +572,14 @@ export function NewAMCPage() {
 
   // State storage for generated Invoice view
   const [invoiceId, setInvoiceId] = useState("");
-  const [generatedAmcRecord, setGeneratedAmcRecord] = useState<any>(null);
+  const [generatedAmcRecord, setGeneratedAmcRecord] = useState<GeneratedAmcRecord | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDueModalOpen, setIsDueModalOpen] = useState(false);
 
   // ────────────── PHASE 6: GENERATE AMC & MOVE TO INVOICE ──────────────
-  const handleCreateAMC = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!selectedCustomerId || !customerSearch.trim()) {
-      toast.error("Please select a registered customer from the search dropdown.");
-      return;
-    }
-    if (!selectedProduct) {
-      toast.error("Please select a customer product covered under this AMC.");
-      return;
-    }
-    if (!selectedPlan) {
-      toast.error("Please select an AMC plan tier.");
-      return;
-    }
+  const executeCreateAMC = async (dueDetails?: { dueDate?: string; dueNote?: string }) => {
+    const effectiveDueDate = duePayment > 0 ? dueDetails?.dueDate || dueDate : null;
+    const effectiveDueNote = duePayment > 0 ? dueDetails?.dueNote?.trim() || null : null;
 
     setIsSubmitting(true);
     try {
@@ -576,8 +591,8 @@ export function NewAMCPage() {
       try {
         const createdBackendContract = await amcContractService.createContract({
           customerId: selectedCustomerId,
-          customerProductId: selectedProduct.id,
-          amcPlanId: selectedPlan.id,
+          customerProductId: selectedProduct!.id,
+          amcPlanId: selectedPlan!.id,
           contractNumber: uniqueAmcId,
           startDate,
           endDate,
@@ -588,8 +603,8 @@ export function NewAMCPage() {
           amountPaid: parsedPaid,
           balanceDue: duePayment,
           paymentMethod,
-          dueDate: duePayment > 0 ? dueDate : null,
-          notes: `${selectedPlan.name} Contract covering ${selectedProduct.productName} (S/N: ${selectedProduct.serialNumber || "N/A"})`,
+          dueDate: effectiveDueDate,
+          notes: `${selectedPlan!.name} Contract covering ${selectedProduct!.productName} (S/N: ${selectedProduct!.serialNumber || "N/A"})`,
           generateInvoice: false, // Unified invoice created right below
         });
         if (createdBackendContract?.contractNumber) {
@@ -615,21 +630,22 @@ export function NewAMCPage() {
         grandTotal: grandTotal,
         amountPaid: parsedPaid,
         paymentMode: paymentMethod,
-        dueDate: duePayment > 0 ? dueDate : null,
-        notes: `${selectedPlan.name} Contract covering ${selectedProduct.productName} (S/N: ${selectedProduct.serialNumber || "N/A"})`,
+        dueDate: effectiveDueDate,
+        dueNote: effectiveDueNote,
+        notes: `${selectedPlan!.name} Contract covering ${selectedProduct!.productName} (S/N: ${selectedProduct!.serialNumber || "N/A"})`,
       });
 
       // 2. Prepare AMC Contract Record
-      const amcRecord = {
+      const amcRecord: GeneratedAmcRecord = {
         id: uniqueAmcId,
         customer: customerSearch,
         customerId: selectedCustomerId,
-        product: selectedProduct.productName,
-        customerProductId: selectedProduct.id,
-        model: selectedProduct.modelName || "",
-        serial: selectedProduct.serialNumber || "",
-        plan: selectedPlan.name,
-        visits: `${selectedPlan.visits} visits/year`,
+        product: selectedProduct!.productName,
+        customerProductId: selectedProduct!.id,
+        model: selectedProduct!.modelName || "",
+        serial: selectedProduct!.serialNumber || "",
+        plan: selectedPlan!.name,
+        visits: `${selectedPlan!.visits} visits/year`,
         value: grandTotal,
         start: startDate,
         expiry: endDate,
@@ -644,7 +660,7 @@ export function NewAMCPage() {
         amountPaid: parsedPaid,
         balanceDue: duePayment,
         paymentMethod: paymentMethod,
-        dueDate: duePayment > 0 ? dueDate : null,
+        dueDate: effectiveDueDate,
       };
 
       setInvoiceId(createdInvoice.invoiceNumber || uniqueInvoiceId);
@@ -653,8 +669,8 @@ export function NewAMCPage() {
       // 3. Save to AMC contracts list in localStorage so /amc and Customer Detail reflect it immediately
       if (typeof window !== "undefined") {
         const currentRaw = localStorage.getItem("amc_plans_list");
-        const currentList = currentRaw ? JSON.parse(currentRaw) : [];
-        const updatedList = [amcRecord, ...currentList.filter((a: any) => a.id !== uniqueAmcId)];
+        const currentList = (currentRaw ? JSON.parse(currentRaw) : []) as Array<{ id?: string }>;
+        const updatedList = [amcRecord, ...currentList.filter((a) => a.id !== uniqueAmcId)];
         localStorage.setItem("amc_plans_list", JSON.stringify(updatedList));
 
         // 4. Update Customer Profile Activity Timeline
@@ -679,6 +695,30 @@ export function NewAMCPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleCreateAMC = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!selectedCustomerId || !customerSearch.trim()) {
+      toast.error("Please select a registered customer from the search dropdown.");
+      return;
+    }
+    if (!selectedProduct) {
+      toast.error("Please select a customer product covered under this AMC.");
+      return;
+    }
+    if (!selectedPlan) {
+      toast.error("Please select an AMC plan tier.");
+      return;
+    }
+
+    if (duePayment > 0) {
+      setIsDueModalOpen(true);
+      return;
+    }
+
+    void executeCreateAMC();
   };
 
   return (
@@ -1497,6 +1537,25 @@ export function NewAMCPage() {
           </div>
         )}
       </div>
+
+      <BalanceDueModal
+        open={isDueModalOpen}
+        onOpenChange={setIsDueModalOpen}
+        totalAmount={grandTotal}
+        totalPaid={parsedPaid}
+        balanceDue={duePayment}
+        initialDate={dueDate}
+        isSubmitting={isSubmitting}
+        confirmLabel="Generate AMC & Move to Invoice"
+        onConfirm={({ repaymentDate, notes: dueNote }: BalanceDueConfirmData) => {
+          setDueDate(repaymentDate);
+          setIsDueModalOpen(false);
+          void executeCreateAMC({
+            dueDate: repaymentDate,
+            dueNote,
+          });
+        }}
+      />
     </AppShell>
   );
 }

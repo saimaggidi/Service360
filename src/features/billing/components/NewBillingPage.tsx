@@ -1394,7 +1394,7 @@ export function NewBillingPage() {
       const recordCustomerPurchasesAndInvoice = async (
         orderIdentifier: string,
         salesOrderId: string | null,
-        custTargetId: string,
+        custTargetId: string | null,
         dueInfo?: { dueDate?: string; dueNotes?: string }
       ) => {
         const hasProd = items.some((i) => resolveItemType(i) === "product" && Boolean(i.productId || i.name.trim()));
@@ -1411,11 +1411,11 @@ export function NewBillingPage() {
           invCategory = "Service Booking";
         }
 
-        // For B2C: Auto-link sold products and spare parts to individual Customer Profile upon Completed invoice
-        // For B2B: Invoice-only tracking. Strictly skip individual product/spare part asset creation.
+        // For B2C with a registered/created customer profile: auto-link sold products & spare parts
+        // Walk-in billing buyers (custTargetId === null) only record Invoice + DuePayment without creating a customer profile.
         const isB2BSale = customerSegment === "B2B";
 
-        if (!isB2BSale && status === "Completed") {
+        if (custTargetId && !isB2BSale && status === "Completed") {
           // 1. Auto-link sold products to Customer Profile (B2C)
           // When salesOrderId is present, backend applyCompletion automatically generated the Pending Setup units atomically.
           // Only if salesOrderId was not generated (e.g. offline fallback) do we create client-side records.
@@ -1522,7 +1522,7 @@ export function NewBillingPage() {
           await unifiedInvoiceService.createInvoice({
             invoiceNumber: orderIdentifier,
             customerId: custTargetId,
-            customerName: finalCustomerName,
+            customerName: finalCustomerName || "Walk-in Customer",
             customerPhone: finalCustomerPhone || null,
             customerEmail: customerEmail.trim() || null,
             customerAddress: customerCity.trim() || null,
@@ -1536,26 +1536,29 @@ export function NewBillingPage() {
             grandTotal: grandTotal,
             amountPaid: totalPaid,
             paymentMode: selectedModeName,
-            notes: (notes + (dueInfo?.dueNotes ? `\n[Due: ₹${duePayment.toLocaleString("en-IN")} on ${dueInfo.dueDate || "—"} - ${dueInfo.dueNotes}]` : "")).trim() || null,
+            dueNote: dueInfo?.dueNotes?.trim() || null,
+            notes: notes.trim() || null,
           });
 
-          // Also populate local invoice mirror for Customer Profile Instant UI
-          const localInv = {
-            id: orderIdentifier,
-            customer: finalCustomerName,
-            date: formatDateISO(new Date()),
-            dueDate: dueInfo?.dueDate || formatDateISO(new Date(Date.now() + 15 * 86400000)),
-            amount: grandTotal,
-            paid: totalPaid,
-            balanceDue: Math.max(0, grandTotal - totalPaid),
-            status: totalPaid >= grandTotal ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Pending",
-            category: invCategory,
-            paymentMode: selectedModeName,
-            itemsCount: mappedItems.length,
-          };
-          const key = `invoices_${custTargetId}`;
-          const curr = JSON.parse(localStorage.getItem(key) || "[]") as Array<{ id?: string }>;
-          localStorage.setItem(key, JSON.stringify([localInv, ...curr.filter((x) => x.id !== orderIdentifier)]));
+          // Also populate local invoice mirror for Registered Customer Profile Instant UI
+          if (custTargetId) {
+            const localInv = {
+              id: orderIdentifier,
+              customer: finalCustomerName,
+              date: formatDateISO(new Date()),
+              dueDate: dueInfo?.dueDate || formatDateISO(new Date(Date.now() + 15 * 86400000)),
+              amount: grandTotal,
+              paid: totalPaid,
+              balanceDue: Math.max(0, grandTotal - totalPaid),
+              status: totalPaid >= grandTotal ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Pending",
+              category: invCategory,
+              paymentMode: selectedModeName,
+              itemsCount: mappedItems.length,
+            };
+            const key = `invoices_${custTargetId}`;
+            const curr = JSON.parse(localStorage.getItem(key) || "[]") as Array<{ id?: string }>;
+            localStorage.setItem(key, JSON.stringify([localInv, ...curr.filter((x) => x.id !== orderIdentifier)]));
+          }
         } catch (invErr: unknown) {
           console.warn("[Billing] Unified invoice sync error:", invErr);
         }
@@ -1602,9 +1605,7 @@ export function NewBillingPage() {
               throw new Error(`Invoice updated, but completing it failed: ${compMsg}`);
             }
           }
-          if (finalCustomerId) {
-            await recordCustomerPurchasesAndInvoice(invoiceIdentifier, editId, finalCustomerId, dueDetails);
-          }
+          await recordCustomerPurchasesAndInvoice(invoiceIdentifier, editId, finalCustomerId, dueDetails);
           toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {
             description: "Status is now Completed and inventory stock has been deducted.",
           });
@@ -1617,8 +1618,8 @@ export function NewBillingPage() {
         const created = await salesService.createOrder(payload);
         const invoiceIdentifier = created.code || created.id;
 
-        // Auto-link sold products, spare parts, and unified invoice to Customer Profile
-        if (status === "Completed" && finalCustomerId) {
+        // Auto-link sold products, spare parts (for registered/created customers) and unified invoice/due (for all completed sales)
+        if (status === "Completed") {
           await recordCustomerPurchasesAndInvoice(invoiceIdentifier, created.id, finalCustomerId, dueDetails);
         }
 
@@ -1659,8 +1660,12 @@ export function NewBillingPage() {
         return;
       }
     } else {
-      if (!customerName.trim() && (hasProducts || createCustomerProfileForSpares)) {
-        toast.error("Please enter customer name to create customer profile.");
+      if (!customerName.trim() && (hasProducts || createCustomerProfileForSpares || duePayment > 0)) {
+        toast.error(
+          duePayment > 0
+            ? "Please enter customer name so the due payment can be tracked."
+            : "Please enter customer name to create customer profile."
+        );
         customerNameInputRef.current?.focus();
         return;
       }

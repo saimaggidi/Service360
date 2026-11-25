@@ -21,7 +21,7 @@ export type InvoicePaymentStatus = 'Pending' | 'Partially Paid' | 'Paid' | 'Over
 export interface InvoicePaymentRecord {
   id: string;
   invoiceId: string;
-  customerId: string;
+  customerId: string | null;
   paymentMode: string;
   amount: number;
   paymentDate: number;
@@ -34,7 +34,7 @@ export interface UnifiedInvoice {
   id: string;
   invoiceId?: string;
   invoiceNumber: string;
-  customerId: string;
+  customerId: string | null;
   customerName: string;
   customerPhone?: string | null;
   customerEmail?: string | null;
@@ -60,6 +60,7 @@ export interface UnifiedInvoice {
   balanceDue: number;
   status: InvoicePaymentStatus;
   notes?: string | null;
+  dueNote?: string | null;
   payments?: InvoicePaymentRecord[];
   createdDate?: number;
   updatedDate?: number;
@@ -67,7 +68,7 @@ export interface UnifiedInvoice {
 
 export interface CreateUnifiedInvoiceInput {
   invoiceNumber?: string;
-  customerId: string;
+  customerId: string | null;
   customerName: string;
   customerPhone?: string | null;
   customerEmail?: string | null;
@@ -96,6 +97,7 @@ export interface CreateUnifiedInvoiceInput {
   amountPaid?: number;
   initialPayment?: number;
   paymentMode?: string;
+  dueNote?: string | null;
   notes?: string | null;
 }
 

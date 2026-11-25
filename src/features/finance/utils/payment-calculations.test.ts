@@ -168,4 +168,29 @@ describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
       assert.strictEqual(ApiError.isApiError(networkErr) && networkErr.status === 404, false);
     });
   });
+
+  describe("6. Multi-Invoice FIFO Clearance Across Registered & Walk-In Dues", () => {
+    it("should allocate partial payment across multiple UUID invoices and require next promised date", () => {
+      const allocs = distributePaymentFIFO(1500, sampleInvoices, [invUuid1, invUuid2, invUuid3]);
+      assert.deepStrictEqual(allocs, {
+        [invUuid1]: 1000.5,
+        [invUuid2]: 499.5,
+        [invUuid3]: 0,
+      });
+
+      const summary = computeAllocationSummary({
+        mode: "consolidated",
+        totalAmountInput: 1500,
+        pendingInvoices: sampleInvoices,
+        selectedInvoiceId: "",
+        allocations: allocs,
+        allowUnallocatedAdvance: false,
+      });
+
+      assert.strictEqual(summary.totalAllocated, 1500);
+      assert.strictEqual(summary.unallocatedPaise, 0);
+      assert.strictEqual(summary.remainingDuePaise, 200075);
+      assert.strictEqual(summary.requiresNextPromisedDate, true);
+    });
+  });
 });

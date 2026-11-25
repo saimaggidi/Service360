@@ -75,6 +75,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   Phone,
   Mail,
   MapPin,
@@ -234,6 +239,7 @@ export interface CustomerInvoiceViewModel {
   itemsCount: number;
   rawInvoiceId?: string;
   notes?: string | null;
+  dueNote?: string | null;
   subtotal: number;
   taxAmount: number;
   discountAmount: number;
@@ -667,6 +673,7 @@ export function CustomerDetailPage() {
           itemsCount: 1,
           rawInvoiceId: inv.id || inv.invoiceId,
           notes: parsedNote?.remark || inv.notes,
+          dueNote: inv.dueNote || null,
           subtotal: Number(inv.subtotal) || grandTotal,
           taxAmount: Number(inv.taxAmount) || 0,
           discountAmount: Number(inv.discountAmount) || 0,
@@ -3985,6 +3992,51 @@ export function CustomerDetailPage() {
                                           }
                                           return null;
                                         })()}
+                                        {(!isCleared || Boolean(inv.dueNote)) && (
+                                          <Popover>
+                                            <PopoverTrigger asChild>
+                                              <button
+                                                type="button"
+                                                className={cn(
+                                                  "p-1 rounded hover:bg-muted/50 cursor-pointer transition-colors",
+                                                  inv.dueNote
+                                                    ? "text-blue-600 hover:text-blue-700"
+                                                    : "text-muted-foreground hover:text-foreground"
+                                                )}
+                                                title={inv.dueNote ? "View Due Note" : "View Due Note (No note added)"}
+                                              >
+                                                <Eye className="h-3.5 w-3.5" />
+                                              </button>
+                                            </PopoverTrigger>
+                                            <PopoverContent className="w-72 p-3 text-xs space-y-2 shadow-lg" align="start">
+                                              <div className="flex items-center justify-between border-b pb-1.5">
+                                                <span className="font-bold text-foreground">Due Payment Note</span>
+                                                <span className="text-[10px] font-mono text-muted-foreground">
+                                                  {inv.id}
+                                                </span>
+                                              </div>
+                                              {(inv.dueDate && inv.dueDate !== "—") || (inv.due && inv.due !== "—") ? (
+                                                <div className="text-[11px] text-muted-foreground">
+                                                  Promised Due Date:{" "}
+                                                  <span className="font-semibold text-foreground">
+                                                    {inv.dueDate && inv.dueDate !== "—"
+                                                      ? formatDisplayDate(inv.dueDate)
+                                                      : formatDisplayDate(inv.due)}
+                                                  </span>
+                                                </div>
+                                              ) : null}
+                                              <div className="rounded-md bg-muted/40 border border-border/60 p-2.5 text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+                                                {inv.dueNote ? (
+                                                  inv.dueNote
+                                                ) : (
+                                                  <span className="italic text-muted-foreground">
+                                                    No note added for this due payment.
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </PopoverContent>
+                                          </Popover>
+                                        )}
                                       </div>
                                     </td>
                                     <td className="px-5 py-3 text-right font-semibold">₹{Number(inv.amount || 0).toLocaleString("en-IN")}</td>

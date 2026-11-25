@@ -26,6 +26,7 @@ export interface BalanceDueModalProps {
   title?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  isSubmitting?: boolean;
   onConfirm: (data: BalanceDueConfirmData) => void;
 }
 
@@ -40,6 +41,7 @@ export function BalanceDueModal({
   title = "Balance Due",
   confirmLabel = "Generate Invoice",
   cancelLabel = "Cancel",
+  isSubmitting = false,
   onConfirm,
 }: BalanceDueModalProps) {
   const getDefaultDate = () => {
@@ -133,6 +135,7 @@ export function BalanceDueModal({
             type="button"
             variant="outline"
             size="sm"
+            disabled={isSubmitting}
             onClick={() => onOpenChange(false)}
           >
             {cancelLabel}
@@ -140,6 +143,7 @@ export function BalanceDueModal({
           <Button
             type="button"
             size="sm"
+            disabled={isSubmitting}
             onClick={handleSubmit}
             className="bg-primary text-white"
           >
