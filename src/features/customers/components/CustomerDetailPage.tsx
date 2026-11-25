@@ -618,11 +618,13 @@ export function CustomerDetailPage() {
   const [dueInvoiceFilter, setDueInvoiceFilter] = useState<"all" | "pending" | "received">("all");
   const [invoicesLoading, setInvoicesLoading] = useState(false);
   const [invoicesLoaded, setInvoicesLoaded] = useState(false);
+  const [invoicesError, setInvoicesError] = useState<string | null>(null);
 
   // Load live unified invoices and due-tracking IDs from PostgreSQL API
   const loadInvoices = useCallback(async () => {
     if (!customer?.id || customer.id === "unknown") return;
     setInvoicesLoading(true);
+    setInvoicesError(null);
     try {
       const [liveInvoices, dueIds] = await Promise.all([
         unifiedInvoiceService.getInvoicesByCustomer(customer.id),
@@ -640,6 +642,14 @@ export function CustomerDetailPage() {
         const itemDesc = parsedNote?.items || inv.notes || `Product Sale / Equipment charge for ${customer.name}`;
         const attachment = parsedNote?.attachmentUrl || null;
         const attachmentName = parsedNote?.attachmentName || null;
+        const grandTotal = Number(inv.grandTotal) || 0;
+        const amountPaid = Number(inv.amountPaid) || 0;
+        const balanceDue =
+          inv.balanceDue !== undefined && inv.balanceDue !== null && !Number.isNaN(Number(inv.balanceDue))
+            ? Math.max(0, Number(inv.balanceDue))
+            : Math.max(0, Math.round((grandTotal - amountPaid) * 100) / 100);
+        const derivedStatus =
+          inv.status || (balanceDue <= 0 ? "Paid" : amountPaid > 0 ? "Partially Paid" : "Pending");
 
         return {
           id: inv.invoiceNumber || inv.id,
@@ -647,16 +657,16 @@ export function CustomerDetailPage() {
           date: formatDateISO(inv.invoiceDate) || formatDateISO(new Date()),
           dueDate: formatDateISO(inv.dueDate, "—"),
           due: formatDateISO(inv.dueDate, "—"),
-          amount: Number(inv.grandTotal) || 0,
-          paid: Number(inv.amountPaid) || 0,
-          balanceDue: Number(inv.balanceDue) ?? Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.amountPaid) || 0)),
-          status: inv.status || (inv.balanceDue === 0 ? "Paid" : inv.amountPaid > 0 ? "Partially Paid" : "Pending"),
+          amount: grandTotal,
+          paid: amountPaid,
+          balanceDue,
+          status: derivedStatus,
           category: inv.invoiceCategory || "Product Sale",
           paymentMode: "Cash",
           itemsCount: 1,
           rawInvoiceId: inv.id || inv.invoiceId,
           notes: parsedNote?.remark || inv.notes,
-          subtotal: Number(inv.subtotal) || Number(inv.grandTotal) || 0,
+          subtotal: Number(inv.subtotal) || grandTotal,
           taxAmount: Number(inv.taxAmount) || 0,
           discountAmount: Number(inv.discountAmount) || 0,
           itemDetails: itemDesc,
@@ -667,7 +677,7 @@ export function CustomerDetailPage() {
       setInvoiceList(mapped);
       setInvoicesLoaded(true);
     } catch (err: unknown) {
-      console.warn("Could not load unified invoices:", err);
+      setInvoicesError(err instanceof Error ? err.message : "Failed to load customer invoices and due tracking");
     } finally {
       setInvoicesLoading(false);
     }
@@ -683,6 +693,7 @@ export function CustomerDetailPage() {
     setDueInvoiceFilter("all");
     setInvoicesLoaded(false);
     setInvoicesLoading(false);
+    setInvoicesError(null);
     setCustomerPartsList([]);
     setSparesLoaded(false);
     setSparesLoading(false);
@@ -691,6 +702,7 @@ export function CustomerDetailPage() {
     setAmcContractsLoading(false);
     setLedgerData(null);
     setLedgerLoading(false);
+    setLedgerError(null);
   }, [customer?.id]);
 
   const totalLifetimeValue = useMemo(() => {
@@ -718,6 +730,24 @@ export function CustomerDetailPage() {
     return invoiceList.filter((inv: CustomerInvoiceViewModel) => inv.category === invoiceCategoryFilter);
   }, [invoiceList, invoiceCategoryFilter]);
 
+  const collectPaymentModalInvoices = useMemo(() => {
+    return invoiceList
+      .filter((inv) => {
+        const balancePaise = Math.max(0, Math.round((Number(inv.amount || 0) - Number(inv.paid || 0)) * 100));
+        return balancePaise > 0;
+      })
+      .map((inv) => ({
+        id: inv.id,
+        rawInvoiceId: inv.rawInvoiceId,
+        invoiceNumber: inv.id,
+        invoiceCategory: inv.category || "General",
+        amount: inv.amount,
+        paid: inv.paid,
+        balanceDue: Math.max(0, Math.round((Number(inv.amount || 0) - Number(inv.paid || 0)) * 100) / 100),
+        dueDate: inv.due,
+      }));
+  }, [invoiceList]);
+
   // Live Customer Payment Collection & Receipt States
   const [collectPaymentModalOpen, setCollectPaymentModalOpen] = useState(false);
   const [collectPaymentTargetInvoiceId, setCollectPaymentTargetInvoiceId] = useState<string | null>(null);
@@ -727,15 +757,18 @@ export function CustomerDetailPage() {
   // Live Ledger State from Backend
   const [ledgerData, setLedgerData] = useState<CustomerLedgerData | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
 
   const loadLedger = useCallback(async () => {
     if (!customer?.id || customer.id === "unknown") return;
     setLedgerLoading(true);
+    setLedgerError(null);
     try {
       const data = await paymentService.getCustomerLedger(customer.id);
       setLedgerData(data);
-    } catch (err) {
-      console.warn("Could not load customer ledger:", err);
+    } catch (err: unknown) {
+      setLedgerData(null);
+      setLedgerError(err instanceof Error ? err.message : "Failed to load customer ledger statement");
     } finally {
       setLedgerLoading(false);
     }
@@ -1951,51 +1984,16 @@ export function CustomerDetailPage() {
   }
 
   const ledgerRows = useMemo<LedgerRow[]>(() => {
-    if (ledgerData && ledgerData.entries && ledgerData.entries.length > 0) {
-      return ledgerData.entries.map((e) => ({
-        date: formatDisplayDate(e.date),
-        ref: e.referenceNumber,
-        description: e.description,
-        debit: e.debit,
-        credit: e.credit,
-        runningBalance: e.runningBalance,
-      }));
-    }
-
-    const rows: LedgerRow[] = [];
-
-    invoiceList.forEach((inv) => {
-      rows.push({
-        date: inv.date,
-        ref: inv.id,
-        description: inv.itemDetails || `Service Invoice charges`,
-        debit: inv.amount || 0,
-        credit: 0,
-        runningBalance: 0,
-      });
-
-      if (inv.paid && inv.paid > 0) {
-        rows.push({
-          date: inv.date,
-          ref: `${inv.id}-PAY`,
-          description: `Payment received for ${inv.id}`,
-          debit: 0,
-          credit: inv.paid,
-          runningBalance: 0,
-        });
-      }
-    });
-
-    rows.sort((a, b) => (toSafeDate(a.date)?.getTime() || 0) - (toSafeDate(b.date)?.getTime() || 0));
-
-    let running = 0;
-    rows.forEach((r) => {
-      running += r.debit - r.credit;
-      r.runningBalance = running;
-    });
-
-    return rows;
-  }, [ledgerData, invoiceList]);
+    if (!ledgerData?.entries?.length) return [];
+    return ledgerData.entries.map((e) => ({
+      date: formatDisplayDate(e.date),
+      ref: e.referenceNumber,
+      description: e.description,
+      debit: e.debit,
+      credit: e.credit,
+      runningBalance: e.runningBalance,
+    }));
+  }, [ledgerData]);
 
   const filteredLedgerRows = useMemo(() => {
     let result = [...ledgerRows];
@@ -3739,15 +3737,16 @@ export function CustomerDetailPage() {
           {/* Payments Tab */}
           <TabsContent value="payments" className="mt-4">
             {(() => {
-              const pendingInvoices = invoiceList.filter((inv) => {
-                const balance = Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0));
-                return balance > 0 || (inv.status !== "Paid" && inv.status !== "Settled");
-              });
+              const calcBalance = (inv: CustomerInvoiceViewModel) =>
+                Math.max(0, Math.round((Number(inv.amount || 0) - Number(inv.paid || 0)) * 100) / 100);
+              const isClearedInvoice = (inv: CustomerInvoiceViewModel) =>
+                calcBalance(inv) <= 0 && (inv.status === "Paid" || inv.status === "Settled");
+
+              const pendingInvoices = invoiceList.filter((inv) => !isClearedInvoice(inv));
 
               // Include all currently pending due invoices AND any due invoices that were subsequently cleared/received
               const dueSectionInvoices = invoiceList.filter((inv) => {
-                const balance = Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0));
-                const isPending = balance > 0 || (inv.status !== "Paid" && inv.status !== "Settled");
+                const isPending = !isClearedInvoice(inv);
                 const wasDueTracked = Boolean(
                   (inv.rawInvoiceId && dueTrackedInvoiceIds.includes(inv.rawInvoiceId)) ||
                   dueTrackedInvoiceIds.includes(inv.id)
@@ -3755,20 +3754,16 @@ export function CustomerDetailPage() {
                 return isPending || wasDueTracked;
               });
 
-              const receivedDueInvoices = dueSectionInvoices.filter((inv) => {
-                const balance = Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0));
-                return balance === 0 && (inv.status === "Paid" || inv.status === "Settled");
-              });
+              const receivedDueInvoices = dueSectionInvoices.filter(isClearedInvoice);
 
               const displayedDueInvoices = dueSectionInvoices.filter((inv) => {
-                const balance = Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0));
-                const isCleared = balance === 0 && (inv.status === "Paid" || inv.status === "Settled");
+                const isCleared = isClearedInvoice(inv);
                 if (dueInvoiceFilter === "pending") return !isCleared;
                 if (dueInvoiceFilter === "received") return isCleared;
                 return true;
               });
 
-              const totalPending = invoiceList.reduce((sum: number, inv) => sum + Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0)), 0);
+              const totalPending = invoiceList.reduce((sum: number, inv) => sum + calcBalance(inv), 0);
               const totalPaid = invoiceList.reduce((sum: number, inv) => sum + Number(inv.paid || 0), 0);
               const totalBilled = invoiceList.reduce((sum: number, inv) => sum + Number(inv.amount || 0), 0);
 
@@ -3865,6 +3860,24 @@ export function CustomerDetailPage() {
                         <Loader2 className="h-6 w-6 animate-spin text-primary" />
                         <span className="text-xs font-medium">Loading due payment records...</span>
                       </div>
+                    ) : invoicesError ? (
+                      <div className="p-10 text-center flex flex-col items-center justify-center gap-3">
+                        <AlertTriangle className="h-7 w-7 text-destructive" />
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold text-destructive">Failed to load due invoices</p>
+                          <p className="text-xs text-muted-foreground max-w-md">{invoicesError}</p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs gap-1.5 cursor-pointer"
+                          onClick={() => void loadInvoices()}
+                        >
+                          <RotateCw className="h-3.5 w-3.5" />
+                          Retry
+                        </Button>
+                      </div>
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
@@ -3902,9 +3915,15 @@ export function CustomerDetailPage() {
                               </tr>
                             ) : (
                               displayedDueInvoices.map((inv) => {
-                                const balance = Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0));
-                                const isCleared = balance === 0 && (inv.status === "Paid" || inv.status === "Settled");
-                                const displayStatus = isCleared ? "Received" : inv.status;
+                                const balance = calcBalance(inv);
+                                const isCleared = isClearedInvoice(inv);
+                                const displayStatus = isCleared
+                                  ? "Received"
+                                  : inv.status === "Overdue"
+                                    ? "Overdue"
+                                    : balance > 0 && Number(inv.paid || 0) > 0
+                                      ? "Partially Paid"
+                                      : inv.status;
                                 const catToneClass =
                                   inv.category === "Product Sale"
                                     ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
@@ -3977,8 +3996,8 @@ export function CustomerDetailPage() {
                                       <StatusBadge
                                         tone={
                                           isCleared ? "success"
-                                            : inv.status === "Partial" || inv.status === "Partially Paid" ? "warning"
-                                              : inv.status === "Overdue" ? "destructive"
+                                            : displayStatus === "Partially Paid" || inv.status === "Partial" || inv.status === "Partially Paid" ? "warning"
+                                              : displayStatus === "Overdue" || inv.status === "Overdue" ? "destructive"
                                                 : "info"
                                         }
                                       >
@@ -4068,16 +4087,7 @@ export function CustomerDetailPage() {
                         name: customer.name,
                         phone: customer.phone,
                       }}
-                      invoices={pendingInvoices.map((inv) => ({
-                        id: inv.id,
-                        rawInvoiceId: inv.rawInvoiceId,
-                        invoiceNumber: inv.id,
-                        invoiceCategory: inv.category || 'General',
-                        amount: inv.amount,
-                        paid: inv.paid,
-                        balanceDue: Math.max(0, (Number(inv.amount || 0) - Number(inv.paid || 0))),
-                        dueDate: inv.due,
-                      }))}
+                      invoices={collectPaymentModalInvoices}
                       preselectedInvoiceId={collectPaymentTargetInvoiceId}
                       onSuccess={(receiptNumber) => {
                         loadInvoices();
@@ -6693,6 +6703,24 @@ export function CustomerDetailPage() {
                     <div className="p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
                       <Loader2 className="h-6 w-6 animate-spin text-primary" />
                       <span className="text-xs font-medium">Loading financial ledger statement...</span>
+                    </div>
+                  ) : ledgerError ? (
+                    <div className="p-10 text-center flex flex-col items-center justify-center gap-3">
+                      <AlertTriangle className="h-7 w-7 text-destructive" />
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-destructive">Failed to load customer ledger</p>
+                        <p className="text-xs text-muted-foreground max-w-md">{ledgerError}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs gap-1.5 cursor-pointer"
+                        onClick={() => void loadLedger()}
+                      >
+                        <RotateCw className="h-3.5 w-3.5" />
+                        Retry
+                      </Button>
                     </div>
                   ) : (
                   <table className="w-full text-sm min-w-[700px]">

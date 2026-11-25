@@ -1,17 +1,22 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { AlertCircle, ArrowDownUp, CheckCircle2, DollarSign, Loader2, Receipt, Sparkles } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Receipt, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { toSafeDate } from '@/lib/date-utils';
 import { paymentService } from '../services/payment.service';
 import type { PaymentMode } from '@/types/payment.types';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function getCanonicalInvoiceId(inv: InvoiceDueItem): string {
+  return inv.rawInvoiceId || inv.id;
+}
 
 export interface InvoiceDueItem {
   id: string; // raw invoiceId or invoiceNumber
@@ -64,31 +69,46 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Initialize modal state on open
+  const wasOpenRef = useRef<boolean>(false);
+
+  // Initialize modal state strictly on closed -> open transition (or preselection change while open)
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+
+    if (wasOpenRef.current) {
+      return;
+    }
+    wasOpenRef.current = true;
+
     setAllowUnallocatedAdvance(false);
     setNextPromisedDate('');
     setNotes('');
     setTransactionReference('');
 
     if (preselectedInvoiceId) {
-      const match = pendingInvoices.find((i) => i.id === preselectedInvoiceId || i.rawInvoiceId === preselectedInvoiceId);
+      const match = pendingInvoices.find(
+        (i) => i.id === preselectedInvoiceId || getCanonicalInvoiceId(i) === preselectedInvoiceId
+      );
       if (match) {
+        const canonicalId = getCanonicalInvoiceId(match);
         setMode('single');
-        setSelectedInvoiceId(match.rawInvoiceId || match.id);
+        setSelectedInvoiceId(canonicalId);
         setTotalAmountInput(String(match.balanceDue));
-        setAllocations({ [match.rawInvoiceId || match.id]: match.balanceDue });
-        setSelectedInvoiceIds([match.rawInvoiceId || match.id]);
+        setAllocations({ [canonicalId]: match.balanceDue });
+        setSelectedInvoiceIds([canonicalId]);
         return;
       }
     }
 
     setMode('consolidated');
-    const allPendingIds = pendingInvoices.map((i) => i.rawInvoiceId || i.id);
+    const allPendingIds = pendingInvoices.map(getCanonicalInvoiceId);
     setSelectedInvoiceIds(allPendingIds);
 
-    const totalDue = pendingInvoices.reduce((sum, i) => sum + i.balanceDue, 0);
+    const totalDuePaise = pendingInvoices.reduce((sum, i) => sum + Math.round(i.balanceDue * 100), 0);
+    const totalDue = totalDuePaise / 100;
     setTotalAmountInput(totalDue > 0 ? String(totalDue) : '');
 
     // Default FIFO distribution
@@ -208,14 +228,20 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     }
 
     const allocationList = Object.entries(allocations)
-      .filter(([_, amt]) => amt > 0)
+      .filter(([, amt]) => Math.round((amt || 0) * 100) > 0)
       .map(([invoiceId, amount]) => ({
         invoiceId,
-        amount,
+        amount: Math.round(amount * 100) / 100,
       }));
 
     if (allocationList.length === 0) {
       toast.error('Please allocate payment to at least one invoice');
+      return;
+    }
+
+    const nonUuidAlloc = allocationList.find((item) => !UUID_REGEX.test(item.invoiceId));
+    if (nonUuidAlloc) {
+      toast.error('One or more selected invoices are not yet synced to the server. Refresh invoices and try again.');
       return;
     }
 
@@ -229,12 +255,14 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       return;
     }
 
+    const normalizedTotalAmount = parsedTotalPaise / 100;
+
     setIsSubmitting(true);
     try {
       const res = await paymentService.collectPayment({
         customerId: customer.id,
         paymentMode,
-        totalAmount: parsedTotal,
+        totalAmount: normalizedTotalAmount,
         allowUnallocatedAdvance,
         transactionReference: transactionReference.trim() || null,
         allocations: allocationList,

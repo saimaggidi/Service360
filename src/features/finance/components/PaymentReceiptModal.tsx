@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Loader2, Printer, X } from 'lucide-react';
+import { AlertCircle, Loader2, Printer, RotateCw, X } from 'lucide-react';
 import { PaymentReceiptDocumentCard } from './PaymentReceiptDocumentCard';
 import { paymentService } from '../services/payment.service';
 import type { PaymentReceiptData } from '@/types/payment.types';
@@ -21,26 +21,38 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
 }) => {
   const [receiptData, setReceiptData] = useState<PaymentReceiptData | null>(initialData || null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadReceipt = useCallback((id: string) => {
+    setLoading(true);
+    setError(null);
+    paymentService
+      .getReceipt(id)
+      .then((data) => {
+        setReceiptData(data);
+      })
+      .catch((err: unknown) => {
+        setReceiptData(null);
+        setError(err instanceof Error ? err.message : 'Unable to reach server while loading receipt.');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
     if (initialData) {
       setReceiptData(initialData);
+      setError(null);
       return;
     }
     if (open && receiptNumberOrId) {
-      setLoading(true);
-      paymentService
-        .getReceipt(receiptNumberOrId)
-        .then((data) => {
-          setReceiptData(data);
-        })
-        .finally(() => {
-          setLoading(false);
-        });
+      loadReceipt(receiptNumberOrId);
     } else if (!open) {
       setReceiptData(null);
+      setError(null);
     }
-  }, [open, receiptNumberOrId, initialData]);
+  }, [open, receiptNumberOrId, initialData, loadReceipt]);
 
   const handlePrint = () => {
     window.print();
@@ -59,6 +71,7 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
               variant="outline"
               className="gap-1.5 h-8 text-xs font-semibold cursor-pointer"
               onClick={handlePrint}
+              disabled={loading || !!error || !receiptData}
             >
               <Printer className="h-3.5 w-3.5" />
               Print Receipt
@@ -79,13 +92,33 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <span className="text-xs font-medium">Loading official receipt...</span>
           </div>
+        ) : error ? (
+          <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
+            <AlertCircle className="h-8 w-8 text-destructive" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-destructive">Failed to load receipt</p>
+              <p className="text-xs text-muted-foreground max-w-md">{error}</p>
+            </div>
+            {receiptNumberOrId && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1.5 cursor-pointer"
+                onClick={() => loadReceipt(receiptNumberOrId)}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                Retry
+              </Button>
+            )}
+          </div>
         ) : receiptData ? (
           <div className="mt-3">
             <PaymentReceiptDocumentCard receipt={receiptData} />
           </div>
         ) : (
           <div className="py-16 text-center text-xs text-muted-foreground">
-            Receipt details could not be found or loaded.
+            Payment receipt not found.
           </div>
         )}
       </DialogContent>

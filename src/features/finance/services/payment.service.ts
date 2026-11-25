@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/api/api-client';
+import { ApiError } from '@/services/api/api-error';
 import type {
   CollectPaymentPayload,
   CollectPaymentResult,
@@ -14,6 +15,10 @@ interface ApiResponse<T> {
   message?: string;
   data: T;
   total?: number;
+}
+
+function isNotFoundError(err: unknown): boolean {
+  return ApiError.isApiError(err) && err.status === 404;
 }
 
 class PaymentService {
@@ -50,6 +55,7 @@ class PaymentService {
 
   /**
    * Retrieve full printable receipt data with allocations breakdown and customer profile.
+   * Returns null only on 404; propagates network or server errors.
    */
   async getReceipt(receiptNumberOrId: string): Promise<PaymentReceiptData | null> {
     try {
@@ -58,13 +64,13 @@ class PaymentService {
       );
       return res?.data || null;
     } catch (err: unknown) {
-      console.warn('[PaymentService] Failed to fetch receipt:', err instanceof Error ? err.message : String(err));
-      return null;
+      if (isNotFoundError(err)) return null;
+      throw err;
     }
   }
 
   /**
-   * List all payment receipts recorded for a given customer.
+   * List all payments collected for a given customer.
    */
   async getCustomerPayments(customerId: string): Promise<PaymentTransactionRecord[]> {
     try {
@@ -73,8 +79,8 @@ class PaymentService {
       );
       return res?.data || [];
     } catch (err: unknown) {
-      console.warn('[PaymentService] Failed to fetch customer payments:', err instanceof Error ? err.message : String(err));
-      return [];
+      if (isNotFoundError(err)) return [];
+      throw err;
     }
   }
 
@@ -89,8 +95,8 @@ class PaymentService {
       );
       return res?.data || [];
     } catch (err: unknown) {
-      console.warn('[PaymentService] Failed to fetch customer due invoice IDs:', err instanceof Error ? err.message : String(err));
-      return [];
+      if (isNotFoundError(err)) return [];
+      throw err;
     }
   }
 
@@ -104,8 +110,8 @@ class PaymentService {
       );
       return res?.data || null;
     } catch (err: unknown) {
-      console.warn('[PaymentService] Failed to fetch customer ledger:', err instanceof Error ? err.message : String(err));
-      return null;
+      if (isNotFoundError(err)) return null;
+      throw err;
     }
   }
 
@@ -119,8 +125,8 @@ class PaymentService {
       );
       return res?.data || [];
     } catch (err: unknown) {
-      console.warn('[PaymentService] Failed to fetch invoice payment history:', err instanceof Error ? err.message : String(err));
-      return [];
+      if (isNotFoundError(err)) return [];
+      throw err;
     }
   }
 }
