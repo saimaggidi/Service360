@@ -3738,33 +3738,38 @@ export function CustomerDetailPage() {
           {/* Payments Tab */}
           <TabsContent value="payments" className="mt-4">
             {(() => {
-              const calcBalance = (inv: CustomerInvoiceViewModel) =>
-                Math.max(0, Math.round((Number(inv.amount || 0) - Number(inv.paid || 0)) * 100) / 100);
-              const isClearedInvoice = (inv: CustomerInvoiceViewModel) =>
-                calcBalance(inv) <= 0 && (inv.status === "Paid" || inv.status === "Settled");
+              const getStatusSummary = (inv: CustomerInvoiceViewModel) =>
+                computeInvoiceBalanceAndStatus(
+                  Number(inv.amount || 0),
+                  Number(inv.paid || 0),
+                  inv.status
+                );
+              const isPayablePending = (inv: CustomerInvoiceViewModel) => {
+                const { balancePaise, isCleared } = getStatusSummary(inv);
+                return !isCleared && balancePaise > 0;
+              };
 
-              const pendingInvoices = invoiceList.filter((inv) => !isClearedInvoice(inv));
+              const pendingInvoices = invoiceList.filter(isPayablePending);
 
               // Include all currently pending due invoices AND any due invoices that were subsequently cleared/received
               const dueSectionInvoices = invoiceList.filter((inv) => {
-                const isPending = !isClearedInvoice(inv);
                 const wasDueTracked = Boolean(
                   (inv.rawInvoiceId && dueTrackedInvoiceIds.includes(inv.rawInvoiceId)) ||
                   dueTrackedInvoiceIds.includes(inv.id)
                 );
-                return isPending || wasDueTracked;
+                return isPayablePending(inv) || wasDueTracked;
               });
 
-              const receivedDueInvoices = dueSectionInvoices.filter(isClearedInvoice);
+              const receivedDueInvoices = dueSectionInvoices.filter((inv) => getStatusSummary(inv).isCleared);
 
               const displayedDueInvoices = dueSectionInvoices.filter((inv) => {
-                const isCleared = isClearedInvoice(inv);
+                const { isCleared } = getStatusSummary(inv);
                 if (dueInvoiceFilter === "pending") return !isCleared;
                 if (dueInvoiceFilter === "received") return isCleared;
                 return true;
               });
 
-              const totalPending = invoiceList.reduce((sum: number, inv) => sum + calcBalance(inv), 0);
+              const totalPending = invoiceList.reduce((sum: number, inv) => sum + getStatusSummary(inv).balance, 0);
               const totalPaid = invoiceList.reduce((sum: number, inv) => sum + Number(inv.paid || 0), 0);
               const totalBilled = invoiceList.reduce((sum: number, inv) => sum + Number(inv.amount || 0), 0);
 

@@ -125,23 +125,33 @@ export function computeAllocationSummary(params: {
 
 /**
  * Normalize outstanding invoice balance and customer-facing status badge label.
+ * Derives cleared state from integer-paise balance rather than trusting stale raw statuses.
  */
 export function computeInvoiceBalanceAndStatus(
   amount: number,
   paid: number,
-  rawStatus: string
+  rawStatus: string,
+  explicitBalanceDue?: number | null
 ): InvoiceBalanceStatusResult {
-  const balancePaise = Math.max(0, toPaise(amount || 0) - toPaise(paid || 0));
+  const balancePaise =
+    explicitBalanceDue !== undefined && explicitBalanceDue !== null && Number.isFinite(explicitBalanceDue)
+      ? Math.max(0, toPaise(explicitBalanceDue))
+      : Math.max(0, toPaise(amount || 0) - toPaise(paid || 0));
   const balance = fromPaise(balancePaise);
-  const isCleared = balancePaise <= 0 && (rawStatus === 'Paid' || rawStatus === 'Settled');
 
-  let displayStatus = rawStatus;
+  const normalizedStatus = rawStatus || 'Pending';
+  const isVoided = normalizedStatus === 'Cancelled' || normalizedStatus === 'Void';
+  const isCleared = !isVoided && balancePaise <= 0;
+
+  let displayStatus = normalizedStatus;
   if (isCleared) {
     displayStatus = 'Received';
-  } else if (rawStatus === 'Overdue') {
+  } else if (normalizedStatus === 'Overdue') {
     displayStatus = 'Overdue';
   } else if (balancePaise > 0 && toPaise(paid || 0) > 0) {
     displayStatus = 'Partially Paid';
+  } else if (balancePaise > 0 && (normalizedStatus === 'Paid' || normalizedStatus === 'Settled')) {
+    displayStatus = 'Pending';
   }
 
   return { balance, balancePaise, isCleared, displayStatus };

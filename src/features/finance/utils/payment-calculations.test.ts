@@ -122,15 +122,31 @@ describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
       assert.strictEqual(res.displayStatus, "Partially Paid");
     });
 
-    it("should display Received when balance is zero and status is Paid or Settled", () => {
-      const paidRes = computeInvoiceBalanceAndStatus(1000.5, 1000.5, "Paid");
-      assert.strictEqual(paidRes.balance, 0);
-      assert.strictEqual(paidRes.isCleared, true);
-      assert.strictEqual(paidRes.displayStatus, "Received");
+    it("should derive Received from zero balance even when raw status is stale (Pending / Partially Paid / Overdue)", () => {
+      for (const staleStatus of ["Paid", "Settled", "Pending", "Partially Paid", "Overdue"]) {
+        const res = computeInvoiceBalanceAndStatus(1000.5, 1000.5, staleStatus);
+        assert.strictEqual(res.balance, 0);
+        assert.strictEqual(res.isCleared, true);
+        assert.strictEqual(res.displayStatus, "Received");
+      }
+    });
 
-      const settledRes = computeInvoiceBalanceAndStatus(1000.5, 1000.5, "Settled");
-      assert.strictEqual(settledRes.isCleared, true);
-      assert.strictEqual(settledRes.displayStatus, "Received");
+    it("should not mark Cancelled or Void zero-balance invoices as Received", () => {
+      const cancelled = computeInvoiceBalanceAndStatus(0, 0, "Cancelled");
+      assert.strictEqual(cancelled.isCleared, false);
+      assert.strictEqual(cancelled.displayStatus, "Cancelled");
+    });
+
+    it("should not mark positive-balance invoices as Received even when raw status is stale Paid", () => {
+      const unpaid = computeInvoiceBalanceAndStatus(1000, 0, "Paid");
+      assert.strictEqual(unpaid.balance, 1000);
+      assert.strictEqual(unpaid.isCleared, false);
+      assert.strictEqual(unpaid.displayStatus, "Pending");
+
+      const partial = computeInvoiceBalanceAndStatus(1000, 300, "Paid");
+      assert.strictEqual(partial.balance, 700);
+      assert.strictEqual(partial.isCleared, false);
+      assert.strictEqual(partial.displayStatus, "Partially Paid");
     });
 
     it("should preserve Overdue badge when invoice is marked Overdue with balance remaining", () => {
