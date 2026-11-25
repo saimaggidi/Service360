@@ -9,8 +9,9 @@ export type UserRole =
 
 export interface AuthUser {
   userId: string;
-  firstName: string;
-  lastName: string;
+  fullName?: string;
+  firstName?: string;
+  lastName?: string;
   email: string;
   organizationId: string;
   roleId: string;
@@ -24,8 +25,9 @@ export interface AuthResponse {
 }
 
 export interface RegisterInput {
-  firstName: string;
-  lastName: string;
+  fullName?: string;
+  firstName?: string;
+  lastName?: string;
   email: string;
   password?: string;
   organizationName: string;
