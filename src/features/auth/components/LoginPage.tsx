@@ -77,7 +77,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         password: loginPassword,
       });
 
-      const fullName = `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
+      const fullName = authRes.user.fullName?.trim() || `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
       toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
       router.navigate({ to: "/" });
     } catch (apiErr: any) {
@@ -132,7 +132,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         password: regPassword,
       });
 
-      const fullName = `${res.user.firstName} ${res.user.lastName}`;
+      const fullName = res.user.fullName?.trim() || `${res.user.firstName || ""} ${res.user.lastName || ""}`.trim() || `${regFirstName.trim()} ${regLastName.trim()}`.trim();
       toast.success(`Welcome, ${fullName}! Organization "${regOrgName}" registered successfully.`);
 
       // Navigate to main workspace

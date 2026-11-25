@@ -16,11 +16,9 @@ class AuthService {
    * POST /api/auth/register
    */
   public async register(payload: RegisterInput): Promise<AuthResponse> {
-    const fullName = `${payload.firstName.trim()} ${payload.lastName.trim()}`.trim();
+    const fullName = (payload.fullName || `${payload.firstName || ""} ${payload.lastName || ""}`).trim();
     const response = await apiClient.post<AuthResponse>("/api/auth/register", {
       fullName,
-      firstName: payload.firstName.trim(),
-      lastName: payload.lastName.trim(),
       email: payload.email.trim().toLowerCase(),
       password: payload.password,
       organizationName: payload.organizationName.trim(),
@@ -58,14 +56,17 @@ class AuthService {
     extra?: { organizationName?: string; mobileNumber?: string }
   ): UserSession {
     const { token, user } = authResponse;
-    const fullName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+    const fullName = user.fullName?.trim() || `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+    const nameParts = fullName.split(/\s+/);
+    const derivedFirstName = user.firstName || nameParts[0] || "";
+    const derivedLastName = user.lastName || nameParts.slice(1).join(" ") || "";
 
     const userSession: UserSession = {
       id: user.userId || `USR-${Date.now()}`,
       userId: user.userId,
       name: fullName,
-      firstName: user.firstName,
-      lastName: user.lastName,
+      firstName: derivedFirstName,
+      lastName: derivedLastName,
       email: user.email,
       role: "Administrator", // First registered user / primary account has administrator capabilities
       branch: extra?.organizationName || user.organizationName || "HQ / Main Branch",
