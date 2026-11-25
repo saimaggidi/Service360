@@ -12,11 +12,12 @@ import { toSafeDate } from '@/lib/date-utils';
 import { paymentService } from '../services/payment.service';
 import type { PaymentMode } from '@/types/payment.types';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function getCanonicalInvoiceId(inv: InvoiceDueItem): string {
-  return inv.rawInvoiceId || inv.id;
-}
+import {
+  computeAllocationSummary,
+  distributePaymentFIFO,
+  getCanonicalInvoiceId,
+  isUuid,
+} from '../utils/payment-calculations';
 
 export interface InvoiceDueItem {
   id: string; // raw invoiceId or invoiceNumber
@@ -117,26 +118,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
 
   // FIFO distribution helper
   const distributeFIFO = (total: number, invs: InvoiceDueItem[], activeIds: string[]) => {
-    let remaining = Number(total) || 0;
-    const newAlloc: Record<string, number> = {};
-
-    for (const inv of invs) {
-      const id = inv.rawInvoiceId || inv.id;
-      if (!activeIds.includes(id)) {
-        newAlloc[id] = 0;
-        continue;
-      }
-
-      if (remaining <= 0) {
-        newAlloc[id] = 0;
-      } else {
-        const canPay = Math.min(inv.balanceDue, remaining);
-        newAlloc[id] = Number(canPay.toFixed(2));
-        remaining -= canPay;
-      }
-    }
-
-    setAllocations(newAlloc);
+    setAllocations(distributePaymentFIFO(total, invs, activeIds));
   };
 
   const handleTotalAmountChange = (val: string) => {
@@ -144,10 +126,10 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     const num = Number(val);
     if (!isNaN(num) && num > 0) {
       if (mode === 'single') {
-        const singleInv = pendingInvoices.find((i) => (i.rawInvoiceId || i.id) === selectedInvoiceId);
+        const singleInv = pendingInvoices.find((i) => getCanonicalInvoiceId(i) === selectedInvoiceId);
         if (singleInv) {
           const clamped = Math.min(singleInv.balanceDue, num);
-          setAllocations({ [singleInv.rawInvoiceId || singleInv.id]: clamped });
+          setAllocations({ [getCanonicalInvoiceId(singleInv)]: clamped });
         }
       } else {
         distributeFIFO(num, pendingInvoices, selectedInvoiceIds);
@@ -157,7 +139,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
 
   const handleManualAllocationChange = (id: string, val: string) => {
     const num = Number(val);
-    const inv = pendingInvoices.find((i) => (i.rawInvoiceId || i.id) === id);
+    const inv = pendingInvoices.find((i) => getCanonicalInvoiceId(i) === id);
     if (!inv) return;
 
     const sanitized = isNaN(num) ? 0 : Math.max(0, Math.min(inv.balanceDue, num));
@@ -170,44 +152,37 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   };
 
   const handleToggleInvoiceSelection = (id: string, checked: boolean) => {
-    let nextSelected: string[];
-    if (checked) {
-      nextSelected = [...selectedInvoiceIds, id];
-    } else {
-      nextSelected = selectedInvoiceIds.filter((item) => item !== id);
-    }
+    const nextSelected = checked
+      ? [...selectedInvoiceIds, id]
+      : selectedInvoiceIds.filter((item) => item !== id);
     setSelectedInvoiceIds(nextSelected);
 
     const total = Number(totalAmountInput) || 0;
     distributeFIFO(total, pendingInvoices, nextSelected);
   };
 
-  const totalAllocated = useMemo(() => {
-    const totalPaise = Object.values(allocations).reduce((sum, v) => sum + Math.round((v || 0) * 100), 0);
-    return totalPaise / 100;
-  }, [allocations]);
-
   const parsedTotal = Number(totalAmountInput) || 0;
-  const parsedTotalPaise = Math.round(parsedTotal * 100);
-  const totalAllocatedPaise = Math.round(totalAllocated * 100);
-  const isAllocationOverTotal = totalAllocatedPaise > parsedTotalPaise;
-  const unallocatedPaise = Math.max(0, parsedTotalPaise - totalAllocatedPaise);
-  const unallocatedAmount = unallocatedPaise / 100;
-  const hasBlockedUnallocated = unallocatedPaise > 0 && !allowUnallocatedAdvance;
-
-  const remainingDuePaise = useMemo(() => {
-    if (mode === 'single') {
-      const match = pendingInvoices.find((i) => (i.rawInvoiceId || i.id) === selectedInvoiceId);
-      if (!match) return 0;
-      const invBalancePaise = Math.round(match.balanceDue * 100);
-      const allocPaise = Math.round((allocations[selectedInvoiceId] || 0) * 100);
-      return Math.max(0, invBalancePaise - allocPaise);
-    }
-    const totalDuePaise = pendingInvoices.reduce((sum, i) => sum + Math.round(i.balanceDue * 100), 0);
-    return Math.max(0, totalDuePaise - totalAllocatedPaise);
-  }, [mode, pendingInvoices, selectedInvoiceId, allocations, totalAllocatedPaise]);
-
-  const requiresNextPromisedDate = remainingDuePaise > 0;
+  const {
+    parsedTotalPaise,
+    normalizedTotalAmount,
+    totalAllocated,
+    unallocatedAmount,
+    isAllocationOverTotal,
+    hasBlockedUnallocated,
+    remainingDuePaise,
+    requiresNextPromisedDate,
+  } = useMemo(
+    () =>
+      computeAllocationSummary({
+        mode,
+        totalAmountInput: parsedTotal,
+        pendingInvoices,
+        selectedInvoiceId,
+        allocations,
+        allowUnallocatedAdvance,
+      }),
+    [mode, parsedTotal, pendingInvoices, selectedInvoiceId, allocations, allowUnallocatedAdvance]
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,7 +214,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       return;
     }
 
-    const nonUuidAlloc = allocationList.find((item) => !UUID_REGEX.test(item.invoiceId));
+    const nonUuidAlloc = allocationList.find((item) => !isUuid(item.invoiceId));
     if (nonUuidAlloc) {
       toast.error('One or more selected invoices are not yet synced to the server. Refresh invoices and try again.');
       return;
@@ -254,8 +229,6 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       toast.error(`Allocated total (₹${totalAllocated.toFixed(2)}) must match collected amount (₹${parsedTotal.toFixed(2)}) or enable advance credit`);
       return;
     }
-
-    const normalizedTotalAmount = parsedTotalPaise / 100;
 
     setIsSubmitting(true);
     try {

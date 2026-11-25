@@ -40,6 +40,7 @@ import { computeOverallSetupStatus, type CustomerProduct } from "@/types/custome
 import type { ReplacementStatus } from "@/types/customer-spare-part.types";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import { paymentService } from "@/features/finance/services/payment.service";
+import { computeInvoiceBalanceAndStatus } from "@/features/finance/utils/payment-calculations";
 import { CollectPaymentModal } from "@/features/finance/components/CollectPaymentModal";
 import { PaymentReceiptModal } from "@/features/finance/components/PaymentReceiptModal";
 import { InvoicePaymentHistoryDrawer } from "@/features/finance/components/InvoicePaymentHistoryDrawer";
@@ -3915,15 +3916,11 @@ export function CustomerDetailPage() {
                               </tr>
                             ) : (
                               displayedDueInvoices.map((inv) => {
-                                const balance = calcBalance(inv);
-                                const isCleared = isClearedInvoice(inv);
-                                const displayStatus = isCleared
-                                  ? "Received"
-                                  : inv.status === "Overdue"
-                                    ? "Overdue"
-                                    : balance > 0 && Number(inv.paid || 0) > 0
-                                      ? "Partially Paid"
-                                      : inv.status;
+                                const { balance, isCleared, displayStatus } = computeInvoiceBalanceAndStatus(
+                                  Number(inv.amount || 0),
+                                  Number(inv.paid || 0),
+                                  inv.status
+                                );
                                 const catToneClass =
                                   inv.category === "Product Sale"
                                     ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"

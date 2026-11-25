@@ -1,0 +1,155 @@
+import { describe, it } from "node:test";
+import assert from "node:assert";
+import {
+  isUuid,
+  toPaise,
+  fromPaise,
+  getCanonicalInvoiceId,
+  distributePaymentFIFO,
+  computeAllocationSummary,
+  computeInvoiceBalanceAndStatus,
+  type DueAllocationTarget,
+} from "./payment-calculations.ts";
+import { ApiError } from "../../../services/api/api-error.ts";
+
+describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
+  const invUuid1 = "11111111-1111-4111-8111-111111111111";
+  const invUuid2 = "22222222-2222-4222-8222-222222222222";
+  const invUuid3 = "33333333-3333-4333-8333-333333333333";
+
+  const sampleInvoices: DueAllocationTarget[] = [
+    { id: "INV-001", rawInvoiceId: invUuid1, balanceDue: 1000.5 },
+    { id: "INV-002", rawInvoiceId: invUuid2, balanceDue: 2000.25 },
+    { id: "INV-003", rawInvoiceId: invUuid3, balanceDue: 500 },
+  ];
+
+  describe("1. Canonical Invoice ID & UUID Validation", () => {
+    it("should prefer rawInvoiceId UUID over display invoice number", () => {
+      assert.strictEqual(getCanonicalInvoiceId(sampleInvoices[0]), invUuid1);
+      assert.strictEqual(isUuid(getCanonicalInvoiceId(sampleInvoices[0])), true);
+    });
+
+    it("should reject non-UUID invoice numbers like INV-001", () => {
+      const localOnly: DueAllocationTarget = { id: "INV-LOCAL-1", balanceDue: 500 };
+      assert.strictEqual(getCanonicalInvoiceId(localOnly), "INV-LOCAL-1");
+      assert.strictEqual(isUuid(getCanonicalInvoiceId(localOnly)), false);
+    });
+  });
+
+  describe("2. Integer-Paise Precision & FIFO Distribution", () => {
+    it("should eliminate floating-point drift on decimal additions (0.1 + 0.2 = 0.3)", () => {
+      const paise = toPaise(0.1) + toPaise(0.2);
+      assert.strictEqual(paise, 30);
+      assert.strictEqual(fromPaise(paise), 0.3);
+    });
+
+    it("should distribute lump-sum FIFO across active selected invoices and skip unchecked rows", () => {
+      const allocations = distributePaymentFIFO(1250.75, sampleInvoices, [invUuid1, invUuid3]);
+      assert.deepStrictEqual(allocations, {
+        [invUuid1]: 1000.5,
+        [invUuid2]: 0,
+        [invUuid3]: 250.25,
+      });
+    });
+  });
+
+  describe("3. Single vs Consolidated Allocation Summary, Advance Credit & Next Promised Date", () => {
+    it("should require Next Promised Payment Date when partial payment leaves balance remaining", () => {
+      const summary = computeAllocationSummary({
+        mode: "single",
+        totalAmountInput: 400,
+        pendingInvoices: sampleInvoices,
+        selectedInvoiceId: invUuid1,
+        allocations: { [invUuid1]: 400 },
+        allowUnallocatedAdvance: false,
+      });
+
+      assert.strictEqual(summary.normalizedTotalAmount, 400);
+      assert.strictEqual(summary.unallocatedPaise, 0);
+      assert.strictEqual(summary.hasBlockedUnallocated, false);
+      assert.strictEqual(summary.remainingDuePaise, 60050);
+      assert.strictEqual(summary.requiresNextPromisedDate, true);
+    });
+
+    it("should hide Next Promised Payment Date when selected invoice balance is fully cleared", () => {
+      const summary = computeAllocationSummary({
+        mode: "single",
+        totalAmountInput: 1000.5,
+        pendingInvoices: sampleInvoices,
+        selectedInvoiceId: invUuid1,
+        allocations: { [invUuid1]: 1000.5 },
+        allowUnallocatedAdvance: false,
+      });
+
+      assert.strictEqual(summary.remainingDuePaise, 0);
+      assert.strictEqual(summary.requiresNextPromisedDate, false);
+      assert.strictEqual(summary.hasBlockedUnallocated, false);
+    });
+
+    it("should block unallocated overpayment by default in single-invoice mode until advance opt-in is enabled", () => {
+      const blocked = computeAllocationSummary({
+        mode: "single",
+        totalAmountInput: 1500,
+        pendingInvoices: sampleInvoices,
+        selectedInvoiceId: invUuid1,
+        allocations: { [invUuid1]: 1000.5 },
+        allowUnallocatedAdvance: false,
+      });
+
+      assert.strictEqual(blocked.unallocatedAmount, 499.5);
+      assert.strictEqual(blocked.hasBlockedUnallocated, true);
+      assert.strictEqual(blocked.requiresNextPromisedDate, false);
+
+      const allowed = computeAllocationSummary({
+        mode: "single",
+        totalAmountInput: 1500,
+        pendingInvoices: sampleInvoices,
+        selectedInvoiceId: invUuid1,
+        allocations: { [invUuid1]: 1000.5 },
+        allowUnallocatedAdvance: true,
+      });
+
+      assert.strictEqual(allowed.hasBlockedUnallocated, false);
+      assert.strictEqual(allowed.unallocatedAmount, 499.5);
+    });
+  });
+
+  describe("4. Due Invoice Status & Balance Normalization", () => {
+    it("should display Partially Paid when paid > 0 and balance > 0 even if raw status lags as Partial/Pending", () => {
+      const res = computeInvoiceBalanceAndStatus(1000.5, 400.25, "Partial");
+      assert.strictEqual(res.balance, 600.25);
+      assert.strictEqual(res.isCleared, false);
+      assert.strictEqual(res.displayStatus, "Partially Paid");
+    });
+
+    it("should display Received when balance is zero and status is Paid or Settled", () => {
+      const paidRes = computeInvoiceBalanceAndStatus(1000.5, 1000.5, "Paid");
+      assert.strictEqual(paidRes.balance, 0);
+      assert.strictEqual(paidRes.isCleared, true);
+      assert.strictEqual(paidRes.displayStatus, "Received");
+
+      const settledRes = computeInvoiceBalanceAndStatus(1000.5, 1000.5, "Settled");
+      assert.strictEqual(settledRes.isCleared, true);
+      assert.strictEqual(settledRes.displayStatus, "Received");
+    });
+
+    it("should preserve Overdue badge when invoice is marked Overdue with balance remaining", () => {
+      const overdue = computeInvoiceBalanceAndStatus(1500, 500, "Overdue");
+      assert.strictEqual(overdue.balance, 1000);
+      assert.strictEqual(overdue.isCleared, false);
+      assert.strictEqual(overdue.displayStatus, "Overdue");
+    });
+  });
+
+  describe("5. ApiError 404 vs Backend/Network Outage Distinction", () => {
+    it("should identify 404 ApiError as not-found while treating 500/network errors as retryable failures", () => {
+      const notFound = new ApiError("Payment receipt not found", 404, "HTTP_404");
+      const serverErr = new ApiError("Internal Server Error", 500, "HTTP_500");
+      const networkErr = new ApiError("Failed to fetch", 500, "NETWORK_ERROR");
+
+      assert.strictEqual(ApiError.isApiError(notFound) && notFound.status === 404, true);
+      assert.strictEqual(ApiError.isApiError(serverErr) && serverErr.status === 404, false);
+      assert.strictEqual(ApiError.isApiError(networkErr) && networkErr.status === 404, false);
+    });
+  });
+});
