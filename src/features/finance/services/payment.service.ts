@@ -8,6 +8,7 @@ import type {
   PaymentReceiptData,
   CustomerLedgerData,
   InvoicePaymentHistoryItem,
+  DueCustomerSummaryRecord,
 } from '@/types/payment.types';
 
 interface ApiResponse<T> {
@@ -76,6 +77,21 @@ class PaymentService {
     try {
       const res = await apiClient.get<ApiResponse<PaymentTransactionRecord[]>>(
         `/api/payments/customer/${encodeURIComponent(customerId)}`
+      );
+      return res?.data || [];
+    } catch (err: unknown) {
+      if (isNotFoundError(err)) return [];
+      throw err;
+    }
+  }
+
+  /**
+   * Retrieve all active & settled due accounts grouped by customer or walk-in billing buyer.
+   */
+  async getDueCustomers(): Promise<DueCustomerSummaryRecord[]> {
+    try {
+      const res = await apiClient.get<ApiResponse<DueCustomerSummaryRecord[]>>(
+        '/api/payments/due-customers'
       );
       return res?.data || [];
     } catch (err: unknown) {

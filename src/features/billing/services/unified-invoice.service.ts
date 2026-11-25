@@ -68,6 +68,7 @@ class UnifiedInvoiceService {
       balanceDue,
       status,
       notes: input.notes || null,
+      dueNote: input.dueNote || null,
       createdDate: Math.floor(Date.now() / 1000),
     };
 
@@ -90,13 +91,33 @@ class UnifiedInvoiceService {
 
       return unified;
     } catch (err: unknown) {
-      console.warn("[UnifiedInvoiceService] Server save failed, saving to local cache:", err);
-      if (input.customerId) {
-        const existing = this.getLocalCustomerInvoices(input.customerId);
-        this.saveLocalCustomerInvoices(input.customerId, [localInvoice, ...existing.filter((i) => i.id !== localInvoice.id)]);
-      }
-      return localInvoice;
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Failed to create invoice: ${msg}`);
     }
+  }
+
+  /**
+   * Update invoice due date and sync due_payments in PostgreSQL
+   * PATCH /api/invoices/:id/due-date
+   */
+  async updateInvoiceDueDate(
+    invoiceId: string,
+    dueDate: string | number | null,
+    dueNote?: string | null
+  ): Promise<UnifiedInvoice> {
+    const payload: { dueDate: string | number | null; dueNote?: string | null } = { dueDate };
+    if (dueNote !== undefined) {
+      payload.dueNote = dueNote;
+    }
+    const res = await apiClient.patch<{ success: boolean; data: UnifiedInvoice } | UnifiedInvoice>(
+      `/api/invoices/${encodeURIComponent(invoiceId)}/due-date`,
+      payload
+    );
+    const saved = (res && "data" in res && res.data) ? res.data : (res as UnifiedInvoice);
+    return {
+      ...saved,
+      id: saved.id || (saved as { invoiceId?: string }).invoiceId || invoiceId,
+    };
   }
 
   /**

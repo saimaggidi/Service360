@@ -34,7 +34,8 @@ interface CollectPaymentModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   customer: {
-    id: string;
+    id: string | null;
+    ledgerKey?: string;
     name: string;
     phone?: string | null;
   };
@@ -230,10 +231,23 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       return;
     }
 
+    const resolvedCustomerId =
+      customer.ledgerKey?.trim() ||
+      customer.id?.trim() ||
+      (preselectedInvoiceId && isUuid(preselectedInvoiceId) ? `walkin:inv:${preselectedInvoiceId}` : null) ||
+      (allocationList[0]?.invoiceId && isUuid(allocationList[0].invoiceId) ? `walkin:inv:${allocationList[0].invoiceId}` : null) ||
+      (invoices[0]?.rawInvoiceId && isUuid(invoices[0].rawInvoiceId) ? `walkin:inv:${invoices[0].rawInvoiceId}` : null) ||
+      (invoices[0]?.id && isUuid(invoices[0].id) ? `walkin:inv:${invoices[0].id}` : null);
+
+    if (!resolvedCustomerId) {
+      toast.error('Customer ID or explicit walk-in buyer key is required for payment collection');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const res = await paymentService.collectPayment({
-        customerId: customer.id,
+        customerId: resolvedCustomerId,
         paymentMode,
         totalAmount: normalizedTotalAmount,
         allowUnallocatedAdvance,

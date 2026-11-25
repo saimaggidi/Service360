@@ -34,7 +34,9 @@ import {
   Smartphone,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import { StatusBadge } from "@/components/data-primitives";
+import { BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared";
 import { useCompanyBranding, UpiPaymentQrBox } from "@/features/settings";
 import {
   Select,
@@ -43,15 +45,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 
 
 
@@ -78,7 +71,7 @@ interface LineItem {
 }
 
 export function CustomerBillingPage() {
-  const loaderData = useLoaderData({ strict: false }) as any;
+  const loaderData = useLoaderData({ strict: false }) as { customer?: ExtendedCustomer } | undefined;
   const baseCustomer = loaderData?.customer;
   const fallbackCustomer: ExtendedCustomer = {
     id: "unknown",
@@ -246,44 +239,58 @@ export function CustomerBillingPage() {
     }
   };
 
-  const executeInvoiceGeneration = (finalDueDate: string) => {
-    // Generate simulated invoice id
-    const newInvoiceId = `INV-${Math.floor(9000 + Math.random() * 999)}`;
-    setGeneratedInvoiceId(newInvoiceId);
+  const executeInvoiceGeneration = async (finalDueDate: string, dueNote?: string) => {
+    const generatedNo = `INV-${Math.floor(10000 + Math.random() * 89999)}`;
+    const validDueDate = duePayment > 0 && finalDueDate && finalDueDate !== "—" ? finalDueDate : null;
 
-    // Save invoices list to localStorage
-    const savedInvoices = localStorage.getItem(`invoices_${customer.id}`);
-    const invoicesList = savedInvoices ? JSON.parse(savedInvoices) : [];
-    
-    const newInvoice = {
-      id: newInvoiceId,
-      customer: customer.name,
-      date: new Date().toISOString().split("T")[0],
-      amount: grandTotal,
-      paid: totalPaid,
-      status: duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partial" : "Unpaid",
-      due: finalDueDate,
-    };
-    invoicesList.unshift(newInvoice);
-    localStorage.setItem(`invoices_${customer.id}`, JSON.stringify(invoicesList));
+    let finalInvoiceId = generatedNo;
+    try {
+      const createdInv = await unifiedInvoiceService.createInvoice({
+        invoiceNumber: generatedNo,
+        customerId: customer.id && customer.id !== "unknown" ? customer.id : null,
+        customerName: customer.name || "Customer",
+        customerPhone: customer.phone || null,
+        customerEmail: customer.email || null,
+        customerAddress: customer.address || customer.city || null,
+        invoiceCategory: "Product Sale",
+        sourceType: "sales_order",
+        dueDate: validDueDate,
+        dueNote: duePayment > 0 ? dueNote?.trim() || null : null,
+        subtotal: Math.max(0, subtotal),
+        taxAmount: Math.max(0, gstAmount),
+        discountAmount: Math.max(0, totalDiscount),
+        exchangeAmount: Math.max(0, exchangeCredit),
+        grandTotal: Math.max(0, grandTotal),
+        amountPaid: Math.max(0, totalPaid),
+        paymentMode: paymentMethod || "Cash",
+        notes: lineItems.map((li) => `${li.productName} x${li.quantity}${li.remark ? ` (${li.remark})` : ""}`).join(", "),
+      });
+      finalInvoiceId = createdInv.invoiceNumber || createdInv.id || generatedNo;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to persist invoice to server: ${msg}`);
+      return;
+    }
 
-    // Update timeline
+    setGeneratedInvoiceId(finalInvoiceId);
+
+    // Update customer UI timeline cache
     const savedTimeline = localStorage.getItem(`timeline_${customer.id}`);
     const timelineList = savedTimeline ? JSON.parse(savedTimeline) : [];
-    
+
+    const computedStatus = duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Pending";
     const newTimelineItem = {
       iconName: "Receipt",
       tone: "success",
       title: "Invoice created",
-      desc: `Created invoice ${newInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")} · Status: ${newInvoice.status} · Due: ${finalDueDate}`,
+      desc: `Created invoice ${finalInvoiceId} for ₹${grandTotal.toLocaleString("en-IN")} · Status: ${computedStatus} · Due: ${finalDueDate}`,
       time: "Just now",
     };
     timelineList.unshift(newTimelineItem);
     localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(timelineList));
 
-    // Transition to step 3
     setActiveStep(3);
-    toast.success(`Invoice ${newInvoiceId} generated successfully!`);
+    toast.success(`Invoice ${finalInvoiceId} saved and synced cleanly!`);
     setIsDuePromptOpen(false);
   };
 
@@ -1132,39 +1139,20 @@ export function CustomerBillingPage() {
         )}
       </div>
 
-      {/* Due Payment Prompt Dialog */}
-      <Dialog open={isDuePromptOpen} onOpenChange={setIsDuePromptOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Outstanding Due Amount</DialogTitle>
-            <DialogDescription>
-              This invoice has a remaining due balance of <span className="font-bold text-foreground">₹{duePayment.toLocaleString("en-IN")}</span>. Please specify the date by which the payment should be made.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid gap-2">
-              <Label htmlFor="due-date-picker" className="font-semibold text-sm">Expect Payment By</Label>
-              <Input
-                id="due-date-picker"
-                type="date"
-                value={dueDateValue}
-                onChange={(e) => setDueDateValue(e.target.value)}
-                min={new Date().toISOString().split("T")[0]}
-                required
-                className="bg-background"
-              />
-            </div>
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setIsDuePromptOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={() => executeInvoiceGeneration(dueDateValue)} className="bg-slate-700 hover:bg-slate-800 text-white font-semibold">
-              Confirm & Generate
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Balance Due Modal (Next Payment Date & Note) */}
+      <BalanceDueModal
+        open={isDuePromptOpen}
+        onOpenChange={setIsDuePromptOpen}
+        totalAmount={Math.max(0, grandTotal)}
+        totalPaid={Math.max(0, totalPaid)}
+        balanceDue={Math.max(0, duePayment)}
+        initialDate={dueDateValue}
+        confirmLabel="Generate Invoice"
+        onConfirm={({ repaymentDate, notes: dueNote }: BalanceDueConfirmData) => {
+          setDueDateValue(repaymentDate);
+          void executeInvoiceGeneration(repaymentDate, dueNote);
+        }}
+      />
     </AppShell>
   );
 }

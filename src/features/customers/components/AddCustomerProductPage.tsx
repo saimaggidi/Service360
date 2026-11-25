@@ -54,7 +54,7 @@ import {
   isItemOutOfStock,
   extractSafeProductString as extractSafeString,
 } from "@/components/shared/catalog";
-import { DiscountInput } from "@/components/shared";
+import { DiscountInput, BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared";
 import {
   type ItemRow,
   type TaxSlabSummary,
@@ -909,6 +909,7 @@ export function AddCustomerProductPage() {
     [appliedPayments]
   );
   const duePayment = Math.max(0, calculations.grandTotal - totalPaid);
+  const [isDueModalOpen, setIsDueModalOpen] = useState(false);
 
   // Handle step transitions
   const handleMoveToBilling = (e: React.FormEvent) => {
@@ -1096,7 +1097,7 @@ export function AddCustomerProductPage() {
 
 
   // Save changes and generate receipt/invoice (Step 3)
-  const handleMoveToInvoice = async () => {
+  const executeMoveToInvoice = async (dueDetails?: { dueDate?: string; dueNote?: string }) => {
     // Prevent duplicate submissions immediately using synchronous ref guard
     if (isSubmittingRef.current || isCompletedRef.current || isSubmitting) {
       return;
@@ -1133,7 +1134,8 @@ export function AddCustomerProductPage() {
         customerAddress: customer.address,
         invoiceCategory: "Product Sale",
         sourceType: "sales_order",
-        dueDate: duePayment > 0 ? formatDateISO(new Date(Date.now() + 15 * 86400000)) : undefined,
+        dueDate: duePayment > 0 ? dueDetails?.dueDate || formatDateISO(new Date(Date.now() + 7 * 86400000)) : undefined,
+        dueNote: duePayment > 0 ? dueDetails?.dueNote?.trim() || null : null,
         subtotal: calculations.netTaxableSubtotal || calculations.totalGrossMrp || grandTotal,
         taxAmount: calculations.totalTax || 0,
         discountAmount: (calculations.totalItemDiscounts || 0) + (calculations.billDiscountAmount || 0) + (calculations.extraDiscountAmount || 0),
@@ -2860,7 +2862,13 @@ export function AddCustomerProductPage() {
               </Button>
               <Button
                 type="button"
-                onClick={handleMoveToInvoice}
+                onClick={() => {
+                  if (duePayment > 0) {
+                    setIsDueModalOpen(true);
+                    return;
+                  }
+                  void executeMoveToInvoice();
+                }}
                 disabled={isSubmitting || isCompletedRef.current}
                 className={cn(
                   "bg-primary hover:bg-primary/95 text-primary-foreground gap-2 font-semibold h-10 px-6 shadow-sm",
@@ -3045,6 +3053,23 @@ export function AddCustomerProductPage() {
         )}
 
       </div>
+
+      <BalanceDueModal
+        open={isDueModalOpen}
+        onOpenChange={setIsDueModalOpen}
+        totalAmount={grandTotal}
+        totalPaid={totalPaid}
+        balanceDue={duePayment}
+        isSubmitting={isSubmitting}
+        confirmLabel="Generate Invoice"
+        onConfirm={({ repaymentDate, notes: dueNote }: BalanceDueConfirmData) => {
+          setIsDueModalOpen(false);
+          void executeMoveToInvoice({
+            dueDate: repaymentDate,
+            dueNote,
+          });
+        }}
+      />
     </AppShell>
   );
 }
