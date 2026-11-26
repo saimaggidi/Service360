@@ -229,6 +229,72 @@ class ApiClient {
   public delete<T = unknown>(path: string, options?: RequestOptions): Promise<T> {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
+
+  /**
+   * Sends multipart/form-data (file uploads). Uses XMLHttpRequest so callers
+   * get upload progress, which fetch() cannot report. The browser sets the
+   * multipart Content-Type (with boundary) itself, so it is not sent here.
+   */
+  public upload<T = unknown>(
+    path: string,
+    formData: FormData,
+    options: { onProgress?: (percent: number) => void; signal?: AbortSignal } = {}
+  ): Promise<T> {
+    const url = this.buildUrl(path);
+    const headers = this.getHeaders() as Record<string, string>;
+    delete headers["Content-Type"];
+
+    return new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      Object.entries(headers).forEach(([key, value]) => xhr.setRequestHeader(key, value));
+
+      if (options.onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            options.onProgress?.(Math.round((event.loaded / event.total) * 100));
+          }
+        };
+      }
+
+      const onAbort = () => xhr.abort();
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+      const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
+
+      xhr.onload = () => {
+        cleanup();
+        let data: unknown = xhr.responseText;
+        try {
+          data = JSON.parse(xhr.responseText);
+        } catch {
+          // keep text
+        }
+        const resObj = (typeof data === "object" && data !== null ? data : null) as Record<string, unknown> | null;
+        const ok = xhr.status >= 200 && xhr.status < 300 && !(resObj && resObj.success === false);
+        if (ok) {
+          resolve(data as T);
+          return;
+        }
+        const errorMsg = this.extractErrorMessage(data, xhr.statusText || "Upload failed");
+        const errDetails = resObj?.errors as Record<string, unknown> | undefined;
+        const errorCode = (typeof errDetails?.type === "string" ? errDetails.type : undefined) || `HTTP_${xhr.status}`;
+        if (xhr.status === 401 && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { path, message: errorMsg } }));
+        }
+        reject(new ApiError(errorMsg, xhr.status, errorCode));
+      };
+      xhr.onerror = () => {
+        cleanup();
+        reject(new ApiError("Network error during upload", 0, "NETWORK_ERROR"));
+      };
+      xhr.onabort = () => {
+        cleanup();
+        reject(new ApiError("Upload cancelled", 0, "UPLOAD_ABORTED"));
+      };
+
+      xhr.send(formData);
+    });
+  }
 }
 
 export const apiClient = new ApiClient();

@@ -1,3 +1,4 @@
+import type { MediaAsset } from "@/features/media/media.types";
 import type { MasterObjectRef, MasterSpecs, MasterSpares } from "./masters.types";
 
 export type InventoryCategory = "Filters" | "Membranes" | "Motors & Pumps" | "Pipes & Fittings" | "Electrical" | "Chemicals" | "Complete Units";
@@ -52,6 +53,8 @@ export interface CatalogProductItem {
   barcodeOption?: "auto" | "manual" | string;
   status: string;
   image: string;
+  /** Stored product images (object storage), primary first. */
+  media?: MediaAsset[];
   specs: Array<[string, string]>;
   spares: Array<[string, number, number]>;
   description: string;
@@ -181,6 +184,8 @@ export interface CatalogFormData {
   spares?: Array<[string, number | string, number | string]>;
   image?: string;
   images?: string[];
+  /** Stored images (object storage), primary first. */
+  media?: MediaAsset[];
   referralRewardType?: string;
   referralRewardValue?: number | string;
   renewalMonths?: string | number;
@@ -243,6 +248,8 @@ export interface CatalogItemInput {
   spares?: Array<[string, number, number]> | MasterSpares;
   image?: string;
   images?: string[];
+  /** Stored images (object storage), primary first. */
+  media?: MediaAsset[];
   referralRewardType?: string;
   referralRewardValue?: number | string;
   renewalMonths?: string | number;

@@ -1,3 +1,4 @@
+import type { MediaAsset } from "@/features/media/media.types";
 export type MasterResourceKey =
   | "locations"
   | "lead-sources"
@@ -249,7 +250,10 @@ export interface MasterRecord {
   renewalMonths?: number | null;
   renewalType?: "Time-based" | "Usage-based" | "None" | string | null;
   image?: string | null;
-  images?: string[] | null;
+  /** Legacy: string URLs. Products now return stored media objects (see MediaAsset). */
+  images?: string[] | MediaAsset[] | null;
+  /** Primary image URL (products, served from object storage). */
+  imageUrl?: string | null;
   spareParts?: MasterSpares | null;
   taxRate?: number | null;
 
