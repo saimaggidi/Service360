@@ -1460,55 +1460,8 @@ export function NewBillingPage() {
             }
           }
 
-          // 2. Auto-link sold spare parts to Customer Profile (B2C)
-          const spareItems = items.filter(
-            (i) => resolveItemType(i) === "spare_part" && Boolean(i.sparePartId || i.productId || i.name.trim())
-          );
-          if (spareItems.length > 0) {
-            try {
-              const repDueDate = new Date();
-              repDueDate.setMonth(repDueDate.getMonth() + 6);
-              const repDueStr = formatDateISO(repDueDate);
-
-              await Promise.all(
-                spareItems.map((part) => {
-                  const partCodeCandidate =
-                    "code" in part && typeof (part as { code?: unknown }).code === "string"
-                      ? (part as { code: string }).code
-                      : undefined;
-                  const cleanPartCode =
-                    part.sku && !isUuid(part.sku)
-                      ? part.sku
-                      : partCodeCandidate && !isUuid(partCodeCandidate)
-                        ? partCodeCandidate
-                        : undefined;
-
-                  return customerSparePartService.create({
-                    customerId: custTargetId,
-                    sparePartId: isUuid(part.sparePartId) ? part.sparePartId : (isUuid(part.productId) ? part.productId : null),
-                    salesOrderId: salesOrderId && isUuid(salesOrderId) ? salesOrderId : null,
-                    invoiceNumber: orderIdentifier,
-                    partName: part.name.trim() || "Spare Part",
-                    partCode: cleanPartCode,
-                    sku: cleanPartCode,
-                    partCategory: part.category || "Filters",
-                    quantity: Math.max(1, part.qty || 1),
-                    unitPrice: part.offerPrice || part.cost || part.mrp || 0,
-                    salePrice: part.offerPrice || part.cost || part.mrp || 0,
-                    totalPrice: part.total || ((part.offerPrice || part.cost || part.mrp || 0) * (part.qty || 1)),
-                    saleDate: formatDateISO(new Date()),
-                    replacementDueDate: repDueStr,
-                    status: "Installed",
-                    notes: `Purchased via Invoice ${orderIdentifier}`,
-                  });
-                })
-              );
-              toast.success(`Registered ${spareItems.length} purchased spare part(s) to customer profile!`);
-            } catch (spareErr: unknown) {
-              const sMsg = spareErr instanceof Error ? spareErr.message : String(spareErr);
-              console.warn("[Billing] Could not link spare parts to customer profile:", sMsg);
-            }
-          }
+          // 2. Spare parts sold on Completed sales orders are tracked atomically by the backend in customer_spare_parts
+          //    (covering Onboarded, Service Guest, and Walk-in buyers).
         } else {
           console.info(`[Billing] B2B bulk invoice ${orderIdentifier} for ${finalCustomerName}. Invoice-only tracking: central stock and financial ledgers updated, individual asset rows omitted.`);
         }

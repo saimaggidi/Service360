@@ -1,7 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ServicePartsTrackerPage, initialPartRecords, type PartSaleRecord, type ReplacementStatus } from "@/features/services/components/ServicePartsTrackerPage";
-
-export { initialPartRecords, type PartSaleRecord, type ReplacementStatus };
+import { ServicePartsTrackerPage } from "@/features/services/components/ServicePartsTrackerPage";
 
 export const Route = createFileRoute("/service-parts-tracker")({
   head: () => ({
