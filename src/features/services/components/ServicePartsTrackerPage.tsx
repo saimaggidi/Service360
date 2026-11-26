@@ -50,7 +50,10 @@ import {
   Save,
   type LucideIcon,
 } from "lucide-react";
-import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
+import {
+  customerSparePartService,
+  getSparePartDisplayAmount,
+} from "@/features/customers/services/customer-spare-part.service";
 import type {
   CustomerSparePart,
   ReplacementStatus,
@@ -570,10 +573,7 @@ export function ServicePartsTrackerPage() {
                 {paginatedRecords.map((r, idx) => {
                   const sl = String(startIndex + idx + 1).padStart(2, "0");
                   const sourceLabel = SOURCE_LABELS[r.sourceType || "direct_sale"] || "Direct Sale";
-                  const effPrice =
-                    r.unitPrice === null || r.unitPrice === undefined
-                      ? null
-                      : Number(r.totalPrice ?? r.unitPrice * (r.quantity || 1));
+                  const effPrice = getSparePartDisplayAmount(r);
 
                   return (
                     <tr key={r.id} className="border-b last:border-0 align-top hover:bg-muted/30">
@@ -733,10 +733,7 @@ export function ServicePartsTrackerPage() {
         /* CARD VIEW */
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {paginatedRecords.map((r) => {
-            const effPrice =
-              r.unitPrice === null || r.unitPrice === undefined
-                ? null
-                : Number(r.totalPrice ?? r.unitPrice * (r.quantity || 1));
+            const effPrice = getSparePartDisplayAmount(r);
 
             return (
               <Card

@@ -2,9 +2,29 @@ import { apiClient } from "@/services/api/api-client";
 import type {
   CustomerSparePart,
   CustomerSparePartsListParams,
+  CustomerSparesListApiResponse,
   CreateCustomerSparePartInput,
   UpdateCustomerSparePartInput,
 } from "@/types/customer-spare-part.types";
+
+/**
+ * Returns the canonical display amount for a tracked spare part:
+ * - `null` when bundled with a product (`unitPrice === null && totalPrice === null`)
+ * - `number` (`0` for covered replacements, or `totalPrice ?? unitPrice * quantity`)
+ */
+export function getSparePartDisplayAmount(
+  part: Pick<CustomerSparePart, "unitPrice" | "totalPrice" | "salePrice" | "quantity">
+): number | null {
+  if (
+    (part.unitPrice === null || part.unitPrice === undefined) &&
+    (part.totalPrice === null || part.totalPrice === undefined)
+  ) {
+    return null;
+  }
+  const qty = Math.max(1, Number(part.quantity || 1));
+  const unit = Number(part.unitPrice ?? part.salePrice ?? 0);
+  return part.totalPrice !== null && part.totalPrice !== undefined ? Number(part.totalPrice) : unit * qty;
+}
 
 class CustomerSparePartService {
   private getStorageKey(customerId: string): string {
@@ -105,11 +125,11 @@ class CustomerSparePartService {
    * GET /api/customer-spares
    */
   async listAll(params?: CustomerSparePartsListParams): Promise<CustomerSparePart[]> {
-    const res = await apiClient.get<{ success: boolean; data: CustomerSparePart[] } | CustomerSparePart[]>(
+    const res = await apiClient.get<CustomerSparesListApiResponse>(
       "/api/customer-spares",
       params as Record<string, string | number | boolean | undefined>
     );
-    const list = Array.isArray(res) ? res : res && "data" in res && Array.isArray(res.data) ? res.data : [];
+    const list = res && Array.isArray(res.data) ? res.data : [];
     return list.map((item) => ({
       ...item,
       id: item.id || item.customerSparePartId || `SPT-${item.partCode || "PART"}`,

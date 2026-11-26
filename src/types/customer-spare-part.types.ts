@@ -65,6 +65,12 @@ export interface CustomerSparePartsListParams {
   limit?: number;
 }
 
+export interface CustomerSparesListApiResponse {
+  success: boolean;
+  data: CustomerSparePart[];
+  total?: number;
+}
+
 export interface CreateCustomerSparePartInput {
   customerId: string | null;
   customerName?: string | null;

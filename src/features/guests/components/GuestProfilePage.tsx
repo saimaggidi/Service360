@@ -3,10 +3,9 @@ import { AppShell } from "@/components/app-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
 import {
   Phone,
   MapPin,
@@ -19,9 +18,14 @@ import {
   FileText,
   Tag,
   Eye,
-  Download,
+  Printer,
+  RotateCw,
+  Loader2,
 } from "lucide-react";
-import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
+import {
+  customerSparePartService,
+  getSparePartDisplayAmount,
+} from "@/features/customers/services/customer-spare-part.service";
 import type { CustomerSparePart, ReplacementStatus } from "@/types/customer-spare-part.types";
 
 const statusToneMap: Record<ReplacementStatus, StatusTone> = {
@@ -40,35 +44,57 @@ export function GuestProfilePage() {
   const decodedPhone = decodeURIComponent(phone);
   const [selectedInvoice, setSelectedInvoice] = useState<CustomerSparePart | null>(null);
   const [records, setRecords] = useState<CustomerSparePart[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadGuestRecords = useCallback(async () => {
+    const normalizedParam = decodedPhone.replace(/[\s\-\(\)\+]/g, "");
+    if (normalizedParam.length < 7) {
+      setRecords([]);
+      setLoading(false);
+      setLoadError(null);
+      return;
+    }
+
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const items = await customerSparePartService.listAll({
+        customerType: "guest",
+        search: decodedPhone,
+      });
+      setRecords(items);
+    } catch (err: unknown) {
+      setRecords([]);
+      setLoadError(err instanceof Error ? err.message : "Failed to load guest spare-part records");
+    } finally {
+      setLoading(false);
+    }
+  }, [decodedPhone]);
 
   useEffect(() => {
-    let active = true;
-    customerSparePartService
-      .listAll({ customerType: "guest" })
-      .then((items) => {
-        if (active) setRecords(items);
-      })
-      .catch(() => {
-        if (active) setRecords([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    void loadGuestRecords();
+  }, [loadGuestRecords]);
 
-  // Filter records belonging to this guest using normalized phone numbers
+  // Filter records belonging to this guest using normalized phone numbers (>= 7 digits guard)
   const guestRecords = useMemo(() => {
     const normalizedParam = decodedPhone.replace(/[\s\-\(\)\+]/g, "");
+    if (normalizedParam.length < 7) return [];
+    const paramTail = normalizedParam.slice(-10);
+
     return records.filter((r) => {
-      const recPhone = r.customerPhone || "";
+      const recPhone = (r.customerPhone || "").trim();
+      if (!recPhone) return false;
       const normalizedRecord = recPhone.replace(/[\s\-\(\)\+]/g, "");
+      if (normalizedRecord.length < 7) return false;
       return (
         normalizedRecord === normalizedParam ||
+        normalizedRecord.slice(-10) === paramTail ||
         recPhone === phone ||
         recPhone === decodedPhone
       );
-  });
-}, [records, phone, decodedPhone]);
+    });
+  }, [records, phone, decodedPhone]);
 
 // Find latest record for display details
 const latestRecord = useMemo(() => {
@@ -80,7 +106,7 @@ const latestRecord = useMemo(() => {
 
 // Aggregate stats
 const stats = useMemo(() => {
-  const totalSpend = guestRecords.reduce((sum, r) => sum + Number(r.totalPrice ?? r.salePrice ?? 0), 0);
+  const totalSpend = guestRecords.reduce((sum, r) => sum + (getSparePartDisplayAmount(r) ?? 0), 0);
   const activeReplacements = guestRecords.filter(
     (r) => r.status !== "Replacement Completed" && r.status !== "Installed"
   ).length;
@@ -122,6 +148,29 @@ return (
           </div>
         </div>
       </div>
+
+      {/* Loading / Error Banner */}
+      {loading ? (
+        <Card className="p-8 text-center border-border/70 flex items-center justify-center gap-2 text-muted-foreground text-xs">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <span>Loading guest purchase history...</span>
+        </Card>
+      ) : loadError ? (
+        <Card className="p-4 border-destructive/30 bg-destructive/5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-destructive font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs gap-1 cursor-pointer"
+            onClick={() => void loadGuestRecords()}
+          >
+            <RotateCw className="h-3 w-3" /> Retry
+          </Button>
+        </Card>
+      ) : null}
 
       {/* Stats Blocks */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -332,7 +381,7 @@ return (
                   </div>
                   <div className="flex justify-between border-b pb-1.5">
                     <span className="text-slate-400">WARRANTY EXPIRE:</span>
-                    <span className="font-semibold text-slate-700">{selectedInvoice.replacementDueDate}</span>
+                    <span className="font-semibold text-slate-700">{selectedInvoice.replacementDueDate || "—"}</span>
                   </div>
                   <div className="flex justify-between border-b pb-1.5">
                     <span className="text-slate-400">PART LIFETIME STATUS:</span>
@@ -340,7 +389,12 @@ return (
                   </div>
                   <div className="flex justify-between pt-1">
                     <span className="text-slate-400">TOTAL PAID:</span>
-                    <span className="font-mono font-bold text-emerald-600 text-sm">₹{Number(selectedInvoice.totalPrice ?? selectedInvoice.salePrice ?? 0).toLocaleString("en-IN")}</span>
+                    <span className="font-mono font-bold text-emerald-600 text-sm">
+                      {(() => {
+                        const amt = getSparePartDisplayAmount(selectedInvoice);
+                        return amt === null ? "Bundled" : `₹${amt.toLocaleString("en-IN")}`;
+                      })()}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -350,7 +404,7 @@ return (
               </p>
             </div>
 
-            <div className="p-3 border-t shrink-0 flex justify-end gap-2 bg-muted/10">
+            <div className="p-3 border-t shrink-0 flex justify-end gap-2 bg-muted/10 print:hidden">
               <Button
                 variant="outline"
                 size="sm"
@@ -361,12 +415,10 @@ return (
               </Button>
               <Button
                 size="sm"
-                onClick={() => {
-                  toast.success(`Receipt for ${selectedInvoice.id} downloaded successfully!`);
-                }}
+                onClick={() => window.print()}
                 className="bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold cursor-pointer gap-1"
               >
-                <Download className="h-3.5 w-3.5" /> Download PDF
+                <Printer className="h-3.5 w-3.5" /> Print / Save PDF
               </Button>
             </div>
           </div>
