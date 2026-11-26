@@ -76,11 +76,10 @@ export function GuestProfilePage() {
     void loadGuestRecords();
   }, [loadGuestRecords]);
 
-  // Filter records belonging to this guest using normalized phone numbers (>= 7 digits guard)
+  // Filter records belonging to this guest using exact normalized phone numbers (>= 7 digits guard)
   const guestRecords = useMemo(() => {
     const normalizedParam = decodedPhone.replace(/[\s\-\(\)\+]/g, "");
     if (normalizedParam.length < 7) return [];
-    const paramTail = normalizedParam.slice(-10);
 
     return records.filter((r) => {
       const recPhone = (r.customerPhone || "").trim();
@@ -89,7 +88,6 @@ export function GuestProfilePage() {
       if (normalizedRecord.length < 7) return false;
       return (
         normalizedRecord === normalizedParam ||
-        normalizedRecord.slice(-10) === paramTail ||
         recPhone === phone ||
         recPhone === decodedPhone
       );

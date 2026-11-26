@@ -673,61 +673,6 @@ export function ServicePartsTrackerPage() {
               </tbody>
             </table>
           </div>
-
-          {/* Pagination Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
-            <div className="flex items-center gap-2">
-              <span>Show</span>
-              <Select
-                value={String(pageSize)}
-                onValueChange={(val) => {
-                  setPageSize(Number(val));
-                  setCurrentPage(1);
-                }}
-              >
-                <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-                  <SelectValue placeholder={String(pageSize)} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="25">25</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                </SelectContent>
-              </Select>
-              <span>entries</span>
-            </div>
-
-            <span>
-              Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
-            </span>
-
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={activePage === 1}
-                className="h-8 px-2"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Prev
-              </Button>
-              <span className="px-2 font-semibold text-foreground">
-                Page {activePage} of {totalPages}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={activePage === totalPages}
-                className="h-8 px-2"
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
         </Card>
       ) : (
         /* CARD VIEW */
@@ -797,6 +742,65 @@ export function ServicePartsTrackerPage() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Shared Pagination Footer for Table & Card Views */}
+      {!loading && !loadError && (
+        <Card className="mt-3 border-border/70">
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-lg">
+            <div className="flex items-center gap-2">
+              <span>Show</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(val) => {
+                  setPageSize(Number(val));
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger className="h-7 w-[70px] bg-background border-border">
+                  <SelectValue placeholder={String(pageSize)} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+              <span>entries</span>
+            </div>
+
+            <span>
+              Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+            </span>
+
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={activePage === 1}
+                className="h-8 px-2 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Prev
+              </Button>
+              <span className="px-2 font-semibold text-foreground">
+                Page {activePage} of {totalPages}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={activePage === totalPages}
+                className="h-8 px-2 cursor-pointer"
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </Card>
       )}
 
       {/* Detail & Status Update Dialog */}

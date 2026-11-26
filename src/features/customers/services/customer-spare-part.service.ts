@@ -125,11 +125,11 @@ class CustomerSparePartService {
    * GET /api/customer-spares
    */
   async listAll(params?: CustomerSparePartsListParams): Promise<CustomerSparePart[]> {
-    const res = await apiClient.get<CustomerSparesListApiResponse>(
+    const res = await apiClient.get<CustomerSparesListApiResponse | CustomerSparePart[]>(
       "/api/customer-spares",
       params as Record<string, string | number | boolean | undefined>
     );
-    const list = res && Array.isArray(res.data) ? res.data : [];
+    const list = Array.isArray(res) ? res : res && Array.isArray(res.data) ? res.data : [];
     return list.map((item) => ({
       ...item,
       id: item.id || item.customerSparePartId || `SPT-${item.partCode || "PART"}`,
