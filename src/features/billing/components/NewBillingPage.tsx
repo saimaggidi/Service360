@@ -45,7 +45,6 @@ import { formatDateISO, formatDisplayDate, toSafeDate } from "@/lib/date-utils";
 import {
   ProductSelectCombobox,
   type CatalogProductItem,
-  extractSafeProductString as extractSafeString,
 } from "@/components/shared/catalog";
 import { DiscountInput } from "@/components/shared";
 import { mastersService } from "@/features/masters/services/masters.service";
@@ -55,73 +54,38 @@ import { customerSparePartService } from "@/features/customers/services/customer
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import type { InvoiceCategory } from "@/types/invoice.types";
 import { salesService } from "@/features/sales/services/sales.service";
-import type { MasterRecord, MasterListResult, MasterOptionItem, ItemSearchResultItem } from "@/types/masters.types";
 import type { CustomerOptionItem } from "@/types/customer.types";
 import type { CreateSalesOrderInput, SalesOrderItemInput, SalesOrderPaymentInput, SalesOrderDetailDto } from "@/types/sales.types";
+import {
+  buildPaymentModeOptions,
+  buildTaxOptionsAndMap,
+  calculateLineItem,
+  computeLineBreakdown,
+  createEmptyLineItem,
+  extractOptionRecords,
+  mapItemSearchResultsToCatalog,
+  matchesItem,
+  populateItemFromCatalog,
+  resolveItemType,
+  resolveProductGstRate,
+  type BillingPaymentMode,
+  type LineItem,
+  type QuotationTaxOption,
+  type StringOrRecord,
+} from "../utils/billing-line-items";
 
-export type StringOrRecord =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | Record<string, string | number | boolean | null | undefined>;
-
-function extractMasterRecords(res: MasterListResult | MasterRecord[] | null | undefined): MasterRecord[] {
-  if (!res) return [];
-  if (Array.isArray(res)) return res;
-  if (Array.isArray(res.data)) return res.data;
-  return [];
-}
-
-function extractOptionRecords(
-  res: MasterOptionItem[] | MasterListResult | MasterRecord[] | { data?: MasterOptionItem[] | MasterRecord[] } | null | undefined
-): Array<MasterOptionItem | MasterRecord> {
-  if (Array.isArray(res)) return res;
-  const data = (res as { data?: MasterOptionItem[] | MasterRecord[] })?.data;
-  return Array.isArray(data) ? (data as Array<MasterOptionItem | MasterRecord>) : [];
-}
-
-function parseTaxRate(t: MasterOptionItem | MasterRecord | QuotationTaxOption | Record<string, string | number | boolean | null | undefined> | null | undefined): number {
-  if (!t || typeof t !== "object") return 0;
-  const obj = t as { rate?: number | string; name?: string; taxName?: string; label?: string; code?: string };
-  if (obj.rate !== undefined && !isNaN(Number(obj.rate))) return Number(obj.rate);
-  const match = String(obj.name || obj.taxName || obj.label || obj.code || "").match(/(\d+(?:\.\d+)?)/);
-  return match ? parseFloat(match[1]) : 0;
-}
-
-export function resolveProductGstRate(
-  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, string | number | boolean | null | undefined>,
-  taxRateMap?: Record<string, number>
-): number | undefined {
-  if (!prod || typeof prod !== "object") return undefined;
-  const p = prod as Record<string, string | number | boolean | null | undefined | { rate?: number; taxRate?: number; name?: string; id?: string }>;
-  const direct = p.gstRate ?? p.taxRate ?? p.rate;
-  if (direct !== undefined && !isNaN(Number(direct))) return Number(direct);
-
-  const taxObj = typeof p.tax === "object" && p.tax ? (p.tax as { rate?: number; taxRate?: number; name?: string; id?: string }) : undefined;
-  const taxRate = taxObj?.rate ?? taxObj?.taxRate;
-  if (taxRate !== undefined && !isNaN(Number(taxRate))) return Number(taxRate);
-
-  const taxStr = String(taxObj?.name || p.tax || "").trim();
-  const taxId = String(taxObj?.id || p.taxId || "");
-  if (taxId && taxRateMap?.[taxId] !== undefined) return taxRateMap[taxId];
-  if (taxStr && taxRateMap?.[taxStr] !== undefined) return taxRateMap[taxStr];
-  if (taxStr && taxRateMap?.[taxStr.toLowerCase()] !== undefined) return taxRateMap[taxStr.toLowerCase()];
-
-  const match = taxStr.match(/(\d+(?:\.\d+)?)\s*%/);
-  if (match) return parseFloat(match[1]);
-
-  const num = typeof p.tax === "number" ? p.tax : parseFloat(taxStr);
-  return !isNaN(num) && num >= 0 && num <= 100 ? num : undefined;
-}
-
-export interface QuotationTaxOption {
-  id: string;
-  name: string;
-  rate: number;
-  label: string;
-}
+export {
+  calculateLineItem,
+  createEmptyLineItem,
+  matchesItem,
+  populateItemFromCatalog,
+  resolveItemType,
+  resolveProductGstRate,
+  type BillingPaymentMode,
+  type LineItem,
+  type QuotationTaxOption,
+  type StringOrRecord,
+};
 
 export interface BillingCustomer {
   id: string;
@@ -129,273 +93,7 @@ export interface BillingCustomer {
   phone?: string;
 }
 
-export interface LineItem {
-  id: string;
-  productId?: string;
-  sparePartId?: string;
-  serviceTypeId?: string;
-  itemType?: "product" | "spare_part" | "service" | string;
-  category?: string;
-  name: string;
-  sku: string;
-  hsn: string;
-  cost: number;        // Offer Price / Unit Price after item discount
-  mrp: number;         // Unit MRP
-  qty: number;
-  discountType: "percent" | "amount";
-  discountValue: number;
-  offerPrice: number;
-  tax?: number;        // GST Rate % (e.g. 18)
-  taxId?: string;      // UUID of the tax record from backend
-  taxAmount: number;   // Calculated Tax for this line
-  subtotal: number;    // Taxable base (qty * offerPrice)
-  total: number;       // Line total with GST (taxable + taxAmount)
-}
-
 export type AppliedPayment = { method: string; amount: number };
-
-export interface BillingPaymentMode {
-  id: string;
-  name: string;
-  code?: string;
-  isDefault?: boolean;
-}
-
-export function createEmptyLineItem(): LineItem {
-  return {
-    id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    productId: undefined,
-    sparePartId: undefined,
-    serviceTypeId: undefined,
-    itemType: "product",
-    name: "",
-    sku: "",
-    hsn: "",
-    cost: 0,
-    mrp: 0,
-    qty: 1,
-    discountType: "amount",
-    discountValue: 0,
-    offerPrice: 0,
-    tax: undefined,
-    taxId: undefined,
-    taxAmount: 0,
-    subtotal: 0,
-    total: 0,
-  };
-}
-
-export function calculateLineItem(
-  target: LineItem,
-  updates: Partial<LineItem>,
-  gstOption: "Included" | "Excluded" = "Included"
-): LineItem {
-  const name = updates.name !== undefined ? updates.name : target.name;
-  const productId = updates.productId !== undefined ? updates.productId : target.productId;
-  const sparePartId = updates.sparePartId !== undefined ? updates.sparePartId : target.sparePartId;
-  const serviceTypeId = updates.serviceTypeId !== undefined ? updates.serviceTypeId : target.serviceTypeId;
-  const itemType = updates.itemType !== undefined ? updates.itemType : target.itemType;
-  const taxId = updates.taxId !== undefined ? updates.taxId : target.taxId;
-  const sku = updates.sku !== undefined ? updates.sku : target.sku;
-  const hsn = updates.hsn !== undefined ? updates.hsn : target.hsn;
-  const qty = Math.max(1, updates.qty ?? target.qty ?? 1);
-  let mrp = Math.max(0, updates.mrp ?? target.mrp ?? 0);
-  let discountType = updates.discountType ?? target.discountType ?? "amount";
-  let discountValue = target.discountValue ?? 0;
-  let offerPrice = target.offerPrice ?? target.cost ?? mrp;
-  const tax = updates.tax !== undefined ? updates.tax : target.tax;
-
-  // Case 1: Toggling discount type (% <-> ₹) without a new value or offer price
-  if (
-    updates.discountType !== undefined &&
-    updates.discountValue === undefined &&
-    updates.offerPrice === undefined
-  ) {
-    discountType = updates.discountType;
-    if (discountType === "amount") {
-      discountValue = Math.max(0, mrp - offerPrice);
-    } else {
-      discountValue = mrp > 0 ? Number((((mrp - offerPrice) / mrp) * 100).toFixed(2)) : 0;
-    }
-  }
-  // Case 2: Explicitly updated offerPrice / cost
-  else if (updates.offerPrice !== undefined || updates.cost !== undefined) {
-    const rawPrice = updates.offerPrice !== undefined ? updates.offerPrice : (updates.cost ?? 0);
-    offerPrice = Math.max(0, rawPrice);
-    if (offerPrice > mrp) {
-      mrp = offerPrice;
-      discountValue = 0;
-    } else if (mrp > 0 && offerPrice < mrp) {
-      discountValue =
-        discountType === "amount"
-          ? mrp - offerPrice
-          : Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
-    } else {
-      discountValue = 0;
-    }
-  }
-  // Case 3: Explicitly updated discountValue
-  else if (updates.discountValue !== undefined) {
-    const rawVal = Math.max(0, updates.discountValue);
-    if (discountType === "percent") {
-      discountValue = Math.min(100, rawVal);
-      offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
-    } else {
-      discountValue = Math.min(mrp, rawVal);
-      offerPrice = Math.max(0, mrp - discountValue);
-    }
-  }
-  // Case 4: Explicitly updated MRP
-  else if (updates.mrp !== undefined) {
-    if (discountValue > 0) {
-      if (discountType === "percent") {
-        offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
-      } else {
-        discountValue = Math.min(mrp, discountValue);
-        offerPrice = Math.max(0, mrp - discountValue);
-      }
-    } else {
-      offerPrice = mrp;
-    }
-  }
-
-  const rawLineAmount = qty * offerPrice;
-  const effectiveGst = tax !== undefined ? Math.max(0, tax) : 0;
-  let taxableAmount = 0;
-  let taxAmount = 0;
-  let total = 0;
-
-  if (gstOption === "Included") {
-    total = rawLineAmount;
-    taxableAmount = effectiveGst > 0 ? Math.round((total / (1 + effectiveGst / 100)) * 100) / 100 : total;
-    taxAmount = Math.round((total - taxableAmount) * 100) / 100;
-  } else {
-    taxableAmount = rawLineAmount;
-    taxAmount = effectiveGst > 0 ? Math.round((taxableAmount * effectiveGst) / 100) : 0;
-    total = taxableAmount + taxAmount;
-  }
-
-  return {
-    id: target.id,
-    productId,
-    sparePartId,
-    serviceTypeId,
-    itemType,
-    taxId,
-    name,
-    sku,
-    hsn,
-    cost: offerPrice,
-    mrp,
-    qty,
-    discountType,
-    discountValue,
-    offerPrice,
-    tax,
-    taxAmount,
-    subtotal: taxableAmount,
-    total,
-  };
-}
-
-export function resolveItemType(
-  prod: CatalogProductItem | MasterRecord | ItemSearchResultItem | Record<string, string | number | boolean | null | undefined> | null | undefined
-): "product" | "spare_part" | "service" {
-  if (!prod || typeof prod !== "object") return "product";
-  const p = prod as Record<string, string | number | boolean | null | undefined>;
-  const cat = String(p.category || "").toLowerCase();
-  const type = String(p.itemType || p.type || "").toLowerCase();
-  const code = String(p.code || p.sku || "").toLowerCase();
-  if (cat.includes("spare") || type.includes("spare") || code.startsWith("spr")) return "spare_part";
-  if (cat.includes("service") || type.includes("service") || code.startsWith("srv")) return "service";
-  return "product";
-}
-
-export function matchesItem(
-  item: LineItem,
-  candidate: { id?: string; code?: string; name?: string }
-): boolean {
-  if (candidate.id) {
-    if (item.sparePartId && item.sparePartId === candidate.id) return true;
-    if (item.serviceTypeId && item.serviceTypeId === candidate.id) return true;
-    if (item.productId && item.productId === candidate.id) return true;
-  }
-  if (candidate.code && item.sku && item.sku.toLowerCase() === candidate.code.toLowerCase()) return true;
-  if (candidate.name && item.name && item.name.trim().toLowerCase() === candidate.name.trim().toLowerCase()) return true;
-  return false;
-}
-
-export function populateItemFromCatalog(
-  item: LineItem,
-  prod: CatalogProductItem,
-  defaultGstRate?: number,
-  gstOption: "Included" | "Excluded" = "Included"
-): LineItem {
-  const itemType = resolveItemType(prod);
-  const rawMrp = Number(prod.mrp ?? 0);
-  const rawPrice = Number(prod.price ?? prod.sellPrice ?? prod.cost ?? 0);
-  let mrp = rawMrp > 0 ? rawMrp : rawPrice > 0 ? rawPrice : 0;
-  const salePrice = rawPrice > 0 ? rawPrice : mrp;
-  if (salePrice > mrp) {
-    mrp = salePrice;
-  }
-
-  let discountType: "percent" | "amount" = "amount";
-  let discountValue = 0;
-  let offerPrice = salePrice > 0 ? salePrice : mrp;
-
-  if (mrp > 0 && offerPrice < mrp) {
-    discountType = "amount";
-    discountValue = mrp - offerPrice;
-  } else {
-    discountValue = 0;
-    offerPrice = mrp;
-  }
-
-  const gstRate =
-    prod.gstRate !== undefined && !isNaN(Number(prod.gstRate))
-      ? Number(prod.gstRate)
-      : defaultGstRate;
-
-  const qty = Math.max(1, item.qty || 1);
-  const rawLineAmount = qty * offerPrice;
-  const effectiveGst = gstRate !== undefined ? Math.max(0, gstRate) : 0;
-  let taxableAmount = 0;
-  let taxAmount = 0;
-  let total = 0;
-
-  if (gstOption === "Included") {
-    total = rawLineAmount;
-    taxableAmount = effectiveGst > 0 ? Math.round((total / (1 + effectiveGst / 100)) * 100) / 100 : total;
-    taxAmount = Math.round((total - taxableAmount) * 100) / 100;
-  } else {
-    taxableAmount = rawLineAmount;
-    taxAmount = effectiveGst > 0 ? Math.round((taxableAmount * effectiveGst) / 100) : 0;
-    total = taxableAmount + taxAmount;
-  }
-
-  return {
-    id: item.id || `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    productId: itemType === "product" ? prod.id : undefined,
-    sparePartId: itemType === "spare_part" ? prod.id : undefined,
-    serviceTypeId: itemType === "service" ? prod.id : undefined,
-    itemType,
-    name: prod.name,
-    sku: prod.code || "",
-    hsn: prod.hsn || (itemType === "service" ? "9987" : "8421"),
-    cost: offerPrice,
-    mrp,
-    qty,
-    discountType,
-    discountValue,
-    offerPrice,
-    tax: gstRate,
-    taxId: prod.taxId,
-    taxAmount,
-    subtotal: taxableAmount,
-    total,
-  };
-}
 
 /* ──────────────── Section Card component ──────────────── */
 function SectionCard({
@@ -643,105 +341,23 @@ export function NewBillingPage() {
         }
 
         // 2. Process Taxes from GET /api/masters/taxes/options
-        const taxRateMap: Record<string, number> = {};
+        let taxRateMap: Record<string, number> = {};
         if (taxesRes.status === "fulfilled") {
-          const rawTaxes = extractOptionRecords(taxesRes.value);
-          rawTaxes.forEach((t) => {
-            const rateVal = parseTaxRate(t);
-            if (t.taxId) taxRateMap[String(t.taxId)] = rateVal;
-            if (t.id) taxRateMap[String(t.id)] = rateVal;
-            if (t.code) taxRateMap[String(t.code)] = rateVal;
-            if (t.code) taxRateMap[String(t.code).toLowerCase()] = rateVal;
-            if (t._id) taxRateMap[String(t._id)] = rateVal;
-            if (t.name) taxRateMap[String(t.name).toLowerCase()] = rateVal;
-            if (t.label) taxRateMap[String(t.label).toLowerCase()] = rateVal;
-          });
+          const parsedTaxes = buildTaxOptionsAndMap(extractOptionRecords(taxesRes.value));
+          taxRateMap = parsedTaxes.taxRateMap;
           taxRateMapRef.current = taxRateMap;
-
-          const mappedTaxes: QuotationTaxOption[] = rawTaxes
-            .filter((t) => t.isActive !== false)
-            .map((t) => {
-              const rateVal = parseTaxRate(t);
-              const nameVal = extractSafeString((t.name || t.taxName || t.label) as StringOrRecord, `GST ${rateVal}%`);
-              const id = String(t.taxId || t.id || t._id || t.code || nameVal);
-              const label = nameVal.toLowerCase().includes("gst")
-                ? (nameVal.includes("%") ? nameVal : `${nameVal} (${rateVal}%)`)
-                : `${rateVal}% GST (${nameVal})`;
-
-              return {
-                id,
-                name: nameVal,
-                rate: rateVal,
-                label,
-              };
-            })
-            .sort((a, b) => a.rate - b.rate);
-
-          const seenRates = new Set<number>();
-          const dedupedTaxes: QuotationTaxOption[] = [];
-          for (const tax of mappedTaxes) {
-            if (!seenRates.has(tax.rate)) {
-              seenRates.add(tax.rate);
-              dedupedTaxes.push(tax);
-            }
-          }
-
-          setTaxOptions(dedupedTaxes);
+          setTaxOptions(parsedTaxes.taxOptions);
         }
 
         // 3. Process Products & Spares Catalog via GET /api/masters/item-search?context=sales&limit=100
         if (productsRes.status === "fulfilled") {
-          const rawProds: ItemSearchResultItem[] = Array.isArray(productsRes.value) ? productsRes.value : [];
-          const mappedProducts: CatalogProductItem[] = rawProds
-            .filter((r) => r.isActive !== false && Boolean(r.name || r.code))
-            .map((r) => {
-              const costVal = Number(r.cost ?? r.costPrice ?? 0);
-              const mrpVal = Number(r.mrp ?? r.sellPrice ?? costVal ?? 0);
-              const sellPriceVal = Number(r.sellPrice ?? r.price ?? mrpVal ?? 0);
-              const priceVal = sellPriceVal > 0 ? sellPriceVal : mrpVal;
-              const nameVal = extractSafeString((r.name || r.code) as StringOrRecord, "Product");
-              const codeVal = extractSafeString((r.code || r.sku || r.barcode) as StringOrRecord, "") || undefined;
-              const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
-              const categoryVal = extractSafeString((r.category || (r as { type?: string }).type) as StringOrRecord, "") || undefined;
-              const gstRateVal = resolveProductGstRate(r, taxRateMap);
-              const stockVal = r.stock !== undefined && r.stock !== null && !isNaN(Number(r.stock)) ? Number(r.stock) : undefined;
-
-              return {
-                id: String(r.id || r.code || r.name),
-                name: nameVal,
-                code: codeVal,
-                mrp: mrpVal,
-                sellPrice: sellPriceVal,
-                cost: costVal,
-                price: priceVal,
-                hsn: hsnVal,
-                category: categoryVal,
-                gstRate: gstRateVal,
-                taxId: r.taxId || (typeof r.tax === "object" && r.tax && "id" in r.tax ? String(r.tax.id) : undefined),
-                stock: stockVal,
-                storeStock: r.storeStock !== undefined && r.storeStock !== null ? Number(r.storeStock) : stockVal,
-                fieldStock: r.fieldStock !== undefined && r.fieldStock !== null ? Number(r.fieldStock) : undefined,
-                totalStock: r.totalStock !== undefined && r.totalStock !== null ? Number(r.totalStock) : undefined,
-                negativeStockAllowed: Boolean(r.negativeStockAllowed),
-              };
-            });
-
-          setCatalogProducts(mappedProducts);
+          const rawProds = Array.isArray(productsRes.value) ? productsRes.value : [];
+          setCatalogProducts(mapItemSearchResultsToCatalog(rawProds, taxRateMap));
         }
 
         // 4. Process Payment Modes from GET /api/masters/payment-modes/options
         if (paymentModesRes.status === "fulfilled") {
-          const rawModes = extractOptionRecords(paymentModesRes.value);
-          const mappedModes: BillingPaymentMode[] = rawModes
-            .filter((r) => r.isActive !== false && Boolean(r.name || r.code || r.label))
-            .map((r) => ({
-              id: String(r.paymentModeId || r.id || r._id || r.code || r.name),
-              name: extractSafeString((r.name || r.label || r.title || r.code) as StringOrRecord, "Payment Mode"),
-              code: extractSafeString(r.code as StringOrRecord, "") || undefined,
-              isDefault: Boolean(r.isDefault),
-            }));
-
-          setPaymentModes(mappedModes);
+          setPaymentModes(buildPaymentModeOptions(extractOptionRecords(paymentModesRes.value)));
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -816,30 +432,7 @@ export function NewBillingPage() {
         });
 
         if (Array.isArray(results) && results.length > 0) {
-          const mapped: CatalogProductItem[] = results.map((item) => {
-            const costVal = Number(item.cost ?? item.costPrice ?? 0);
-            const mrpVal = Number(item.mrp ?? item.sellPrice ?? costVal ?? 0);
-            const sellPriceVal = Number(item.sellPrice ?? item.price ?? mrpVal ?? 0);
-            const stockVal = item.stock !== undefined && item.stock !== null && !isNaN(Number(item.stock)) ? Number(item.stock) : undefined;
-            return {
-              id: String(item.id || item.code || item.name),
-              name: String(item.name || "Item"),
-              code: item.code || undefined,
-              mrp: mrpVal,
-              sellPrice: sellPriceVal,
-              cost: costVal,
-              price: sellPriceVal > 0 ? sellPriceVal : mrpVal,
-              hsn: item.hsn || "8421",
-              category: item.category || (item as { type?: string }).type || "Item",
-              gstRate: resolveProductGstRate(item, taxRateMapRef.current),
-              stock: stockVal,
-              storeStock: item.storeStock !== undefined && item.storeStock !== null ? Number(item.storeStock) : stockVal,
-              fieldStock: item.fieldStock !== undefined && item.fieldStock !== null ? Number(item.fieldStock) : undefined,
-              totalStock: item.totalStock !== undefined && item.totalStock !== null ? Number(item.totalStock) : undefined,
-              negativeStockAllowed: Boolean(item.negativeStockAllowed),
-            };
-          });
-          setLiveQuickResults(mapped);
+          setLiveQuickResults(mapItemSearchResultsToCatalog(results, taxRateMapRef.current));
         } else {
           setLiveQuickResults([]);
         }
@@ -1149,69 +742,20 @@ export function NewBillingPage() {
     };
   }, [editId, paymentModes]);
 
-  // In "Included" mode, gross product total is sum of line totals (MRP-based inclusive total)
-  // In "Excluded" mode, gross subtotal is sum of line subtotals (taxable base)
-  const grossProductTotal = useMemo(() => {
-    return items.reduce((s, i) => s + (i.total || 0), 0);
-  }, [items]);
-
-  const grossSubtotalExcl = useMemo(() => {
-    return items.reduce((s, i) => s + (i.subtotal || 0), 0);
-  }, [items]);
-
-  const discountBase = gstOption === "Included" ? grossProductTotal : grossSubtotalExcl;
-  const mrp = discountBase;
-
-  const discountAmt = useMemo(() => {
-    if (billDiscountType === "percent") {
-      const safePct = Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
-      return Math.round((discountBase * safePct) / 100);
-    } else {
-      const safeAmt = Math.max(0, Number(billDiscountValue) || 0);
-      return Math.min(discountBase, safeAmt);
-    }
-  }, [discountBase, billDiscountType, billDiscountValue]);
-
-  const discountPct = useMemo(() => {
-    if (billDiscountType === "percent") {
-      return Math.min(100, Math.max(0, Number(billDiscountValue) || 0));
-    }
-    return discountBase > 0 ? Math.round((discountAmt / discountBase) * 100) : 0;
-  }, [discountBase, discountAmt, billDiscountType, billDiscountValue]);
-
-  const netProductValue = Math.max(0, discountBase - discountAmt);
-  const discountRatio = discountBase > 0 ? netProductValue / discountBase : 1;
-
-  const { taxableAmt, gstAmt } = useMemo(() => {
-    let totalTaxable = 0;
-    let totalGst = 0;
-
-    items.forEach((item) => {
-      const effectiveGst = item.tax !== undefined ? Math.max(0, item.tax) : 0;
-      if (gstOption === "Included") {
-        const itemNetTotal = (item.total || 0) * discountRatio;
-        const itemTaxable = effectiveGst > 0 ? itemNetTotal / (1 + effectiveGst / 100) : itemNetTotal;
-        const itemTax = itemNetTotal - itemTaxable;
-        totalTaxable += itemTaxable;
-        totalGst += itemTax;
-      } else {
-        const itemTaxable = (item.subtotal || 0) * discountRatio;
-        const itemTax = (itemTaxable * effectiveGst) / 100;
-        totalTaxable += itemTaxable;
-        totalGst += itemTax;
-      }
-    });
-
-    return {
-      taxableAmt: Math.round(totalTaxable),
-      gstAmt: Math.round(totalGst),
-    };
-  }, [items, discountRatio, gstOption]);
-
   const otherAmt = Number(otherCharges) || 0;
-  const grandTotal = gstOption === "Included"
-    ? Math.round(netProductValue + otherAmt)
-    : Math.round(taxableAmt + gstAmt + otherAmt);
+  const {
+    discountBase,
+    discountAmt,
+    discountPct,
+    netProductValue,
+    taxableAmt,
+    gstAmt,
+    grandTotal,
+  } = useMemo(
+    () => computeLineBreakdown(items, gstOption, billDiscountType, billDiscountValue, otherAmt),
+    [items, gstOption, billDiscountType, billDiscountValue, otherAmt]
+  );
+  const mrp = discountBase;
   const totalPaid = useMemo(() => appliedPayments.reduce((s, p) => s + p.amount, 0), [appliedPayments]);
   const duePayment = Math.max(0, grandTotal - totalPaid);
 

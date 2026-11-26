@@ -96,12 +96,20 @@ export interface PaymentReceiptData {
 export interface LedgerEntry {
   id: string;
   date: number;
-  type: 'INVOICE' | 'PAYMENT';
+  type: 'INVOICE' | 'PAYMENT' | 'CREDIT_NOTE' | 'REFUND';
   referenceNumber: string;
   description: string;
   debit: number;
   credit: number;
   runningBalance: number;
+}
+
+export interface CustomerLedgerCreditNotesSummary {
+  totalIssuedCount: number;
+  activeAdvanceCount: number;
+  totalCreditAmount: number;
+  availableCreditAmount: number;
+  adjustedCreditAmount: number;
 }
 
 export interface CustomerLedgerData {
@@ -119,8 +127,105 @@ export interface CustomerLedgerData {
     totalUnallocatedAdvance?: number;
     currentOutstanding: number;
     ledgerCount: number;
+    creditNotes?: CustomerLedgerCreditNotesSummary;
+    totalAvailableAdvanceAndCredit?: number;
+    eligibleGeneralAdvanceBalance?: number;
+    lockedProductCreditBalance?: number;
   };
   entries: LedgerEntry[];
+}
+
+export interface AdvanceSourceItem {
+  sourceType: 'direct_credit_note' | 'retained_product_cn' | 'unallocated_payment_txn';
+  sourceId: string;
+  code: string;
+  date: number;
+  availableAmount: number;
+  description: string;
+}
+
+export interface LockedProductCreditNote {
+  creditNoteId: string;
+  code: string;
+  issueDate: number;
+  reason: string;
+  creditAmount: number;
+  remainingCredit: number;
+  remainingUnsettledAmount: number;
+  status: string;
+}
+
+export interface CustomerAdvanceRefundRecord {
+  refundId: string;
+  code: string;
+  customerId: string | null;
+  refundSource: 'credit_note' | 'advance_payment';
+  creditNoteId: string | null;
+  requestedAmount: number;
+  refundAmount: number;
+  retainedToAdvanceAmount: number;
+  unsettledBalanceSnapshot: number;
+  eligibleBefore: number;
+  eligibleAfter: number;
+  paymentModeId: string | null;
+  paymentMode: string;
+  referenceNo: string | null;
+  refundDate: number;
+  notes: string | null;
+  status: 'Completed' | 'Reversed' | 'Cancelled';
+  createdDate: number;
+}
+
+export interface CustomerAdvanceSummary {
+  customerId: string;
+  eligibleAdvanceBalance: number;
+  breakdown: {
+    directCreditNotesBalance: number;
+    retainedFromProductCnsBalance: number;
+    unallocatedPaymentsBalance: number;
+  };
+  lockedProductCreditBalance: number;
+  lockedProductCreditNotes: LockedProductCreditNote[];
+  eligibleSources: AdvanceSourceItem[];
+  advanceRefundHistory: CustomerAdvanceRefundRecord[];
+  allRefundHistory: CustomerAdvanceRefundRecord[];
+}
+
+export interface RefundReceiptAllocation {
+  allocationId: string;
+  sourceType: 'direct_credit_note' | 'retained_product_cn' | 'unallocated_payment_txn';
+  creditNoteId: string | null;
+  paymentTransactionId: string | null;
+  sourceCode: string | null;
+  allocatedAmount: number;
+}
+
+export interface RefundReceiptData {
+  refund: CustomerAdvanceRefundRecord;
+  customer: {
+    customerId: string;
+    code: string;
+    name: string;
+    phone: string | null;
+    email: string | null;
+  } | null;
+  allocations: RefundReceiptAllocation[];
+}
+
+export interface PayCustomerAdvancePayload {
+  refundAmount: number;
+  paymentModeId?: string | null;
+  paymentMode: string;
+  referenceNo?: string | null;
+  refundDate?: number | string;
+  notes?: string | null;
+  idempotencyKey?: string | null;
+}
+
+export interface PayCustomerAdvanceResult {
+  refund: CustomerAdvanceRefundRecord;
+  receipt: RefundReceiptData;
+  updatedSummary: CustomerAdvanceSummary;
 }
 
 export interface InvoicePaymentHistoryItem {

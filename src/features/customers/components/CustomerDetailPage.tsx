@@ -44,7 +44,18 @@ import { computeInvoiceBalanceAndStatus } from "@/features/finance/utils/payment
 import { CollectPaymentModal } from "@/features/finance/components/CollectPaymentModal";
 import { PaymentReceiptModal } from "@/features/finance/components/PaymentReceiptModal";
 import { InvoicePaymentHistoryDrawer } from "@/features/finance/components/InvoicePaymentHistoryDrawer";
-import type { CustomerLedgerData } from "@/types/payment.types";
+import type {
+  CustomerAdvanceSummary,
+  CustomerLedgerData,
+  RefundReceiptData,
+} from "@/types/payment.types";
+import { creditNoteService } from "@/features/credit-notes/services/credit-note.service";
+import { GenerateCreditNoteDrawer } from "@/features/credit-notes/components/GenerateCreditNoteDrawer";
+import { ConvertCreditNoteToInvoiceModal } from "@/features/credit-notes/components/ConvertCreditNoteToInvoiceModal";
+import { RefundCreditNoteModal } from "@/features/credit-notes/components/RefundCreditNoteModal";
+import { RefundReceiptModal } from "@/features/credit-notes/components/RefundReceiptModal";
+import { PayToCustomerAdvanceModal } from "./PayToCustomerAdvanceModal";
+import type { CreditNoteRecord, CustomerCreditNoteSummary } from "@/types/credit-note.types";
 import { SalesInvoiceDocumentCard } from "@/features/billing/components/SalesInvoiceDocumentCard";
 import { useCompanyBranding } from "@/features/settings";
 import { salesService } from "@/features/sales/services/sales.service";
@@ -131,6 +142,10 @@ import {
   Image as ImageIcon,
   AlertTriangle,
   UserPlus,
+  ReceiptText,
+  Wallet,
+  BadgeIndianRupee,
+  Banknote,
 } from "lucide-react";
 
 
@@ -711,6 +726,12 @@ export function CustomerDetailPage() {
     setLedgerData(null);
     setLedgerLoading(false);
     setLedgerError(null);
+    setCustomerCreditNotes([]);
+    setCreditNotesSummary(null);
+    setCreditNotesLoading(false);
+    setCreditNotesError(null);
+    setCreditNoteDrawerOpen(false);
+    setApplyingCreditNote(null);
   }, [customer?.id]);
 
   const totalLifetimeValue = useMemo(() => {
@@ -774,13 +795,84 @@ export function CustomerDetailPage() {
     try {
       const data = await paymentService.getCustomerLedger(customer.id);
       setLedgerData(data);
-    } catch (err: unknown) {
+    } catch (err) {
       setLedgerData(null);
       setLedgerError(err instanceof Error ? err.message : "Failed to load customer ledger statement");
     } finally {
       setLedgerLoading(false);
     }
   }, [customer?.id]);
+
+  // Live Customer Credit Notes State from Backend
+  const [customerCreditNotes, setCustomerCreditNotes] = useState<CreditNoteRecord[]>([]);
+  const [creditNotesSummary, setCreditNotesSummary] = useState<CustomerCreditNoteSummary | null>(null);
+  const [creditNotesLoading, setCreditNotesLoading] = useState(false);
+  const [creditNotesError, setCreditNotesError] = useState<string | null>(null);
+  const [creditNoteDrawerOpen, setCreditNoteDrawerOpen] = useState(false);
+  const [editingCreditNote, setEditingCreditNote] = useState<CreditNoteRecord | null>(null);
+  const [convertCreditNoteTarget, setConvertCreditNoteTarget] = useState<CreditNoteRecord | null>(null);
+  const [refundCreditNoteTarget, setRefundCreditNoteTarget] = useState<CreditNoteRecord | null>(null);
+  const [expandedCnRefundsId, setExpandedCnRefundsId] = useState<string | null>(null);
+  const [advanceSummary, setAdvanceSummary] = useState<CustomerAdvanceSummary | null>(null);
+  const [advanceSummaryLoading, setAdvanceSummaryLoading] = useState(false);
+  const [payToCustomerModalOpen, setPayToCustomerModalOpen] = useState(false);
+  const [activeRefundReceipt, setActiveRefundReceipt] = useState<RefundReceiptData | null>(null);
+  const [reversingRefund, setReversingRefund] = useState<{ refundId: string; code: string; refundAmount: number } | null>(null);
+  const [reverseRefundReason, setReverseRefundReason] = useState("");
+  const [isReversingRefund, setIsReversingRefund] = useState(false);
+  const [applyingCreditNote, setApplyingCreditNote] = useState<CreditNoteRecord | null>(null);
+  const [applyTargetInvoiceId, setApplyTargetInvoiceId] = useState<string>("");
+  const [applyAmountInput, setApplyAmountInput] = useState<string>("");
+  const [isApplyingCredit, setIsApplyingCredit] = useState(false);
+
+  const loadAdvanceSummary = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") return;
+    setAdvanceSummaryLoading(true);
+    try {
+      const summary = await paymentService.getCustomerAdvanceSummary(customer.id);
+      setAdvanceSummary(summary);
+    } catch {
+      setAdvanceSummary(null);
+    } finally {
+      setAdvanceSummaryLoading(false);
+    }
+  }, [customer?.id]);
+
+  const loadCustomerCreditNotes = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") return;
+    setCreditNotesLoading(true);
+    setCreditNotesError(null);
+    try {
+      const res = await creditNoteService.getByCustomer(customer.id);
+      setCustomerCreditNotes(res.creditNotes || []);
+      setCreditNotesSummary(res.summary || null);
+    } catch (err) {
+      setCustomerCreditNotes([]);
+      setCreditNotesSummary(null);
+      setCreditNotesError(err instanceof Error ? err.message : "Failed to load customer credit notes");
+    } finally {
+      setCreditNotesLoading(false);
+    }
+  }, [customer?.id]);
+
+  const unallocatedAdvanceAmount = Number(ledgerData?.summary?.totalUnallocatedAdvance || 0);
+  const creditNoteAvailableAmount = Number(
+    creditNotesSummary?.availableCreditAmount ??
+      ledgerData?.summary?.creditNotes?.availableCreditAmount ??
+      0
+  );
+  const creditNoteTotalAmount = Number(
+    creditNotesSummary?.totalCreditAmount ??
+      ledgerData?.summary?.creditNotes?.totalCreditAmount ??
+      0
+  );
+  const creditNoteAdjustedAmount = Number(
+    creditNotesSummary?.adjustedCreditAmount ??
+      ledgerData?.summary?.creditNotes?.adjustedCreditAmount ??
+      0
+  );
+  const totalAvailableAdvanceCredit =
+    Math.round((unallocatedAdvanceAmount + creditNoteAvailableAmount) * 100) / 100;
 
   // Documents & Notes States
   interface DocumentRecord {
@@ -1357,7 +1449,15 @@ export function CustomerDetailPage() {
   // Prevent active tab from remaining on hidden tabs when viewing a Guest or B2B customer profile
   useEffect(() => {
     if (isGuest) {
-      const allowedGuestTabs = ["services", "complaints", "invoices", "payments", "spare-parts"];
+      const allowedGuestTabs = [
+        "services",
+        "complaints",
+        "invoices",
+        "payments",
+        "credit-notes",
+        "advance-payments",
+        "spare-parts",
+      ];
       if (!allowedGuestTabs.includes(activeTab)) {
         setActiveTab("services");
       }
@@ -1375,10 +1475,24 @@ export function CustomerDetailPage() {
   }, [isGuest, isB2B, activeTab]);
 
   useEffect(() => {
-    if (activeTab === "ledger" || activeTab === "payments") {
-      loadLedger();
+    if (!customer?.id || customer.id === "unknown") return;
+    void loadCustomerCreditNotes();
+    void loadAdvanceSummary();
+    void loadLedger();
+  }, [customer?.id, loadCustomerCreditNotes, loadAdvanceSummary, loadLedger]);
+
+  useEffect(() => {
+    if (
+      activeTab === "ledger" ||
+      activeTab === "payments" ||
+      activeTab === "credit-notes" ||
+      activeTab === "advance-payments"
+    ) {
+      void loadLedger();
+      void loadCustomerCreditNotes();
+      void loadAdvanceSummary();
     }
-  }, [activeTab, loadLedger]);
+  }, [activeTab, loadLedger, loadCustomerCreditNotes, loadAdvanceSummary]);
 
   // Company branding for standard sales invoice rendering
   const { branding } = useCompanyBranding();
@@ -2639,7 +2753,7 @@ export function CustomerDetailPage() {
         <div
           onClick={() => setActiveTab("payments")}
           className="cursor-pointer transition-transform hover:scale-[1.01]"
-          title="Click to view Due Payments"
+          title="Click to view Invoice Due Payments"
         >
           <StatCard
             label="Due Payments"
@@ -2708,6 +2822,8 @@ export function CustomerDetailPage() {
                 <TabsTrigger value="complaints">Complaints</TabsTrigger>
                 <TabsTrigger value="invoices">Invoices & Bills</TabsTrigger>
                 <TabsTrigger value="payments">Due Payments</TabsTrigger>
+                <TabsTrigger value="credit-notes">Credit Notes</TabsTrigger>
+                <TabsTrigger value="advance-payments">Advance Payments</TabsTrigger>
                 <TabsTrigger value="spare-parts">Spare Parts</TabsTrigger>
               </>
             ) : (
@@ -2716,6 +2832,8 @@ export function CustomerDetailPage() {
                 {!isB2B && <TabsTrigger value="products">Products</TabsTrigger>}
                 <TabsTrigger value="invoices">Invoices</TabsTrigger>
                 <TabsTrigger value="payments">Due Payments</TabsTrigger>
+                <TabsTrigger value="credit-notes">Credit Notes</TabsTrigger>
+                <TabsTrigger value="advance-payments">Advance Payments</TabsTrigger>
                 {!isB2B && <TabsTrigger value="amc">AMC</TabsTrigger>}
                 {!isB2B && <TabsTrigger value="warranty">Warranty</TabsTrigger>}
                 {!isB2B && <TabsTrigger value="complaints">Complaints</TabsTrigger>}
@@ -3783,7 +3901,7 @@ export function CustomerDetailPage() {
               return (
                 <div className="space-y-5">
                   {/* Summary Cards */}
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Total Billed</div>
                       <div className="mt-1 text-xl font-bold text-foreground">₹{totalBilled.toLocaleString("en-IN")}</div>
@@ -3796,10 +3914,19 @@ export function CustomerDetailPage() {
                         {receivedDueInvoices.length} due invoice(s) received
                       </div>
                     </div>
-                    <div className="col-span-2 md:col-span-1 rounded-xl border border-destructive/30 bg-destructive/5 p-4 shadow-[var(--shadow-elegant)]">
+                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-destructive/70">Pending Balance</div>
                       <div className="mt-1 text-xl font-bold text-destructive">₹{totalPending.toLocaleString("en-IN")}</div>
                       <div className="text-[11px] text-destructive/70 mt-0.5">{pendingInvoices.length} pending due invoice(s)</div>
+                    </div>
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 shadow-[var(--shadow-elegant)]">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Advance &amp; Credit Notes</div>
+                      <div className="mt-1 text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                        ₹{totalAvailableAdvanceCredit.toLocaleString("en-IN")}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">
+                        CN: ₹{creditNoteAvailableAmount.toLocaleString("en-IN")} ({creditNotesSummary?.activeCreditNotesCount || 0} active) · Adv: ₹{unallocatedAdvanceAmount.toLocaleString("en-IN")}
+                      </div>
                     </div>
                   </div>
 
@@ -4146,6 +4273,7 @@ export function CustomerDetailPage() {
                       onSuccess={(receiptNumber) => {
                         loadInvoices();
                         loadLedger();
+                        loadCustomerCreditNotes();
                         setActiveReceiptNumber(receiptNumber);
                       }}
                     />
@@ -4164,6 +4292,815 @@ export function CustomerDetailPage() {
               );
             })()}
           </TabsContent>
+
+          {/* Dedicated Credit Notes Tab */}
+          <TabsContent value="credit-notes" className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <Card className="border-border/70 p-3.5">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Total Credit Notes
+                </div>
+                <div className="mt-1 text-lg font-bold text-foreground">
+                  {creditNotesSummary?.totalCreditNotes ?? customerCreditNotes.length}
+                </div>
+              </Card>
+              <Card className="border-border/70 p-3.5">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Amount Received
+                </div>
+                <div className="mt-1 text-lg font-bold text-foreground">
+                  ₹{creditNoteTotalAmount.toLocaleString("en-IN")}
+                </div>
+              </Card>
+              <Card className="border-border/70 p-3.5">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Amount Refunded
+                </div>
+                <div className="mt-1 text-lg font-bold text-amber-700 dark:text-amber-400">
+                  ₹{(creditNotesSummary?.totalRefundedAmount ?? 0).toLocaleString("en-IN")}
+                </div>
+              </Card>
+              <Card className="border-border/70 p-3.5">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Available Refundable
+                </div>
+                <div className="mt-1 text-lg font-bold text-emerald-700 dark:text-emerald-400">
+                  ₹{creditNoteAvailableAmount.toLocaleString("en-IN")}
+                </div>
+              </Card>
+              <Card className="border-border/70 p-3.5">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Remaining / Unsettled
+                </div>
+                <div className="mt-1 text-lg font-bold text-destructive">
+                  ₹{(creditNotesSummary?.totalUnsettledAmount ?? 0).toLocaleString("en-IN")}
+                </div>
+              </Card>
+            </div>
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b bg-muted/20">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ReceiptText className="h-4.5 w-4.5 text-primary" />
+                  <h3 className="font-bold text-sm">Credit Notes</h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(advanceSummary?.eligibleAdvanceBalance ?? 0) > 0 && (
+                    <Button
+                      size="sm"
+                      className="h-8 text-xs gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer font-semibold"
+                      onClick={() => setPayToCustomerModalOpen(true)}
+                    >
+                      <Banknote className="h-3.5 w-3.5" />
+                      Pay to Customer (₹{advanceSummary!.eligibleAdvanceBalance.toLocaleString("en-IN")})
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/5 cursor-pointer font-semibold"
+                    onClick={() => {
+                      setEditingCreditNote(null);
+                      setCreditNoteDrawerOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Generate Credit Note
+                  </Button>
+                </div>
+              </div>
+
+              {creditNotesLoading ? (
+                <div className="p-8 text-center text-muted-foreground flex flex-col items-center justify-center gap-2">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                  <span className="text-xs font-medium">Loading customer credit notes...</span>
+                </div>
+              ) : creditNotesError ? (
+                <div className="p-8 text-center flex flex-col items-center justify-center gap-2">
+                  <AlertTriangle className="h-6 w-6 text-destructive" />
+                  <p className="text-xs text-destructive font-semibold">{creditNotesError}</p>
+                  <Button size="sm" variant="outline" onClick={() => void loadCustomerCreditNotes()}>
+                    <RotateCw className="mr-1.5 h-3.5 w-3.5" />
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm min-w-[980px]">
+                    <thead>
+                      <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                        <th className="px-4 py-3">CN # &amp; Date</th>
+                        <th className="px-4 py-3">Product Details</th>
+                        <th className="px-4 py-3 text-right">CN Amount</th>
+                        <th className="px-4 py-3 text-right">Received</th>
+                        <th className="px-4 py-3 text-right">Refunded</th>
+                        <th className="px-4 py-3 text-right">Available</th>
+                        <th className="px-4 py-3 text-right">Unsettled</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-center">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {customerCreditNotes.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="px-5 py-8 text-center text-xs text-muted-foreground">
+                            No credit notes issued for this customer yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        customerCreditNotes.map((cnNote) => {
+                          const hasHistory = Array.isArray(cnNote.refundHistory) && cnNote.refundHistory.length > 0;
+                          const isExpanded = expandedCnRefundsId === cnNote.creditNoteId;
+                          return (
+                            <Fragment key={cnNote.creditNoteId}>
+                              <tr className="border-b last:border-0 hover:bg-muted/10">
+                                <td className="px-4 py-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono text-xs font-bold text-primary">
+                                      {cnNote.code}
+                                    </span>
+                                    <Badge variant="outline" className="text-[10px]">
+                                      {cnNote.noteType === "direct" ? "Direct" : "Product"}
+                                    </Badge>
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {formatDisplayDate(cnNote.issueDate)}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-xs">
+                                  <div className="font-medium text-foreground max-w-[210px] truncate" title={cnNote.itemsSummary}>
+                                    {cnNote.noteType === "direct"
+                                      ? cnNote.description || cnNote.reason || "Direct Amount Advance"
+                                      : cnNote.customerProductDetails?.productName || cnNote.itemsSummary}
+                                  </div>
+                                  {cnNote.customerProductDetails?.serialNumber && (
+                                    <div className="font-mono text-[10px] text-muted-foreground">
+                                      SN: {cnNote.customerProductDetails.serialNumber}
+                                    </div>
+                                  )}
+                                  {cnNote.convertedInvoiceNumber && (
+                                    <Link
+                                      to="/billing/$id"
+                                      params={{ id: cnNote.convertedSalesOrderId || cnNote.convertedInvoiceNumber }}
+                                      className="inline-flex items-center gap-1 font-mono text-[10px] text-primary hover:underline mt-0.5"
+                                    >
+                                      Inv: {cnNote.convertedInvoiceNumber}
+                                      <ExternalLink className="h-2.5 w-2.5" />
+                                    </Link>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                                  ₹{cnNote.grandTotal.toLocaleString("en-IN")}
+                                </td>
+                                <td className="px-4 py-3 text-right font-semibold text-foreground tabular-nums">
+                                  ₹{cnNote.creditAmount.toLocaleString("en-IN")}
+                                </td>
+                                <td className="px-4 py-3 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                                  ₹{(cnNote.refundedAmount || 0).toLocaleString("en-IN")}
+                                </td>
+                                <td className="px-4 py-3 text-right font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                  ₹{cnNote.remainingCredit.toLocaleString("en-IN")}
+                                </td>
+                                <td className="px-4 py-3 text-right font-semibold text-destructive tabular-nums">
+                                  ₹{(cnNote.remainingUnsettledAmount || 0).toLocaleString("en-IN")}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="flex flex-col gap-1">
+                                    <StatusBadge
+                                      tone={
+                                        cnNote.status === "Invoiced" ||
+                                          cnNote.status === "Refunded" ||
+                                          cnNote.status === "Refund Issued"
+                                          ? "success"
+                                          : cnNote.status === "Adjusted" ||
+                                              cnNote.status === "Partially Refunded" ||
+                                              cnNote.status === "Partially Settled"
+                                            ? "warning"
+                                            : cnNote.status === "Cancelled"
+                                              ? "destructive"
+                                              : cnNote.status === "Issued"
+                                                ? "info"
+                                                : "muted"
+                                      }
+                                    >
+                                      {cnNote.status}
+                                    </StatusBadge>
+                                    {(cnNote.status === "Refund Issued" || cnNote.status === "Refunded") && (
+                                      <span className="text-[10px] text-muted-foreground">
+                                        {(cnNote.retainedAdvanceAmount || 0) > 0
+                                          ? `₹${(cnNote.refundedAmount || 0).toLocaleString("en-IN")} given · ₹${(cnNote.retainedAdvanceAmount || 0).toLocaleString("en-IN")} → Advance`
+                                          : "100% Refund Issued"}
+                                      </span>
+                                    )}
+                                    {cnNote.refundStatus &&
+                                      cnNote.refundStatus !== "None" &&
+                                      cnNote.status !== "Refund Issued" &&
+                                      cnNote.status !== "Refunded" && (
+                                        <span className="text-[10px] text-muted-foreground">
+                                          {cnNote.refundStatus}
+                                        </span>
+                                      )}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-center">
+                                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                    {(cnNote.status === "Draft" || cnNote.status === "Issued") &&
+                                      (cnNote.refundedAmount || 0) === 0 &&
+                                      (cnNote.retainedAdvanceAmount || 0) === 0 && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-7 text-[11px] gap-1 cursor-pointer font-semibold"
+                                          onClick={() => {
+                                            setEditingCreditNote(cnNote);
+                                            setCreditNoteDrawerOpen(true);
+                                          }}
+                                        >
+                                          <Pencil className="h-3 w-3" />
+                                          Edit
+                                        </Button>
+                                      )}
+                                    {cnNote.status !== "Draft" &&
+                                      cnNote.status !== "Invoiced" &&
+                                      cnNote.status !== "Cancelled" &&
+                                      cnNote.status !== "Refund Issued" &&
+                                      cnNote.status !== "Refunded" &&
+                                      cnNote.remainingCredit > 0 && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-7 text-[11px] gap-1 border-amber-500/50 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300 cursor-pointer font-semibold"
+                                          onClick={() => setRefundCreditNoteTarget(cnNote)}
+                                        >
+                                          <Banknote className="h-3 w-3" />
+                                          Refund / Return
+                                        </Button>
+                                      )}
+                                    {(cnNote.status === "Issued" ||
+                                      cnNote.status === "Partially Refunded" ||
+                                      (cnNote.status === "Adjusted" && cnNote.remainingCredit > 0)) &&
+                                      collectPaymentModalInvoices.length > 0 && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-7 text-[11px] gap-1 border-emerald-500/40 text-emerald-600 hover:bg-emerald-50 cursor-pointer font-semibold"
+                                          onClick={() => {
+                                            const firstInv = collectPaymentModalInvoices[0];
+                                            const invId = firstInv?.rawInvoiceId || "";
+                                            const invBal = firstInv
+                                              ? firstInv.balanceDue
+                                              : cnNote.remainingCredit;
+                                            setApplyingCreditNote(cnNote);
+                                            setApplyTargetInvoiceId(invId);
+                                            setApplyAmountInput(
+                                              String(Math.min(cnNote.remainingCredit, invBal))
+                                            );
+                                          }}
+                                        >
+                                          Apply to Due
+                                        </Button>
+                                      )}
+                                    {cnNote.noteType !== "direct" &&
+                                      cnNote.status !== "Invoiced" &&
+                                      cnNote.status !== "Cancelled" &&
+                                      cnNote.status !== "Refunded" &&
+                                      cnNote.status !== "Refund Issued" &&
+                                      cnNote.status !== "Partially Settled" && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-7 text-[11px] gap-1 border-primary/40 text-primary hover:bg-primary/5 cursor-pointer font-semibold"
+                                          onClick={() => setConvertCreditNoteTarget(cnNote)}
+                                        >
+                                          <BadgeIndianRupee className="h-3 w-3" />
+                                          Invoice
+                                        </Button>
+                                      )}
+                                    {hasHistory && (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 text-[11px] gap-1 cursor-pointer"
+                                        onClick={() =>
+                                          setExpandedCnRefundsId(isExpanded ? null : cnNote.creditNoteId)
+                                        }
+                                      >
+                                        <History className="h-3 w-3" />
+                                        Refunds ({cnNote.refundHistory!.length})
+                                      </Button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                              {isExpanded && hasHistory && (
+                                <tr className="bg-muted/20">
+                                  <td colSpan={9} className="px-6 py-3">
+                                    <div className="space-y-1.5 text-xs">
+                                      <div className="font-semibold text-muted-foreground uppercase tracking-wider text-[10px]">
+                                        Refund History for {cnNote.code}
+                                      </div>
+                                      {cnNote.refundHistory!.map((rfd) => (
+                                        <div
+                                          key={rfd.refundId}
+                                          className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background px-3 py-2"
+                                        >
+                                          <div className="flex flex-wrap items-center gap-3">
+                                            <span className="font-mono font-bold text-primary">{rfd.code}</span>
+                                            <span>{formatDisplayDate(rfd.refundDate)}</span>
+                                            <Badge variant="outline" className="text-[10px]">
+                                              {rfd.paymentMode}
+                                            </Badge>
+                                            {rfd.status === "Reversed" && (
+                                              <Badge variant="destructive" className="text-[10px]">
+                                                Reversed
+                                              </Badge>
+                                            )}
+                                            {rfd.referenceNo && (
+                                              <span className="font-mono text-muted-foreground">
+                                                Ref: {rfd.referenceNo}
+                                              </span>
+                                            )}
+                                            {rfd.retainedToAdvanceAmount > 0 && (
+                                              <span className="text-sky-700 dark:text-sky-400">
+                                                Retained to Advance: ₹{rfd.retainedToAdvanceAmount.toLocaleString("en-IN")}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                                              ₹{rfd.refundAmount.toLocaleString("en-IN")}
+                                            </span>
+                                            <Button
+                                              size="sm"
+                                              variant="outline"
+                                              className="h-6 px-2 text-[10px] cursor-pointer"
+                                              onClick={async () => {
+                                                const receipt = await paymentService.getRefundReceipt(rfd.refundId);
+                                                if (receipt) setActiveRefundReceipt(receipt);
+                                              }}
+                                            >
+                                              Receipt
+                                            </Button>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          </TabsContent>
+
+          {/* Dedicated Advance Payments Tab */}
+          <TabsContent value="advance-payments" className="mt-4 space-y-4">
+            <Card className="border-emerald-500/30 bg-emerald-500/5 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Available Eligible Customer Advance Balance
+                  </div>
+                  <div className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+                    ₹{(advanceSummary?.eligibleAdvanceBalance ?? 0).toLocaleString("en-IN")}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
+                    <span>
+                      Direct Credit Notes:{" "}
+                      <strong className="text-foreground">
+                        ₹{(advanceSummary?.breakdown.directCreditNotesBalance ?? 0).toLocaleString("en-IN")}
+                      </strong>
+                    </span>
+                    <span>
+                      Retained from Product CNs:{" "}
+                      <strong className="text-foreground">
+                        ₹{(advanceSummary?.breakdown.retainedFromProductCnsBalance ?? 0).toLocaleString("en-IN")}
+                      </strong>
+                    </span>
+                    <span>
+                      Unallocated Receipts:{" "}
+                      <strong className="text-foreground">
+                        ₹{(advanceSummary?.breakdown.unallocatedPaymentsBalance ?? 0).toLocaleString("en-IN")}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  disabled={advanceSummaryLoading || (advanceSummary?.eligibleAdvanceBalance ?? 0) <= 0}
+                  onClick={() => setPayToCustomerModalOpen(true)}
+                  className="bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  <Banknote className="mr-1.5 h-4 w-4" />
+                  Pay to Customer
+                </Button>
+              </div>
+            </Card>
+
+            {(advanceSummary?.lockedProductCreditBalance ?? 0) > 0 && (
+              <div className="flex items-start gap-2.5 rounded-lg border border-amber-400/60 bg-amber-50/70 p-3.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <strong>Product-Linked Credit Notes Excluded:</strong> ₹
+                  {advanceSummary!.lockedProductCreditBalance.toLocaleString("en-IN")} across{" "}
+                  {advanceSummary!.lockedProductCreditNotes.length} active product-based credit
+                  note(s) remains linked to its original product/order and cannot be refunded
+                  through Advance Payments. Use <strong>Refund / Return</strong> inside the{" "}
+                  <button
+                    type="button"
+                    className="underline font-semibold cursor-pointer"
+                    onClick={() => setActiveTab("credit-notes")}
+                  >
+                    Credit Notes
+                  </button>{" "}
+                  tab to settle product-linked notes individually.
+                </div>
+              </div>
+            )}
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <div className="flex items-center justify-between border-b bg-muted/20 px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <History className="h-4.5 w-4.5 text-primary" />
+                  <h3 className="text-sm font-bold">Advance &amp; Refund Transaction History</h3>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[760px]">
+                  <thead>
+                    <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                      <th className="px-4 py-3">Receipt #</th>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Source</th>
+                      <th className="px-4 py-3">Mode &amp; Ref</th>
+                      <th className="px-4 py-3 text-right">Refunded</th>
+                      <th className="px-4 py-3 text-right">Retained Advance</th>
+                      <th className="px-4 py-3 text-right">Remaining After</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {!advanceSummary || advanceSummary.allRefundHistory.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-5 py-8 text-center text-xs text-muted-foreground">
+                          No refund payouts or advance settlements recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      advanceSummary.allRefundHistory.map((rfd) => (
+                        <tr key={rfd.refundId} className="border-b last:border-0 hover:bg-muted/10">
+                          <td className="px-4 py-3 font-mono text-xs font-bold text-primary">
+                            {rfd.code}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground">
+                            {formatDisplayDate(rfd.refundDate)}
+                          </td>
+                          <td className="px-4 py-3 text-xs">
+                            <Badge variant="outline" className="text-[10px]">
+                              {rfd.refundSource === "advance_payment"
+                                ? "Advance Payout"
+                                : "Credit Note Refund"}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-xs">
+                            <div className="font-medium">{rfd.paymentMode}</div>
+                            {rfd.referenceNo && (
+                              <div className="font-mono text-[11px] text-muted-foreground">
+                                {rfd.referenceNo}
+                              </div>
+                            )}
+                          </td>
+                          <td
+                            className={cn(
+                              "px-4 py-3 text-right font-bold tabular-nums",
+                              rfd.status === "Reversed"
+                                ? "line-through text-muted-foreground"
+                                : "text-emerald-700 dark:text-emerald-400"
+                            )}
+                          >
+                            ₹{rfd.refundAmount.toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-4 py-3 text-right text-xs tabular-nums">
+                            ₹{rfd.retainedToAdvanceAmount.toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-4 py-3 text-right text-xs tabular-nums">
+                            ₹{rfd.eligibleAfter.toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              tone={
+                                rfd.status === "Completed"
+                                  ? "success"
+                                  : rfd.status === "Reversed"
+                                    ? "destructive"
+                                    : "muted"
+                              }
+                            >
+                              {rfd.status}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-[11px] cursor-pointer"
+                                onClick={async () => {
+                                  const receipt = await paymentService.getRefundReceipt(rfd.refundId);
+                                  if (receipt) setActiveRefundReceipt(receipt);
+                                }}
+                              >
+                                <Printer className="mr-1 h-3 w-3" />
+                                Receipt
+                              </Button>
+                              {rfd.status === "Completed" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/5 cursor-pointer"
+                                  onClick={() => {
+                                    setReversingRefund({
+                                      refundId: rfd.refundId,
+                                      code: rfd.code,
+                                      refundAmount: rfd.refundAmount,
+                                    });
+                                    setReverseRefundReason("");
+                                  }}
+                                >
+                                  Reverse
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </TabsContent>
+
+          {/* Shared Credit Note & Advance Refund Modals */}
+          <GenerateCreditNoteDrawer
+            open={creditNoteDrawerOpen}
+            onOpenChange={(nextOpen) => {
+              setCreditNoteDrawerOpen(nextOpen);
+              if (!nextOpen) setEditingCreditNote(null);
+            }}
+            creditNoteToEdit={editingCreditNote}
+            preselectedCustomer={
+              editingCreditNote
+                ? null
+                : {
+                    id: customer.id,
+                    name: customer.name,
+                    phone: customer.phone,
+                    email: customer.email,
+                    city: customer.city,
+                    gstin: customer.gstin,
+                    address: customer.address,
+                  }
+            }
+            onSave={() => {
+              void loadCustomerCreditNotes();
+              void loadAdvanceSummary();
+              void loadLedger();
+            }}
+            onConverted={() => {
+              void loadCustomerCreditNotes();
+              void loadAdvanceSummary();
+              void loadInvoices();
+              void loadLedger();
+            }}
+          />
+
+          <ConvertCreditNoteToInvoiceModal
+            open={!!convertCreditNoteTarget}
+            onOpenChange={(v) => {
+              if (!v) setConvertCreditNoteTarget(null);
+            }}
+            creditNote={convertCreditNoteTarget}
+            onSuccess={async () => {
+              await Promise.all([
+                loadCustomerCreditNotes(),
+                loadAdvanceSummary(),
+                loadInvoices(),
+                loadLedger(),
+              ]);
+            }}
+          />
+
+          <RefundCreditNoteModal
+            open={!!refundCreditNoteTarget}
+            onOpenChange={(v) => {
+              if (!v) setRefundCreditNoteTarget(null);
+            }}
+            creditNote={refundCreditNoteTarget}
+            onSuccess={async () => {
+              await Promise.all([
+                loadCustomerCreditNotes(),
+                loadAdvanceSummary(),
+                loadLedger(),
+              ]);
+            }}
+          />
+
+          <PayToCustomerAdvanceModal
+            open={payToCustomerModalOpen}
+            onOpenChange={setPayToCustomerModalOpen}
+            customerId={customer.id}
+            customerName={customer.name}
+            advanceSummary={advanceSummary}
+            onSuccess={async (result) => {
+              setAdvanceSummary(result.updatedSummary);
+              setActiveRefundReceipt(result.receipt);
+              await Promise.all([
+                loadCustomerCreditNotes(),
+                loadLedger(),
+              ]);
+            }}
+          />
+
+          <RefundReceiptModal
+            open={!!activeRefundReceipt}
+            onOpenChange={(v) => {
+              if (!v) setActiveRefundReceipt(null);
+            }}
+            receipt={activeRefundReceipt}
+          />
+
+          <Dialog
+            open={!!reversingRefund}
+            onOpenChange={(v) => {
+              if (!v) setReversingRefund(null);
+            }}
+          >
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Reverse Refund {reversingRefund?.code}?</DialogTitle>
+                <DialogDescription>
+                  {reversingRefund
+                    ? `This will reverse the ₹${reversingRefund.refundAmount.toLocaleString("en-IN")} payout and restore the Credit Note / Advance balance.`
+                    : ""}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2 py-2 text-sm">
+                <Label>Reversal Reason *</Label>
+                <Textarea
+                  rows={2}
+                  placeholder="Enter reason (min 3 characters)..."
+                  value={reverseRefundReason}
+                  onChange={(e) => setReverseRefundReason(e.target.value)}
+                />
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setReversingRefund(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={isReversingRefund || reverseRefundReason.trim().length < 3}
+                  onClick={async () => {
+                    if (!reversingRefund) return;
+                    setIsReversingRefund(true);
+                    try {
+                      await paymentService.reverseRefund(
+                        reversingRefund.refundId,
+                        reverseRefundReason.trim()
+                      );
+                      toast.success(`Refund ${reversingRefund.code} reversed.`);
+                      setReversingRefund(null);
+                      await Promise.all([
+                        loadAdvanceSummary(),
+                        loadCustomerCreditNotes(),
+                        loadLedger(),
+                      ]);
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : "Failed to reverse refund");
+                    } finally {
+                      setIsReversingRefund(false);
+                    }
+                  }}
+                >
+                  {isReversingRefund && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                  Confirm Reversal
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Apply Available Credit Note Balance to Existing Pending Invoice Dialog */}
+          <Dialog
+            open={!!applyingCreditNote}
+            onOpenChange={(v) => {
+              if (!v) setApplyingCreditNote(null);
+            }}
+          >
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Apply Credit Note to Pending Invoice</DialogTitle>
+                <DialogDescription>
+                  {applyingCreditNote
+                    ? `Adjust ${applyingCreditNote.code} (Available: ₹${applyingCreditNote.remainingCredit.toLocaleString("en-IN")}) against an unpaid invoice.`
+                    : ""}
+                </DialogDescription>
+              </DialogHeader>
+              {applyingCreditNote && (
+                <div className="space-y-3 py-2 text-sm">
+                  <div className="space-y-1">
+                    <Label>Target Pending Invoice</Label>
+                    <Select
+                      value={applyTargetInvoiceId}
+                      onValueChange={(val) => {
+                        setApplyTargetInvoiceId(val);
+                        const picked = collectPaymentModalInvoices.find((i) => i.rawInvoiceId === val);
+                        const bal = picked ? picked.balanceDue : applyingCreditNote.remainingCredit;
+                        setApplyAmountInput(
+                          String(Math.min(applyingCreditNote.remainingCredit, bal))
+                        );
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select unpaid invoice" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {collectPaymentModalInvoices
+                          .filter((inv) => Boolean(inv.rawInvoiceId))
+                          .map((inv) => (
+                            <SelectItem key={inv.rawInvoiceId!} value={inv.rawInvoiceId!}>
+                              {inv.invoiceNumber} — Due ₹{inv.balanceDue.toLocaleString("en-IN")}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Amount to Apply (₹)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={applyingCreditNote.remainingCredit}
+                      value={applyAmountInput}
+                      onChange={(e) => setApplyAmountInput(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setApplyingCreditNote(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={
+                    isApplyingCredit ||
+                    !applyTargetInvoiceId ||
+                    !(Number(applyAmountInput) > 0)
+                  }
+                  onClick={async () => {
+                    if (!applyingCreditNote || !applyTargetInvoiceId) return;
+                    setIsApplyingCredit(true);
+                    try {
+                      const res = await creditNoteService.applyToInvoice(
+                        applyingCreditNote.creditNoteId,
+                        {
+                          invoiceId: applyTargetInvoiceId,
+                          amount: Number(applyAmountInput),
+                        }
+                      );
+                      toast.success(
+                        `Applied ₹${res.appliedAmount.toLocaleString("en-IN")} from ${applyingCreditNote.code} to ${res.invoiceNumber}!`
+                      );
+                      setApplyingCreditNote(null);
+                      await Promise.all([
+                        loadCustomerCreditNotes(),
+                        loadAdvanceSummary(),
+                        loadInvoices(),
+                        loadLedger(),
+                      ]);
+                    } catch (err) {
+                      toast.error(
+                        err instanceof Error ? err.message : "Failed to apply credit note"
+                      );
+                    } finally {
+                      setIsApplyingCredit(false);
+                    }
+                  }}
+                >
+                  {isApplyingCredit ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : null}
+                  Apply Credit
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           {/* Service History Tab */}
           {!isB2B && (
@@ -6742,11 +7679,30 @@ export function CustomerDetailPage() {
                   </div>
                 </div>
 
-                {Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) > 0 && (
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200">
-                    <span className="font-semibold">Customer Unallocated Advance Credit (Included in Credits):</span>
+                {(unallocatedAdvanceAmount > 0 || creditNoteAvailableAmount > 0 || creditNoteTotalAmount > 0) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-semibold">
+                        Customer Available Advance &amp; Credit Notes:
+                      </span>
+                      {Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) > 0 && (
+                        <span>
+                          Payment Advance: <strong>₹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                        </span>
+                      )}
+                      {creditNoteAvailableAmount > 0 && (
+                        <span>
+                          Credit Notes Available: <strong>₹{creditNoteAvailableAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                        </span>
+                      )}
+                      {creditNoteTotalAmount > 0 && creditNoteAvailableAmount === 0 && (
+                        <span>
+                          Credit Notes Utilized: <strong>₹{creditNoteTotalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                        </span>
+                      )}
+                    </div>
                     <span className="font-bold">
-                      ₹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      Total Available: ₹{totalAvailableAdvanceCredit.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -6803,6 +7759,11 @@ export function CustomerDetailPage() {
                                 <Receipt className="h-3 w-3" />
                                 {r.ref}
                               </button>
+                            ) : r.ref.startsWith('CN-') ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold">
+                                <ReceiptText className="h-3 w-3" />
+                                {r.ref}
+                              </span>
                             ) : (
                               r.ref
                             )}

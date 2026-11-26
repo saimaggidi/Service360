@@ -48,6 +48,7 @@ import {
   Phone,
   Printer,
   Receipt,
+  ReceiptText,
   RotateCw,
   Search,
   Sparkles,
@@ -966,11 +967,36 @@ export function DuePaymentsPage() {
                     </div>
                   )}
 
-                  {Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) > 0 && (
-                    <div className="flex items-center justify-between p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200">
-                      <span className="font-semibold">Unallocated Advance Credit (Included in Credits):</span>
+                  {(Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) > 0 ||
+                    Number(ledgerData?.summary?.creditNotes?.availableCreditAmount || 0) > 0 ||
+                    Number(ledgerData?.summary?.creditNotes?.totalCreditAmount || 0) > 0) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-semibold">Available Advance &amp; Credit Notes:</span>
+                        {Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) > 0 && (
+                          <span>
+                            Payment Advance:{" "}
+                            <strong>
+                              ₹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                            </strong>
+                          </span>
+                        )}
+                        {Number(ledgerData?.summary?.creditNotes?.availableCreditAmount || 0) > 0 && (
+                          <span>
+                            Credit Notes:{" "}
+                            <strong>
+                              ₹{Number(ledgerData?.summary?.creditNotes?.availableCreditAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
                       <span className="font-bold">
-                        ₹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                        ₹
+                        {Number(
+                          ledgerData?.summary?.totalAvailableAdvanceAndCredit ??
+                            (Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) +
+                              Number(ledgerData?.summary?.creditNotes?.availableCreditAmount || 0))
+                        ).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                       </span>
                     </div>
                   )}
@@ -1032,6 +1058,11 @@ export function DuePaymentsPage() {
                                       <Receipt className="h-3 w-3" />
                                       {entry.referenceNumber}
                                     </button>
+                                  ) : entry.referenceNumber.startsWith("CN-") ? (
+                                    <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold">
+                                      <ReceiptText className="h-3 w-3" />
+                                      {entry.referenceNumber}
+                                    </span>
                                   ) : (
                                     entry.referenceNumber
                                   )}
