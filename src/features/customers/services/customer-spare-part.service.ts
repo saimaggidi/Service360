@@ -1,6 +1,7 @@
 import { apiClient } from "@/services/api/api-client";
 import type {
   CustomerSparePart,
+  CustomerSparePartsListParams,
   CreateCustomerSparePartInput,
   UpdateCustomerSparePartInput,
 } from "@/types/customer-spare-part.types";
@@ -88,15 +89,46 @@ class CustomerSparePartService {
         totalPrice: saved.totalPrice !== undefined ? saved.totalPrice : effTotal,
       };
 
-      const existing = this.getLocalSpares(input.customerId);
-      this.saveLocalSpares(input.customerId, [unified, ...existing]);
+      const existing = this.getLocalSpares(input.customerId || "walkin");
+      this.saveLocalSpares(input.customerId || "walkin", [unified, ...existing]);
       return unified;
     } catch (err: unknown) {
       console.warn("[CustomerSparePartService] Server save failed, storing locally:", err);
-      const existing = this.getLocalSpares(input.customerId);
-      this.saveLocalSpares(input.customerId, [localRecord, ...existing]);
+      const existing = this.getLocalSpares(input.customerId || "walkin");
+      this.saveLocalSpares(input.customerId || "walkin", [localRecord, ...existing]);
       return localRecord;
     }
+  }
+
+  /**
+   * Organization-wide Service Parts Tracker feed (Onboarded, Service Guest, Walk-in).
+   * GET /api/customer-spares
+   */
+  async listAll(params?: CustomerSparePartsListParams): Promise<CustomerSparePart[]> {
+    const res = await apiClient.get<{ success: boolean; data: CustomerSparePart[] } | CustomerSparePart[]>(
+      "/api/customer-spares",
+      params as Record<string, string | number | boolean | undefined>
+    );
+    const list = Array.isArray(res) ? res : res && "data" in res && Array.isArray(res.data) ? res.data : [];
+    return list.map((item) => ({
+      ...item,
+      id: item.id || item.customerSparePartId || `SPT-${item.partCode || "PART"}`,
+      unitPrice: item.unitPrice !== undefined && item.unitPrice !== null ? Number(item.unitPrice) : null,
+      salePrice: item.unitPrice !== undefined && item.unitPrice !== null ? Number(item.unitPrice) : null,
+      totalPrice: item.totalPrice !== undefined && item.totalPrice !== null ? Number(item.totalPrice) : null,
+    }));
+  }
+
+  /**
+   * Update a spare part record directly against PostgreSQL without silent local masking.
+   * PUT /api/customer-spares/:id
+   */
+  async updateRecord(id: string, input: UpdateCustomerSparePartInput): Promise<CustomerSparePart> {
+    const res = await apiClient.put<CustomerSparePart | { data: CustomerSparePart }>(
+      `/api/customer-spares/${encodeURIComponent(id)}`,
+      input
+    );
+    return res && "data" in res && res.data ? (res.data as CustomerSparePart) : (res as CustomerSparePart);
   }
 
   /**

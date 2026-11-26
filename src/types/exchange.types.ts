@@ -8,7 +8,7 @@ export interface ExchangeTransaction {
   id: string;
   exchangeTransactionId?: string;
   organizationId: string;
-  customerId: string;
+  customerId: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
   customerEmail?: string | null;
@@ -29,7 +29,7 @@ export interface ExchangeTransaction {
 }
 
 export interface CreateExchangeInput {
-  customerId?: string;
+  customerId?: string | null;
   invoiceId?: string;
   invoiceNumber?: string;
   newProductId?: string | null;
