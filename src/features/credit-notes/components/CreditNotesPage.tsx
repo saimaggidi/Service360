@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { DataTable, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
@@ -164,22 +164,51 @@ export function CreditNotesPage() {
     refresh,
   } = useCreditNotes({ limit: 100 });
 
+  // Id of the credit note the detail sheet is currently showing (null when closed).
+  // Used to drop getById responses that arrive after the sheet was closed or
+  // switched to another note.
+  const activeDetailIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    activeDetailIdRef.current = detail?.creditNoteId ?? null;
+    if (!detail) setDetailLoading(false);
+  }, [detail]);
+
   const handleOpenDetail = async (row: CreditNoteRecord) => {
+    activeDetailIdRef.current = row.creditNoteId;
     setDetail(row);
     setDetailLoading(true);
     try {
       const fullRecord = await creditNoteService.getById(row.creditNoteId);
+      if (activeDetailIdRef.current !== row.creditNoteId) return;
       setDetail(fullRecord);
     } catch (err) {
+      if (activeDetailIdRef.current !== row.creditNoteId) return;
       const msg = err instanceof Error ? err.message : "Failed to load full credit note details";
       toast.error(msg);
     } finally {
-      setDetailLoading(false);
+      if (activeDetailIdRef.current === row.creditNoteId) setDetailLoading(false);
     }
   };
 
-  const handleIssueDraft = async (creditNoteId: string) => {
+  // Same rules the Generate/Edit wizard applies before issuing.
+  const getIssueBlocker = (note: CreditNoteRecord): string | null => {
+    if (!(Number(note.creditAmount) > 0)) {
+      return "Credit amount must be greater than ₹0. Edit the draft to add an amount before issuing.";
+    }
+    if (!note.customerId) {
+      return "This draft is not linked to a customer profile. Edit the draft to select or create the customer before issuing.";
+    }
+    return null;
+  };
+
+  const handleIssueDraft = async (note: CreditNoteRecord) => {
     if (isIssuingId) return;
+    const blocker = getIssueBlocker(note);
+    if (blocker) {
+      toast.error(blocker);
+      return;
+    }
+    const creditNoteId = note.creditNoteId;
     setIsIssuingId(creditNoteId);
     try {
       const updated = await creditNoteService.issue(creditNoteId);
@@ -917,8 +946,9 @@ export function CreditNotesPage() {
                     <Button
                       variant="outline"
                       disabled={isIssuingId === detail.creditNoteId}
+                      title={getIssueBlocker(detail) ?? undefined}
                       className="flex-1 cursor-pointer border-primary/40 text-primary"
-                      onClick={() => void handleIssueDraft(detail.creditNoteId)}
+                      onClick={() => void handleIssueDraft(detail)}
                     >
                       {isIssuingId === detail.creditNoteId ? (
                         <Loader2 className="h-4 w-4 animate-spin" />

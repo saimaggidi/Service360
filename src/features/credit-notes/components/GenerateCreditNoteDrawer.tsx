@@ -761,10 +761,13 @@ export function GenerateCreditNoteDrawer({
     (effectiveAdvance > 0 || (isEditMode && creditNoteToEdit?.status === "Draft")) &&
     effectiveAdvance >= adjustedCreditFloor;
 
-  const stepOk =
-    noteType === "direct"
-      ? [step0Ok, step1Ok, true][step] ?? true
-      : [step0Ok, step1Ok, step2ProductOk, true][step] ?? true;
+  // Validity of every step before Review, in order.
+  const stepValidity = noteType === "direct" ? [step0Ok, step1Ok] : [step0Ok, step1Ok, step2ProductOk];
+  const stepOk = stepValidity[step] ?? true;
+  const firstInvalidStep = stepValidity.findIndex((ok) => !ok);
+  // A step can be reached only when every earlier step is valid.
+  const canReachStep = (target: number) =>
+    target <= step || firstInvalidStep === -1 || target <= firstInvalidStep;
 
   const reset = () => {
     resolvingCustomerRef.current = "";
@@ -808,6 +811,11 @@ export function GenerateCreditNoteDrawer({
 
   const handleSaveCN = async (status: "Draft" | "Issued") => {
     if (isIssuing) return;
+    if (firstInvalidStep !== -1) {
+      toast.error(`Please complete the "${steps[firstInvalidStep]}" step before saving.`);
+      setStep(firstInvalidStep);
+      return;
+    }
     if (status === "Issued" && effectiveAdvance <= 0) {
       toast.error("Credit / Advance amount must be greater than ₹0 when issuing a credit note.");
       return;
@@ -825,7 +833,13 @@ export function GenerateCreditNoteDrawer({
       const trimmedPhone = customerPhone.trim();
       let targetCustomerId = customerId || null;
 
-      if (status === "Issued" && !targetCustomerId && cleanPhoneDigits.length >= 10 && trimmedName) {
+      if (!targetCustomerId && status === "Issued" && cleanPhoneDigits.length < 10) {
+        toast.error("Enter a valid 10-digit phone number (or pick an existing customer) before issuing.");
+        setStep(0);
+        return;
+      }
+
+      if (!targetCustomerId && cleanPhoneDigits.length >= 10 && trimmedName) {
         try {
           const createdCust = await customerService.createCustomer({
             name: trimmedName,
@@ -845,7 +859,12 @@ export function GenerateCreditNoteDrawer({
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          console.warn("[GenerateCreditNoteDrawer] Auto-create customer profile skipped:", msg);
+          toast.error(`Could not create customer profile: ${msg}. The credit note was not saved.`);
+          return;
+        }
+        if (!targetCustomerId) {
+          toast.error("Could not create customer profile. The credit note was not saved.");
+          return;
         }
       }
 
@@ -969,7 +988,8 @@ export function GenerateCreditNoteDrawer({
         {/* stepper */}
         <div className="flex items-center gap-2 border-b bg-muted/30 px-6 py-3">
           {steps.map((s, i) => {
-            const canJump = isEditMode && !issued && !loadingEditDetails && i !== step;
+            const canJump =
+              isEditMode && !issued && !loadingEditDetails && i !== step && canReachStep(i);
             return (
               <div key={s} className="flex flex-1 items-center gap-2">
                 <button

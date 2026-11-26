@@ -32,6 +32,7 @@ import type {
 } from "@/types/payment.types";
 import { AlertTriangle, Banknote, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useIdempotencyKey } from "@/hooks/useIdempotencyKey";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -66,6 +67,7 @@ export function PayToCustomerAdvanceModal({
   const [referenceNo, setReferenceNo] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { getKey: getIdempotencyKey, reset: resetIdempotencyKey } = useIdempotencyKey("adv-payout");
 
   useEffect(() => {
     if (!open || !advanceSummary) return;
@@ -134,21 +136,24 @@ export function PayToCustomerAdvanceModal({
       const matchedMode = paymentModes.find((m) => m.name === activePayMode);
       const paymentModeId =
         matchedMode?.id && UUID_REGEX.test(matchedMode.id) ? matchedMode.id : null;
-      const idempotencyKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `adv-${customerId}-${Date.now()}`;
-
-      const result = await paymentService.refundCustomerAdvance(customerId, {
+      const payload = {
         refundAmount: parsedAmount,
         paymentModeId,
         paymentMode: activePayMode,
         referenceNo: referenceNo.trim() || null,
         refundDate,
         notes: notes.trim() || null,
+      };
+      // Reuse the same key when the user retries an identical payout so the
+      // server can de-duplicate a request that succeeded but timed out client-side.
+      const idempotencyKey = getIdempotencyKey(JSON.stringify([customerId, payload]));
+
+      const result = await paymentService.refundCustomerAdvance(customerId, {
+        ...payload,
         idempotencyKey,
       });
 
+      resetIdempotencyKey();
       await onSuccess(result);
       toast.success(
         `Paid ${formatInr(result.refund.refundAmount)} to ${customerName} (${result.refund.code}).`

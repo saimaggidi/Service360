@@ -29,6 +29,9 @@ const EMPTY_STATS: CreditNoteStats = {
   totalUnsettledAmount: 0,
 };
 
+// Safety cap for auto-paging (MAX_AUTO_PAGES × limit rows).
+const MAX_AUTO_PAGES = 50;
+
 export function useCreditNotes(initialParams?: CreditNoteListParams) {
   const [creditNotes, setCreditNotes] = useState<CreditNoteRecord[]>([]);
   const [stats, setStats] = useState<CreditNoteStats>(EMPTY_STATS);
@@ -48,20 +51,42 @@ export function useCreditNotes(initialParams?: CreditNoteListParams) {
     setLoading(true);
     setError(null);
     try {
+      const baseParams: CreditNoteListParams = {
+        limit: limit ?? 100,
+        search,
+        status,
+        tab,
+        customerId,
+        issueDateFrom,
+        issueDateTo,
+      };
       const [listRes, statsRes] = await Promise.all([
-        creditNoteService.list({
-          page: page ?? 1,
-          limit: limit ?? 100,
-          search,
-          status,
-          tab,
-          customerId,
-          issueDateFrom,
-          issueDateTo,
-        }),
+        creditNoteService.list({ ...baseParams, page: page ?? 1 }),
         creditNoteService.getStats(),
       ]);
-      setCreditNotes(listRes.data);
+
+      const rows = [...listRes.data];
+      // When no explicit page was requested, load every page so callers that
+      // search / filter / count client-side see the full data set.
+      if (page === undefined && listRes.totalPages > 1) {
+        const remainingPages = Math.min(listRes.totalPages, MAX_AUTO_PAGES);
+        const rest = await Promise.all(
+          Array.from({ length: remainingPages - 1 }, (_, i) =>
+            creditNoteService.list({ ...baseParams, page: i + 2 })
+          )
+        );
+        const seen = new Set(rows.map((r) => r.creditNoteId));
+        for (const res of rest) {
+          for (const r of res.data) {
+            if (!seen.has(r.creditNoteId)) {
+              seen.add(r.creditNoteId);
+              rows.push(r);
+            }
+          }
+        }
+      }
+
+      setCreditNotes(rows);
       setStats(statsRes);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load credit notes";

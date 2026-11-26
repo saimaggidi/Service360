@@ -40,6 +40,7 @@ import {
   Printer,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useIdempotencyKey } from "@/hooks/useIdempotencyKey";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -76,6 +77,7 @@ export function RefundCreditNoteModal({
   const [completedResult, setCompletedResult] = useState<RefundCreditNoteResponse | null>(null);
 
   const initializedIdRef = useRef<string | null>(null);
+  const { getKey: getIdempotencyKey, reset: resetIdempotencyKey } = useIdempotencyKey("cn-refund");
 
   useEffect(() => {
     if (!open || !creditNote) {
@@ -183,12 +185,7 @@ export function RefundCreditNoteModal({
       const matchedMode = paymentModes.find((m) => m.name === activePayMode);
       const paymentModeId =
         matchedMode?.id && UUID_REGEX.test(matchedMode.id) ? matchedMode.id : null;
-      const idempotencyKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${creditNote.creditNoteId}-${Date.now()}`;
-
-      const result = await creditNoteService.refund(creditNote.creditNoteId, {
+      const payload = {
         requestedAmount: calc.requestedAmount > 0 ? calc.requestedAmount : calc.actualRefundAmount,
         refundAmount: calc.actualRefundAmount,
         retainRemainingAsAdvance: calc.canRetainRemaining,
@@ -197,9 +194,19 @@ export function RefundCreditNoteModal({
         referenceNo: referenceNo.trim() || null,
         refundDate,
         notes: notes.trim() || null,
+      };
+      // Reuse the same key when the user retries an identical refund so the
+      // server can de-duplicate a request that succeeded but timed out client-side.
+      const idempotencyKey = getIdempotencyKey(
+        JSON.stringify([creditNote.creditNoteId, payload])
+      );
+
+      const result = await creditNoteService.refund(creditNote.creditNoteId, {
+        ...payload,
         idempotencyKey,
       });
 
+      resetIdempotencyKey();
       setCompletedResult(result);
       await onSuccess(result);
       toast.success(
