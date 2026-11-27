@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ import {
   type MasterSpareTuple,
 } from "@/types/masters.types";
 import type { CatalogFormData, CatalogItemInput } from "@/types/inventory.types";
+import { MediaUploader, type MediaAsset } from "@/features/media";
 import { toast } from "sonner";
 import { Palette } from "lucide-react";
 
@@ -61,6 +62,15 @@ export function CatalogFormDrawer({
   onSave,
 }: CatalogFormDrawerProps) {
   const [formData, setFormData] = useState<CatalogFormData | null>(null);
+  const [mediaUploading, setMediaUploading] = useState(false);
+  // The init effect below re-runs when master options finish loading; keep
+  // images uploaded during the current form session instead of resetting them.
+  const mediaSessionRef = useRef<{ key: string; media: MediaAsset[] } | null>(null);
+  const handleMediaChange = useCallback((media: MediaAsset[]) => {
+    if (mediaSessionRef.current) mediaSessionRef.current.media = media;
+    // Functional update: uploads complete asynchronously.
+    setFormData((prev) => (prev ? { ...prev, media } : prev));
+  }, []);
 
   const masterKeysToLoad = useMemo(() => {
     if (!open) return [];
@@ -95,6 +105,17 @@ export function CatalogFormDrawer({
   } = useMasterOptions(masterKeysToLoad, open);
 
   useEffect(() => {
+    if (!open) {
+      mediaSessionRef.current = null;
+    }
+    const mediaSessionKey = `${type}:${item?.id ?? "new"}`;
+    const carriedMedia =
+      mediaSessionRef.current?.key === mediaSessionKey ? mediaSessionRef.current.media : null;
+    const initialMedia: MediaAsset[] =
+      carriedMedia ?? (item && Array.isArray(item.media) ? item.media : []);
+    if (open) {
+      mediaSessionRef.current = { key: mediaSessionKey, media: initialMedia };
+    }
     if (open) {
       if (item) {
         const rawSpecs = item.specs;
@@ -249,6 +270,7 @@ export function CatalogFormDrawer({
           barcode: item.barcode || "",
           image: item.image || "",
           images: Array.isArray(item.images) ? item.images : [],
+          media: initialMedia,
           brand: resolvedBrand,
           brandId: resolvedBrandId,
           category: resolvedCat,
@@ -312,6 +334,7 @@ export function CatalogFormDrawer({
             description: "",
             status: "Active",
             image: "",
+            media: initialMedia,
             mrp: "",
             price: "",
             sell: "",
@@ -359,6 +382,7 @@ export function CatalogFormDrawer({
             description: "",
             status: "Active",
             image: "",
+            media: initialMedia,
             mrp: "",
             price: "",
             sell: "",
@@ -419,6 +443,10 @@ export function CatalogFormDrawer({
   const cost = formData.cost ?? "";
 
   const handleSave = () => {
+    if (mediaUploading) {
+      toast.info("Please wait for image uploads to finish.");
+      return;
+    }
     if (!formData.name || !formData.name.trim()) {
       toast.error("Name is required");
       return;
@@ -528,8 +556,8 @@ export function CatalogFormDrawer({
             <Button variant="outline" size="sm" onClick={onClose}>
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSave}>
-              {isEdit ? "Save Changes" : "Create Item"}
+            <Button size="sm" onClick={handleSave} disabled={mediaUploading}>
+              {mediaUploading ? "Uploading images…" : isEdit ? "Save Changes" : "Create Item"}
             </Button>
           </div>
         </div>
@@ -1002,11 +1030,21 @@ export function CatalogFormDrawer({
               </TabsContent>
 
               {/* ────────────────── IMAGES TAB ────────────────── */}
-              <TabsContent value="media" className="mt-4">
-                <ImageGallery
-                  value={formData.image}
-                  onChange={(img) => setFormData({ ...formData, image: img })}
-                />
+              {/* forceMount keeps in-flight uploads alive while the user switches tabs */}
+              <TabsContent value="media" className="mt-4 data-[state=inactive]:hidden" forceMount>
+                {type === "product" ? (
+                  <MediaUploader
+                    entityType="product"
+                    value={formData.media || []}
+                    onChange={handleMediaChange}
+                    onUploadingChange={setMediaUploading}
+                  />
+                ) : (
+                  <ImageGallery
+                    value={formData.image}
+                    onChange={(img) => setFormData({ ...formData, image: img })}
+                  />
+                )}
               </TabsContent>
 
               {/* ────────────────── PRICING TAB ────────────────── */}
