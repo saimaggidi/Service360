@@ -7,6 +7,11 @@ import type {
   PaymentTransactionRecord,
   PaymentReceiptData,
   CustomerLedgerData,
+  CustomerAdvanceSummary,
+  PayCustomerAdvancePayload,
+  PayCustomerAdvanceResult,
+  CustomerAdvanceRefundRecord,
+  RefundReceiptData,
   InvoicePaymentHistoryItem,
   DueCustomerSummaryRecord,
 } from '@/types/payment.types';
@@ -144,6 +149,59 @@ class PaymentService {
       if (isNotFoundError(err)) return [];
       throw err;
     }
+  }
+
+  /**
+   * Fetch customer's eligible refundable advance summary (strictly excluding active Product-Linked CNs).
+   */
+  async getCustomerAdvanceSummary(customerId: string): Promise<CustomerAdvanceSummary> {
+    const res = await apiClient.get<ApiResponse<CustomerAdvanceSummary>>(
+      `/api/payments/customer/${encodeURIComponent(customerId)}/advance-summary`
+    );
+    return res.data;
+  }
+
+  /**
+   * Pay out full or partial eligible customer advance (`Pay to Customer`).
+   */
+  async refundCustomerAdvance(
+    customerId: string,
+    payload: PayCustomerAdvancePayload
+  ): Promise<PayCustomerAdvanceResult> {
+    const res = await apiClient.post<ApiResponse<PayCustomerAdvanceResult>>(
+      `/api/payments/customer/${encodeURIComponent(customerId)}/refund-advance`,
+      payload
+    );
+    return res.data;
+  }
+
+  /**
+   * Fetch printable refund receipt (`RFD-xxxxx`) with source allocation breakdown.
+   */
+  async getRefundReceipt(refundIdOrCode: string): Promise<RefundReceiptData | null> {
+    try {
+      const res = await apiClient.get<ApiResponse<RefundReceiptData>>(
+        `/api/payments/refund-receipt/${encodeURIComponent(refundIdOrCode)}`
+      );
+      return res?.data || null;
+    } catch (err: unknown) {
+      if (isNotFoundError(err)) return null;
+      throw err;
+    }
+  }
+
+  /**
+   * Atomically reverse a Completed customer refund (`RFD-xxxxx`) and restore Credit Note / Advance balances.
+   */
+  async reverseRefund(
+    refundIdOrCode: string,
+    reason: string
+  ): Promise<CustomerAdvanceRefundRecord> {
+    const res = await apiClient.post<ApiResponse<CustomerAdvanceRefundRecord>>(
+      `/api/payments/refund-receipt/${encodeURIComponent(refundIdOrCode)}/reverse`,
+      { reason }
+    );
+    return res.data;
   }
 }
 

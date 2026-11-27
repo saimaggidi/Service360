@@ -143,7 +143,7 @@ export const DiscountInput: React.FC<DiscountInputProps> = ({
     return (
       <div className={cn("space-y-1", className)}>
         {(label || (savedAmount !== undefined && savedAmount > 0)) && (
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex min-h-[20px] items-center justify-between text-[11px]">
             {label && <label className="font-bold text-muted-foreground block">{label}</label>}
             {savedAmount !== undefined && savedAmount > 0 && (
               <span className="text-emerald-600 font-bold text-[10px]">
