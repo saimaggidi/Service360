@@ -9,7 +9,9 @@ export interface CreditNoteConversionPreview {
   grandTotal: number;
   appliedCredit: number;
   remainingBeforeCollection: number;
+  requestedCollectAmount: number;
   collectedNow: number;
+  excessAmount: number;
   totalSettledOnInvoice: number;
   finalBalanceDue: number;
   requiresDueDate: boolean;
@@ -36,6 +38,7 @@ export function computeConversionPreview(
   const safeRawAdditionalPaise = Math.max(0, toPaise(additionalCollectAmount));
   const isOverCollecting = safeRawAdditionalPaise > remainingBeforeCollectionPaise;
   const clampedAdditionalPaise = Math.min(safeRawAdditionalPaise, remainingBeforeCollectionPaise);
+  const excessPaise = Math.max(0, safeRawAdditionalPaise - remainingBeforeCollectionPaise);
 
   const totalSettledOnInvoicePaise = appliedCreditPaise + clampedAdditionalPaise;
   const finalBalanceDuePaise = Math.max(0, grandTotalPaise - totalSettledOnInvoicePaise);
@@ -44,7 +47,9 @@ export function computeConversionPreview(
     grandTotal: fromPaise(grandTotalPaise),
     appliedCredit: fromPaise(appliedCreditPaise),
     remainingBeforeCollection: fromPaise(remainingBeforeCollectionPaise),
+    requestedCollectAmount: fromPaise(safeRawAdditionalPaise),
     collectedNow: fromPaise(clampedAdditionalPaise),
+    excessAmount: fromPaise(excessPaise),
     totalSettledOnInvoice: fromPaise(totalSettledOnInvoicePaise),
     finalBalanceDue: fromPaise(finalBalanceDuePaise),
     requiresDueDate: finalBalanceDuePaise > 0,

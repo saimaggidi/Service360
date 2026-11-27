@@ -33,7 +33,9 @@ describe("credit-note-conversion", () => {
 
     const overCollected = computeConversionPreview(fiftyPercentNote, 7000);
     assert.equal(overCollected.isOverCollecting, true);
+    assert.equal(overCollected.requestedCollectAmount, 7000);
     assert.equal(overCollected.collectedNow, 5000);
+    assert.equal(overCollected.excessAmount, 2000);
     assert.equal(overCollected.finalBalanceDue, 0);
   });
 
