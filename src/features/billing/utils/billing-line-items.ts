@@ -1,12 +1,10 @@
-import {
-  type CatalogProductItem,
-  extractSafeProductString as extractSafeString,
-} from "@/components/shared/catalog";
+import type { CatalogProductItem } from "../../../components/shared/catalog/ProductSelectCombobox.tsx";
+import { extractSafeProductString as extractSafeString } from "../../../components/shared/catalog/catalog-string.utils.ts";
 import type {
   ItemSearchResultItem,
   MasterOptionItem,
   MasterRecord,
-} from "@/types/masters.types";
+} from "../../../types/masters.types.ts";
 
 export type StringOrRecord =
   | string
@@ -285,6 +283,9 @@ export function createEmptyLineItem(): LineItem {
   };
 }
 
+const round2 = (value: number): number =>
+  Math.round((value + Number.EPSILON) * 100) / 100;
+
 export function calculateLineItem(
   target: LineItem,
   updates: Partial<LineItem>,
@@ -312,11 +313,19 @@ export function calculateLineItem(
     updates.offerPrice === undefined
   ) {
     discountType = updates.discountType;
-    if (discountType === "amount") {
-      discountValue = Math.max(0, mrp - offerPrice);
-    } else {
-      discountValue = mrp > 0 ? Number((((mrp - offerPrice) / mrp) * 100).toFixed(2)) : 0;
+    if (discountType !== target.discountType) {
+      if (discountType === "amount") {
+        const clampedPct = Math.min(100, Math.max(0, target.discountValue ?? 0));
+        discountValue = mrp > 0 ? round2((mrp * clampedPct) / 100) : 0;
+      } else {
+        const clampedAmt = Math.min(mrp, Math.max(0, target.discountValue ?? 0));
+        discountValue = mrp > 0 ? round2((clampedAmt / mrp) * 100) : 0;
+      }
     }
+    offerPrice =
+      discountType === "percent"
+        ? round2(Math.max(0, mrp - (mrp * discountValue) / 100))
+        : round2(Math.max(0, mrp - discountValue));
   } else if (updates.offerPrice !== undefined || updates.cost !== undefined) {
     const rawPrice = updates.offerPrice !== undefined ? updates.offerPrice : (updates.cost ?? 0);
     offerPrice = Math.max(0, rawPrice);
@@ -326,8 +335,8 @@ export function calculateLineItem(
     } else if (mrp > 0 && offerPrice < mrp) {
       discountValue =
         discountType === "amount"
-          ? mrp - offerPrice
-          : Number((((mrp - offerPrice) / mrp) * 100).toFixed(2));
+          ? round2(mrp - offerPrice)
+          : round2(((mrp - offerPrice) / mrp) * 100);
     } else {
       discountValue = 0;
     }
@@ -335,18 +344,18 @@ export function calculateLineItem(
     const rawVal = Math.max(0, updates.discountValue);
     if (discountType === "percent") {
       discountValue = Math.min(100, rawVal);
-      offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
+      offerPrice = round2(Math.max(0, mrp - (mrp * discountValue) / 100));
     } else {
       discountValue = Math.min(mrp, rawVal);
-      offerPrice = Math.max(0, mrp - discountValue);
+      offerPrice = round2(Math.max(0, mrp - discountValue));
     }
   } else if (updates.mrp !== undefined) {
     if (discountValue > 0) {
       if (discountType === "percent") {
-        offerPrice = Math.max(0, Math.round(mrp - (mrp * discountValue) / 100));
+        offerPrice = round2(Math.max(0, mrp - (mrp * discountValue) / 100));
       } else {
         discountValue = Math.min(mrp, discountValue);
-        offerPrice = Math.max(0, mrp - discountValue);
+        offerPrice = round2(Math.max(0, mrp - discountValue));
       }
     } else {
       offerPrice = mrp;

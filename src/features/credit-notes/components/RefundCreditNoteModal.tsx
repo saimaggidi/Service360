@@ -147,7 +147,9 @@ export function RefundCreditNoteModal({
         ? Math.max(0, originalPaise - receivedPaise)
         : 0;
 
-    const rawReqPaise = Math.max(0, toPaise(Number(requestedInput) || 0));
+    const parsedReq = Number(requestedInput);
+    const rawReqPaise =
+      Number.isFinite(parsedReq) && parsedReq > 0 ? toPaise(parsedReq) : 0;
     const isExceedingReceived = rawReqPaise > eligiblePaise;
     const actualRefundPaise = Math.min(rawReqPaise, eligiblePaise);
     const remainingAfterPaise = Math.max(0, eligiblePaise - actualRefundPaise);
@@ -171,7 +173,8 @@ export function RefundCreditNoteModal({
 
   const handleSubmit = async () => {
     if (!creditNote || isSubmitting) return;
-    if (calc.actualRefundAmount <= 0 && calc.retainedToAdvance <= 0) {
+    const parsedReq = Number(requestedInput);
+    if (!Number.isFinite(parsedReq) || calc.actualRefundAmount <= 0) {
       toast.error("Enter a valid refund amount greater than ₹0.");
       return;
     }
@@ -186,7 +189,7 @@ export function RefundCreditNoteModal({
       const paymentModeId =
         matchedMode?.id && UUID_REGEX.test(matchedMode.id) ? matchedMode.id : null;
       const payload = {
-        requestedAmount: calc.requestedAmount > 0 ? calc.requestedAmount : calc.actualRefundAmount,
+        requestedAmount: calc.actualRefundAmount,
         refundAmount: calc.actualRefundAmount,
         retainRemainingAsAdvance: calc.canRetainRemaining,
         paymentModeId,
@@ -484,7 +487,7 @@ export function RefundCreditNoteModal({
                 Close
               </Button>
               <Button
-                disabled={isSubmitting || (calc.actualRefundAmount <= 0 && calc.retainedToAdvance <= 0)}
+                disabled={isSubmitting || calc.actualRefundAmount <= 0}
                 onClick={() => void handleSubmit()}
                 className="cursor-pointer"
               >
