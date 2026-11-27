@@ -40,6 +40,7 @@ import { useMasters } from "@/features/masters/hooks/useMasters";
 import type { MasterRow } from "@/features/masters/services/masters.service";
 import { parseColorData } from "@/types/masters.types";
 import { formatDisplayDate } from "@/lib/date-utils";
+import { mediaService, toMediaAssets, type MediaAsset } from "@/features/media";
 import { 
   Package, 
   AlertTriangle, 
@@ -281,6 +282,7 @@ export function InventoryPage() {
         barcodeOption: m.barcodeOption || "auto",
         status,
         image: (typeof m.image === "string" ? m.image : "") || r.images?.[0] || "",
+        media: toMediaAssets(m.media),
         specs: m.specs || [],
         spares: m.spares || m.spareParts || [],
         description: r.description || m.description || "",
@@ -612,6 +614,36 @@ export function InventoryPage() {
     []
   );
 
+  /**
+   * Links uploaded images to the saved product (order = display order, first
+   * is primary). Skipped when nothing changed. A failure here keeps the
+   * product saved and tells the user the images were not linked.
+   */
+  const syncProductMedia = async (
+    productId: string | undefined,
+    next: MediaAsset[],
+    previous: MediaAsset[]
+  ) => {
+    const nextIds = next.map((m) => m.mediaId);
+    const prevIds = previous.map((m) => m.mediaId);
+    const unchanged = nextIds.length === prevIds.length && nextIds.every((id, i) => id === prevIds[i]);
+    if (unchanged) return;
+    if (!productId) {
+      if (nextIds.length > 0) {
+        toast.error("Product images could not be saved because the product was not saved to the server.");
+      }
+      return;
+    }
+    try {
+      await mediaService.attach("product", productId, nextIds);
+      refreshProducts();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      refreshProducts();
+      toast.error(`Product saved, but images could not be updated: ${msg}`);
+    }
+  };
+
   // Save handler for all types (Add and Edit via live API)
   const handleSaveItem = async (type: "product" | "spare" | "pricing", updated: CatalogFormData) => {
     if (type === "product") {
@@ -668,17 +700,22 @@ export function InventoryPage() {
           barcodeOption: updated.barcodeOption || "auto",
           specs: updated.specs || [],
           spares: updated.spares || [],
-          image: updated.image || "",
+          image: updated.media?.[0]?.url || "",
+          images: (updated.media || []).map((m) => m.url),
           referralRewardType: updated.referralRewardType || "",
           referralRewardValue: Number(updated.referralRewardValue || 0),
         },
       };
 
-      if (formItem?.id) {
-        await updateProduct(formItem.id, rowPayload);
-      } else {
-        await createProduct(rowPayload);
-      }
+      const savedRow = formItem?.id
+        ? await updateProduct(formItem.id, rowPayload)
+        : await createProduct(rowPayload);
+
+      await syncProductMedia(
+        savedRow?.id,
+        updated.media || [],
+        (formItem as { media?: MediaAsset[] } | null)?.media || []
+      );
     } else if (type === "spare") {
       let newStatus = "In Stock";
       const stockVal = Number(updated.stock || 0);
@@ -1163,6 +1200,7 @@ export function InventoryPage() {
                         <img 
                           src={p.image} 
                           alt={p.name} 
+                          loading="lazy"
                           className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (

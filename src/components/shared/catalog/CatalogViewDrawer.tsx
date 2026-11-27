@@ -43,6 +43,7 @@ import {
   stockAdjustmentService,
 } from "@/features/inventory";
 import type { StockAdjustmentRecord } from "@/types/stock-adjustment.types";
+import { MediaGallery, type MediaAsset } from "@/features/media";
 
 export interface CatalogViewItem {
   id: string;
@@ -95,6 +96,8 @@ export interface CatalogViewItem {
   gst?: number | string;
   image?: string;
   images?: string[];
+  /** Stored images (object storage), primary first. */
+  media?: MediaAsset[];
   specs?: Array<[string, string]> | Array<{ key?: string; label?: string; value?: string }> | Record<string, string>;
   spares?: Array<[string, number, number]> | Array<{ id?: string; name?: string; sparePartName?: string; label?: string; code?: string; quantity?: number; qty?: number; warrantyMonths?: number; warranty?: number }> | string[];
   spareParts?: Array<[string, number, number]> | Array<{ id?: string; name?: string; sparePartName?: string; label?: string; code?: string; quantity?: number; qty?: number; warrantyMonths?: number; warranty?: number }> | string[];
@@ -604,7 +607,15 @@ export function CatalogViewDrawer({
             {/* ────────── MEDIA GALLERY TAB ────────── */}
             {isProductish && (
               <TabsContent value="media" className="mt-4">
-                <ImageGallery readOnly value={item.image || ""} />
+                {type === "product" ? (
+                  <MediaGallery
+                    title="Product images"
+                    items={Array.isArray(item.media) ? item.media : []}
+                    emptyText="No images uploaded for this product"
+                  />
+                ) : (
+                  <ImageGallery readOnly value={item.image || ""} />
+                )}
               </TabsContent>
             )}
 

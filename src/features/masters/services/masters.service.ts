@@ -1,4 +1,5 @@
 import { apiClient } from "@/services/api/api-client";
+import { toMediaAssets } from "@/features/media/media.types";
 import { StorageRepository } from "@/services/storage/repository.service";
 import { toSafeDate } from "@/lib/date-utils";
 import { parseColorData } from "@/types/masters.types";
@@ -432,12 +433,23 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
       .filter((sp) => sp[0].trim() !== "");
   }
 
-  const rawImage =
-    record.image ||
-    (Array.isArray(record.images) && record.images[0]) ||
-    (record.meta?.image as string | undefined);
-  if (rawImage) meta.image = extractStringValue(rawImage) || rawImage;
-  if (Array.isArray(record.images)) meta.images = record.images;
+  // Images stored in object storage (R2) come back as media objects plus
+  // `imageUrl`. They are authoritative: legacy string images and the
+  // localStorage overrides below must not shadow them.
+  const serverMedia = toMediaAssets(record.images);
+  const hasServerMedia = record.imageUrl !== undefined || serverMedia.length > 0;
+  if (hasServerMedia) {
+    meta.media = serverMedia;
+    meta.images = serverMedia.map((m) => m.url);
+    meta.image = record.imageUrl || serverMedia[0]?.url || "";
+  } else {
+    const rawImage =
+      record.image ||
+      (Array.isArray(record.images) && record.images[0]) ||
+      (record.meta?.image as string | undefined);
+    if (rawImage) meta.image = extractStringValue(rawImage) || rawImage;
+    if (Array.isArray(record.images)) meta.images = record.images;
+  }
 
   const rawSpecs = record.specs || (record.meta?.specs as MasterSpecs | undefined);
   if (rawSpecs) meta.specs = rawSpecs;
@@ -554,9 +566,15 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
         meta[key] = val;
       }
     }
-    if (!meta.image && metaOverride.image) meta.image = metaOverride.image;
-    if ((!meta.images || (Array.isArray(meta.images) && meta.images.length === 0)) && metaOverride.images) {
-      meta.images = metaOverride.images;
+    if (!hasServerMedia) {
+      if (!meta.image && metaOverride.image) meta.image = metaOverride.image;
+      if ((!meta.images || (Array.isArray(meta.images) && meta.images.length === 0)) && metaOverride.images) {
+        meta.images = metaOverride.images;
+      }
+    } else {
+      // The generic copy loop above may have pulled in stale local images.
+      meta.image = record.imageUrl || serverMedia[0]?.url || "";
+      meta.images = serverMedia.map((m) => m.url);
     }
     if ((!meta.spares || (Array.isArray(meta.spares) && meta.spares.length === 0)) && metaOverride.spares) {
       meta.spares = metaOverride.spares;
@@ -788,11 +806,10 @@ export function masterRowToApiInput(
           })
         : undefined;
 
-      // Save client metadata overrides (image, images, spares) so UI retains them
+      // Save client metadata overrides (spares) so UI retains them.
+      // Product images live in object storage (/api/media), not localStorage.
       if (row.id || sku) {
         saveCatalogMetaOverride(row.id || sku, {
-          image: meta.image,
-          images: Array.isArray(meta.images) && meta.images.length > 0 ? (meta.images as string[]) : typeof meta.image === "string" ? [meta.image] : undefined,
           spares: cleanSpares as MasterSpareTuple[] | undefined,
         });
       }
