@@ -628,16 +628,18 @@ export function InventoryPage() {
     const prevIds = previous.map((m) => m.mediaId);
     const unchanged = nextIds.length === prevIds.length && nextIds.every((id, i) => id === prevIds[i]);
     if (unchanged) return;
-    const isServerId = Boolean(productId && /^[0-9a-f-]{36}$/i.test(productId));
-    if (!isServerId) {
-      if (nextIds.length > 0) toast.error("Product images could not be saved because the product was not saved to the server.");
+    if (!productId) {
+      if (nextIds.length > 0) {
+        toast.error("Product images could not be saved because the product was not saved to the server.");
+      }
       return;
     }
     try {
-      await mediaService.attach("product", productId as string, nextIds);
+      await mediaService.attach("product", productId, nextIds);
       refreshProducts();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unknown error";
+      refreshProducts();
       toast.error(`Product saved, but images could not be updated: ${msg}`);
     }
   };

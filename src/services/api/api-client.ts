@@ -245,23 +245,31 @@ class ApiClient {
     delete headers["Content-Type"];
 
     return new Promise<T>((resolve, reject) => {
+      if (options.signal?.aborted) {
+        reject(new ApiError("Upload cancelled", 0, "UPLOAD_ABORTED"));
+        return;
+      }
+
       const xhr = new XMLHttpRequest();
       xhr.open("POST", url);
       Object.entries(headers).forEach(([key, value]) => xhr.setRequestHeader(key, value));
 
+      let settled = false;
+      const onAbort = () => xhr.abort();
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+      const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
+
       if (options.onProgress) {
         xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
+          if (event.lengthComputable && !settled) {
             options.onProgress?.(Math.round((event.loaded / event.total) * 100));
           }
         };
       }
 
-      const onAbort = () => xhr.abort();
-      options.signal?.addEventListener("abort", onAbort, { once: true });
-      const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
-
       xhr.onload = () => {
+        if (settled) return;
+        settled = true;
         cleanup();
         let data: unknown = xhr.responseText;
         try {
@@ -284,10 +292,14 @@ class ApiClient {
         reject(new ApiError(errorMsg, xhr.status, errorCode));
       };
       xhr.onerror = () => {
+        if (settled) return;
+        settled = true;
         cleanup();
         reject(new ApiError("Network error during upload", 0, "NETWORK_ERROR"));
       };
       xhr.onabort = () => {
+        if (settled) return;
+        settled = true;
         cleanup();
         reject(new ApiError("Upload cancelled", 0, "UPLOAD_ABORTED"));
       };
