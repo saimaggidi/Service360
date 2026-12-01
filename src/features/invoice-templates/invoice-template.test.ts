@@ -1,5 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   DEFAULT_INVOICE_TEMPLATE_NAME,
   INVOICE_TEMPLATES,
@@ -305,7 +307,10 @@ describe("invoice-html.utils & URL sanitization", () => {
 
     const a4Html = buildStandaloneA4Html("<p>Body</p>", 'INV-</title><script>alert(1)</script>', false);
     assert.equal(a4Html.includes("<title>INV-&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;</title>"), true);
-    assert.equal(a4Html.includes("@page { size: A4 portrait; margin: 12mm; }"), true);
+    assert.equal(a4Html.includes("@page { size: A4 portrait; margin: 6mm; }"), true);
+    assert.equal(a4Html.includes(".print-area .a4-sheet { min-height: 280mm !important; }"), true);
+    assert.equal(a4Html.includes("color-scheme: light;"), true);
+    assert.equal(a4Html.includes(".print-area .overflow-x-auto { overflow: visible !important; }"), true);
     assert.equal(a4Html.includes("thead { display: table-header-group; }"), true);
     assert.equal(a4Html.includes("break-inside: avoid;"), true);
 
@@ -315,5 +320,16 @@ describe("invoice-html.utils & URL sanitization", () => {
     const pos58 = buildStandaloneA4Html("<p>POS58</p>", "POS-58", true, "58mm");
     assert.equal(pos58.includes("@page { size: 58mm auto; margin: 2mm; }"), true);
     assert.equal(pos58.includes("max-width: 58mm !important;"), true);
+  });
+
+  it("ensures InvoiceTemplateRenderer uses full-page a4-sheet shells without collapsing md: grids", () => {
+    const rendererPath = path.resolve(
+      import.meta.dirname,
+      "components/InvoiceTemplateRenderer.tsx",
+    );
+    const source = fs.readFileSync(rendererPath, "utf8");
+    assert.equal(/\bmd:(grid-cols-|col-span-)/.test(source), false);
+    assert.equal((source.match(/\ba4-sheet\b/g) || []).length >= 6, true);
+    assert.equal((source.match(/<SheetFooterSlot\b/g) || []).length >= 6, true);
   });
 });

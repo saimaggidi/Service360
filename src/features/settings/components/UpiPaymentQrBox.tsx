@@ -70,7 +70,7 @@ export function UpiPaymentQrBox({
                 alt={`Scan to Pay via UPI to ${upiId}`}
                 style={{ width: `${size - 10}px`, height: `${size - 10}px` }}
                 className="object-contain"
-                loading="lazy"
+                loading="eager"
                 onError={() => setImgError(true)}
               />
             ) : (

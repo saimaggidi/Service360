@@ -144,7 +144,7 @@ function SignatoryBlock({
   const safeStampUrl = sanitizeRenderUrl(branding.stampUrl);
   const safeSignatureUrl = sanitizeRenderUrl(branding.signatureUrl);
   return (
-    <div className="pdf-avoid-break flex items-end justify-between gap-6 pt-4">
+    <div className="pdf-avoid-break flex items-end justify-between gap-6 pt-1">
       {showCustomerSign ? (
         <div className="space-y-1 text-left">
           <div className="h-9 w-36 border-b border-dashed border-slate-300" />
@@ -196,10 +196,13 @@ function TermsFooterBlock({
   notes?: string;
 }) {
   const terms = branding.termsAndConditions || branding.invoiceNotes;
+  const hasBottomMeta = Boolean(branding.jurisdiction || branding.footerText);
+  if (!terms && !notes && !hasBottomMeta) return null;
+
   return (
     <div className="pdf-avoid-break space-y-2 border-t border-slate-200 pt-3 text-[10px] text-slate-600">
       {(terms || notes) && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className={cn("grid gap-3", terms && notes ? "sm:grid-cols-2" : "grid-cols-1")}>
           {terms && (
             <div>
               <span className="font-bold uppercase tracking-wider text-slate-800 block mb-0.5 text-[9px]">
@@ -218,31 +221,54 @@ function TermsFooterBlock({
           )}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[9px] text-slate-500">
-        <span>{branding.jurisdiction || ""}</span>
-        <span className="font-medium text-slate-600">{branding.footerText || ""}</span>
-      </div>
+      {hasBottomMeta && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[9px] text-slate-500">
+          <span>{branding.jurisdiction || ""}</span>
+          <span className="font-medium text-slate-600">{branding.footerText || ""}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SheetFooterSlot({
+  branding,
+  notes,
+  showCustomerSign = true,
+  className,
+}: {
+  branding: CompanyBranding;
+  notes?: string;
+  showCustomerSign?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("mt-auto pt-5 space-y-3 pdf-avoid-break", className)}>
+      <SignatoryBlock branding={branding} showCustomerSign={showCustomerSign} />
+      <TermsFooterBlock branding={branding} notes={notes} />
     </div>
   );
 }
 
 /* 1. Professional Corporate — Navy executive banner, dual cards, structured ledger */
 function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTemplateData; branding: CompanyBranding }) {
+  const contactLine = [branding.companyEmail, branding.companyPhone, branding.websiteUrl]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div className="w-full bg-white text-slate-800 font-sans border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+    <div className="a4-sheet w-full bg-white text-slate-800 font-sans border border-slate-200 rounded-lg overflow-hidden shadow-xs flex flex-col min-h-[960px] print:border-0 print:rounded-none print:shadow-none print:overflow-visible">
       {/* Executive Navy Header Band */}
-      <div className="bg-slate-900 text-white px-7 py-5 flex flex-wrap items-start justify-between gap-4 border-b-4 border-amber-500">
+      <div className="bg-slate-900 text-white px-5 py-4 flex flex-wrap items-start justify-between gap-4 border-b-4 border-amber-500">
         <div className="space-y-1.5 max-w-[60%]">
           <BrandLogo branding={branding} darkBg />
           {branding.companyTagline && (
             <p className="text-[11px] text-slate-300">{branding.companyTagline}</p>
           )}
           <div className="text-[10px] text-slate-300 space-y-0.5 pt-1">
-            <p>{[branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ")}</p>
-            <p>
-              {branding.companyEmail} · {branding.companyPhone}
-              {branding.websiteUrl ? ` · ${branding.websiteUrl}` : ""}
-            </p>
+            {[branding.addressLine1, branding.addressLine2].filter(Boolean).length > 0 && (
+              <p>{[branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ")}</p>
+            )}
+            {contactLine && <p>{contactLine}</p>}
             <p className="font-semibold text-amber-300">
               GSTIN: {branding.gstin || "—"}
               {branding.panNumber ? ` | PAN: ${branding.panNumber}` : ""}
@@ -263,7 +289,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
         </div>
       </div>
 
-      <div className="p-7 space-y-5">
+      <div className="flex-1 flex flex-col p-5 space-y-4 print:px-0 print:pt-4 print:pb-0">
         {/* Dual Party & Supply Info Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
@@ -324,14 +350,14 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
         </div>
 
         {/* Remittance & Totals */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-          <div className="md:col-span-7 space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+          <div className="sm:col-span-7 min-w-0 space-y-2">
             <RemittanceBlock branding={branding} />
             <p className="text-[10px] italic text-slate-500">
               <span className="font-semibold not-italic text-slate-700">Amount in Words:</span> {numberToWordsINR(data.grandTotal)}
             </p>
           </div>
-          <div className="md:col-span-5 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
+          <div className="sm:col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
               <span>Subtotal</span>
               <span className="font-mono">{formatInr(data.subtotal)}</span>
@@ -360,8 +386,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
           </div>
         </div>
 
-        <SignatoryBlock branding={branding} />
-        <TermsFooterBlock branding={branding} notes={data.notes} />
+        <SheetFooterSlot branding={branding} notes={data.notes} />
       </div>
     </div>
   );
@@ -369,18 +394,22 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
 
 /* 2. Modern Minimal — Swiss editorial typography, hairline borders, airy layout */
 function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; branding: CompanyBranding }) {
+  const contactLine = [
+    branding.companyEmail,
+    branding.companyPhone,
+    `GSTIN ${branding.gstin || "—"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const addressLine = [branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ");
   return (
-    <div className="w-full bg-white text-slate-800 font-sans p-8 sm:p-10 space-y-7 border border-slate-200 rounded-lg">
+    <div className="a4-sheet w-full bg-white text-slate-800 font-sans p-6 sm:p-7 flex flex-col gap-6 border border-slate-200 rounded-lg min-h-[960px] print:border-0 print:rounded-none print:shadow-none print:p-0 print:overflow-visible">
       {/* Minimal Header */}
-      <div className="flex flex-wrap items-start justify-between gap-6 border-b border-slate-200 pb-6">
-        <div className="space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-6 border-b border-slate-200 pb-5">
+        <div className="space-y-1.5">
           <BrandLogo branding={branding} maxHeight={38} />
-          <p className="text-[11px] text-slate-500 max-w-sm">
-            {[branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ")}
-          </p>
-          <p className="text-[10px] text-slate-400">
-            {branding.companyEmail} · {branding.companyPhone} · GSTIN {branding.gstin || "—"}
-          </p>
+          {addressLine && <p className="text-[11px] text-slate-500 max-w-sm">{addressLine}</p>}
+          <p className="text-[10px] text-slate-400">{contactLine}</p>
         </div>
         <div className="text-right space-y-1.5">
           <p className="text-2xl font-light tracking-tight text-slate-900">{data.documentTitle}</p>
@@ -470,16 +499,21 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
         </div>
       </div>
 
-      <SignatoryBlock branding={branding} showCustomerSign={false} />
-      <TermsFooterBlock branding={branding} notes={data.notes} />
+      <SheetFooterSlot branding={branding} notes={data.notes} showCustomerSign={false} />
     </div>
   );
 }
 
 /* 3. GST Tax Invoice — Double-bordered statutory Indian GST grid with CGST/SGST/IGST */
 function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; branding: CompanyBranding }) {
+  const gstContact = [
+    branding.companyPhone ? `Ph: ${branding.companyPhone}` : "",
+    branding.companyEmail ? `Email: ${branding.companyEmail}` : "",
+  ]
+    .filter(Boolean)
+    .join(" | ");
   return (
-    <div className="w-full bg-white text-slate-900 font-sans border-2 border-slate-800 p-4 sm:p-5 space-y-3 text-[11px]">
+    <div className="a4-sheet w-full bg-white text-slate-900 font-sans border-2 border-slate-800 p-3 print:p-2.5 flex flex-col gap-3 min-h-[960px] text-[11px]">
       {/* Top Statutory Bar */}
       <div className="flex items-center justify-between border-b-2 border-slate-800 pb-2">
         <span className="text-[10px] font-bold uppercase tracking-widest text-slate-600">
@@ -495,12 +529,12 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
           <div className="flex items-center gap-3">
             <BrandLogo branding={branding} maxHeight={38} />
           </div>
-          <p className="text-[10px] text-slate-600 pt-1">
-            {[branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ")}
-          </p>
-          <p className="text-[10px] text-slate-600">
-            Ph: {branding.companyPhone} | Email: {branding.companyEmail}
-          </p>
+          {[branding.addressLine1, branding.addressLine2].filter(Boolean).length > 0 && (
+            <p className="text-[10px] text-slate-600 pt-1">
+              {[branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ")}
+            </p>
+          )}
+          {gstContact && <p className="text-[10px] text-slate-600">{gstContact}</p>}
           <p className="text-[10px] font-bold text-slate-900">
             GSTIN/UIN: <span className="font-mono">{branding.gstin || "—"}</span> | State: {branding.stateName || "Telangana"} ({branding.stateCode || "36"})
             {branding.panNumber ? ` | PAN: ${branding.panNumber}` : ""}
@@ -593,8 +627,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
         </div>
       </div>
 
-      <SignatoryBlock branding={branding} />
-      <TermsFooterBlock branding={branding} notes={data.notes} />
+      <SheetFooterSlot branding={branding} notes={data.notes} />
     </div>
   );
 }
@@ -805,17 +838,25 @@ function PosThermalReceiptTemplate({
 function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData; branding: CompanyBranding }) {
   const ctx = data.serviceContext;
   return (
-    <div className="w-full bg-white text-slate-800 font-sans border border-emerald-200 rounded-xl overflow-hidden shadow-xs">
+    <div className="a4-sheet w-full bg-white text-slate-800 font-sans border border-emerald-200 rounded-xl overflow-hidden shadow-xs flex flex-col min-h-[960px] print:border-0 print:rounded-none print:shadow-none print:overflow-visible">
       {/* Top Teal Accent Header */}
-      <div className="bg-emerald-950 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-emerald-950 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <BrandLogo branding={branding} darkBg maxHeight={40} />
           <div className="text-[10px] text-emerald-100/90 space-y-0.5">
-            <p className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {branding.addressLine1}</p>
-            <p className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3" /> {branding.companyPhone}</span>
-              <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {branding.companyEmail}</span>
-            </p>
+            {branding.addressLine1 && (
+              <p className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {branding.addressLine1}</p>
+            )}
+            {(branding.companyPhone || branding.companyEmail) && (
+              <p className="flex items-center gap-2">
+                {branding.companyPhone && (
+                  <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3" /> {branding.companyPhone}</span>
+                )}
+                {branding.companyEmail && (
+                  <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {branding.companyEmail}</span>
+                )}
+              </p>
+            )}
           </div>
         </div>
         <div className="text-right">
@@ -829,7 +870,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
         </div>
       </div>
 
-      <div className="p-6 space-y-4">
+      <div className="flex-1 flex flex-col p-5 space-y-4 print:px-0 print:pt-4 print:pb-0">
         {/* Equipment & Service Request Context Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-[10px]">
           <div>
@@ -915,11 +956,11 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
         </div>
 
         {/* Remittance & Payment Breakdown */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          <div className="md:col-span-7">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+          <div className="sm:col-span-7 min-w-0">
             <RemittanceBlock branding={branding} />
           </div>
-          <div className="md:col-span-5 pdf-avoid-break rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5 text-[11px]">
+          <div className="sm:col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
               <span>Taxable Subtotal</span>
               <span className="font-mono">{formatInr(data.taxableAmount)}</span>
@@ -944,8 +985,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
           </div>
         </div>
 
-        <SignatoryBlock branding={branding} />
-        <TermsFooterBlock branding={branding} notes={data.notes} />
+        <SheetFooterSlot branding={branding} notes={data.notes} />
       </div>
     </div>
   );
@@ -962,13 +1002,15 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
     .reduce((s, i) => s + i.taxableAmount, 0);
 
   return (
-    <div className="w-full bg-white text-slate-800 font-sans border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-      <div className="border-l-4 border-indigo-600 px-7 py-5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap justify-between items-start gap-4">
+    <div className="a4-sheet w-full bg-white text-slate-800 font-sans border border-slate-200 rounded-xl overflow-hidden shadow-xs flex flex-col min-h-[960px] print:border-0 print:rounded-none print:shadow-none print:overflow-visible">
+      <div className="border-l-4 border-indigo-600 px-5 py-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap justify-between items-start gap-4">
         <div className="space-y-1.5">
           <BrandLogo branding={branding} maxHeight={42} />
           <div className="text-[10px] text-slate-600 space-y-0.5">
             {branding.addressLine1 && <p>{branding.addressLine1}</p>}
-            <p>{[branding.companyPhone, branding.companyEmail].filter(Boolean).join(" · ")}</p>
+            {(branding.companyPhone || branding.companyEmail) && (
+              <p>{[branding.companyPhone, branding.companyEmail].filter(Boolean).join(" · ")}</p>
+            )}
             {branding.gstin && <p className="font-mono text-slate-700">GSTIN: {branding.gstin}</p>}
           </div>
         </div>
@@ -987,7 +1029,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
         </div>
       </div>
 
-      <div className="p-7 space-y-5">
+      <div className="flex-1 flex flex-col p-5 space-y-4 print:px-0 print:pt-4 print:pb-0">
         {/* Customer & Dispatch Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg bg-slate-50 border border-slate-200 p-3.5 space-y-1">
@@ -1067,11 +1109,11 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
           </table>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          <div className="md:col-span-7">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+          <div className="sm:col-span-7 min-w-0">
             <RemittanceBlock branding={branding} />
           </div>
-          <div className="md:col-span-5 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
+          <div className="sm:col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
               <span>Taxable Value</span>
               <span className="font-mono">{formatInr(data.taxableAmount)}</span>
@@ -1090,8 +1132,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
           </div>
         </div>
 
-        <SignatoryBlock branding={branding} />
-        <TermsFooterBlock branding={branding} notes={data.notes} />
+        <SheetFooterSlot branding={branding} notes={data.notes} />
       </div>
     </div>
   );
@@ -1101,11 +1142,11 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
 function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateData; branding: CompanyBranding }) {
   const ctx = data.serviceContext;
   return (
-    <div className="w-full bg-white text-slate-900 font-sans border-2 border-slate-800 p-6 space-y-4">
+    <div className="a4-sheet w-full bg-white text-slate-900 font-sans border-2 border-slate-800 p-3 print:p-2.5 flex flex-col gap-3 min-h-[960px]">
       <div className="flex flex-wrap justify-between items-start gap-4 border-b-2 border-slate-800 pb-3">
         <div>
           <BrandLogo branding={branding} maxHeight={38} />
-          <p className="text-[10px] text-slate-600 mt-1">{branding.addressLine1}</p>
+          {branding.addressLine1 && <p className="text-[10px] text-slate-600 mt-1">{branding.addressLine1}</p>}
           <p className="text-[10px] text-slate-700 font-mono">
             GSTIN: {branding.gstin || "—"} {branding.panNumber ? `| PAN: ${branding.panNumber}` : ""}
           </p>
@@ -1192,15 +1233,15 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
       </div>
 
       {/* Amount in Words + Tax Totals */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-        <div className="md:col-span-7 space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+        <div className="sm:col-span-7 min-w-0 space-y-2">
           <div className="border border-slate-300 p-2.5 text-[10px]">
             <span className="text-[9px] font-bold uppercase text-slate-500 block">Amount in Words</span>
             <p className="font-semibold text-slate-900">{numberToWordsINR(data.grandTotal)}</p>
           </div>
           <RemittanceBlock branding={branding} />
         </div>
-        <div className="md:col-span-5 pdf-avoid-break border border-slate-400 p-3 space-y-1 text-[10.5px]">
+        <div className="sm:col-span-5 min-w-0 pdf-avoid-break border border-slate-400 p-3 space-y-1 text-[10.5px]">
           <div className="flex justify-between">
             <span>Taxable Subtotal</span>
             <span className="font-mono">{formatInr(data.taxableAmount)}</span>
@@ -1213,8 +1254,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
         </div>
       </div>
 
-      <SignatoryBlock branding={branding} />
-      <TermsFooterBlock branding={branding} notes={data.notes} />
+      <SheetFooterSlot branding={branding} notes={data.notes} />
     </div>
   );
 }
@@ -1267,7 +1307,7 @@ export function InvoiceTemplateRenderer({
 
   return (
     <div className="relative h-64 w-full overflow-hidden bg-slate-100/70 flex items-start justify-center p-2">
-      <div className="w-[794px] origin-top scale-[0.30] pointer-events-none select-none shadow-sm">
+      <div className="a4-compact w-[794px] origin-top scale-[0.30] pointer-events-none select-none shadow-sm">
         {content}
       </div>
     </div>
