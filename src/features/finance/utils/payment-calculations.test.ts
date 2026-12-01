@@ -8,6 +8,9 @@ import {
   distributePaymentFIFO,
   computeAllocationSummary,
   computeInvoiceBalanceAndStatus,
+  resolveDatePresetBounds,
+  formatInrAmount,
+  buildCollectModalTarget,
   type DueAllocationTarget,
 } from "./payment-calculations.ts";
 import { ApiError } from "../../../services/api/api-error.ts";
@@ -26,11 +29,17 @@ describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
   describe("1. Canonical Invoice ID & UUID Validation", () => {
     it("should prefer rawInvoiceId UUID over display invoice number", () => {
       assert.strictEqual(getCanonicalInvoiceId(sampleInvoices[0]), invUuid1);
-      assert.strictEqual(isUuid(getCanonicalInvoiceId(sampleInvoices[0])), true);
+      assert.strictEqual(
+        isUuid(getCanonicalInvoiceId(sampleInvoices[0])),
+        true,
+      );
     });
 
     it("should reject non-UUID invoice numbers like INV-001", () => {
-      const localOnly: DueAllocationTarget = { id: "INV-LOCAL-1", balanceDue: 500 };
+      const localOnly: DueAllocationTarget = {
+        id: "INV-LOCAL-1",
+        balanceDue: 500,
+      };
       assert.strictEqual(getCanonicalInvoiceId(localOnly), "INV-LOCAL-1");
       assert.strictEqual(isUuid(getCanonicalInvoiceId(localOnly)), false);
     });
@@ -44,7 +53,10 @@ describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
     });
 
     it("should distribute lump-sum FIFO across active selected invoices and skip unchecked rows", () => {
-      const allocations = distributePaymentFIFO(1250.75, sampleInvoices, [invUuid1, invUuid3]);
+      const allocations = distributePaymentFIFO(1250.75, sampleInvoices, [
+        invUuid1,
+        invUuid3,
+      ]);
       assert.deepStrictEqual(allocations, {
         [invUuid1]: 1000.5,
         [invUuid2]: 0,
@@ -123,7 +135,13 @@ describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
     });
 
     it("should derive Received from zero balance even when raw status is stale (Pending / Partially Paid / Overdue)", () => {
-      for (const staleStatus of ["Paid", "Settled", "Pending", "Partially Paid", "Overdue"]) {
+      for (const staleStatus of [
+        "Paid",
+        "Settled",
+        "Pending",
+        "Partially Paid",
+        "Overdue",
+      ]) {
         const res = computeInvoiceBalanceAndStatus(1000.5, 1000.5, staleStatus);
         assert.strictEqual(res.balance, 0);
         assert.strictEqual(res.isCleared, true);
@@ -159,19 +177,36 @@ describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
 
   describe("5. ApiError 404 vs Backend/Network Outage Distinction", () => {
     it("should identify 404 ApiError as not-found while treating 500/network errors as retryable failures", () => {
-      const notFound = new ApiError("Payment receipt not found", 404, "HTTP_404");
+      const notFound = new ApiError(
+        "Payment receipt not found",
+        404,
+        "HTTP_404",
+      );
       const serverErr = new ApiError("Internal Server Error", 500, "HTTP_500");
       const networkErr = new ApiError("Failed to fetch", 500, "NETWORK_ERROR");
 
-      assert.strictEqual(ApiError.isApiError(notFound) && notFound.status === 404, true);
-      assert.strictEqual(ApiError.isApiError(serverErr) && serverErr.status === 404, false);
-      assert.strictEqual(ApiError.isApiError(networkErr) && networkErr.status === 404, false);
+      assert.strictEqual(
+        ApiError.isApiError(notFound) && notFound.status === 404,
+        true,
+      );
+      assert.strictEqual(
+        ApiError.isApiError(serverErr) && serverErr.status === 404,
+        false,
+      );
+      assert.strictEqual(
+        ApiError.isApiError(networkErr) && networkErr.status === 404,
+        false,
+      );
     });
   });
 
   describe("6. Multi-Invoice FIFO Clearance Across Registered & Walk-In Dues", () => {
     it("should allocate partial payment across multiple UUID invoices and require next promised date", () => {
-      const allocs = distributePaymentFIFO(1500, sampleInvoices, [invUuid1, invUuid2, invUuid3]);
+      const allocs = distributePaymentFIFO(1500, sampleInvoices, [
+        invUuid1,
+        invUuid2,
+        invUuid3,
+      ]);
       assert.deepStrictEqual(allocs, {
         [invUuid1]: 1000.5,
         [invUuid2]: 499.5,
@@ -191,6 +226,87 @@ describe("Frontend Payment Calculations & Error Contracts (PR #88)", () => {
       assert.strictEqual(summary.unallocatedPaise, 0);
       assert.strictEqual(summary.remainingDuePaise, 200075);
       assert.strictEqual(summary.requiresNextPromisedDate, true);
+    });
+  });
+
+  describe("7. Unified Ledger Date Presets, Formatting & Collect Target Builders", () => {
+    it("should resolve localized YYYY-MM-DD bounds for presets accurately across month boundaries", () => {
+      const wednesday = new Date(2026, 11, 2, 14, 30, 0); // 2026-12-02 (Wednesday)
+      assert.deepStrictEqual(
+        resolveDatePresetBounds("all", undefined, undefined, wednesday),
+        {},
+      );
+      assert.deepStrictEqual(
+        resolveDatePresetBounds("today", undefined, undefined, wednesday),
+        {
+          fromDate: "2026-12-02",
+          toDate: "2026-12-02",
+        },
+      );
+      assert.deepStrictEqual(
+        resolveDatePresetBounds("this_week", undefined, undefined, wednesday),
+        {
+          fromDate: "2026-11-30",
+          toDate: "2026-12-02",
+        },
+      );
+      assert.deepStrictEqual(
+        resolveDatePresetBounds("this_month", undefined, undefined, wednesday),
+        {
+          fromDate: "2026-12-01",
+          toDate: "2026-12-02",
+        },
+      );
+      assert.deepStrictEqual(
+        resolveDatePresetBounds("last_month", undefined, undefined, wednesday),
+        {
+          fromDate: "2026-11-01",
+          toDate: "2026-11-30",
+        },
+      );
+      assert.deepStrictEqual(
+        resolveDatePresetBounds(
+          "custom",
+          "2026-10-01",
+          "2026-10-15",
+          wednesday,
+        ),
+        { fromDate: "2026-10-01", toDate: "2026-10-15" },
+      );
+    });
+
+    it("should format INR values without float noise and map pending due rows for CollectPaymentModal", () => {
+      assert.strictEqual(formatInrAmount(1200.5), "₹1,200.50");
+      assert.strictEqual(formatInrAmount(5000), "₹5,000");
+      assert.strictEqual(formatInrAmount(-590), "-₹590");
+      assert.strictEqual(formatInrAmount(-590.5, true), "-₹590.50");
+
+      const target = buildCollectModalTarget({
+        partyId: null,
+        partyKey: "walkin::9876543210::guest",
+        partyName: "Guest Buyer",
+        partyPhone: "9876543210",
+        documentId: invUuid1,
+        documentNumber: "INV-0099",
+        category: "Service Booking",
+        originalAmount: 1500,
+        paidAmount: 500,
+        outstandingAmount: 1000,
+        dueDate: 1796169600,
+      });
+
+      assert.strictEqual(target.customer.id, null);
+      assert.strictEqual(
+        target.customer.ledgerKey,
+        "walkin::9876543210::guest",
+      );
+      assert.strictEqual(target.preselectedInvoiceId, invUuid1);
+      assert.strictEqual(target.invoices[0].rawInvoiceId, invUuid1);
+      assert.strictEqual(target.invoices[0].balanceDue, 1000);
+      assert.ok(
+        typeof target.invoices[0].dueDate === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(target.invoices[0].dueDate),
+      );
     });
   });
 });
