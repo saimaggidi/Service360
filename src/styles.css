@@ -187,10 +187,15 @@
   scrollbar-width: none;  /* Firefox */
 }
 
+/* Masters compact A4 card thumbnail proportion */
+.a4-compact .a4-sheet {
+  min-height: 810px !important;
+}
+
 /* A4 Print & PDF Page-Break Rules */
 @page {
   size: A4 portrait;
-  margin: 12mm;
+  margin: 6mm;
 }
 
 @media print {
@@ -217,6 +222,19 @@
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
+  }
+
+  .print-area > div {
+    max-width: 100% !important;
+    box-shadow: none !important;
+  }
+
+  .print-area .a4-sheet {
+    min-height: 280mm !important;
+  }
+
+  .print-area .overflow-x-auto {
+    overflow: visible !important;
   }
 
   .print-area thead {

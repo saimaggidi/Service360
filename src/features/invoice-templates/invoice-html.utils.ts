@@ -52,11 +52,13 @@ export function buildStandaloneA4Html(
   const receiptMm = posWidth === "58mm" ? "58mm" : "80mm";
   const pageRule = isPosReceipt
     ? `@page { size: ${receiptMm} auto; margin: 2mm; }`
-    : `@page { size: A4 portrait; margin: 12mm; }`;
+    : `@page { size: A4 portrait; margin: 6mm; }`;
   const printAreaRule = isPosReceipt
     ? `html, body { width: ${receiptMm} !important; margin: 0 auto !important; }
     .print-area { width: 100% !important; max-width: ${receiptMm} !important; display: flex !important; justify-content: center !important; margin: 0 auto !important; padding: 0 !important; }`
-    : `.print-area { width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; }`;
+    : `.print-area { width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
+    .print-area > div { max-width: 100% !important; box-shadow: none !important; }
+    .print-area .a4-sheet { min-height: 280mm !important; }`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -67,8 +69,10 @@ export function buildStandaloneA4Html(
   ${styles}
   <style>
     ${pageRule}
-    html, body { background: #ffffff !important; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body { color-scheme: light; background: #ffffff !important; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     ${printAreaRule}
+    .print-area .overflow-x-auto { overflow: visible !important; }
+    .print-area table { width: 100%; border-collapse: collapse; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
     tr, .pdf-avoid-break { break-inside: avoid; page-break-inside: avoid; }
