@@ -1,4 +1,5 @@
-export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Cheque' | 'Card' | 'Online';
+export type PaymentMode =
+  "Cash" | "UPI" | "Bank Transfer" | "Cheque" | "Card" | "Online";
 
 export interface PaymentAllocationItem {
   invoiceId: string;
@@ -96,7 +97,7 @@ export interface PaymentReceiptData {
 export interface LedgerEntry {
   id: string;
   date: number;
-  type: 'INVOICE' | 'PAYMENT' | 'CREDIT_NOTE' | 'REFUND';
+  type: "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "REFUND";
   referenceNumber: string;
   description: string;
   debit: number;
@@ -136,7 +137,8 @@ export interface CustomerLedgerData {
 }
 
 export interface AdvanceSourceItem {
-  sourceType: 'direct_credit_note' | 'retained_product_cn' | 'unallocated_payment_txn';
+  sourceType:
+    "direct_credit_note" | "retained_product_cn" | "unallocated_payment_txn";
   sourceId: string;
   code: string;
   date: number;
@@ -159,7 +161,7 @@ export interface CustomerAdvanceRefundRecord {
   refundId: string;
   code: string;
   customerId: string | null;
-  refundSource: 'credit_note' | 'advance_payment';
+  refundSource: "credit_note" | "advance_payment";
   creditNoteId: string | null;
   requestedAmount: number;
   refundAmount: number;
@@ -172,7 +174,7 @@ export interface CustomerAdvanceRefundRecord {
   referenceNo: string | null;
   refundDate: number;
   notes: string | null;
-  status: 'Completed' | 'Reversed' | 'Cancelled';
+  status: "Completed" | "Reversed" | "Cancelled";
   createdDate: number;
 }
 
@@ -193,7 +195,8 @@ export interface CustomerAdvanceSummary {
 
 export interface RefundReceiptAllocation {
   allocationId: string;
-  sourceType: 'direct_credit_note' | 'retained_product_cn' | 'unallocated_payment_txn';
+  sourceType:
+    "direct_credit_note" | "retained_product_cn" | "unallocated_payment_txn";
   creditNoteId: string | null;
   paymentTransactionId: string | null;
   sourceCode: string | null;
@@ -244,7 +247,7 @@ export interface InvoicePaymentHistoryItem {
   notes?: string | null;
 }
 
-export type DueCustomerType = 'regular' | 'service_guest' | 'walkin';
+export type DueCustomerType = "regular" | "service_guest" | "walkin";
 
 export interface DueCustomerInvoiceItem {
   invoiceId: string;
@@ -282,4 +285,190 @@ export interface DueCustomerSummaryRecord {
   earliestDueDate: number | null;
   latestCreatedDate?: number;
   invoices: DueCustomerInvoiceItem[];
+}
+
+export type OrgTransactionDirection = "Credit" | "Debit";
+
+export type OrgTransactionCategory =
+  | "Sale Payment"
+  | "Product Sale"
+  | "Service Payment"
+  | "AMC Subscription"
+  | "Due Collection"
+  | "Due Cleared"
+  | "Advance Payment"
+  | "Credit Note Advance"
+  | "Supplier Purchase"
+  | "Operating Expense"
+  | "Customer Refund"
+  | "Sales Return Refund";
+
+export type OrgModuleGroup =
+  | "sales"
+  | "product"
+  | "service"
+  | "due"
+  | "advance"
+  | "purchase"
+  | "expense"
+  | "refund";
+
+export type OrgTransactionSourceModule =
+  | "payment_transaction"
+  | "invoice_payment"
+  | "sales_order_payment"
+  | "credit_note"
+  | "purchase_order_payment"
+  | "expense"
+  | "customer_refund"
+  | "sales_return";
+
+export type NormalizedPaymentChannel =
+  "Cash" | "UPI" | "Card" | "Bank Transfer" | "Cheque" | "Other";
+
+export interface OrgUnifiedTransaction {
+  id: string;
+  code: string;
+  direction: OrgTransactionDirection;
+  category: OrgTransactionCategory;
+  moduleGroup: OrgModuleGroup;
+  sourceModule: OrgTransactionSourceModule;
+  partyType: "Customer" | "Supplier" | "Staff" | "Expense";
+  partyId: string | null;
+  partyName: string;
+  partyPhone: string | null;
+  documentType:
+    | "receipt"
+    | "invoice"
+    | "credit_note"
+    | "purchase_order"
+    | "expense"
+    | "refund"
+    | "sales_return";
+  documentId: string;
+  documentNumber: string;
+  receiptNumber: string | null;
+  paymentMode: string;
+  channel: NormalizedPaymentChannel;
+  referenceNo: string | null;
+  amount: number;
+  transactionDate: number;
+  dateKey: string;
+  status: "Completed" | "Reversed" | "Cancelled";
+  isRealized: boolean;
+  isDueCleared: boolean;
+  clearedInvoicesCount: number;
+  allocatedInvoiceNumbers: string[];
+  remarks: string | null;
+  attachmentUrl: string | null;
+}
+
+export interface OrgChannelSummary {
+  channel: NormalizedPaymentChannel;
+  creditAmount: number;
+  debitAmount: number;
+  netAmount: number;
+  count: number;
+}
+
+export interface OrgPaymentsOverview {
+  totalCredit: number;
+  totalDebit: number;
+  netCashflow: number;
+  realizedCreditCount: number;
+  realizedDebitCount: number;
+  monthCollected: number;
+  monthOutflow: number;
+  monthNetCashflow: number;
+  dueClearedCount: number;
+  dueClearedAmount: number;
+  pendingCustomerDueAmount: number;
+  pendingCustomerDueCount: number;
+  overdueCustomerDueAmount: number;
+  overdueCustomerDueCount: number;
+  pendingSupplierPayableAmount: number;
+  pendingSupplierPayableCount: number;
+  reversedCount: number;
+  serviceCollectedAmount: number;
+  productCollectedAmount: number;
+  purchasePaidAmount: number;
+  expensePaidAmount: number;
+  channels: OrgChannelSummary[];
+}
+
+export interface OrgDayWiseLedgerRow {
+  dateKey: string;
+  openingBalance: number;
+  totalCredit: number;
+  totalDebit: number;
+  netChange: number;
+  closingBalance: number;
+  transactionCount: number;
+  transactions: OrgUnifiedTransaction[];
+}
+
+export interface OrgLedgerResponse {
+  openingBalanceBeforeRange: number;
+  totalCredit: number;
+  totalDebit: number;
+  netChange: number;
+  finalClosingBalance: number;
+  days: OrgDayWiseLedgerRow[];
+}
+
+export interface OrgPendingDueItem {
+  id: string;
+  dueType: "customer_due" | "supplier_payable";
+  documentId: string;
+  documentNumber: string;
+  partyKey: string;
+  partyId: string | null;
+  partyName: string;
+  partyPhone: string | null;
+  category: string;
+  originalAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  issueDate: number;
+  dueDate: number | null;
+  status: "Overdue" | "Pending" | "Partially Paid" | "Settled";
+  notes: string | null;
+}
+
+export interface OrgTransactionsQueryParams {
+  search?: string;
+  direction?: "all" | OrgTransactionDirection;
+  category?: string;
+  source?: "all" | OrgTransactionSourceModule;
+  paymentMode?: string;
+  status?: "all" | "Completed" | "Reversed" | "Cancelled";
+  fromDate?: string;
+  toDate?: string;
+  tzOffsetMinutes?: number;
+  page?: number;
+  limit?: number;
+  sortOrder?: "asc" | "desc";
+}
+
+export interface OrgLedgerQueryParams {
+  fromDate?: string;
+  toDate?: string;
+  direction?: "all" | OrgTransactionDirection;
+  category?: string;
+  tzOffsetMinutes?: number;
+}
+
+export interface OrgDuesQueryParams {
+  search?: string;
+  dueType?: "all" | "customer_due" | "supplier_payable";
+  status?: "active" | "overdue" | "settled" | "all";
+  category?: string;
+}
+
+export interface OrgTransactionsPageResponse {
+  data: OrgUnifiedTransaction[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }

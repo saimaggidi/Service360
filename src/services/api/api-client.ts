@@ -48,11 +48,18 @@ class ApiClient {
 
   private buildUrl(path: string, rawParams?: Record<string, unknown>): string {
     let params: Record<string, unknown> | undefined = rawParams;
-    if (rawParams && typeof rawParams === "object" && "params" in rawParams && typeof (rawParams as { params?: unknown }).params === "object" && (rawParams as { params?: unknown }).params !== null) {
+    if (
+      rawParams &&
+      typeof rawParams === "object" &&
+      "params" in rawParams &&
+      typeof (rawParams as { params?: unknown }).params === "object" &&
+      (rawParams as { params?: unknown }).params !== null
+    ) {
       params = (rawParams as { params: Record<string, unknown> }).params;
     }
 
-    const isAbsolute = path.startsWith("http://") || path.startsWith("https://");
+    const isAbsolute =
+      path.startsWith("http://") || path.startsWith("https://");
     if (isAbsolute) {
       const url = new URL(path);
       if (params) {
@@ -108,7 +115,11 @@ class ApiClient {
       if (typeof obj.message === "string") return obj.message;
       if (typeof obj.error === "string") return obj.error;
       const errors = obj.errors;
-      if (typeof errors === "object" && errors !== null && !Array.isArray(errors)) {
+      if (
+        typeof errors === "object" &&
+        errors !== null &&
+        !Array.isArray(errors)
+      ) {
         const errObj = errors as Record<string, unknown>;
         if (typeof errObj.message === "string") return errObj.message;
       }
@@ -117,7 +128,7 @@ class ApiClient {
           .map((e: unknown) =>
             typeof e === "object" && e !== null && "message" in e
               ? String((e as Record<string, unknown>).message)
-              : String(e)
+              : String(e),
           )
           .join(", ");
       }
@@ -125,9 +136,15 @@ class ApiClient {
     return statusText || "Request failed";
   }
 
-  public async request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
+  public async request<T = unknown>(
+    path: string,
+    options: RequestOptions = {},
+  ): Promise<T> {
     const { params, headers, ...init } = options;
-    const url = this.buildUrl(path, params as Record<string, string | number | boolean | undefined>);
+    const url = this.buildUrl(
+      path,
+      params as Record<string, string | number | boolean | undefined>,
+    );
 
     try {
       const response = await fetch(url, {
@@ -148,21 +165,34 @@ class ApiClient {
         }
       }
 
-      const resObj = (typeof data === "object" && data !== null ? data : null) as Record<string, unknown> | null;
+      const resObj = (
+        typeof data === "object" && data !== null ? data : null
+      ) as Record<string, unknown> | null;
       if (!response.ok || (resObj && resObj.success === false)) {
         const errorMsg = this.extractErrorMessage(data, response.statusText);
-        const errDetails = resObj?.errors as Record<string, unknown> | undefined;
+        const errDetails = resObj?.errors as
+          Record<string, unknown> | undefined;
         const errObj = resObj?.error as Record<string, unknown> | undefined;
         const errorCode =
-          (typeof errDetails?.type === "string" ? errDetails.type : undefined) ||
+          (typeof errDetails?.type === "string"
+            ? errDetails.type
+            : undefined) ||
           (typeof errObj?.code === "string" ? errObj.code : undefined) ||
           (typeof resObj?.code === "string" ? resObj.code : undefined) ||
           `HTTP_${response.status}`;
 
         // Global 401 Unauthorized handling for protected API routes (excluding auth login/register)
-        if (response.status === 401 && !path.includes("/auth/login") && !path.includes("/auth/register")) {
+        if (
+          response.status === 401 &&
+          !path.includes("/auth/login") &&
+          !path.includes("/auth/register")
+        ) {
           if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { path, message: errorMsg } }));
+            window.dispatchEvent(
+              new CustomEvent("auth:unauthorized", {
+                detail: { path, message: errorMsg },
+              }),
+            );
           }
         }
 
@@ -170,7 +200,8 @@ class ApiClient {
           errorMsg,
           response.status,
           errorCode,
-          (errDetails?.details || errObj?.details) as Record<string, unknown> | undefined
+          (errDetails?.details || errObj?.details) as
+            Record<string, unknown> | undefined,
         );
       }
 
@@ -179,12 +210,23 @@ class ApiClient {
       if (ApiError.isApiError(error)) {
         throw error;
       }
-      throw new ApiError(error instanceof Error ? error.message : "Network error occurred", 500, "NETWORK_ERROR");
+      throw new ApiError(
+        error instanceof Error ? error.message : "Network error occurred",
+        500,
+        "NETWORK_ERROR",
+      );
     }
   }
 
-  public get<T = unknown>(path: string, params?: Record<string, unknown>, options?: RequestOptions): Promise<T> {
-    const url = this.buildUrl(path, params as Record<string, string | number | boolean | undefined>);
+  public get<T = unknown>(
+    path: string,
+    params?: Record<string, unknown>,
+    options?: RequestOptions,
+  ): Promise<T> {
+    const url = this.buildUrl(
+      path,
+      params as Record<string, string | number | boolean | undefined>,
+    );
     const existing = this.inFlightGetRequests.get(url);
     if (existing) {
       return existing as Promise<T>;
@@ -192,7 +234,14 @@ class ApiClient {
 
     const promise = (async () => {
       try {
-        return await this.request<T>(path, { ...options, method: "GET", params: params as Record<string, string | number | boolean | undefined> });
+        return await this.request<T>(path, {
+          ...options,
+          method: "GET",
+          params: params as Record<
+            string,
+            string | number | boolean | undefined
+          >,
+        });
       } finally {
         this.inFlightGetRequests.delete(url);
       }
@@ -202,37 +251,70 @@ class ApiClient {
     return promise;
   }
 
-  public post<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  public post<T = unknown>(
+    path: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "POST",
-      body: body !== undefined ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined,
+      body:
+        body !== undefined
+          ? typeof body === "string"
+            ? body
+            : JSON.stringify(body)
+          : undefined,
     });
   }
 
-  public put<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  public put<T = unknown>(
+    path: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "PUT",
-      body: body !== undefined ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined,
+      body:
+        body !== undefined
+          ? typeof body === "string"
+            ? body
+            : JSON.stringify(body)
+          : undefined,
     });
   }
 
-  public patch<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  public patch<T = unknown>(
+    path: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<T> {
     return this.request<T>(path, {
       ...options,
       method: "PATCH",
-      body: body !== undefined ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined,
+      body:
+        body !== undefined
+          ? typeof body === "string"
+            ? body
+            : JSON.stringify(body)
+          : undefined,
     });
   }
 
-  public delete<T = unknown>(path: string, options?: RequestOptions): Promise<T> {
+  public delete<T = unknown>(
+    path: string,
+    options?: RequestOptions,
+  ): Promise<T> {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
 
   public async postBlob(path: string, body: unknown): Promise<Blob> {
     const url = this.buildUrl(path);
-    const headers = this.getHeaders({ Accept: "application/pdf" }) as Record<string, string>;
+    const headers = this.getHeaders({ Accept: "application/pdf" }) as Record<
+      string,
+      string
+    >;
     const response = await fetch(url, {
       method: "POST",
       headers,
@@ -248,16 +330,80 @@ class ApiClient {
       }
       throw new ApiError(message, response.status);
     }
-    const contentType = response.headers.get("content-type")?.toLowerCase() || "";
+    const contentType =
+      response.headers.get("content-type")?.toLowerCase() || "";
     if (!contentType.includes("application/pdf")) {
       throw new ApiError(
         `Unexpected response content-type while downloading PDF: ${contentType || "unknown"}`,
-        response.status || 502
+        response.status || 502,
       );
     }
     const blob = await response.blob();
     if (blob.size === 0) {
-      throw new ApiError("Generated PDF file was empty.", response.status || 502);
+      throw new ApiError(
+        "Generated PDF file was empty.",
+        response.status || 502,
+      );
+    }
+    return blob;
+  }
+
+  public async getBlob(
+    path: string,
+    options?: RequestOptions & {
+      accept?: string;
+      expectedContentTypes?: string[];
+    },
+  ): Promise<Blob> {
+    const url = this.buildUrl(
+      path,
+      options?.params as Record<string, unknown> | undefined,
+    );
+    const headers = this.getHeaders({
+      Accept: options?.accept || "application/octet-stream",
+      ...(options?.headers as Record<string, string> | undefined),
+    }) as Record<string, string>;
+    delete headers["Content-Type"];
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers,
+      signal: options?.signal,
+    });
+    if (!response.ok) {
+      let message = `HTTP ${response.status} ${response.statusText}`;
+      try {
+        const errData: unknown = await response.json();
+        message = this.extractErrorMessage(errData, message);
+      } catch {
+        // ignore non-JSON error body
+      }
+      if (response.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("auth:unauthorized", { detail: { path, message } }),
+        );
+      }
+      throw new ApiError(message, response.status);
+    }
+
+    const expectedTypes = options?.expectedContentTypes;
+    if (expectedTypes && expectedTypes.length > 0) {
+      const contentType =
+        response.headers.get("content-type")?.toLowerCase() || "";
+      const matched = expectedTypes.some((t) =>
+        contentType.includes(t.toLowerCase()),
+      );
+      if (!matched) {
+        throw new ApiError(
+          `Unexpected response content-type: ${contentType || "unknown"}`,
+          response.status || 502,
+        );
+      }
+    }
+
+    const blob = await response.blob();
+    if (blob.size === 0) {
+      throw new ApiError("Downloaded file was empty.", response.status || 502);
     }
     return blob;
   }
@@ -270,7 +416,10 @@ class ApiClient {
   public upload<T = unknown>(
     path: string,
     formData: FormData,
-    options: { onProgress?: (percent: number) => void; signal?: AbortSignal } = {}
+    options: {
+      onProgress?: (percent: number) => void;
+      signal?: AbortSignal;
+    } = {},
   ): Promise<T> {
     const url = this.buildUrl(path);
     const headers = this.getHeaders() as Record<string, string>;
@@ -284,17 +433,22 @@ class ApiClient {
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", url);
-      Object.entries(headers).forEach(([key, value]) => xhr.setRequestHeader(key, value));
+      Object.entries(headers).forEach(([key, value]) =>
+        xhr.setRequestHeader(key, value),
+      );
 
       let settled = false;
       const onAbort = () => xhr.abort();
       options.signal?.addEventListener("abort", onAbort, { once: true });
-      const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
+      const cleanup = () =>
+        options.signal?.removeEventListener("abort", onAbort);
 
       if (options.onProgress) {
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable && !settled) {
-            options.onProgress?.(Math.round((event.loaded / event.total) * 100));
+            options.onProgress?.(
+              Math.round((event.loaded / event.total) * 100),
+            );
           }
         };
       }
@@ -309,17 +463,33 @@ class ApiClient {
         } catch {
           // keep text
         }
-        const resObj = (typeof data === "object" && data !== null ? data : null) as Record<string, unknown> | null;
-        const ok = xhr.status >= 200 && xhr.status < 300 && !(resObj && resObj.success === false);
+        const resObj = (
+          typeof data === "object" && data !== null ? data : null
+        ) as Record<string, unknown> | null;
+        const ok =
+          xhr.status >= 200 &&
+          xhr.status < 300 &&
+          !(resObj && resObj.success === false);
         if (ok) {
           resolve(data as T);
           return;
         }
-        const errorMsg = this.extractErrorMessage(data, xhr.statusText || "Upload failed");
-        const errDetails = resObj?.errors as Record<string, unknown> | undefined;
-        const errorCode = (typeof errDetails?.type === "string" ? errDetails.type : undefined) || `HTTP_${xhr.status}`;
+        const errorMsg = this.extractErrorMessage(
+          data,
+          xhr.statusText || "Upload failed",
+        );
+        const errDetails = resObj?.errors as
+          Record<string, unknown> | undefined;
+        const errorCode =
+          (typeof errDetails?.type === "string"
+            ? errDetails.type
+            : undefined) || `HTTP_${xhr.status}`;
         if (xhr.status === 401 && typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { path, message: errorMsg } }));
+          window.dispatchEvent(
+            new CustomEvent("auth:unauthorized", {
+              detail: { path, message: errorMsg },
+            }),
+          );
         }
         reject(new ApiError(errorMsg, xhr.status, errorCode));
       };
@@ -342,4 +512,3 @@ class ApiClient {
 }
 
 export const apiClient = new ApiClient();
-

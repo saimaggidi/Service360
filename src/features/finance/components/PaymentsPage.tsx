@@ -1,17 +1,11 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
-import { payments as mockPayments } from "@/lib/mock-data";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { getActiveUser } from "@/lib/permissions";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -19,921 +13,1431 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useState, useMemo, useEffect } from "react";
-import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 import {
-  CreditCard,
-  IndianRupee,
-  Clock,
-  CheckCircle,
-  Wallet,
-  Smartphone,
-  Building2,
+  EmptyState,
+  PaginationBar,
+  StatCard,
+  StatusBadge,
+} from "@/components/data-primitives";
+import {
+  FilterExpandablePanel,
+  FilterField,
+  FilterToggleButton,
+} from "@/components/shared";
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
   Banknote,
-  FileCheck,
-  Search,
-  List,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Eye,
+  FileCheck2,
+  IndianRupee,
+  Landmark,
   LayoutGrid,
-  Calendar,
-  Download,
-  Filter,
-  X,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
+  List,
+  Loader2,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Search,
+  Smartphone,
+  Wallet,
+  Wrench,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
+import { paymentsLedgerService } from "../services/payments-ledger.service";
+import { expenseService } from "../services/expense.service";
+import {
+  buildCollectModalTarget,
+  formatInrAmount,
+  resolveDatePresetBounds,
+  type PaymentsDatePreset,
+} from "../utils/payment-calculations";
+import { CollectPaymentModal } from "./CollectPaymentModal";
+import { PaymentReceiptModal } from "./PaymentReceiptModal";
+import {
+  ExpenseClaimDrawer,
+  type ExpenseClaimInput,
+} from "./ExpenseClaimDrawer";
+import { PaymentsTransactionDetailModal } from "./payments/PaymentsTransactionDetailModal";
+import { PaymentsDuePendingTab } from "./payments/PaymentsDuePendingTab";
+import { PaymentsDayWiseLedgerTab } from "./payments/PaymentsDayWiseLedgerTab";
+import {
+  CHANNEL_COLOR_MAP,
+  getCategoryTone,
+  getSourceLabel,
+  getTxStatusTone,
+} from "./payments/payment-badge-meta";
+import type {
+  NormalizedPaymentChannel,
+  OrgDuesQueryParams,
+  OrgLedgerResponse,
+  OrgPaymentsOverview,
+  OrgPendingDueItem,
+  OrgTransactionDirection,
+  OrgTransactionSourceModule,
+  OrgTransactionsPageResponse,
+  OrgUnifiedTransaction,
+} from "@/types/payment.types";
 
-
-/* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ Extended Payment Item Interface ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
-interface PaymentItem {
-  id: string;
-  invoice: string;
-  customer: string;
-  method: string;
-  amount: number;
-  date: string;
-  ref: string;
-  status: string;
-  type: "Credit" | "Debit";
-  category: "Sale Payment" | "Advance Payment" | "Due Cleared" | "Spare Parts Sale" | "Expenses" | "Spare Parts Purchase" | "Refund" | "Payout";
-  remarks?: string;
-}
-
-/* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ Helper tone mapper ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
-function getPaymentStatusTone(status: string): StatusTone {
-  if (status === "Success" || status === "Completed") return "success";
-  if (status === "Pending") return "warning";
-  return "destructive";
-}
-
+type ActiveTab = "transactions" | "dues" | "ledger";
 type ViewMode = "table" | "card";
 
-const initialPayments: PaymentItem[] = [
-  { id: "TXN-1001", invoice: "INV-9911", customer: "Acme Manufacturing", method: "Bank Transfer", amount: 245000, date: "2026-07-20", ref: "UTR7823910", status: "Success", type: "Credit", category: "Sale Payment", remarks: "Final milestone payment for industrial HVAC installation" },
-  { id: "TXN-1002", invoice: "INV-9912", customer: "Green Valley Apts", method: "UPI", amount: 34000, date: "2026-07-19", ref: "UPI-6621902", status: "Success", type: "Credit", category: "Advance Payment", remarks: "50% advance for water filter AMC contract renewal" },
-  { id: "TXN-1003", invoice: "INV-9914", customer: "Blue Star Hotels", method: "Card", amount: 392000, date: "2026-07-18", ref: "CRD-9928", status: "Success", type: "Credit", category: "Due Cleared", remarks: "Cleared outstanding balance for hospital grade chillers" },
-  { id: "TXN-1004", invoice: "INV-9910", customer: "Prakash Industries", method: "Cheque", amount: 875000, date: "2026-07-17", ref: "CHQ-8829", status: "Pending", type: "Credit", category: "Sale Payment", remarks: "Commercial setup deployment fees" },
-  { id: "TXN-1005", invoice: "EXP-3001", customer: "Rent & Utilities", method: "Bank Transfer", amount: 45000, date: "2026-07-16", ref: "UTR9928311", status: "Success", type: "Debit", category: "Expenses", remarks: "Office rent and warehouse electricity bill" },
-  { id: "TXN-1006", invoice: "PUR-2044", customer: "Techno Distribution", method: "Bank Transfer", amount: 120000, date: "2026-07-15", ref: "UTR8829311", status: "Success", type: "Debit", category: "Spare Parts Purchase", remarks: "Bulk procurement of compressor units and filters" },
-  { id: "TXN-1007", invoice: "INV-9918", customer: "Sunrise Hospital", method: "UPI", amount: 15000, date: "2026-07-14", ref: "UPI-8829103", status: "Success", type: "Credit", category: "Spare Parts Sale", remarks: "Supplied medical Grade copper coils and connectors" },
-  { id: "TXN-1008", invoice: "RFD-4001", customer: "Metro Residency", method: "UPI", amount: 8500, date: "2026-07-13", ref: "UPI-9928311", status: "Success", type: "Debit", category: "Refund", remarks: "Refunded service booking deposit on client request cancellation" },
-  { id: "TXN-1009", invoice: "INV-9919", customer: "Blue Star Hotels", method: "Bank Transfer", amount: 145000, date: "2026-07-12", ref: "UTR8829000", status: "Success", type: "Credit", category: "Due Cleared", remarks: "Annual service package billing clearance" },
-  { id: "TXN-1010", invoice: "EXP-3002", customer: "Fuel & Travel", method: "Cash", amount: 12500, date: "2026-07-11", ref: "CSH-0992", status: "Success", type: "Debit", category: "Expenses", remarks: "Technician conveyance allowance payout" },
-  { id: "TXN-1011", invoice: "INV-9921", customer: "Priya Nair", method: "UPI", amount: 62000, date: "2026-07-10", ref: "UPI-7711209", status: "Success", type: "Credit", category: "Advance Payment", remarks: "AMC advance for apartment cooling systems" },
-  { id: "TXN-1012", invoice: "PUR-2045", customer: "Aakash Tooling Corp", method: "Bank Transfer", amount: 68000, date: "2026-07-09", ref: "UTR8819022", status: "Success", type: "Debit", category: "Spare Parts Purchase", remarks: "Procured copper pipe cutter and manifold gauge tools" },
-  { id: "TXN-1013", invoice: "INV-9923", customer: "Sunrise Hospital", method: "Bank Transfer", amount: 180000, date: "2026-07-08", ref: "UTR8819033", status: "Success", type: "Credit", category: "Sale Payment", remarks: "Chiller replacement work billing" },
-  { id: "TXN-1014", invoice: "EXP-3003", customer: "Marketing Agency", method: "Card", amount: 30000, date: "2026-07-07", ref: "CRD-8829", status: "Success", type: "Debit", category: "Expenses", remarks: "SEO and digital advertising monthly retainer" },
-];
+function getChannelIcon(channel: NormalizedPaymentChannel) {
+  switch (channel) {
+    case "Cash":
+      return Banknote;
+    case "UPI":
+      return Smartphone;
+    case "Card":
+      return CreditCard;
+    case "Bank Transfer":
+      return Landmark;
+    case "Cheque":
+      return FileCheck2;
+    default:
+      return Wallet;
+  }
+}
 
 export function PaymentsPage() {
-  const [activeTab, setActiveTab] = useState<"transactions" | "ledger">("transactions");
+  const currentUser = getActiveUser();
+  const [activeTab, setActiveTab] = useState<ActiveTab>("transactions");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
-
-  // Filters state
-  const [q, setQ] = useState("");
-  const [methodFilter, setMethodFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
 
-  // Customized Date Filter States
-  const [datePreset, setDatePreset] = useState("all");
+  // Date bounds
+  const [datePreset, setDatePreset] = useState<PaymentsDatePreset>("all");
   const [customFromDate, setCustomFromDate] = useState("");
   const [customToDate, setCustomToDate] = useState("");
+  const resolvedDates = useMemo(
+    () => resolveDatePresetBounds(datePreset, customFromDate, customToDate),
+    [datePreset, customFromDate, customToDate],
+  );
+  const isCustomDateRangeInvalid =
+    datePreset === "custom" &&
+    Boolean(customFromDate && customToDate && customFromDate > customToDate);
 
-  const activeFilterCount =
-    (methodFilter !== "all" ? 1 : 0) +
-    (statusFilter !== "all" ? 1 : 0) +
-    (categoryFilter !== "all" ? 1 : 0) +
-    (datePreset !== "all" ? 1 : 0);
+  // Transactions query filters
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [directionFilter, setDirectionFilter] = useState<
+    "all" | OrgTransactionDirection
+  >("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState<
+    "all" | OrgTransactionSourceModule
+  >("all");
+  const [paymentModeFilter, setPaymentModeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "Completed" | "Reversed" | "Cancelled"
+  >("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
-  // Ledger Specific Filters
-  const [ledgerPeriod, setLedgerPeriod] = useState("all");
-  const [ledgerTxnType, setLedgerTxnType] = useState("all");
-  const [ledgerFromDate, setLedgerFromDate] = useState("");
-  const [ledgerToDate, setLedgerToDate] = useState("");
+  // Dues filters
+  const [duesStatusFilter, setDuesStatusFilter] =
+    useState<NonNullable<OrgDuesQueryParams["status"]>>("active");
+  const [duesTypeFilter, setDuesTypeFilter] =
+    useState<NonNullable<OrgDuesQueryParams["dueType"]>>("all");
+  const [duesSearch, setDuesSearch] = useState("");
+  const [debouncedDuesSearch, setDebouncedDuesSearch] = useState("");
 
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  // Live API states
+  const [overview, setOverview] = useState<OrgPaymentsOverview | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
 
-  // Payments list state loaded from localStorage or seeded with initialPayments
-  const [paymentsList, setPaymentsList] = useState<PaymentItem[]>(() => {
-    if (typeof window === "undefined") return initialPayments;
-    const saved = localStorage.getItem("service360_payments_data");
-    return saved ? JSON.parse(saved) : initialPayments;
+  const [txPage, setTxPage] = useState<OrgTransactionsPageResponse>({
+    data: [],
+    total: 0,
+    page: 1,
+    limit: 25,
+    totalPages: 1,
   });
+  const [txLoading, setTxLoading] = useState(true);
+  const [txError, setTxError] = useState<string | null>(null);
 
-  // Selected Transaction for Dialog Detail View
-  const [viewTransaction, setViewTransaction] = useState<PaymentItem | null>(null);
+  const [ledger, setLedger] = useState<OrgLedgerResponse | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
+
+  const [dues, setDues] = useState<OrgPendingDueItem[]>([]);
+  const [duesLoading, setDuesLoading] = useState(false);
+  const [duesError, setDuesError] = useState<string | null>(null);
+
+  // Interactive modals & drawers
+  const [selectedTx, setSelectedTx] = useState<OrgUnifiedTransaction | null>(
+    null,
+  );
+  const [activeReceiptNumber, setActiveReceiptNumber] = useState<string | null>(
+    null,
+  );
+  const [collectDueItem, setCollectDueItem] =
+    useState<OrgPendingDueItem | null>(null);
+  const [expenseDrawerOpen, setExpenseDrawerOpen] = useState(false);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [q, methodFilter, statusFilter, datePreset, customFromDate, customToDate, categoryFilter]);
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
-  /* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ Safe Date Filtering Logic ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
-  const matchesDateRange = (dateStr: string, preset: string, fromStr: string, toStr: string): boolean => {
-    if (!dateStr) return true;
-    if (preset === "all" && !fromStr && !toStr) return true;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedDuesSearch(duesSearch.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [duesSearch]);
 
-    const txnDate = new Date(dateStr);
-    if (isNaN(txnDate.getTime())) return true;
+  const loadOverview = useCallback(async () => {
+    if (isCustomDateRangeInvalid) return;
+    setOverviewLoading(true);
+    setOverviewError(null);
+    try {
+      const data = await paymentsLedgerService.getOverview({
+        fromDate: resolvedDates.fromDate,
+        toDate: resolvedDates.toDate,
+      });
+      setOverview(data);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to load financial overview";
+      setOverviewError(msg);
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, [isCustomDateRangeInvalid, resolvedDates.fromDate, resolvedDates.toDate]);
 
-    const today = new Date("2026-08-01");
-    today.setHours(0, 0, 0, 0);
+  const loadTransactions = useCallback(async () => {
+    if (isCustomDateRangeInvalid) return;
+    setTxLoading(true);
+    setTxError(null);
+    try {
+      const res = await paymentsLedgerService.listTransactions({
+        search: debouncedSearch || undefined,
+        direction: directionFilter,
+        category: categoryFilter,
+        source: sourceFilter,
+        paymentMode: paymentModeFilter,
+        status: statusFilter,
+        fromDate: resolvedDates.fromDate,
+        toDate: resolvedDates.toDate,
+        page,
+        limit: pageSize,
+        sortOrder: "desc",
+      });
+      setTxPage(res);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load transactions";
+      setTxError(msg);
+    } finally {
+      setTxLoading(false);
+    }
+  }, [
+    isCustomDateRangeInvalid,
+    debouncedSearch,
+    directionFilter,
+    categoryFilter,
+    sourceFilter,
+    paymentModeFilter,
+    statusFilter,
+    resolvedDates.fromDate,
+    resolvedDates.toDate,
+    page,
+    pageSize,
+  ]);
 
-    if (preset === "today") {
-      return txnDate.toDateString() === today.toDateString();
+  const loadLedger = useCallback(async () => {
+    if (isCustomDateRangeInvalid) return;
+    setLedgerLoading(true);
+    setLedgerError(null);
+    try {
+      const res = await paymentsLedgerService.getDayWiseLedger({
+        fromDate: resolvedDates.fromDate,
+        toDate: resolvedDates.toDate,
+        direction: directionFilter,
+        category: categoryFilter,
+      });
+      setLedger(res);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load day-wise ledger";
+      setLedgerError(msg);
+    } finally {
+      setLedgerLoading(false);
     }
-    if (preset === "this_week") {
-      const startOfWeek = new Date(today);
-      startOfWeek.setDate(today.getDate() - today.getDay());
-      return txnDate >= startOfWeek;
+  }, [
+    isCustomDateRangeInvalid,
+    resolvedDates.fromDate,
+    resolvedDates.toDate,
+    directionFilter,
+    categoryFilter,
+  ]);
+
+  const loadDues = useCallback(async () => {
+    setDuesLoading(true);
+    setDuesError(null);
+    try {
+      const list = await paymentsLedgerService.listDues({
+        status: duesStatusFilter,
+        dueType: duesTypeFilter,
+        search: debouncedDuesSearch || undefined,
+      });
+      setDues(list);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load pending dues";
+      setDuesError(msg);
+    } finally {
+      setDuesLoading(false);
     }
-    if (preset === "this_month") {
-      return (
-        txnDate.getMonth() === today.getMonth() &&
-        txnDate.getFullYear() === today.getFullYear()
-      );
+  }, [duesStatusFilter, duesTypeFilter, debouncedDuesSearch]);
+
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    void loadTransactions();
+  }, [loadTransactions]);
+
+  useEffect(() => {
+    if (activeTab === "ledger") {
+      void loadLedger();
     }
-    if (preset === "last_month") {
-      const lastMonth = new Date(today);
-      lastMonth.setMonth(today.getMonth() - 1);
-      return (
-        txnDate.getMonth() === lastMonth.getMonth() &&
-        txnDate.getFullYear() === lastMonth.getFullYear()
-      );
+  }, [activeTab, loadLedger]);
+
+  useEffect(() => {
+    if (activeTab === "dues") {
+      void loadDues();
     }
-    if (preset === "custom") {
-      if (!fromStr && !toStr) return true;
-      const from = fromStr ? new Date(fromStr) : new Date("1970-01-01");
-      const to = toStr ? new Date(toStr) : new Date("2099-12-31");
-      if (isNaN(from.getTime()) || isNaN(to.getTime())) return true;
-      return txnDate >= from && txnDate <= to;
+  }, [activeTab, loadDues]);
+
+  const refreshAll = useCallback(() => {
+    void loadOverview();
+    void loadTransactions();
+    if (activeTab === "ledger") void loadLedger();
+    if (activeTab === "dues") void loadDues();
+  }, [activeTab, loadOverview, loadTransactions, loadLedger, loadDues]);
+
+  const handleDownloadLedgerCsv = async () => {
+    if (isCustomDateRangeInvalid) {
+      toast.error("Start date cannot be after end date");
+      return;
     }
-    return true;
+    setExportingCsv(true);
+    try {
+      const blob = await paymentsLedgerService.downloadLedgerCsv({
+        fromDate: resolvedDates.fromDate,
+        toDate: resolvedDates.toDate,
+        direction: directionFilter,
+        category: categoryFilter,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `payments-ledger-${resolvedDates.toDate || resolvedDates.fromDate || "all"}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Cashbook CSV downloaded");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to download CSV";
+      toast.error(msg);
+    } finally {
+      setExportingCsv(false);
+    }
   };
 
-  /* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ Filtered Transactions ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
-  const filteredPayments = useMemo(() => {
-    return paymentsList.filter((p) => {
-      const matchesSearch =
-        !q ||
-        p.id.toLowerCase().includes(q.toLowerCase()) ||
-        p.customer.toLowerCase().includes(q.toLowerCase()) ||
-        p.invoice.toLowerCase().includes(q.toLowerCase()) ||
-        (p.remarks && p.remarks.toLowerCase().includes(q.toLowerCase())) ||
-        p.ref.toLowerCase().includes(q.toLowerCase());
+  const handleSaveExpense = async (claim: ExpenseClaimInput) => {
+    try {
+      const saved = await expenseService.create({
+        date: claim.date,
+        category: claim.category,
+        amount: claim.amount,
+        submittedBy: claim.submittedBy,
+        expenseFor: claim.expenseFor,
+        technicianId: claim.technicianId,
+        technicianName: claim.technicianName,
+        technician: claim.technician,
+        paidTo: claim.paidTo,
+        paymentMethod: claim.paymentMethod,
+        description: claim.description,
+        receiptAttached: claim.receiptAttached,
+        receiptUrl: claim.receiptUrl,
+        notes: claim.description || "Recorded from Payments Ledger",
+      });
+      toast.success(
+        `Expense ${saved.code || ""} recorded (${formatInrAmount(saved.amount, true)})`,
+      );
+      refreshAll();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save expense";
+      toast.error(msg);
+      throw err;
+    }
+  };
 
-      const matchesMethod =
-        methodFilter === "all" || p.method.toLowerCase() === methodFilter.toLowerCase();
+  const resetFilters = () => {
+    setDirectionFilter("all");
+    setCategoryFilter("all");
+    setSourceFilter("all");
+    setPaymentModeFilter("all");
+    setStatusFilter("all");
+    setDatePreset("all");
+    setCustomFromDate("");
+    setCustomToDate("");
+    setPage(1);
+  };
 
-      const matchesStatus =
-        statusFilter === "all" || p.status.toLowerCase() === statusFilter.toLowerCase();
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (directionFilter !== "all") count += 1;
+    if (categoryFilter !== "all") count += 1;
+    if (sourceFilter !== "all") count += 1;
+    if (paymentModeFilter !== "all") count += 1;
+    if (statusFilter !== "all") count += 1;
+    if (datePreset !== "all") count += 1;
+    return count;
+  }, [
+    directionFilter,
+    categoryFilter,
+    sourceFilter,
+    paymentModeFilter,
+    statusFilter,
+    datePreset,
+  ]);
 
-      const matchesDate = matchesDateRange(p.date, datePreset, customFromDate, customToDate);
-
-      const matchesCategory =
-        categoryFilter === "all" ||
-        (categoryFilter === "Credit" && p.type === "Credit") ||
-        (categoryFilter === "Debit" && p.type === "Debit") ||
-        p.category.toLowerCase() === categoryFilter.toLowerCase();
-
-      return matchesSearch && matchesMethod && matchesStatus && matchesDate && matchesCategory;
-    });
-  }, [paymentsList, q, methodFilter, statusFilter, datePreset, customFromDate, customToDate, categoryFilter]);
-
-  /* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ Pagination Computation ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
-  const totalItems = filteredPayments.length;
-  const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const activePage = Math.min(currentPage, totalPages);
-  const startIndex = (activePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedPayments = filteredPayments.slice(startIndex, endIndex);
-
-  /* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ Ledger Calculation & Day-wise Closing Balances ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
-  const ledgerData = useMemo(() => {
-    // Filter payments for ledger tab
-    const filteredLedgerTxns = paymentsList.filter((p) => {
-      const matchesType = ledgerTxnType === "all" || p.type === ledgerTxnType;
-      const matchesDate = matchesDateRange(p.date, ledgerPeriod, ledgerFromDate, ledgerToDate);
-      return matchesType && matchesDate;
-    });
-
-    // Group by Date to calculate Day-wise opening/closing balance
-    const groupedByDate: Record<string, { date: string; credit: number; debit: number; txns: PaymentItem[] }> = {};
-
-    filteredLedgerTxns.forEach((p) => {
-      if (!groupedByDate[p.date]) {
-        groupedByDate[p.date] = { date: p.date, credit: 0, debit: 0, txns: [] };
-      }
-      if (p.type === "Debit") {
-        groupedByDate[p.date].debit += p.amount;
-      } else {
-        groupedByDate[p.date].credit += p.amount;
-      }
-      groupedByDate[p.date].txns.push(p);
-    });
-
-    // Sort dates ascending to accumulate balance
-    const sortedDates = Object.keys(groupedByDate).sort(
-      (a, b) => new Date(a).getTime() - new Date(b).getTime()
+  const visibleChannels = useMemo(() => {
+    if (!overview) return [];
+    return overview.channels.filter(
+      (ch) => ch.channel !== "Other" || ch.count > 0,
     );
+  }, [overview]);
 
-    let runningBalance = 150000; // Starting baseline balance ₹1,50,000
-    const dayWiseLedger = sortedDates.map((dateKey) => {
-      const dayInfo = groupedByDate[dateKey];
-      const openingBalance = runningBalance;
-      const netChange = dayInfo.credit - dayInfo.debit;
-      const closingBalance = openingBalance + netChange;
-      runningBalance = closingBalance;
+  const collectModalProps = useMemo(
+    () => (collectDueItem ? buildCollectModalTarget(collectDueItem) : null),
+    [collectDueItem],
+  );
 
-      return {
-        date: dateKey,
-        openingBalance,
-        totalCredit: dayInfo.credit,
-        totalDebit: dayInfo.debit,
-        closingBalance,
-        txns: dayInfo.txns,
-      };
-    });
-
-    return {
-      dayWiseLedger,
-      totalCredit: filteredLedgerTxns.reduce((acc, curr) => acc + (curr.type !== "Debit" ? curr.amount : 0), 0),
-      totalDebit: filteredLedgerTxns.reduce((acc, curr) => acc + (curr.type === "Debit" ? curr.amount : 0), 0),
-      finalClosingBalance: runningBalance,
-    };
-  }, [paymentsList, ledgerPeriod, ledgerTxnType, ledgerFromDate, ledgerToDate]);
-
-  /* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ Download Ledger Handler ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
-  const handleDownloadLedger = () => {
-    toast.success("Ledger downloaded successfully as CSV format!");
-  };
-
-  const methods = [
-    { icon: Banknote, label: "Cash", value: "₹12.8K" },
-    { icon: CreditCard, label: "Card", value: "₹4.82L" },
-    { icon: Smartphone, label: "UPI", value: "₹18.6L" },
-    { icon: Building2, label: "Bank", value: "₹96.2L" },
-    { icon: FileCheck, label: "Cheque", value: "₹8.75L" },
-  ];
+  const isAnyRefreshing =
+    overviewLoading || txLoading || ledgerLoading || duesLoading;
 
   return (
     <AppShell
-      title="Payments & Ledger"
-      subtitle="₹1.29 Cr collected this month across all channels"
+      title="Payments & Unified Ledger"
+      subtitle="Live organization cashbook across Sales, Customer Products, Services, AMC, Due Collections, Purchases & Expenses"
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={datePreset}
+            onValueChange={(val) => {
+              setDatePreset(val as PaymentsDatePreset);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="h-9 w-[145px] bg-background border-border text-xs font-medium">
+              <CalendarDays className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
+              <SelectValue placeholder="Period" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Time</SelectItem>
+              <SelectItem value="today">Today</SelectItem>
+              <SelectItem value="this_week">This Week</SelectItem>
+              <SelectItem value="this_month">This Month</SelectItem>
+              <SelectItem value="last_month">Last Month</SelectItem>
+              <SelectItem value="custom">Custom Range</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={refreshAll}
+            disabled={isAnyRefreshing}
+            className="h-9 gap-1.5 text-xs font-semibold cursor-pointer"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", isAnyRefreshing && "animate-spin")}
+            />
+            Refresh
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setExpenseDrawerOpen(true)}
+            className="h-9 gap-1.5 text-xs font-semibold cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Record Expense
+          </Button>
+
+          <Button
+            size="sm"
+            onClick={() => setActiveTab("dues")}
+            className="h-9 gap-1.5 text-xs font-semibold cursor-pointer"
+          >
+            <IndianRupee className="h-3.5 w-3.5" />
+            Collect Due
+            {overview && overview.pendingCustomerDueCount > 0 && (
+              <Badge className="ml-0.5 bg-primary-foreground/20 text-primary-foreground border-0 px-1.5 py-0 text-[10px] font-bold">
+                {overview.pendingCustomerDueCount}
+              </Badge>
+            )}
+          </Button>
+        </div>
+      }
     >
-      {/* Overview Stat Cards */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard
-          label="Total Collected"
-          value="₹1.29 Cr"
-          hint="MTD"
-          icon={IndianRupee}
-          tone="success"
-        />
-        <StatCard label="Success Rate" value="98.4%" icon={CheckCircle} tone="primary" />
-        <StatCard
-          label="Pending"
-          value="₹18.4 L"
-          hint="42 transactions"
-          icon={Clock}
-          tone="warning"
-        />
-        <StatCard
-          label="Closing Balance"
-          value={`₹${(ledgerData.finalClosingBalance / 100000).toFixed(2)}L`}
-          hint="Day-wise Accumulated"
-          icon={Wallet}
-          tone="info"
-        />
-      </div>
+      {/* Top KPI Cards */}
+      {overviewError ? (
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-destructive font-medium">
+              <AlertTriangle className="h-4.5 w-4.5 shrink-0" />
+              <span>Unable to load organization overview: {overviewError}</span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void loadOverview()}
+              className="h-8 text-xs cursor-pointer"
+            >
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            label="Total Collected (Credits)"
+            value={overview ? formatInrAmount(overview.totalCredit, true) : "—"}
+            hint={
+              overview
+                ? `${overview.realizedCreditCount} inflows · This month ${formatInrAmount(overview.monthCollected)}`
+                : "Loading realized credits..."
+            }
+            icon={ArrowDownLeft}
+            tone="success"
+          />
+          <StatCard
+            label="Total Paid Out (Debits)"
+            value={overview ? formatInrAmount(overview.totalDebit, true) : "—"}
+            hint={
+              overview
+                ? `${overview.realizedDebitCount} outflows · This month ${formatInrAmount(overview.monthOutflow)}`
+                : "Loading realized outflows..."
+            }
+            icon={ArrowUpRight}
+            tone="destructive"
+          />
+          <StatCard
+            label="Net Cashflow (Book)"
+            value={overview ? formatInrAmount(overview.netCashflow, true) : "—"}
+            hint={
+              overview
+                ? `This month net ${formatInrAmount(overview.monthNetCashflow)} · ${overview.reversedCount} reversed`
+                : "Calculating closing balance..."
+            }
+            icon={Wallet}
+            tone={overview && overview.netCashflow < 0 ? "warning" : "primary"}
+          />
+          <StatCard
+            label="Pending Dues & Cleared"
+            value={
+              overview
+                ? formatInrAmount(overview.pendingCustomerDueAmount, true)
+                : "—"
+            }
+            hint={
+              overview
+                ? `${overview.pendingCustomerDueCount} open · ${overview.overdueCustomerDueCount} overdue · ${overview.dueClearedCount} cleared`
+                : "Checking open dues..."
+            }
+            icon={Clock}
+            tone={
+              overview && overview.overdueCustomerDueCount > 0
+                ? "destructive"
+                : "warning"
+            }
+          />
+        </div>
+      )}
 
-      {/* Methods Row */}
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
-        {methods.map((m) => (
-          <Card key={m.label} className="border-border/70 shadow-[var(--shadow-elegant)]">
-            <CardContent className="p-3.5">
-              <m.icon className="h-4 w-4 text-primary" />
-              <div className="mt-1.5 text-xs text-muted-foreground">{m.label}</div>
-              <div className="text-base font-bold text-foreground">{m.value}</div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Main Tabs (Transactions List vs Ledger) */}
-      <div className="mt-5">
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-3">
-            <TabsList className="bg-muted/50 p-1">
-              <TabsTrigger value="transactions" className="text-xs font-semibold gap-1.5 cursor-pointer">
-                <CreditCard className="h-3.5 w-3.5" /> Payments List
-              </TabsTrigger>
-              <TabsTrigger value="ledger" className="text-xs font-semibold gap-1.5 cursor-pointer">
-                <BookOpen className="h-3.5 w-3.5" /> Day-Wise Ledger & Closing Balances
-              </TabsTrigger>
-            </TabsList>
-
-            {activeTab === "ledger" && (
-              <Button
-                size="sm"
-                className="gap-1.5 text-xs font-bold bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-sm"
-                onClick={handleDownloadLedger}
-              >
-                <Download className="h-3.5 w-3.5" /> Download Ledger (CSV)
-              </Button>
+      {/* Quick Module Breakdown Strip */}
+      {overview && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter((prev) =>
+                prev === "service" ? "all" : "service",
+              );
+              setActiveTab("transactions");
+              setPage(1);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              categoryFilter === "service"
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
             )}
-          </div>
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            <span>Service & AMC:</span>
+            <span className="font-mono font-bold">
+              {formatInrAmount(overview.serviceCollectedAmount)}
+            </span>
+          </button>
 
-          {/* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ TAB 1: PAYMENTS TRANSACTIONS LIST ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */}
-          <TabsContent value="transactions" className="pt-4 space-y-4">
-            
-            {/* Filter Section */}
-            <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative min-w-[240px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="Search payment #, customer, invoice, ref…"
-                    className="h-10 rounded-full border-border pl-9"
-                  />
-                </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter((prev) =>
+                prev === "product" ? "all" : "product",
+              );
+              setActiveTab("transactions");
+              setPage(1);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              categoryFilter === "product"
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
+            )}
+          >
+            <Receipt className="h-3.5 w-3.5" />
+            <span>Products & Sales:</span>
+            <span className="font-mono font-bold">
+              {formatInrAmount(overview.productCollectedAmount)}
+            </span>
+          </button>
 
-                <div className="flex items-center gap-2 flex-wrap justify-end">
-                  <FilterToggleButton
-                    isOpen={showFilters}
-                    onToggle={() => setShowFilters(!showFilters)}
-                    activeCount={activeFilterCount}
-                  />
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter((prev) =>
+                prev === "due_cleared" ? "all" : "due_cleared",
+              );
+              setActiveTab("transactions");
+              setPage(1);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              categoryFilter === "due_cleared"
+                ? "bg-emerald-600 text-white border-emerald-600"
+                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
+            )}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Due Cleared ({overview.dueClearedCount}):</span>
+            <span className="font-mono font-bold">
+              {formatInrAmount(overview.dueClearedAmount)}
+            </span>
+          </button>
 
-                  {/* View Mode Switcher */}
-                  <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
-                    <Button
-                      variant={viewMode === "table" ? "secondary" : "ghost"}
-                      size="sm"
-                      onClick={() => setViewMode("table")}
-                      className={cn("h-7 gap-1 px-2.5 text-xs font-semibold cursor-pointer", viewMode === "table" && "bg-muted shadow-xs")}
-                    >
-                      <List className="h-3.5 w-3.5" />
-                      Table
-                    </Button>
-                    <Button
-                      variant={viewMode === "card" ? "secondary" : "ghost"}
-                      size="sm"
-                      onClick={() => setViewMode("card")}
-                      className={cn("h-7 gap-1 px-2.5 text-xs font-semibold cursor-pointer", viewMode === "card" && "bg-muted shadow-xs")}
-                    >
-                      <LayoutGrid className="h-3.5 w-3.5" />
-                      Cards
-                    </Button>
-                  </div>
-                </div>
-              </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter((prev) =>
+                prev === "purchase" ? "all" : "purchase",
+              );
+              setActiveTab("transactions");
+              setPage(1);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              categoryFilter === "purchase"
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
+            )}
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            <span>Stock Purchases:</span>
+            <span className="font-mono font-bold">
+              {formatInrAmount(overview.purchasePaidAmount)}
+            </span>
+          </button>
 
-              <FilterExpandablePanel
-                isOpen={showFilters}
-                activeCount={activeFilterCount}
-                onReset={() => {
-                  setMethodFilter("all");
-                  setStatusFilter("all");
-                  setCategoryFilter("all");
-                  setDatePreset("all");
-                  setCustomFromDate("");
-                  setCustomToDate("");
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter((prev) =>
+                prev === "expenses" ? "all" : "expenses",
+              );
+              setActiveTab("transactions");
+              setPage(1);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              categoryFilter === "expenses"
+                ? "bg-destructive text-destructive-foreground border-destructive"
+                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
+            )}
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            <span>Expenses:</span>
+            <span className="font-mono font-bold">
+              {formatInrAmount(overview.expensePaidAmount)}
+            </span>
+          </button>
+
+          {overview.pendingSupplierPayableCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setDuesTypeFilter("supplier_payable");
+                setDuesStatusFilter("active");
+                setActiveTab("dues");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-500/20 cursor-pointer"
+            >
+              <span>
+                Supplier PO Payables ({overview.pendingSupplierPayableCount}):
+              </span>
+              <span className="font-mono font-bold">
+                {formatInrAmount(overview.pendingSupplierPayableAmount)}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Payment Channels Row */}
+      {visibleChannels.length > 0 && (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {visibleChannels.map((ch) => {
+            const Icon = getChannelIcon(ch.channel);
+            const isSelected =
+              paymentModeFilter.toLowerCase() === ch.channel.toLowerCase();
+            return (
+              <Card
+                key={ch.channel}
+                onClick={() => {
+                  setPaymentModeFilter((prev) =>
+                    prev.toLowerCase() === ch.channel.toLowerCase()
+                      ? "all"
+                      : ch.channel,
+                  );
+                  setActiveTab("transactions");
+                  setPage(1);
                 }}
-                cols={datePreset === "custom" ? 4 : 4}
+                className={cn(
+                  "cursor-pointer border transition-all hover:shadow-md",
+                  isSelected
+                    ? "border-primary ring-2 ring-primary/20 bg-primary/5"
+                    : "border-border/70 bg-card",
+                )}
               >
-                <FilterField label="Payment Method">
-                  <Select value={methodFilter} onValueChange={setMethodFilter}>
-                    <SelectTrigger className="h-9 w-full bg-background border-border/70 text-xs">
-                      <SelectValue placeholder="All Methods" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Methods</SelectItem>
-                      <SelectItem value="cash">Cash</SelectItem>
-                      <SelectItem value="upi">UPI</SelectItem>
-                      <SelectItem value="card">Card</SelectItem>
-                      <SelectItem value="bank transfer">Bank Transfer</SelectItem>
-                      <SelectItem value="cheque">Cheque</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FilterField>
-
-                <FilterField label="Status">
-                  <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger className="h-9 w-full bg-background border-border/70 text-xs">
-                      <SelectValue placeholder="All Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="success">Success</SelectItem>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="failed">Failed</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FilterField>
-
-                <FilterField label="Category">
-                  <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                    <SelectTrigger className="h-9 w-full bg-background border-border/70 text-xs">
-                      <SelectValue placeholder="All Categories" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Categories</SelectItem>
-                      <SelectItem value="Credit">Incoming (Credit)</SelectItem>
-                      <SelectItem value="Debit">Outgoing (Debit)</SelectItem>
-                      <SelectItem value="sale payment">Sale Payments</SelectItem>
-                      <SelectItem value="advance payment">Advance Payments</SelectItem>
-                      <SelectItem value="due cleared">Due Cleared</SelectItem>
-                      <SelectItem value="spare parts sale">Spare Parts Sale</SelectItem>
-                      <SelectItem value="expenses">Operating Expenses</SelectItem>
-                      <SelectItem value="spare parts purchase">Parts Purchases</SelectItem>
-                      <SelectItem value="refund">Customer Refunds</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FilterField>
-
-                <FilterField label="Date Period">
-                  <Select value={datePreset} onValueChange={setDatePreset}>
-                    <SelectTrigger className="h-9 w-full bg-background border-border/70 text-xs">
-                      <SelectValue placeholder="Filter Date" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Dates</SelectItem>
-                      <SelectItem value="today">Today</SelectItem>
-                      <SelectItem value="this_week">This Week</SelectItem>
-                      <SelectItem value="this_month">This Month</SelectItem>
-                      <SelectItem value="last_month">Last Month</SelectItem>
-                      <SelectItem value="custom">Customized Date</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FilterField>
-
-                {datePreset === "custom" && (
-                  <FilterField label="Custom Range" className="col-span-full">
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="date"
-                        value={customFromDate}
-                        onChange={(e) => setCustomFromDate(e.target.value)}
-                        className="h-9 text-xs bg-background"
-                      />
-                      <span className="text-xs text-muted-foreground">to</span>
-                      <Input
-                        type="date"
-                        value={customToDate}
-                        onChange={(e) => setCustomToDate(e.target.value)}
-                        className="h-9 text-xs bg-background"
-                      />
-                    </div>
-                  </FilterField>
-                )}
-              </FilterExpandablePanel>
-            </div>
-
-            {/* TABLE VIEW */}
-            {viewMode === "table" && (
-              <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        <th className="px-4 py-3">Payment #</th>
-                        <th className="px-4 py-3">Invoice</th>
-                        <th className="px-4 py-3">Customer</th>
-                        <th className="px-4 py-3">Category</th>
-                        <th className="px-4 py-3">Method</th>
-                        <th className="px-4 py-3 text-right">Amount</th>
-                        <th className="px-4 py-3">Date</th>
-                        <th className="px-4 py-3">Reference</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {paginatedPayments.map((r) => (
-                        <tr key={r.id} className="border-b last:border-0 align-middle hover:bg-muted/30">
-                          <td className="px-4 py-4 font-mono font-bold text-primary">{r.id}</td>
-                          <td className="px-4 py-4 font-mono text-xs text-muted-foreground">{r.invoice}</td>
-                          <td className="px-4 py-4 font-semibold text-foreground">{r.customer}</td>
-                          <td className="px-4 py-4">
-                            <Badge variant="outline" className={cn(
-                              "text-[10px] font-semibold border-0 py-0.5 px-2",
-                              r.type === "Debit" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
-                            )}>
-                              {r.category}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-4">
-                            <StatusBadge tone="muted">{r.method}</StatusBadge>
-                          </td>
-                          <td className="px-4 py-4 text-right font-black">
-                            <span className={r.type === "Debit" ? "text-rose-600" : "text-emerald-600"}>
-                              {r.type === "Debit" ? "-" : "+"}₹{r.amount.toLocaleString("en-IN")}
-                            </span>
-                          </td>
-                          <td className="px-4 py-4 tabular-nums text-muted-foreground">{r.date}</td>
-                          <td className="px-4 py-4 font-mono text-xs text-muted-foreground">{r.ref}</td>
-                          <td className="px-4 py-4">
-                            <StatusBadge tone={getPaymentStatusTone(r.status)}>{r.status}</StatusBadge>
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setViewTransaction(r)}
-                              className="h-7 text-[10px] font-extrabold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs"
-                            >
-                              View Invoice
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                      {paginatedPayments.length === 0 && (
-                        <tr>
-                          <td colSpan={8} className="p-10 text-center text-muted-foreground">
-                            No payments found matching your filters.
-                          </td>
-                        </tr>
+                <CardContent className="p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-foreground truncate">
+                      {ch.channel}
+                    </span>
+                    <div
+                      className={cn(
+                        "grid h-7 w-7 shrink-0 place-items-center rounded-md border",
+                        CHANNEL_COLOR_MAP[ch.channel],
                       )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Pagination Footer */}
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
-                  <div className="flex items-center gap-2">
-                    <span>Show</span>
-                    <Select
-                      value={String(pageSize)}
-                      onValueChange={(val) => {
-                        setPageSize(Number(val));
-                        setCurrentPage(1);
-                      }}
                     >
-                      <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-                        <SelectValue placeholder={String(pageSize)} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="5">5</SelectItem>
-                        <SelectItem value="10">10</SelectItem>
-                        <SelectItem value="25">25</SelectItem>
-                        <SelectItem value="50">50</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <span>entries</span>
+                      <Icon className="h-3.5 w-3.5" />
+                    </div>
                   </div>
-
-                  <span>
-                    Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
-                  </span>
-
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={activePage === 1}
-                      className="h-8 px-2 cursor-pointer"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                      Prev
-                    </Button>
-
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                      <Button
-                        key={p}
-                        variant={p === activePage ? "default" : "ghost"}
-                        size="sm"
-                        onClick={() => setCurrentPage(p)}
-                        className={cn(
-                          "h-8 w-8 p-0 cursor-pointer",
-                          p === activePage && "bg-primary text-primary-foreground"
-                        )}
-                      >
-                        {p}
-                      </Button>
-                    ))}
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                      disabled={activePage === totalPages}
-                      className="h-8 px-2 cursor-pointer"
-                    >
-                      Next
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
+                  <div className="mt-2 font-mono text-base font-extrabold text-foreground">
+                    {formatInrAmount(ch.netAmount, true)}
                   </div>
-                </div>
-              </Card>
-            )}
-
-            {/* CARD VIEW */}
-            {viewMode === "card" && (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredPayments.map((r) => (
-                  <Card key={r.id} className="border-border/70 shadow-[var(--shadow-elegant)] hover:shadow-md transition-shadow">
-                    <CardContent className="p-4 space-y-3">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <div className="font-mono text-xs font-bold text-primary">{r.id}</div>
-                          <div className="font-bold text-foreground mt-0.5">{r.customer}</div>
-                          <div className="font-mono text-[11px] text-muted-foreground">Invoice: {r.invoice}</div>
-                        </div>
-                        <StatusBadge tone={getPaymentStatusTone(r.status)}>{r.status}</StatusBadge>
-                      </div>
-
-                      <div className="rounded-lg border bg-muted/20 p-2.5 flex items-center justify-between text-xs">
-                        <StatusBadge tone="muted">{r.method}</StatusBadge>
-                        <span className="text-base font-bold text-foreground">₹{r.amount.toLocaleString("en-IN")}</span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-xs border-t pt-2 text-muted-foreground">
-                        <div>
-                          <span className="block text-[10px] uppercase font-bold">Date</span>
-                          <span className="font-medium text-foreground">{r.date}</span>
-                        </div>
-                        <div>
-                          <span className="block text-[10px] uppercase font-bold">Reference</span>
-                          <span className="font-mono text-foreground">{r.ref}</span>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-                {filteredPayments.length === 0 && (
-                  <div className="col-span-full p-10 text-center text-muted-foreground">
-                    No payments found matching your filters.
-                  </div>
-                )}
-              </div>
-            )}
-          </TabsContent>
-
-          {/* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ TAB 2: DAY-WISE LEDGER & CLOSING BALANCES ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */}
-          <TabsContent value="ledger" className="pt-4 space-y-4">
-            
-            {/* Ledger Filters Bar */}
-            <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Filter className="h-3.5 w-3.5" /> Ledger Period & Transaction Type Filters
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Period Filter */}
-                  <Select value={ledgerPeriod} onValueChange={setLedgerPeriod}>
-                    <SelectTrigger className="h-9 w-full sm:w-44 bg-background border-border/70 text-xs">
-                      <SelectValue placeholder="All Periods" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Dates</SelectItem>
-                      <SelectItem value="this_month">This Month</SelectItem>
-                      <SelectItem value="last_month">Last Month</SelectItem>
-                      <SelectItem value="custom">Custom Date Period</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  {/* Transaction Type Filter */}
-                  <Select value={ledgerTxnType} onValueChange={setLedgerTxnType}>
-                    <SelectTrigger className="h-9 w-full sm:w-40 bg-background border-border/70 text-xs">
-                      <SelectValue placeholder="All Txn Types" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Types (Credit & Debit)</SelectItem>
-                      <SelectItem value="Credit">Credit (Collections)</SelectItem>
-                      <SelectItem value="Debit">Debit (Refunds/Expenses)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Custom Date Range Pickers for Ledger */}
-              {ledgerPeriod === "custom" && (
-                <div className="flex flex-wrap items-center gap-3 pt-2 border-t text-xs">
-                  <span className="font-semibold text-muted-foreground flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5" /> Custom Ledger Range:
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground font-medium">From:</span>
-                    <Input
-                      type="date"
-                      value={ledgerFromDate}
-                      onChange={(e) => setLedgerFromDate(e.target.value)}
-                      className="h-8 w-36 text-xs bg-background"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground font-medium">To:</span>
-                    <Input
-                      type="date"
-                      value={ledgerToDate}
-                      onChange={(e) => setLedgerToDate(e.target.value)}
-                      className="h-8 w-36 text-xs bg-background"
-                    />
-                  </div>
-                  {(ledgerFromDate || ledgerToDate) && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setLedgerFromDate("");
-                        setLedgerToDate("");
-                      }}
-                      className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5 mr-1" /> Reset Range
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Day-Wise Accumulated Ledger Card */}
-            <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
-              <div className="p-4 bg-muted/30 border-b flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-bold text-foreground">Day-Wise Statement & Closing Balance Breakdown</div>
-                  <div className="text-xs text-muted-foreground">Accumulated opening and closing ledger balances day by day</div>
-                </div>
-                <div className="flex items-center gap-3 text-xs">
-                  <div className="text-right">
-                    <div className="text-[10px] text-muted-foreground font-semibold uppercase">Total Credit</div>
-                    <div className="font-bold text-success">₹{ledgerData.totalCredit.toLocaleString("en-IN")}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[10px] text-muted-foreground font-semibold uppercase">Total Debit</div>
-                    <div className="font-bold text-destructive">₹{ledgerData.totalDebit.toLocaleString("en-IN")}</div>
-                  </div>
-                  <div className="text-right pl-2 border-l">
-                    <div className="text-[10px] text-muted-foreground font-semibold uppercase">Final Closing Balance</div>
-                    <div className="font-black text-primary text-sm">₹{ledgerData.finalClosingBalance.toLocaleString("en-IN")}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3 text-right">Opening Balance</th>
-                      <th className="px-4 py-3 text-right">Total Credit (₹)</th>
-                      <th className="px-4 py-3 text-right">Total Debit (₹)</th>
-                      <th className="px-4 py-3 text-right">Day Net Change</th>
-                      <th className="px-4 py-3 text-right font-bold">Closing Balance</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ledgerData.dayWiseLedger.map((day) => {
-                      const net = day.totalCredit - day.totalDebit;
-                      return (
-                        <tr key={day.date} className="border-b last:border-0 hover:bg-muted/30">
-                          <td className="px-4 py-3.5 font-bold text-foreground">{day.date}</td>
-                          <td className="px-4 py-3.5 text-right font-mono text-muted-foreground">
-                            ₹{day.openingBalance.toLocaleString("en-IN")}
-                          </td>
-                          <td className="px-4 py-3.5 text-right font-mono font-semibold text-success">
-                            +₹{day.totalCredit.toLocaleString("en-IN")}
-                          </td>
-                          <td className="px-4 py-3.5 text-right font-mono font-semibold text-destructive">
-                            {day.totalDebit > 0 ? `-₹${day.totalDebit.toLocaleString("en-IN")}` : "₹0"}
-                          </td>
-                          <td className={`px-4 py-3.5 text-right font-mono font-bold ${net >= 0 ? "text-success" : "text-destructive"}`}>
-                            {net >= 0 ? `+₹${net.toLocaleString("en-IN")}` : `-₹${Math.abs(net).toLocaleString("en-IN")}`}
-                          </td>
-                          <td className="px-4 py-3.5 text-right font-mono font-black text-primary text-base">
-                            ₹{day.closingBalance.toLocaleString("en-IN")}
-                          </td>
-                        </tr>
-                      );
-                    })}
-
-                    {ledgerData.dayWiseLedger.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="p-10 text-center text-muted-foreground">
-                          No ledger records found for the selected period.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </TabsContent>
-        </Tabs>
-      </div>
-      {/* View Transaction / Invoice Details Dialog Pop-up */}
-      <Dialog open={!!viewTransaction} onOpenChange={(v) => !v && setViewTransaction(null)}>
-        <DialogContent className="sm:max-w-[480px] bg-card border-border shadow-xl">
-          <DialogHeader className="pb-3 border-b">
-            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-primary shrink-0" />
-              Payment Transaction Details
-            </DialogTitle>
-          </DialogHeader>
-
-          {viewTransaction && (
-            <div className="space-y-4 pt-3 text-xs">
-              {/* Receipt Reference Banner */}
-              <div className="flex justify-between items-center rounded-lg bg-muted/40 p-3.5 border">
-                <div>
-                  <span className="text-[9px] font-bold text-muted-foreground uppercase block">Transaction Reference ID</span>
-                  <span className="text-sm font-mono font-extrabold text-foreground">{viewTransaction.id}</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[9px] font-bold text-muted-foreground uppercase block">Payment Status</span>
-                  <StatusBadge tone={getPaymentStatusTone(viewTransaction.status)}>{viewTransaction.status}</StatusBadge>
-                </div>
-              </div>
-
-              {/* Detail Items List */}
-              <div className="space-y-3 rounded-lg border p-4 bg-muted/5">
-                <div className="grid grid-cols-2 gap-y-3.5 gap-x-4">
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Customer</span>
-                    <span className="font-semibold text-foreground text-sm mt-0.5 block">{viewTransaction.customer}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Related Invoice</span>
-                    <span className="font-mono font-bold text-primary text-sm mt-0.5 block">{viewTransaction.invoice}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Transaction Category</span>
-                    <span className="mt-0.5 block">
-                      <Badge variant="outline" className={cn(
-                        "text-[10px] font-semibold border-0 py-0.5 px-2",
-                        viewTransaction.type === "Debit" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
-                      )}>
-                        {viewTransaction.category} ({viewTransaction.type === "Debit" ? "Outgoing" : "Incoming"})
-                      </Badge>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>
+                      {ch.count} {ch.count === 1 ? "txn" : "txns"}
+                    </span>
+                    <span className="font-mono text-success">
+                      +{formatInrAmount(ch.creditAmount)}
                     </span>
                   </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Payment Method</span>
-                    <span className="font-semibold text-foreground mt-0.5 block">{viewTransaction.method}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Transaction Date</span>
-                    <span className="font-medium text-slate-700 mt-0.5 block">{viewTransaction.date}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Payment Reference</span>
-                    <span className="font-mono text-slate-700 mt-0.5 block">{viewTransaction.ref}</span>
-                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Main Ledger Tabs */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(val) => setActiveTab(val as ActiveTab)}
+        className="mt-5 space-y-4"
+      >
+        <TabsList className="bg-muted/60 p-1">
+          <TabsTrigger
+            value="transactions"
+            className="text-xs font-semibold gap-1.5 cursor-pointer"
+          >
+            <List className="h-3.5 w-3.5" />
+            All Transactions
+            <Badge
+              variant="secondary"
+              className="ml-1 px-1.5 py-0 text-[10px] font-mono"
+            >
+              {txPage.total}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger
+            value="dues"
+            className="text-xs font-semibold gap-1.5 cursor-pointer"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            Due & Pending
+            {overview && overview.pendingCustomerDueCount > 0 && (
+              <Badge className="ml-1 px-1.5 py-0 text-[10px] font-mono bg-amber-500/20 text-amber-700 border-0">
+                {overview.pendingCustomerDueCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger
+            value="ledger"
+            className="text-xs font-semibold gap-1.5 cursor-pointer"
+          >
+            <CalendarDays className="h-3.5 w-3.5" />
+            Day-Wise Cashbook
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Tab 1: All Transactions */}
+        <TabsContent value="transactions" className="space-y-4 mt-0">
+          <div className="rounded-xl border border-border/70 bg-card p-3 shadow-[var(--shadow-elegant)] space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative min-w-[230px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Search receipt, invoice, PO, customer, UTR, remarks..."
+                  className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <FilterToggleButton
+                  isOpen={showFilters}
+                  onToggle={() => setShowFilters((s) => !s)}
+                  activeCount={activeFilterCount}
+                />
+
+                <div className="inline-flex items-center rounded-md border bg-background p-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("table")}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                      viewMode === "table"
+                        ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                        : "text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                    <span>Table</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("card")}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer border-0",
+                      viewMode === "card"
+                        ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                        : "text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>Cards</span>
+                  </button>
                 </div>
-
-                {viewTransaction.remarks && (
-                  <div className="border-t pt-3 mt-3">
-                    <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Remarks / Notes</span>
-                    <p className="text-slate-600 mt-1 leading-relaxed">{viewTransaction.remarks}</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Total Amount Summary Box */}
-              <div className="rounded-lg bg-primary/5 border border-primary/10 p-3.5 flex justify-between items-center text-xs">
-                <span className="font-bold text-slate-700">Total Transaction Amount</span>
-                <span className={cn(
-                  "font-black text-lg",
-                  viewTransaction.type === "Debit" ? "text-rose-600" : "text-emerald-600"
-                )}>
-                  {viewTransaction.type === "Debit" ? "-" : "+"}₹{viewTransaction.amount.toLocaleString("en-IN")}
-                </span>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex gap-2 justify-end pt-3 border-t mt-4">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    toast.success("Receipt invoice downloaded successfully!");
-                  }}
-                  className="cursor-pointer h-9 text-xs font-bold px-3 border-slate-200 text-slate-700"
-                >
-                  <Download className="h-3.5 w-3.5 mr-1" />
-                  PDF Invoice
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => setViewTransaction(null)}
-                  className="cursor-pointer h-9 text-xs font-bold px-4 bg-primary text-white"
-                >
-                  Close Details
-                </Button>
               </div>
             </div>
+
+            <FilterExpandablePanel
+              isOpen={showFilters}
+              activeCount={activeFilterCount}
+              onReset={resetFilters}
+              cols={3}
+            >
+              <FilterField label="Direction">
+                <Select
+                  value={directionFilter}
+                  onValueChange={(val) => {
+                    setDirectionFilter(val as "all" | OrgTransactionDirection);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
+                    <SelectValue placeholder="All Directions" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Directions</SelectItem>
+                    <SelectItem value="Credit">Credits (Inflows)</SelectItem>
+                    <SelectItem value="Debit">Debits (Outflows)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FilterField>
+
+              <FilterField label="Category / Workflow">
+                <Select
+                  value={categoryFilter}
+                  onValueChange={(val) => {
+                    setCategoryFilter(val);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
+                    <SelectValue placeholder="All Categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Workflows</SelectItem>
+                    <SelectItem value="due_cleared">
+                      Due Cleared Only
+                    </SelectItem>
+                    <SelectItem value="due_collection">
+                      Due Collections & Cleared
+                    </SelectItem>
+                    <SelectItem value="service">
+                      Service & AMC Payments
+                    </SelectItem>
+                    <SelectItem value="product">
+                      Sales & Product Additions
+                    </SelectItem>
+                    <SelectItem value="purchase">
+                      Stock Purchases (PO)
+                    </SelectItem>
+                    <SelectItem value="expenses">
+                      Operating & Tech Expenses
+                    </SelectItem>
+                    <SelectItem value="refund">
+                      Refunds & Sales Returns
+                    </SelectItem>
+                    <SelectItem value="Credit Note Advance">
+                      Credit Note Advance
+                    </SelectItem>
+                    <SelectItem value="Advance Payment">
+                      Unallocated Advance
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </FilterField>
+
+              <FilterField label="Payment Mode">
+                <Select
+                  value={paymentModeFilter}
+                  onValueChange={(val) => {
+                    setPaymentModeFilter(val);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
+                    <SelectValue placeholder="All Modes" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Payment Modes</SelectItem>
+                    <SelectItem value="Cash">Cash</SelectItem>
+                    <SelectItem value="UPI">UPI</SelectItem>
+                    <SelectItem value="Card">Card</SelectItem>
+                    <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                    <SelectItem value="Cheque">Cheque</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FilterField>
+
+              <FilterField label="Source Ledger">
+                <Select
+                  value={sourceFilter}
+                  onValueChange={(val) => {
+                    setSourceFilter(val as "all" | OrgTransactionSourceModule);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
+                    <SelectValue placeholder="All Sources" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Sources</SelectItem>
+                    <SelectItem value="payment_transaction">
+                      Receipt Collections
+                    </SelectItem>
+                    <SelectItem value="invoice_payment">
+                      Invoice Settlements
+                    </SelectItem>
+                    <SelectItem value="sales_order_payment">
+                      Sales Order Payments
+                    </SelectItem>
+                    <SelectItem value="purchase_order_payment">
+                      Purchase Order Payments
+                    </SelectItem>
+                    <SelectItem value="expense">Expense Claims</SelectItem>
+                    <SelectItem value="credit_note">Credit Notes</SelectItem>
+                    <SelectItem value="customer_refund">
+                      Customer Advance Refunds
+                    </SelectItem>
+                    <SelectItem value="sales_return">
+                      Sales Return Refunds
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </FilterField>
+
+              <FilterField label="Status">
+                <Select
+                  value={statusFilter}
+                  onValueChange={(val) => {
+                    setStatusFilter(
+                      val as "all" | "Completed" | "Reversed" | "Cancelled",
+                    );
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-9 w-full bg-background border-border text-xs">
+                    <SelectValue placeholder="All Statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="Completed">Completed</SelectItem>
+                    <SelectItem value="Reversed">Reversed</SelectItem>
+                    <SelectItem value="Cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FilterField>
+
+              <FilterField label="Custom Date Range">
+                <div className="space-y-1">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Input
+                      type="date"
+                      value={customFromDate}
+                      onChange={(e) => {
+                        setCustomFromDate(e.target.value);
+                        setDatePreset("custom");
+                        setPage(1);
+                      }}
+                      className={cn(
+                        "h-9 text-xs bg-background",
+                        isCustomDateRangeInvalid && "border-destructive",
+                      )}
+                      aria-label="From Date"
+                    />
+                    <Input
+                      type="date"
+                      value={customToDate}
+                      onChange={(e) => {
+                        setCustomToDate(e.target.value);
+                        setDatePreset("custom");
+                        setPage(1);
+                      }}
+                      className={cn(
+                        "h-9 text-xs bg-background",
+                        isCustomDateRangeInvalid && "border-destructive",
+                      )}
+                      aria-label="To Date"
+                    />
+                  </div>
+                  {isCustomDateRangeInvalid && (
+                    <p className="text-[11px] text-destructive">
+                      From date cannot be after To date
+                    </p>
+                  )}
+                </div>
+              </FilterField>
+            </FilterExpandablePanel>
+          </div>
+
+          <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
+            {txLoading ? (
+              <div className="flex items-center justify-center py-14 text-xs text-muted-foreground gap-2">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                Loading live organization transactions...
+              </div>
+            ) : txError ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center px-4">
+                <AlertTriangle className="h-7 w-7 text-destructive mb-2" />
+                <div className="text-sm font-semibold text-foreground">
+                  Failed to load transactions
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{txError}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadTransactions()}
+                  className="mt-3 text-xs cursor-pointer"
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : txPage.data.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={IndianRupee}
+                  title="No transactions found"
+                  description={
+                    activeFilterCount > 0 || debouncedSearch
+                      ? "No transactions match your current filters. Try resetting filters or clearing search."
+                      : "Transactions from Sales Billing, Product Additions, Service Closures, AMC Contracts, Due Payments, Purchases, Refunds, and Expenses appear here automatically."
+                  }
+                  action={
+                    activeFilterCount > 0 || debouncedSearch ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSearchInput("");
+                          resetFilters();
+                        }}
+                      >
+                        Reset Filters
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : (
+              <>
+                {viewMode === "table" ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm min-w-[920px]">
+                      <thead>
+                        <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                          <th className="px-4 py-3">Date & Time</th>
+                          <th className="px-4 py-3">Code / Receipt</th>
+                          <th className="px-4 py-3">Party</th>
+                          <th className="px-4 py-3">Category / Workflow</th>
+                          <th className="px-4 py-3">Document #</th>
+                          <th className="px-4 py-3">Mode</th>
+                          <th className="px-4 py-3 text-right">Amount</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-center">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {txPage.data.map((tx) => {
+                          const isCredit = tx.direction === "Credit";
+                          return (
+                            <tr
+                              key={tx.id}
+                              onClick={() => setSelectedTx(tx)}
+                              className="cursor-pointer hover:bg-muted/20 transition-colors"
+                            >
+                              <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                                {formatDisplayDateTime(tx.transactionDate)}
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-mono text-xs font-bold text-primary">
+                                  {tx.code}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {getSourceLabel(tx.sourceModule)}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="text-xs font-semibold text-foreground max-w-[180px] truncate">
+                                  {tx.partyName}
+                                </div>
+                                {tx.partyPhone && (
+                                  <div className="text-[11px] font-mono text-muted-foreground">
+                                    {tx.partyPhone}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <StatusBadge
+                                    tone={getCategoryTone(tx.category)}
+                                  >
+                                    {tx.category}
+                                  </StatusBadge>
+                                  {tx.isDueCleared && (
+                                    <Badge
+                                      variant="outline"
+                                      className="bg-emerald-500/10 text-emerald-700 border-emerald-500/25 text-[10px] font-semibold"
+                                    >
+                                      <CheckCircle2 className="h-3 w-3 mr-0.5" />
+                                      Cleared
+                                    </Badge>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-foreground max-w-[150px] truncate">
+                                {tx.documentNumber}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-muted-foreground">
+                                <div>{tx.paymentMode}</div>
+                                {tx.referenceNo && (
+                                  <div className="text-[10px] font-mono text-muted-foreground/80 truncate max-w-[110px]">
+                                    {tx.referenceNo}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <span
+                                  className={cn(
+                                    "font-mono text-xs font-extrabold",
+                                    tx.status === "Reversed"
+                                      ? "line-through text-muted-foreground"
+                                      : isCredit
+                                        ? "text-success"
+                                        : "text-destructive",
+                                  )}
+                                >
+                                  {isCredit ? "+" : "-"}
+                                  {formatInrAmount(tx.amount, true)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <StatusBadge tone={getTxStatusTone(tx.status)}>
+                                  {tx.status}
+                                </StatusBadge>
+                              </td>
+                              <td
+                                className="px-4 py-3"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="flex items-center justify-center gap-1">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setSelectedTx(tx)}
+                                    className="h-7 px-2 text-xs cursor-pointer"
+                                    title="View Transaction Details"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </Button>
+                                  {tx.receiptNumber &&
+                                    tx.sourceModule ===
+                                      "payment_transaction" && (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          setActiveReceiptNumber(
+                                            tx.receiptNumber,
+                                          )
+                                        }
+                                        className="h-7 px-2 text-xs cursor-pointer"
+                                        title="View Official Receipt"
+                                      >
+                                        <Receipt className="h-3.5 w-3.5 text-primary" />
+                                      </Button>
+                                    )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 lg:grid-cols-3">
+                    {txPage.data.map((tx) => {
+                      const isCredit = tx.direction === "Credit";
+                      return (
+                        <Card
+                          key={tx.id}
+                          onClick={() => setSelectedTx(tx)}
+                          className="cursor-pointer border-border/70 hover:border-primary/40 hover:shadow-md transition-all"
+                        >
+                          <CardContent className="p-4 space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-mono text-xs font-bold text-primary truncate">
+                                  {tx.code}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground mt-0.5">
+                                  {formatDisplayDate(tx.transactionDate)}
+                                </div>
+                              </div>
+                              <StatusBadge tone={getCategoryTone(tx.category)}>
+                                {tx.category}
+                              </StatusBadge>
+                            </div>
+
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-foreground truncate">
+                                  {tx.partyName}
+                                </div>
+                                <div className="text-[11px] font-mono text-muted-foreground truncate">
+                                  {tx.documentNumber}
+                                </div>
+                              </div>
+                              <div
+                                className={cn(
+                                  "font-mono text-base font-extrabold shrink-0",
+                                  tx.status === "Reversed"
+                                    ? "line-through text-muted-foreground"
+                                    : isCredit
+                                      ? "text-success"
+                                      : "text-destructive",
+                                )}
+                              >
+                                {isCredit ? "+" : "-"}
+                                {formatInrAmount(tx.amount, true)}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between border-t border-border/50 pt-2.5 text-[11px] text-muted-foreground">
+                              <span>
+                                {tx.paymentMode} •{" "}
+                                {getSourceLabel(tx.sourceModule)}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {tx.isDueCleared && (
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                )}
+                                <StatusBadge tone={getTxStatusTone(tx.status)}>
+                                  {tx.status}
+                                </StatusBadge>
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <PaginationBar
+                  currentPage={page}
+                  pageSize={pageSize}
+                  totalItems={txPage.total}
+                  onPageChange={setPage}
+                  onPageSizeChange={(nextSize) => {
+                    setPageSize(nextSize);
+                    setPage(1);
+                  }}
+                />
+              </>
+            )}
+          </Card>
+        </TabsContent>
+
+        {/* Tab 2: Due & Pending */}
+        <TabsContent value="dues" className="mt-0 space-y-3">
+          {duesError && (
+            <Card className="border-destructive/40 bg-destructive/5">
+              <CardContent className="p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-medium text-destructive">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{duesError}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadDues()}
+                  className="h-7 text-xs cursor-pointer"
+                >
+                  Retry
+                </Button>
+              </CardContent>
+            </Card>
           )}
-        </DialogContent>
-      </Dialog>
+          <PaymentsDuePendingTab
+            dues={dues}
+            loading={duesLoading}
+            dueTypeFilter={duesTypeFilter}
+            dueStatusFilter={duesStatusFilter}
+            dueSearch={duesSearch}
+            onDueTypeChange={setDuesTypeFilter}
+            onDueStatusChange={setDuesStatusFilter}
+            onDueSearchChange={setDuesSearch}
+            onCollectCustomerDue={(item) => setCollectDueItem(item)}
+          />
+        </TabsContent>
+
+        {/* Tab 3: Day-Wise Cashbook */}
+        <TabsContent value="ledger" className="mt-0 space-y-3">
+          {ledgerError && (
+            <Card className="border-destructive/40 bg-destructive/5">
+              <CardContent className="p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-medium text-destructive">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{ledgerError}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadLedger()}
+                  className="h-7 text-xs cursor-pointer"
+                >
+                  Retry
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+          <PaymentsDayWiseLedgerTab
+            ledger={ledger}
+            loading={ledgerLoading}
+            exportingCsv={exportingCsv}
+            onExportCsv={() => void handleDownloadLedgerCsv()}
+            onInspectTransaction={(tx) => setSelectedTx(tx)}
+            onOpenReceipt={(recNo) => setActiveReceiptNumber(recNo)}
+          />
+        </TabsContent>
+      </Tabs>
+
+      {/* Detail Modal */}
+      <PaymentsTransactionDetailModal
+        transaction={selectedTx}
+        onClose={() => setSelectedTx(null)}
+        onOpenReceipt={(recNo) => setActiveReceiptNumber(recNo)}
+      />
+
+      {/* Official Receipt Voucher Modal */}
+      {activeReceiptNumber && (
+        <PaymentReceiptModal
+          open={!!activeReceiptNumber}
+          onOpenChange={(open) => {
+            if (!open) setActiveReceiptNumber(null);
+          }}
+          receiptNumberOrId={activeReceiptNumber}
+        />
+      )}
+
+      {/* Collect Due Payment Modal */}
+      {collectDueItem && collectModalProps && (
+        <CollectPaymentModal
+          open={!!collectDueItem}
+          onOpenChange={(open) => {
+            if (!open) setCollectDueItem(null);
+          }}
+          customer={collectModalProps.customer}
+          invoices={collectModalProps.invoices}
+          preselectedInvoiceId={collectModalProps.preselectedInvoiceId}
+          onSuccess={(receiptNumber) => {
+            setCollectDueItem(null);
+            setActiveReceiptNumber(receiptNumber);
+            refreshAll();
+          }}
+        />
+      )}
+
+      {/* Expense Claim Drawer */}
+      <ExpenseClaimDrawer
+        open={expenseDrawerOpen}
+        onOpenChange={setExpenseDrawerOpen}
+        onSubmitClaim={handleSaveExpense}
+        defaultSubmittedBy={currentUser?.name || "Administrator"}
+      />
     </AppShell>
   );
 }
