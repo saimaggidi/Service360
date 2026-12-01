@@ -240,6 +240,7 @@ export function GenerateCreditNoteDrawer({
   const [notes, setNotes] = useState("");
   const [issued, setIssued] = useState(false);
   const [isIssuing, setIsIssuing] = useState(false);
+  const isSavingRef = useRef(false);
   const [invoiced, setInvoiced] = useState(false);
   const [convertModalOpen, setConvertModalOpen] = useState(false);
   const [conversionResult, setConversionResult] = useState<ConvertToInvoiceResponse | null>(null);
@@ -810,7 +811,7 @@ export function GenerateCreditNoteDrawer({
   };
 
   const handleSaveCN = async (status: "Draft" | "Issued") => {
-    if (isIssuing) return;
+    if (isSavingRef.current || isIssuing) return;
     if (firstInvalidStep !== -1) {
       toast.error(`Please complete the "${steps[firstInvalidStep]}" step before saving.`);
       setStep(firstInvalidStep);
@@ -827,6 +828,7 @@ export function GenerateCreditNoteDrawer({
       return;
     }
 
+    isSavingRef.current = true;
     setIsIssuing(true);
     try {
       const trimmedName = customerName.trim();
@@ -855,6 +857,22 @@ export function GenerateCreditNoteDrawer({
           if (createdCust?.id) {
             targetCustomerId = createdCust.id;
             setCustomerId(createdCust.id);
+            setCustomerOptions((prev) =>
+              prev.some((c) => c.id === createdCust.id)
+                ? prev
+                : [
+                    {
+                      id: createdCust.id,
+                      name: createdCust.name || trimmedName,
+                      phone: createdCust.phone || trimmedPhone || undefined,
+                      email: createdCust.email || customerEmail.trim() || undefined,
+                      city: createdCust.city || customerCity.trim() || undefined,
+                      gstin: createdCust.gstin || customerGstin.trim() || undefined,
+                      address: createdCust.address || customerAddress.trim() || undefined,
+                    },
+                    ...prev,
+                  ]
+            );
             toast.success(`New customer profile "${trimmedName}" created!`);
           }
         } catch (err) {
@@ -923,10 +941,10 @@ export function GenerateCreditNoteDrawer({
         items: lineInputs,
       };
 
-      const savedRecord =
-        isEditMode && creditNoteToEdit
-          ? await creditNoteService.update(creditNoteToEdit.creditNoteId, basePayload)
-          : await creditNoteService.create(basePayload);
+      const existingCnId = creditNoteToEdit?.creditNoteId ?? savedCnRecord?.creditNoteId;
+      const savedRecord = existingCnId
+        ? await creditNoteService.update(existingCnId, basePayload)
+        : await creditNoteService.create(basePayload);
 
       setSavedCnRecord(savedRecord);
       await onSave(savedRecord);
@@ -951,6 +969,7 @@ export function GenerateCreditNoteDrawer({
       const msg = err instanceof Error ? err.message : "Failed to save credit note";
       toast.error(msg);
     } finally {
+      isSavingRef.current = false;
       setIsIssuing(false);
     }
   };
