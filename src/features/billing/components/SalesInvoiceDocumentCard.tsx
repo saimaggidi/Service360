@@ -6,9 +6,6 @@ import {
   mapSalesOrderToTemplateData,
   resolveTemplateForKind,
 } from "@/features/invoice-templates";
-import { numberToWordsINR } from "@/utils/number-to-words";
-
-export { numberToWordsINR };
 
 export interface SalesInvoiceDocumentCardProps {
   order: SalesOrderDetailDto;
@@ -25,6 +22,7 @@ export function SalesInvoiceDocumentCard({ order, branding }: SalesInvoiceDocume
         templateName={templateName}
         data={data}
         branding={branding}
+        posWidth={branding.posPaperWidth || "80mm"}
       />
     </div>
   );

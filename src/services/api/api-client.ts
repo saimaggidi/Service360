@@ -248,7 +248,18 @@ class ApiClient {
       }
       throw new ApiError(message, response.status);
     }
-    return response.blob();
+    const contentType = response.headers.get("content-type")?.toLowerCase() || "";
+    if (!contentType.includes("application/pdf")) {
+      throw new ApiError(
+        `Unexpected response content-type while downloading PDF: ${contentType || "unknown"}`,
+        response.status || 502
+      );
+    }
+    const blob = await response.blob();
+    if (blob.size === 0) {
+      throw new ApiError("Generated PDF file was empty.", response.status || 502);
+    }
+    return blob;
   }
 
   /**

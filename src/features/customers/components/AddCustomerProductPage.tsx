@@ -50,6 +50,7 @@ import {
   downloadDocumentPdf,
   printDocumentA4,
   resolveTemplateForKind,
+  splitIntraStateTax,
   type InvoiceTemplateData,
 } from "@/features/invoice-templates";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
@@ -2913,7 +2914,7 @@ export function AddCustomerProductPage() {
           const templateName = resolveTemplateForKind(branding, "sales");
           const issueDateStr = new Date().toISOString().split("T")[0];
           const totalTax = Number(calculations.totalTax || 0);
-          const halfGst = Math.round(totalTax / 2);
+          const { cgstAmount: splitCgst, sgstAmount: splitSgst } = splitIntraStateTax(totalTax);
           const totalDiscountAmt =
             (calculations.totalItemDiscounts || 0) +
             (calculations.billDiscountAmount || 0) +
@@ -2943,7 +2944,7 @@ export function AddCustomerProductPage() {
               const disc = Math.max(0, (unitPrice - Number(it.offerPrice || 0)) * qty);
               const taxable = Math.max(0, Number(it.taxableAmount ?? unitPrice * qty - disc));
               const gstRate = Number(it.gstRate || 0);
-              const taxAmt = Number(it.taxAmount ?? Math.round((taxable * gstRate) / 100));
+              const taxAmt = Number(it.taxAmount ?? Math.round(taxable * gstRate) / 100);
               const matchedReg = registeredProducts[idx];
               return {
                 id: `${it.productId || "reg-item"}-${idx}`,
@@ -2964,8 +2965,8 @@ export function AddCustomerProductPage() {
             subtotal: Number(calculations.totalGrossMrp || calculations.netTaxableSubtotal || grandTotal),
             discountTotal: totalDiscountAmt,
             taxableAmount: Number(calculations.netTaxableSubtotal || Math.max(0, grandTotal - totalTax)),
-            cgstAmount: halfGst,
-            sgstAmount: Math.max(0, totalTax - halfGst),
+            cgstAmount: splitCgst,
+            sgstAmount: splitSgst,
             igstAmount: 0,
             taxTotal: totalTax,
             otherCharges: Number(calculations.otherAmt || 0),
@@ -2989,6 +2990,7 @@ export function AddCustomerProductPage() {
                           documentId: createdInvoiceRecordId || createdInvoiceNumber,
                           documentNumber: createdInvoiceNumber || "invoice",
                           templateName,
+                          posWidth: branding.posPaperWidth || "80mm",
                         });
                       } catch (err: unknown) {
                         toast.error(err instanceof Error ? err.message : "Failed to download PDF");
@@ -2998,7 +3000,11 @@ export function AddCustomerProductPage() {
                     }}
                     className="font-bold gap-1.5 cursor-pointer text-xs"
                   >
-                    <Download className="h-4 w-4" />
+                    {downloadingPdf ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4" />
+                    )}
                     {downloadingPdf ? "Generating PDF..." : "Download PDF"}
                   </Button>
                   <Button
@@ -3051,6 +3057,7 @@ export function AddCustomerProductPage() {
                   templateName={templateName}
                   data={invoiceTemplateData}
                   branding={branding}
+                  posWidth={branding.posPaperWidth || "80mm"}
                 />
               </div>
 

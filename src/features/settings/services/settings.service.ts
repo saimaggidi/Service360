@@ -2,7 +2,7 @@ import { StorageRepository } from "@/services/storage/repository.service";
 
 export interface SettingsServiceItem {
   id: string;
-  [key: string]: any;
+  [key: string]: string | number | boolean | null | undefined;
 }
 
 class SettingsService {

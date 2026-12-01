@@ -3,56 +3,42 @@ import { Building2, Calendar, Mail, MapPin, Phone, ShieldCheck, UserCheck, Wrenc
 import { cn } from "@/lib/utils";
 import { UpiPaymentQrBox } from "@/features/settings/components/UpiPaymentQrBox";
 import type { CompanyBranding } from "@/types/branding.types";
+import { formatInr, numberToWordsINR, sanitizeRenderUrl } from "../invoice-tax.utils";
 import type {
   InvoiceTemplateData,
   InvoiceTemplateRendererProps,
   PosReceiptWidth,
 } from "../invoice-template.types";
 
-function formatInr(amount: number): string {
-  return `₹${Number(amount || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-export function numberToWordsINR(num: number): string {
-  if (!num || Number.isNaN(num) || num <= 0) return "Rupees Zero Only";
-  const rounded = Math.round(num);
-  const ones = [
-    "",
-    "One",
-    "Two",
-    "Three",
-    "Four",
-    "Five",
-    "Six",
-    "Seven",
-    "Eight",
-    "Nine",
-    "Ten",
-    "Eleven",
-    "Twelve",
-    "Thirteen",
-    "Fourteen",
-    "Fifteen",
-    "Sixteen",
-    "Seventeen",
-    "Eighteen",
-    "Nineteen",
-  ];
-  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
-
-  const inWords = (n: number): string => {
-    if (n < 20) return ones[n];
-    if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ` ${ones[n % 10]}` : "");
-    if (n < 1000) return `${ones[Math.floor(n / 100)]} Hundred${n % 100 !== 0 ? ` ${inWords(n % 100)}` : ""}`;
-    if (n < 100000) return `${inWords(Math.floor(n / 1000))} Thousand${n % 1000 !== 0 ? ` ${inWords(n % 1000)}` : ""}`;
-    if (n < 10000000) return `${inWords(Math.floor(n / 100000))} Lakh${n % 100000 !== 0 ? ` ${inWords(n % 100000)}` : ""}`;
-    return `${inWords(Math.floor(n / 10000000))} Crore${n % 10000000 !== 0 ? ` ${inWords(n % 10000000)}` : ""}`;
-  };
-
-  return `Rupees ${inWords(rounded)} Only`;
+function TaxBreakdownRows({
+  data,
+  rowClassName = "flex justify-between",
+  valueClassName = "font-mono",
+}: {
+  data: InvoiceTemplateData;
+  rowClassName?: string;
+  valueClassName?: string;
+}) {
+  if (data.isInterState) {
+    return (
+      <div className={rowClassName}>
+        <span>IGST</span>
+        <span className={valueClassName}>{formatInr(data.igstAmount || data.taxTotal)}</span>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className={rowClassName}>
+        <span>CGST</span>
+        <span className={valueClassName}>{formatInr(data.cgstAmount)}</span>
+      </div>
+      <div className={rowClassName}>
+        <span>SGST</span>
+        <span className={valueClassName}>{formatInr(data.sgstAmount)}</span>
+      </div>
+    </>
+  );
 }
 
 function BrandLogo({
@@ -64,10 +50,11 @@ function BrandLogo({
   darkBg?: boolean;
   maxHeight?: number;
 }) {
-  if (branding.showLogoOnInvoice && branding.logoUrl) {
+  const safeLogoUrl = sanitizeRenderUrl(branding.logoUrl);
+  if (branding.showLogoOnInvoice && safeLogoUrl) {
     return (
       <img
-        src={branding.logoUrl}
+        src={safeLogoUrl}
         alt={branding.companyName || "Company Logo"}
         style={{ maxHeight: `${Math.min(branding.logoHeight || 44, maxHeight)}px` }}
         className={cn("object-contain", darkBg && "rounded bg-white/95 px-2 py-1")}
@@ -136,7 +123,7 @@ function RemittanceBlock({
           <UpiPaymentQrBox
             upiId={branding.upiId || ""}
             payeeName={branding.upiPayeeName || branding.companyName}
-            customQrUrl={branding.customUpiQrUrl}
+            customQrUrl={sanitizeRenderUrl(branding.customUpiQrUrl)}
             sourceType={branding.upiQrSourceType}
             size={qrSize}
             variant="inline"
@@ -154,6 +141,8 @@ function SignatoryBlock({
   branding: CompanyBranding;
   showCustomerSign?: boolean;
 }) {
+  const safeStampUrl = sanitizeRenderUrl(branding.stampUrl);
+  const safeSignatureUrl = sanitizeRenderUrl(branding.signatureUrl);
   return (
     <div className="pdf-avoid-break flex items-end justify-between gap-6 pt-4">
       {showCustomerSign ? (
@@ -169,16 +158,16 @@ function SignatoryBlock({
       <div className="flex flex-col items-end space-y-1 text-right">
         <p className="text-[10px] font-semibold text-slate-500">For {branding.companyName}</p>
         <div className="flex min-h-[42px] items-center justify-end gap-2">
-          {branding.showStampOnInvoice && branding.stampUrl && (
+          {branding.showStampOnInvoice && safeStampUrl && (
             <img
-              src={branding.stampUrl}
+              src={safeStampUrl}
               alt="Company Seal"
               className="h-11 w-11 -rotate-6 object-contain opacity-90"
             />
           )}
-          {branding.showSignatureOnInvoice && branding.signatureUrl ? (
+          {branding.showSignatureOnInvoice && safeSignatureUrl ? (
             <img
-              src={branding.signatureUrl}
+              src={safeSignatureUrl}
               alt="Authorized Signature"
               className="h-10 max-w-[140px] object-contain"
             />
@@ -357,10 +346,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
               <span>Taxable Value</span>
               <span className="font-mono">{formatInr(data.taxableAmount)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Total GST</span>
-              <span className="font-mono">{formatInr(data.taxTotal)}</span>
-            </div>
+            <TaxBreakdownRows data={data} rowClassName="flex justify-between text-slate-600" />
             <div className="flex justify-between border-t border-slate-300 pt-2 text-sm font-black text-slate-900">
               <span>Grand Total</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
@@ -476,10 +462,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
               <span className="font-mono">- {formatInr(data.discountTotal)}</span>
             </div>
           )}
-          <div className="flex justify-between text-slate-500">
-            <span>GST</span>
-            <span className="font-mono">{formatInr(data.taxTotal)}</span>
-          </div>
+          <TaxBreakdownRows data={data} rowClassName="flex justify-between text-slate-500" />
           <div className="flex justify-between border-t-2 border-slate-900 pt-2 text-base font-bold text-slate-900">
             <span>Payable</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>
@@ -602,23 +585,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
             <span>Taxable Value</span>
             <span className="font-mono font-semibold">{formatInr(data.taxableAmount)}</span>
           </div>
-          {data.isInterState ? (
-            <div className="flex justify-between">
-              <span>IGST</span>
-              <span className="font-mono">{formatInr(data.igstAmount || data.taxTotal)}</span>
-            </div>
-          ) : (
-            <>
-              <div className="flex justify-between">
-                <span>CGST</span>
-                <span className="font-mono">{formatInr(data.cgstAmount)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>SGST</span>
-                <span className="font-mono">{formatInr(data.sgstAmount)}</span>
-              </div>
-            </>
-          )}
+          <TaxBreakdownRows data={data} />
           <div className="flex justify-between border-t border-slate-700 pt-1.5 text-sm font-black">
             <span>Invoice Total</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>
@@ -670,7 +637,9 @@ function PosThermalReceiptTemplate({
   posWidth?: PosReceiptWidth;
 }) {
   const is58 = posWidth === "58mm";
-  const hasUpiQr = Boolean(branding.upiId || branding.customUpiQrUrl);
+  const safeLogoUrl = sanitizeRenderUrl(branding.logoUrl);
+  const safeCustomQrUrl = sanitizeRenderUrl(branding.customUpiQrUrl);
+  const hasUpiQr = Boolean(branding.upiId || safeCustomQrUrl);
   const storeAddress = [branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ");
 
   return (
@@ -684,9 +653,9 @@ function PosThermalReceiptTemplate({
     >
       {/* Store Header */}
       <div className="text-center space-y-1 pb-2 border-b border-dashed border-slate-400">
-        {branding.showLogoOnInvoice && branding.logoUrl && (
+        {branding.showLogoOnInvoice && safeLogoUrl && (
           <img
-            src={branding.logoUrl}
+            src={safeLogoUrl}
             alt={branding.companyName || "Store Logo"}
             className="mx-auto object-contain mb-1"
             style={{ maxHeight: is58 ? "28px" : "34px", maxWidth: is58 ? "120px" : "160px" }}
@@ -780,23 +749,7 @@ function PosThermalReceiptTemplate({
           </div>
         )}
         <div className="border-t border-dashed border-slate-300 pt-1 space-y-0.5 text-[8.5px] text-slate-700">
-          {data.isInterState ? (
-            <div className="flex justify-between">
-              <span>IGST</span>
-              <span>{formatInr(data.igstAmount)}</span>
-            </div>
-          ) : (
-            <>
-              <div className="flex justify-between">
-                <span>CGST</span>
-                <span>{formatInr(data.cgstAmount)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>SGST</span>
-                <span>{formatInr(data.sgstAmount)}</span>
-              </div>
-            </>
-          )}
+          <TaxBreakdownRows data={data} valueClassName="" />
           <div className="flex justify-between font-semibold text-slate-800">
             <span>Total GST</span>
             <span>{formatInr(data.taxTotal)}</span>
@@ -829,7 +782,7 @@ function PosThermalReceiptTemplate({
           <UpiPaymentQrBox
             upiId={branding.upiId || ""}
             payeeName={branding.upiPayeeName || branding.companyName}
-            customQrUrl={branding.customUpiQrUrl}
+            customQrUrl={safeCustomQrUrl}
             sourceType={branding.upiQrSourceType}
             size={is58 ? 68 : 82}
             variant="compact"
@@ -971,10 +924,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
               <span>Taxable Subtotal</span>
               <span className="font-mono">{formatInr(data.taxableAmount)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>GST</span>
-              <span className="font-mono">{formatInr(data.taxTotal)}</span>
-            </div>
+            <TaxBreakdownRows data={data} rowClassName="flex justify-between text-slate-600" />
             <div className="flex justify-between border-t border-emerald-200 pt-1.5 text-sm font-black text-emerald-950">
               <span>Net Payable</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
@@ -1132,10 +1082,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
                 <span className="font-mono">-{formatInr(data.discountTotal)}</span>
               </div>
             )}
-            <div className="flex justify-between text-slate-600">
-              <span>CGST + SGST</span>
-              <span className="font-mono">{formatInr(data.taxTotal)}</span>
-            </div>
+            <TaxBreakdownRows data={data} rowClassName="flex justify-between text-slate-600" />
             <div className="flex justify-between border-t border-slate-300 pt-1.5 text-sm font-black text-indigo-950">
               <span>Grand Total</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
@@ -1258,14 +1205,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
             <span>Taxable Subtotal</span>
             <span className="font-mono">{formatInr(data.taxableAmount)}</span>
           </div>
-          <div className="flex justify-between">
-            <span>CGST</span>
-            <span className="font-mono">{formatInr(data.cgstAmount)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>SGST</span>
-            <span className="font-mono">{formatInr(data.sgstAmount)}</span>
-          </div>
+          <TaxBreakdownRows data={data} />
           <div className="flex justify-between border-t border-slate-400 pt-1.5 text-sm font-black">
             <span>Total Payable</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>

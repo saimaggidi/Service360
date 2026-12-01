@@ -18,6 +18,8 @@ import {
   ShieldOff,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatDisplayDate } from "@/lib/date-utils";
+import { hasPermission } from "@/lib/permissions";
 import type { CompanyBranding } from "@/types/branding.types";
 import type { PdfDocumentType } from "../invoice-pdf.utils";
 import type { InvoiceTemplateData } from "../invoice-template.types";
@@ -37,6 +39,7 @@ export interface ShareDocumentDialogProps {
   recipientPhone?: string;
   branding: CompanyBranding;
   documentData: InvoiceTemplateData;
+  templateName?: string;
 }
 
 export function ShareDocumentDialog({
@@ -49,21 +52,26 @@ export function ShareDocumentDialog({
   recipientPhone,
   branding,
   documentData,
+  templateName,
 }: ShareDocumentDialogProps) {
   const [generating, setGenerating] = useState(false);
   const [loadingLinks, setLoadingLinks] = useState(false);
+  const [linksError, setLinksError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [latestLink, setLatestLink] = useState<CreateShareLinkResult | null>(null);
   const [links, setLinks] = useState<ShareTokenItem[]>([]);
+  const canShareDocuments = hasPermission("generate_invoices");
 
   const loadLinks = useCallback(async () => {
     if (!documentId) return;
     setLoadingLinks(true);
+    setLinksError(null);
     try {
       const rows = await invoiceShareService.listShareLinks(documentType, documentId);
       setLinks(rows);
-    } catch {
+    } catch (err: unknown) {
       setLinks([]);
+      setLinksError(err instanceof Error ? err.message : "Failed to load shared links");
     } finally {
       setLoadingLinks(false);
     }
@@ -72,6 +80,7 @@ export function ShareDocumentDialog({
   useEffect(() => {
     if (!open) {
       setLatestLink(null);
+      setLinksError(null);
       return;
     }
     void loadLinks();
@@ -79,6 +88,10 @@ export function ShareDocumentDialog({
 
   const handleGenerate = async () => {
     if (generating) return;
+    if (!canShareDocuments) {
+      toast.error("You do not have permission to create public document share links.");
+      return;
+    }
     setGenerating(true);
     try {
       const created = await invoiceShareService.createShareLink({
@@ -87,6 +100,7 @@ export function ShareDocumentDialog({
         documentNumber,
         branding,
         documentData,
+        templateName,
         expiresInDays: 7,
       });
       setLatestLink(created);
@@ -119,7 +133,7 @@ export function ShareDocumentDialog({
   };
 
   const handleRevoke = async (tokenId: string) => {
-    if (revokingId) return;
+    if (revokingId || !canShareDocuments) return;
     setRevokingId(tokenId);
     try {
       await invoiceShareService.revokeShareLink(tokenId);
@@ -134,6 +148,7 @@ export function ShareDocumentDialog({
   };
 
   const activeLinks = links.filter((l) => l.isActive);
+  const nowSec = Math.floor(Date.now() / 1000);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -149,10 +164,16 @@ export function ShareDocumentDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
+          {!canShareDocuments && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+              Read-only view: Invoice generation permission is required to create or revoke public links.
+            </div>
+          )}
+
           {!latestLink ? (
             <Button
               onClick={() => void handleGenerate()}
-              disabled={generating}
+              disabled={generating || !canShareDocuments}
               className="w-full gap-2 font-semibold text-xs h-10 cursor-pointer"
             >
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
@@ -201,39 +222,68 @@ export function ShareDocumentDialog({
           <div className="space-y-2 border-t pt-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-muted-foreground">
-                Active Shared Links ({activeLinks.length})
+                Shared Links ({activeLinks.length} active · {links.length} total)
               </span>
               {loadingLinks && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
             </div>
-            {activeLinks.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground">No active public links for this document.</p>
+            {linksError ? (
+              <div className="flex items-center justify-between gap-2 rounded border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] text-destructive">
+                <span>{linksError}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadLinks()}
+                  className="h-6 px-2 text-[10px] cursor-pointer"
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : links.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground">No public links generated for this document yet.</p>
             ) : (
-              <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                {activeLinks.map((item) => (
-                  <div
-                    key={item.tokenId}
-                    className="flex items-center justify-between rounded border px-2.5 py-1.5 text-[11px]"
-                  >
-                    <div>
-                      <span className="font-mono font-semibold text-foreground">
-                        {item.tokenId.slice(0, 8)}…
-                      </span>
-                      <span className="ml-2 text-muted-foreground">
-                        Expires {new Date(item.expiresAt * 1000).toLocaleDateString("en-IN")}
-                      </span>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={revokingId === item.tokenId}
-                      onClick={() => void handleRevoke(item.tokenId)}
-                      className="h-7 px-2 text-[11px] text-destructive hover:text-destructive cursor-pointer gap-1"
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {links.map((item) => {
+                  const isRevoked = item.revokedAt !== null;
+                  const isExpired = !isRevoked && item.expiresAt <= nowSec;
+                  return (
+                    <div
+                      key={item.tokenId}
+                      className="flex items-center justify-between rounded border px-2.5 py-1.5 text-[11px]"
                     >
-                      <ShieldOff className="h-3 w-3" />
-                      {revokingId === item.tokenId ? "Revoking..." : "Revoke"}
-                    </Button>
-                  </div>
-                ))}
+                      <div className="flex items-center flex-wrap gap-1.5">
+                        <span className="font-mono font-semibold text-foreground">
+                          {item.tokenId.slice(0, 8)}…
+                        </span>
+                        <Badge
+                          variant={item.isActive ? "default" : "secondary"}
+                          className="h-4 px-1.5 text-[9px] font-semibold"
+                        >
+                          {isRevoked ? "Revoked" : isExpired ? "Expired" : "Active"}
+                        </Badge>
+                        <span className="text-muted-foreground">
+                          Expires {formatDisplayDate(item.expiresAt * 1000)}
+                        </span>
+                      </div>
+                      {item.isActive && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={revokingId === item.tokenId || !canShareDocuments}
+                          onClick={() => void handleRevoke(item.tokenId)}
+                          className="h-7 px-2 text-[11px] text-destructive hover:text-destructive cursor-pointer gap-1"
+                        >
+                          {revokingId === item.tokenId ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <ShieldOff className="h-3 w-3" />
+                          )}
+                          {revokingId === item.tokenId ? "Revoking..." : "Revoke"}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

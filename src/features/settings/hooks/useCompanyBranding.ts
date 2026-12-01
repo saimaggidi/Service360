@@ -35,25 +35,42 @@ export function useCompanyBranding() {
     };
   }, []);
 
-  const updateBranding = useCallback((updates: Partial<CompanyBranding>) => {
-    const optimistic = brandingService.saveBranding(updates);
-    void brandingService.persistBranding(updates).catch((err) => {
-      console.warn("[useCompanyBranding] Backend branding sync failed:", err);
-    });
-    return optimistic;
-  }, []);
+  const [isSaving, setIsSaving] = useState(false);
 
   const persistBranding = useCallback(async (updates: Partial<CompanyBranding>) => {
-    return brandingService.persistBranding(updates);
+    setIsSaving(true);
+    try {
+      return await brandingService.persistBranding(updates);
+    } finally {
+      setIsSaving(false);
+    }
   }, []);
 
-  const resetBranding = useCallback(() => {
-    const res = brandingService.resetToDefaults();
-    void brandingService.persistBranding(res).catch((err) => {
-      console.warn("[useCompanyBranding] Backend branding reset failed:", err);
-    });
-    toast.success("Branding assets reset to default theme");
-    return res;
+  const updateBranding = useCallback(
+    (updates: Partial<CompanyBranding>) => {
+      const current = brandingService.getBranding();
+      void persistBranding(updates).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : "Failed to save branding setting";
+        toast.error(msg);
+      });
+      return { ...current, ...updates };
+    },
+    [persistBranding]
+  );
+
+  const resetBranding = useCallback(async () => {
+    setIsSaving(true);
+    try {
+      const res = await brandingService.persistResetToDefaults();
+      toast.success("Branding assets reset to default theme");
+      return res;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to reset branding settings";
+      toast.error(msg);
+      return brandingService.getBranding();
+    } finally {
+      setIsSaving(false);
+    }
   }, []);
 
   const processImageUpload = useCallback((file: File): Promise<string> => {
@@ -75,11 +92,55 @@ export function useCompanyBranding() {
 
       const reader = new FileReader();
       reader.onload = () => {
-        if (typeof reader.result === "string") {
-          resolve(reader.result);
-        } else {
+        if (typeof reader.result !== "string") {
           reject(new Error("Failed to read image data"));
+          return;
         }
+        const rawDataUrl = reader.result;
+        if (file.type === "image/svg+xml") {
+          const commaIdx = rawDataUrl.indexOf(",");
+          const b64 = commaIdx >= 0 ? rawDataUrl.slice(commaIdx + 1) : "";
+          try {
+            const decoded = atob(b64.replace(/\s+/g, ""));
+            if (/<script|\bon[a-z]+\s*=|javascript:|<iframe|<object|<embed/i.test(decoded)) {
+              toast.error("SVG contains disallowed executable markup and was rejected.");
+              reject(new Error("Unsafe SVG upload rejected"));
+              return;
+            }
+          } catch {
+            toast.error("Invalid SVG image encoding.");
+            reject(new Error("Invalid SVG image"));
+            return;
+          }
+          resolve(rawDataUrl);
+          return;
+        }
+
+        // Downscale oversized raster branding images so embedded HTML stays compact for PDF & share snapshots
+        if (rawDataUrl.length <= 450_000 || typeof Image === "undefined") {
+          resolve(rawDataUrl);
+          return;
+        }
+
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(rawDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const targetMime = file.type === "image/png" ? "image/png" : "image/jpeg";
+          const compressed = canvas.toDataURL(targetMime, 0.85);
+          resolve(compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+        };
+        img.onerror = () => resolve(rawDataUrl);
+        img.src = rawDataUrl;
       };
       reader.onerror = () => {
         toast.error("Failed to read the uploaded image file.");
@@ -91,6 +152,7 @@ export function useCompanyBranding() {
 
   return {
     branding,
+    isSaving,
     updateBranding,
     persistBranding,
     resetBranding,

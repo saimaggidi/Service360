@@ -146,23 +146,34 @@ class BrandingService {
   }
 
   public async persistBranding(updates: Partial<CompanyBranding>): Promise<CompanyBranding> {
-    const optimistic = this.saveBranding(updates);
-    const res = await apiClient.put<InvoiceBrandingApiResponse>("/api/settings/invoice-branding", updates);
-    const serverData = res?.data;
-    if (serverData && typeof serverData === "object") {
-      const merged: CompanyBranding = {
-        ...optimistic,
-        ...serverData,
-      };
-      this.notifyAll(merged);
-      return merged;
+    const current = this.getBranding();
+    const payload: Partial<CompanyBranding> = { ...updates };
+    if (typeof payload.companyName === "string" && payload.companyName.trim() === "") {
+      delete payload.companyName;
     }
-    return optimistic;
+
+    const res = await apiClient.put<InvoiceBrandingApiResponse>(
+      "/api/settings/invoice-branding",
+      payload
+    );
+    const serverData = res?.data;
+    const merged: CompanyBranding = {
+      ...current,
+      ...payload,
+      ...(serverData && typeof serverData === "object" ? serverData : {}),
+    };
+    this.notifyAll(merged);
+    return merged;
   }
 
   public resetToDefaults(): CompanyBranding {
     const defaults = getDefaultBranding();
     return this.saveBranding(defaults);
+  }
+
+  public async persistResetToDefaults(): Promise<CompanyBranding> {
+    const defaults = getDefaultBranding();
+    return this.persistBranding(defaults);
   }
 
   public subscribe(callback: (data: CompanyBranding) => void): () => void {

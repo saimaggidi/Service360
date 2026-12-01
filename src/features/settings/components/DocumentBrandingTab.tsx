@@ -40,9 +40,12 @@ import {
   Smartphone,
   Landmark,
   Radio,
+  Loader2,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { isAdministrator } from "@/lib/permissions";
 import { useCompanyBranding } from "../hooks/useCompanyBranding";
 import { UpiPaymentQrBox } from "./UpiPaymentQrBox";
 import type { CompanyBranding, PaymentRemittanceDisplayMode, UpiQrSourceType } from "@/types/branding.types";
@@ -70,7 +73,9 @@ export function DocumentBrandingTab({
   invoicePrefix: invoicePrefixProp,
   gstRate: gstRateProp,
 }: DocumentBrandingTabProps) {
-  const { branding, updateBranding, persistBranding, resetBranding, processImageUpload } = useCompanyBranding();
+  const { branding, isSaving, updateBranding, persistBranding, resetBranding, processImageUpload } =
+    useCompanyBranding();
+  const canEditOrgBranding = isAdministrator();
 
   // Subtab navigation inside Branding
   const [activeSubTab, setActiveSubTab] = useState<"address" | "logo" | "banking" | "signatory" | "terms">("address");
@@ -234,8 +239,17 @@ export function DocumentBrandingTab({
 
   // Save all custom configurations
   const handleSaveAll = async () => {
+    if (!canEditOrgBranding) {
+      toast.error("Only Administrators can modify organization branding and invoice defaults.");
+      return;
+    }
+    const trimmedCompany = companyName.trim();
+    if (!trimmedCompany) {
+      toast.error("Company Name is required before saving branding settings.");
+      return;
+    }
     const payload = {
-      companyName: companyName.trim(),
+      companyName: trimmedCompany,
       companyTagline: companyTagline.trim(),
       companyEmail: companyEmail.trim(),
       companyPhone: companyPhone.trim(),
@@ -272,7 +286,7 @@ export function DocumentBrandingTab({
       toast.success("Invoice branding & payment customization saved successfully!");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to sync with server";
-      toast.error(`Saved locally, but server sync failed: ${msg}`);
+      toast.error(`Failed to save branding: ${msg}`);
     }
   };
 
@@ -343,10 +357,16 @@ export function DocumentBrandingTab({
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {!canEditOrgBranding && (
+            <Badge variant="outline" className="text-[10px] border-amber-300 bg-amber-50 text-amber-800 gap-1">
+              <ShieldAlert className="h-3 w-3" /> Read-Only
+            </Badge>
+          )}
           <Button
             variant="outline"
             size="sm"
-            onClick={resetBranding}
+            disabled={!canEditOrgBranding || isSaving}
+            onClick={() => void resetBranding()}
             className="text-xs h-8 gap-1.5 cursor-pointer text-muted-foreground hover:text-foreground"
             title="Reset to default logo and signature"
           >
@@ -355,11 +375,12 @@ export function DocumentBrandingTab({
           </Button>
           <Button
             size="sm"
-            onClick={handleSaveAll}
+            disabled={!canEditOrgBranding || isSaving}
+            onClick={() => void handleSaveAll()}
             className="text-xs h-8 font-bold gap-1.5 shadow-sm"
           >
-            <Save className="h-3.5 w-3.5" />
-            Save Changes
+            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            {isSaving ? "Saving..." : "Save Changes"}
           </Button>
         </div>
       </div>
@@ -567,8 +588,14 @@ export function DocumentBrandingTab({
                   </div>
 
                   <div className="pt-2 flex justify-end">
-                    <Button size="sm" onClick={handleSaveAll} className="text-xs font-bold gap-1.5">
-                      <Check className="h-3.5 w-3.5" /> Save Address & Contact
+                    <Button
+                      size="sm"
+                      disabled={!canEditOrgBranding || isSaving}
+                      onClick={() => void handleSaveAll()}
+                      className="text-xs font-bold gap-1.5"
+                    >
+                      {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      {isSaving ? "Saving..." : "Save Address & Contact"}
                     </Button>
                   </div>
                 </CardContent>
@@ -1089,8 +1116,14 @@ export function DocumentBrandingTab({
                   )}
 
                   <div className="pt-2 flex justify-end">
-                    <Button size="sm" onClick={handleSaveAll} className="text-xs font-bold gap-1.5">
-                      <Check className="h-3.5 w-3.5" /> Save Remittance Settings
+                    <Button
+                      size="sm"
+                      disabled={!canEditOrgBranding || isSaving}
+                      onClick={() => void handleSaveAll()}
+                      className="text-xs font-bold gap-1.5"
+                    >
+                      {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      {isSaving ? "Saving..." : "Save Remittance Settings"}
                     </Button>
                   </div>
                 </CardContent>
@@ -1362,8 +1395,14 @@ export function DocumentBrandingTab({
                   </div>
 
                   <div className="pt-2 flex justify-end">
-                    <Button size="sm" onClick={handleSaveAll} className="text-xs font-bold gap-1.5">
-                      <Check className="h-3.5 w-3.5" /> Save Terms & Legal
+                    <Button
+                      size="sm"
+                      disabled={!canEditOrgBranding || isSaving}
+                      onClick={() => void handleSaveAll()}
+                      className="text-xs font-bold gap-1.5"
+                    >
+                      {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      {isSaving ? "Saving..." : "Save Terms & Legal"}
                     </Button>
                   </div>
                 </CardContent>
@@ -1408,6 +1447,7 @@ export function DocumentBrandingTab({
                         templateName={activeTemplateName}
                         data={previewSampleData}
                         branding={livePreviewBranding}
+                        posWidth={branding.posPaperWidth || "80mm"}
                       />
                     </div>
                   </DialogContent>
@@ -1464,6 +1504,7 @@ export function DocumentBrandingTab({
                     templateName={activeTemplateName}
                     data={previewSampleData}
                     branding={livePreviewBranding}
+                    posWidth={branding.posPaperWidth || "80mm"}
                   />
                 </div>
               </div>

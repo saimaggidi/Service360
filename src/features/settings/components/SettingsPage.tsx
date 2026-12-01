@@ -24,8 +24,10 @@ import {
   FileText,
   ArrowRight,
   Sparkles,
+  Loader2,
+  ShieldAlert,
 } from "lucide-react";
-import { getActiveUser } from "@/lib/permissions";
+import { getActiveUser, isAdministrator } from "@/lib/permissions";
 import { authService } from "@/features/auth/services/auth.service";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DocumentBrandingTab } from "./DocumentBrandingTab";
@@ -34,7 +36,8 @@ import { useCompanyBranding } from "../hooks/useCompanyBranding";
 export function SettingsPage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
-  const { branding, persistBranding } = useCompanyBranding();
+  const { branding, isSaving, persistBranding } = useCompanyBranding();
+  const canEditOrgBranding = isAdministrator();
 
   // Company states - initialized from persisted organization branding
   const [companyName, setCompanyName] = useState(() => branding.companyName || currentUser.organizationName || "");
@@ -77,9 +80,18 @@ export function SettingsPage() {
   const [autoBackup, setAutoBackup] = useState(false);
 
   const handleSaveSettings = async () => {
+    if (!canEditOrgBranding) {
+      toast.error("Only Administrators can update organization branding and invoice settings.");
+      return;
+    }
+    const cleanName = companyName.trim();
+    if (!cleanName) {
+      toast.error("Registered Company Name is required.");
+      return;
+    }
     try {
       await persistBranding({
-        companyName: companyName.trim(),
+        companyName: cleanName,
         gstin: companyGst.trim(),
         companyEmail: companyEmail.trim(),
         companyPhone: companyPhone.trim(),
@@ -89,7 +101,7 @@ export function SettingsPage() {
       toast.success("ERP system parameters updated and saved!");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save settings";
-      toast.error(`Saved locally, but server sync failed: ${msg}`);
+      toast.error(`Failed to save settings: ${msg}`);
     }
   };
 
@@ -105,6 +117,12 @@ export function SettingsPage() {
       subtitle="Configure enterprise parameters, taxation, branch billing patterns, and session controls"
     >
       <div className="mt-4">
+        {!canEditOrgBranding && (
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            Read-only mode: Only Administrator accounts can modify organization branding and GST settings.
+          </div>
+        )}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 p-1 border">
             <TabsTrigger value="general" className="gap-1.5 py-2 px-3 text-xs"><Building className="h-3.5 w-3.5" /> General Organization</TabsTrigger>
@@ -167,7 +185,15 @@ export function SettingsPage() {
                 </div>
 
                 <div className="pt-2">
-                  <Button size="sm" onClick={handleSaveSettings}>Save General Config</Button>
+                  <Button
+                    size="sm"
+                    disabled={!canEditOrgBranding || isSaving}
+                    onClick={() => void handleSaveSettings()}
+                    className="gap-1.5"
+                  >
+                    {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {isSaving ? "Saving..." : "Save General Config"}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -216,7 +242,15 @@ export function SettingsPage() {
                 </div>
 
                 <div className="pt-2">
-                  <Button size="sm" onClick={handleSaveSettings}>Apply Billing Changes</Button>
+                  <Button
+                    size="sm"
+                    disabled={!canEditOrgBranding || isSaving}
+                    onClick={() => void handleSaveSettings()}
+                    className="gap-1.5"
+                  >
+                    {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {isSaving ? "Applying..." : "Apply Billing Changes"}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -247,7 +281,15 @@ export function SettingsPage() {
                 </div>
 
                 <div className="pt-2">
-                  <Button size="sm" onClick={handleSaveSettings}>Save Alert Preferences</Button>
+                  <Button
+                    size="sm"
+                    disabled={!canEditOrgBranding || isSaving}
+                    onClick={() => void handleSaveSettings()}
+                    className="gap-1.5"
+                  >
+                    {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {isSaving ? "Saving..." : "Save Alert Preferences"}
+                  </Button>
                 </div>
               </CardContent>
             </Card>

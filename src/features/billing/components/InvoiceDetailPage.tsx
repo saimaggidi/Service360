@@ -198,7 +198,12 @@ export function InvoiceDetailPage() {
                 notes: matchedInv.notes || null,
               };
             }
-          } catch {}
+          } catch (fallbackErr: unknown) {
+            console.warn(
+              "[InvoiceDetailPage] Unified invoice fallback lookup failed:",
+              fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
+            );
+          }
         }
 
         // Fallback 2: Resolve AMC contract if not in sales_orders
@@ -266,7 +271,12 @@ export function InvoiceDetailPage() {
                 notes: matchedAmc.notes || `Annual Maintenance Contract: ${matchedAmc.contractNumber} (${matchedAmc.totalVisits || 4} Visits Entitlement)`,
               };
             }
-          } catch {}
+          } catch (amcErr: unknown) {
+            console.warn(
+              "[InvoiceDetailPage] AMC fallback lookup failed:",
+              amcErr instanceof Error ? amcErr.message : String(amcErr)
+            );
+          }
         }
 
         if (isMounted) {
@@ -347,6 +357,7 @@ export function InvoiceDetailPage() {
         documentNumber: order.code || order.id,
         templateName: branding.salesTemplateName || branding.selectedTemplateName,
         templateVersion: branding.selectedTemplateVersion,
+        posWidth: branding.posPaperWidth || "80mm",
       });
       toast.success("Invoice PDF downloaded.");
     } catch (err: unknown) {

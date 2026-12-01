@@ -1,10 +1,16 @@
-import { formatDisplayDate } from "@/lib/date-utils";
+import { formatDisplayDate } from "../../lib/date-utils.ts";
 import type { CompanyBranding } from "@/types/branding.types";
 import type { PurchaseOrderDto, PurchaseOrderItemInput } from "@/types/purchase.types";
 import type { SalesOrderDetailDto, SalesOrderItemInput } from "@/types/sales.types";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type { UnifiedInvoice } from "@/types/invoice.types";
 import type { QuotationDetailData } from "@/features/quotations/components/QuotationDetailPage";
+import {
+  detectInterStateSupply,
+  extractGstinStateCode,
+  parseGstRate,
+  splitIntraStateTax,
+} from "./invoice-tax.utils.ts";
 import type { InvoiceTemplateData, InvoiceTemplateLineItem } from "./invoice-template.types";
 
 function formatUnixOrDate(value: number | string | null | undefined, fallback = "—"): string {
@@ -24,6 +30,7 @@ export function mapSalesOrderToTemplateData(
   order: SalesOrderDetailDto,
   branding: CompanyBranding
 ): InvoiceTemplateData {
+  const defaultGst = parseGstRate(branding.defaultGstRate, 18);
   const rawItems: SalesOrderItemInput[] =
     order.items && order.items.length > 0
       ? order.items
@@ -38,7 +45,7 @@ export function mapSalesOrderToTemplateData(
             gstRate:
               order.taxableAmount > 0 && order.taxAmount > 0
                 ? Math.round((order.taxAmount / order.taxableAmount) * 100)
-                : Number(branding.defaultGstRate) || 18,
+                : defaultGst,
             taxableAmount: order.taxableAmount || Math.round((order.grandTotal || 0) / 1.18),
             taxAmount: order.taxAmount || 0,
             lineTotal: order.grandTotal || 0,
@@ -54,7 +61,7 @@ export function mapSalesOrderToTemplateData(
     quantity: Math.max(1, Number(it.quantity || 1)),
     unitPrice: Number(it.unitMrp || it.unitPrice || 0),
     discountAmount: Number(it.discountAmount || 0),
-    gstRate: Number(it.gstRate || 0),
+    gstRate: Number(it.gstRate ?? 0),
     taxableAmount: Number(it.taxableAmount || 0),
     taxAmount: Number(it.taxAmount || 0),
     lineTotal: Number(it.lineTotal || 0),
@@ -66,10 +73,16 @@ export function mapSalesOrderToTemplateData(
   const taxableAmount =
     order.taxableAmount || items.reduce((acc, it) => acc + it.taxableAmount, 0);
   const taxTotal =
-    order.taxAmount || (order.cgstAmount || 0) + (order.sgstAmount || 0) + (order.igstAmount || 0);
-  const cgstAmount = order.cgstAmount ?? Math.round(taxTotal / 2);
-  const sgstAmount = order.sgstAmount ?? Math.max(0, taxTotal - cgstAmount);
-  const igstAmount = order.igstAmount ?? 0;
+    order.taxAmount ?? (order.cgstAmount || 0) + (order.sgstAmount || 0) + (order.igstAmount || 0);
+  const explicitInterState =
+    (order.igstAmount || 0) > 0 && (order.cgstAmount || 0) === 0 && (order.sgstAmount || 0) === 0;
+  const isInterState =
+    explicitInterState ||
+    detectInterStateSupply(branding, { gstin: order.customerGstin }, explicitInterState ? true : undefined);
+  const intraSplit = splitIntraStateTax(taxTotal);
+  const cgstAmount = isInterState ? 0 : (order.cgstAmount ?? intraSplit.cgstAmount);
+  const sgstAmount = isInterState ? 0 : (order.sgstAmount ?? intraSplit.sgstAmount);
+  const igstAmount = isInterState ? (order.igstAmount ?? taxTotal) : (order.igstAmount ?? 0);
 
   return {
     kind: "sales",
@@ -78,7 +91,7 @@ export function mapSalesOrderToTemplateData(
     issueDate: formatUnixOrDate(order.orderDate, formatDisplayDate(new Date())),
     status: order.status,
     placeOfSupply: getPlaceOfSupply(branding),
-    isInterState: igstAmount > 0 && cgstAmount === 0 && sgstAmount === 0,
+    isInterState,
     partyLabel: "Billed To (Customer)",
     party: {
       name: order.customerName || "Walk-in Customer",
@@ -86,6 +99,7 @@ export function mapSalesOrderToTemplateData(
       phone: order.customerPhone || undefined,
       email: order.customerEmail || undefined,
       gstin: order.customerGstin || undefined,
+      stateCode: extractGstinStateCode(order.customerGstin),
     },
     items,
     subtotal: order.grossAmount || taxableAmount + discountTotal,
@@ -108,6 +122,7 @@ export function mapPurchaseOrderToTemplateData(
   po: PurchaseOrderDto,
   branding: CompanyBranding
 ): InvoiceTemplateData {
+  const defaultGst = parseGstRate(branding.defaultGstRate, 18);
   const rawItems: PurchaseOrderItemInput[] =
     po.items && po.items.length > 0
       ? po.items
@@ -120,7 +135,7 @@ export function mapPurchaseOrderToTemplateData(
             gstRate:
               po.subtotal > 0 && po.taxAmount > 0
                 ? Math.round((po.taxAmount / po.subtotal) * 100)
-                : Number(branding.defaultGstRate) || 18,
+                : defaultGst,
             taxableAmount: po.subtotal || Math.round((po.grandTotal || 0) / 1.18),
             taxAmount: po.taxAmount || 0,
             lineTotal: po.grandTotal || 0,
@@ -148,10 +163,27 @@ export function mapPurchaseOrderToTemplateData(
   });
 
   const taxableAmount = po.subtotal || items.reduce((s, i) => s + i.taxableAmount, 0);
-  const taxTotal = Number(po.taxAmount || po.gstAmt || 0);
+  const taxTotal = Number(po.taxAmount ?? po.gstAmt ?? 0);
   const discountTotal = Number(po.discountAmt || 0);
   const totalPaid = po.totalPaid ?? po.amountPaid ?? 0;
   const balanceDue = po.balanceDue ?? po.duePayment ?? Math.max(0, (po.grandTotal || 0) - totalPaid);
+  const explicitInterState =
+    (po.igstAmount || 0) > 0 && (po.cgstAmount || 0) === 0 && (po.sgstAmount || 0) === 0;
+  const isInterState =
+    explicitInterState ||
+    detectInterStateSupply(
+      branding,
+      {
+        gstin: po.supplierGstin,
+        stateCode: po.supplierStateCode,
+        stateName: po.supplierStateName,
+      },
+      explicitInterState ? true : undefined
+    );
+  const intraSplit = splitIntraStateTax(taxTotal);
+  const cgstAmount = isInterState ? 0 : (po.cgstAmount ?? intraSplit.cgstAmount);
+  const sgstAmount = isInterState ? 0 : (po.sgstAmount ?? intraSplit.sgstAmount);
+  const igstAmount = isInterState ? (po.igstAmount ?? taxTotal) : (po.igstAmount ?? 0);
 
   return {
     kind: "purchase",
@@ -161,21 +193,24 @@ export function mapPurchaseOrderToTemplateData(
     dueDate: po.expectedDeliveryDate ? formatUnixOrDate(po.expectedDeliveryDate) : undefined,
     status: po.paymentStatus || po.deliveryStatus,
     placeOfSupply: getPlaceOfSupply(branding),
-    isInterState: false,
+    isInterState,
     partyLabel: "Supplier / Vendor",
     party: {
       name: po.supplierName || "Supplier",
       address: po.supplierAddress || undefined,
       phone: po.supplierPhone || undefined,
       email: po.supplierEmail || undefined,
+      gstin: po.supplierGstin || undefined,
+      stateName: po.supplierStateName || undefined,
+      stateCode: extractGstinStateCode(po.supplierGstin, po.supplierStateCode),
     },
     items,
     subtotal: taxableAmount + discountTotal,
     discountTotal,
     taxableAmount,
-    cgstAmount: Math.round(taxTotal / 2),
-    sgstAmount: taxTotal - Math.round(taxTotal / 2),
-    igstAmount: 0,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
     taxTotal,
     otherCharges: po.otherCharges,
     grandTotal: Number(po.grandTotal || 0),
@@ -289,15 +324,19 @@ export function extractServiceBillingBreakdown(
   );
   const grandTotal = Number(invoice?.grandTotal ?? req.totalCharges ?? 0);
   const paidAmount = Number(invoice?.amountPaid ?? req.customerPaidAmount ?? 0);
-  const balanceDue = Math.max(0, Number(invoice?.balanceDue ?? req.customerBalanceDue ?? Math.max(0, grandTotal - paidAmount)));
+  const balanceDue = Math.max(
+    0,
+    Number(invoice?.balanceDue ?? req.customerBalanceDue ?? Math.max(0, grandTotal - paidAmount))
+  );
   const discountAmount = Number(invoice?.discountAmount ?? 0);
   const isWarrantyNonBillable =
     (req.serviceType === "Warranty" || req.serviceType === "AMC") && grandTotal <= 0;
 
+  const hasExplicitInvoiceTax = invoice?.taxAmount !== undefined && invoice?.taxAmount !== null;
   let taxAmount = Number(invoice?.taxAmount ?? 0);
   const subtotalFromInvoice = Number(invoice?.subtotal ?? 0);
 
-  if (taxAmount === 0 && grandTotal > 0 && defaultGstRate > 0) {
+  if (!hasExplicitInvoiceTax && !isWarrantyNonBillable && grandTotal > 0 && defaultGstRate > 0) {
     const taxable = Math.round((grandTotal * 100) / (100 + defaultGstRate));
     taxAmount = Math.max(0, grandTotal - taxable);
   }
@@ -327,9 +366,10 @@ export function mapServiceRequestToTemplateData(
   req: CustomerServiceRequest,
   branding: CompanyBranding,
   invoice?: UnifiedInvoice | null,
-  spareParts: ServiceReplacedSpare[] = []
+  spareParts: ServiceReplacedSpare[] = [],
+  options?: { isInterState?: boolean }
 ): InvoiceTemplateData {
-  const gstRate = Math.max(0, Number(branding.defaultGstRate) || 18);
+  const gstRate = parseGstRate(branding.defaultGstRate, 18);
   const breakdown = extractServiceBillingBreakdown(req, invoice, spareParts, gstRate);
 
   const items: InvoiceTemplateLineItem[] = [];
@@ -337,10 +377,10 @@ export function mapServiceRequestToTemplateData(
   for (const sp of spareParts) {
     const qty = Math.max(1, Number(sp.quantity || 1));
     const unitPrice = Number(sp.unitPrice || 0);
-    const spGst = Number(sp.gstRate ?? gstRate);
+    const spGst = sp.gstRate !== undefined && sp.gstRate !== null ? Number(sp.gstRate) : gstRate;
     const disc = Number(sp.discountAmount || 0);
     const taxable = Math.max(0, unitPrice * qty - disc);
-    const taxAmt = Math.round((taxable * spGst) / 100);
+    const taxAmt = Math.round(taxable * spGst) / 100;
     items.push({
       id: sp.id,
       name: sp.name,
@@ -360,7 +400,8 @@ export function mapServiceRequestToTemplateData(
 
   if (breakdown.serviceCharges > 0 || items.length === 0) {
     const taxable = breakdown.serviceCharges;
-    const taxAmt = Math.max(0, breakdown.taxAmount - items.reduce((s, i) => s + i.taxAmount, 0));
+    const spareTaxTotal = items.reduce((s, i) => s + i.taxAmount, 0);
+    const taxAmt = Math.max(0, Math.round((breakdown.taxAmount - spareTaxTotal) * 100) / 100);
     items.push({
       id: `srv-charge-${req.serviceRequestId}`,
       name: `${req.serviceCategory} — ${req.serviceType}`,
@@ -371,7 +412,7 @@ export function mapServiceRequestToTemplateData(
       unit: "Job",
       unitPrice: taxable,
       discountAmount: breakdown.discountAmount,
-      gstRate: taxable > 0 ? gstRate : 0,
+      gstRate: taxable > 0 && taxAmt > 0 ? gstRate : breakdown.taxAmount === 0 ? 0 : gstRate,
       taxableAmount: taxable,
       taxAmount: taxAmt,
       lineTotal: taxable + taxAmt,
@@ -379,9 +420,17 @@ export function mapServiceRequestToTemplateData(
   }
 
   const taxableAmount = items.reduce((s, i) => s + i.taxableAmount, 0);
-  const taxTotal = breakdown.taxAmount > 0 ? breakdown.taxAmount : items.reduce((s, i) => s + i.taxAmount, 0);
-  const cgstAmount = Math.round(taxTotal / 2);
-  const sgstAmount = Math.max(0, taxTotal - cgstAmount);
+  const hasExplicitZeroTax = invoice?.taxAmount === 0 || breakdown.isWarrantyNonBillable;
+  const taxTotal = hasExplicitZeroTax
+    ? breakdown.taxAmount
+    : breakdown.taxAmount > 0
+      ? breakdown.taxAmount
+      : items.reduce((s, i) => s + i.taxAmount, 0);
+  const isInterState = Boolean(options?.isInterState);
+  const { cgstAmount, sgstAmount } = isInterState
+    ? { cgstAmount: 0, sgstAmount: 0 }
+    : splitIntraStateTax(taxTotal);
+  const igstAmount = isInterState ? taxTotal : 0;
 
   const paymentStatus = breakdown.isWarrantyNonBillable
     ? `Covered (${req.serviceType})`
@@ -406,7 +455,7 @@ export function mapServiceRequestToTemplateData(
     dueDate: invoice?.dueDate ? formatUnixOrDate(invoice.dueDate) : undefined,
     status: paymentStatus,
     placeOfSupply: getPlaceOfSupply(branding),
-    isInterState: false,
+    isInterState,
     paymentMethod: req.paymentMode || undefined,
     partyLabel: "Service Billed To",
     party: {
@@ -430,7 +479,7 @@ export function mapServiceRequestToTemplateData(
     taxableAmount,
     cgstAmount,
     sgstAmount,
-    igstAmount: 0,
+    igstAmount,
     taxTotal,
     grandTotal: breakdown.grandTotal,
     paidAmount: breakdown.paidAmount,

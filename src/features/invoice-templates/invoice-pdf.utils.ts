@@ -1,5 +1,13 @@
 import { apiClient } from "@/services/api/api-client";
 import { DEFAULT_INVOICE_TEMPLATE_VERSION, resolveInvoiceTemplateName } from "./invoice-template.registry";
+import type { PosReceiptWidth } from "./invoice-template.types";
+import {
+  buildStandaloneA4Html,
+  detectPosReceiptFromDom,
+  escapeHtml,
+} from "./invoice-html.utils";
+
+export { buildStandaloneA4Html, detectPosReceiptFromDom, escapeHtml };
 
 export type PdfDocumentType = "sales_invoice" | "purchase_invoice" | "quotation";
 
@@ -9,69 +17,40 @@ export interface DownloadDocumentPdfParams {
   documentNumber: string;
   templateName?: string;
   templateVersion?: string;
-}
-
-function collectDocumentStylesHtml(): string {
-  if (typeof document === "undefined") return "";
-  const parts: string[] = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    try {
-      const rules = Array.from(sheet.cssRules || [])
-        .map((r) => r.cssText)
-        .join("\n");
-      if (rules) {
-        parts.push(`<style>${rules}</style>`);
-        continue;
-      }
-    } catch {
-      // Cross-origin stylesheet fallback to <link>
-    }
-    if (sheet.href) {
-      parts.push(`<link rel="stylesheet" href="${sheet.href}" />`);
-    }
-  }
-  return parts.join("\n");
-}
-
-export function buildStandaloneA4Html(printAreaHtml: string, title: string, isPosReceipt = false): string {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const styles = collectDocumentStylesHtml();
-  const printAreaRule = isPosReceipt
-    ? `.print-area { width: 100% !important; display: flex !important; justify-content: center !important; margin: 0 auto !important; padding: 0 !important; }`
-    : `.print-area { width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; }`;
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>${title}</title>
-  ${origin ? `<base href="${origin}/" />` : ""}
-  ${styles}
-  <style>
-    @page { size: A4 portrait; margin: 12mm; }
-    html, body { background: #ffffff !important; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    ${printAreaRule}
-    thead { display: table-header-group; }
-    tr, .pdf-avoid-break { break-inside: avoid; page-break-inside: avoid; }
-  </style>
-</head>
-<body>
-  <div class="print-area">${printAreaHtml}</div>
-</body>
-</html>`;
+  posWidth?: PosReceiptWidth;
 }
 
 export function printDocumentA4(title?: string): void {
   if (typeof window === "undefined") return;
   const previousTitle = document.title;
   if (title) document.title = title;
+
+  const printEl = document.querySelector(".print-area");
+  const { isPos, posWidth } = detectPosReceiptFromDom(printEl);
+  let tempStyleEl: HTMLStyleElement | null = null;
+  if (isPos) {
+    const receiptMm = posWidth === "58mm" ? "58mm" : "80mm";
+    tempStyleEl = document.createElement("style");
+    tempStyleEl.setAttribute("data-pos-print-override", "true");
+    tempStyleEl.textContent = `@page { size: ${receiptMm} auto; margin: 2mm; } @media print { .print-area { max-width: ${receiptMm} !important; margin: 0 auto !important; } }`;
+    document.head.appendChild(tempStyleEl);
+  }
+
+  const cleanup = () => {
+    if (tempStyleEl && tempStyleEl.parentNode) {
+      tempStyleEl.parentNode.removeChild(tempStyleEl);
+      tempStyleEl = null;
+    }
+    if (title) {
+      document.title = previousTitle;
+    }
+  };
+
+  window.addEventListener("afterprint", cleanup, { once: true });
   try {
     window.print();
   } finally {
-    if (title) {
-      setTimeout(() => {
-        document.title = previousTitle;
-      }, 250);
-    }
+    setTimeout(cleanup, 1000);
   }
 }
 
@@ -86,8 +65,10 @@ export async function downloadDocumentPdf(params: DownloadDocumentPdfParams): Pr
   const filename = `${safeDocNumber}.pdf`;
   const resolvedTemplate = resolveInvoiceTemplateName(params.templateName);
   const resolvedVersion = params.templateVersion || DEFAULT_INVOICE_TEMPLATE_VERSION;
-  const isPos = resolvedTemplate === "pos-thermal-receipt" || Boolean(printEl.querySelector("[data-pos-receipt='true']"));
-  const html = buildStandaloneA4Html(printEl.innerHTML, safeDocNumber, isPos);
+  const domPos = detectPosReceiptFromDom(printEl);
+  const isPos = resolvedTemplate === "pos-thermal-receipt" || domPos.isPos;
+  const posWidth: PosReceiptWidth = params.posWidth || domPos.posWidth;
+  const html = buildStandaloneA4Html(printEl.innerHTML, safeDocNumber, isPos, posWidth);
 
   const blob = await apiClient.postBlob("/api/documents/pdf", {
     documentType: params.documentType,

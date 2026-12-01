@@ -1,0 +1,46 @@
+name: Frontend CI
+
+on:
+  pull_request:
+    branches: ["**"]
+  push:
+    branches: ["main", "saicmr", "feat/r2-media-storage"]
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: TypeScript Type Check
+        run: npx tsc --noEmit
+
+      - name: ESLint Check (PR Scoped Modules)
+        run: >-
+          npx eslint --rule "prettier/prettier: off"
+          src/features/invoice-templates
+          src/features/settings
+          src/features/media
+          src/features/credit-notes
+          src/features/billing/components/InvoiceDetailPage.tsx
+          src/features/billing/components/SalesInvoiceDocumentCard.tsx
+          src/features/services/components/CompletedServiceDetailsModal.tsx
+          src/services/api/api-client.ts
+          src/lib/permissions.ts
+
+      - name: Run Unit Test Suite
+        run: npm test
+
+      - name: Production Build
+        run: npm run build

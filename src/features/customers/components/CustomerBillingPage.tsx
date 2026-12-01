@@ -34,6 +34,7 @@ import {
   Smartphone,
   Download,
   Share2,
+  Loader2,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
@@ -46,6 +47,7 @@ import {
   downloadDocumentPdf,
   printDocumentA4,
   resolveTemplateForKind,
+  splitIntraStateTax,
   type InvoiceTemplateData,
 } from "@/features/invoice-templates";
 import {
@@ -776,7 +778,7 @@ export function CustomerBillingPage() {
             {/* Action buttons (Hidden in Print) */}
             <div className="flex flex-wrap items-center justify-between gap-3 no-print bg-muted/10 p-4 rounded-xl border">
               <div className="flex flex-wrap items-center gap-2">
-                <Button
+                  <Button
                   disabled={downloadingPdf}
                   onClick={async () => {
                     try {
@@ -786,6 +788,7 @@ export function CustomerBillingPage() {
                         documentId: createdInvoiceRecordId || generatedInvoiceId,
                         documentNumber: generatedInvoiceId || "invoice",
                         templateName: resolveTemplateForKind(branding, "sales"),
+                        posWidth: branding.posPaperWidth || "80mm",
                       });
                     } catch (err: unknown) {
                       toast.error(err instanceof Error ? err.message : "Failed to download PDF");
@@ -795,7 +798,11 @@ export function CustomerBillingPage() {
                   }}
                   className="font-bold gap-1.5 cursor-pointer text-xs"
                 >
-                  <Download className="h-4 w-4" />
+                  {downloadingPdf ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
                   {downloadingPdf ? "Generating PDF..." : "Download PDF"}
                 </Button>
                 <Button
@@ -834,7 +841,7 @@ export function CustomerBillingPage() {
             {(() => {
               const templateName = resolveTemplateForKind(branding, "sales");
               const issueDateStr = new Date().toISOString().split("T")[0];
-              const halfGst = Math.floor(gstAmount / 2);
+              const { cgstAmount: splitCgst, sgstAmount: splitSgst } = splitIntraStateTax(gstAmount);
               const invoiceTemplateData: InvoiceTemplateData = {
                 kind: "sales",
                 documentTitle: "TAX INVOICE",
@@ -870,8 +877,8 @@ export function CustomerBillingPage() {
                 subtotal: Math.max(0, subtotal),
                 discountTotal: Math.max(0, totalDiscount + exchangeCredit),
                 taxableAmount: Math.max(0, subtotal),
-                cgstAmount: halfGst,
-                sgstAmount: Math.max(0, gstAmount - halfGst),
+                cgstAmount: splitCgst,
+                sgstAmount: splitSgst,
                 igstAmount: 0,
                 taxTotal: Math.max(0, gstAmount),
                 otherCharges: Number(otherCharges) || 0,
@@ -888,6 +895,7 @@ export function CustomerBillingPage() {
                       templateName={templateName}
                       data={invoiceTemplateData}
                       branding={branding}
+                      posWidth={branding.posPaperWidth || "80mm"}
                     />
                   </div>
                   <ShareDocumentDialog

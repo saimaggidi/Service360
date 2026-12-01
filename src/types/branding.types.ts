@@ -48,6 +48,7 @@ export interface CompanyBranding {
   quotationTemplateName?: string;
   purchaseTemplateName?: string;
   serviceTemplateName?: string;
+  posPaperWidth?: "80mm" | "58mm";
   invoicePrefix?: string; // e.g. "INV-"
   defaultGstRate?: string; // e.g. "18"
   stateName?: string; // e.g. "Telangana"

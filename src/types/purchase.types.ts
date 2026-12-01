@@ -108,6 +108,9 @@ export interface PurchaseOrderDto {
   supplierPhone?: string | null;
   supplierEmail?: string | null;
   supplierAddress?: string | null;
+  supplierGstin?: string | null;
+  supplierStateName?: string | null;
+  supplierStateCode?: string | null;
   orderDate: number | string;
   poDate?: number | string;
   expectedDeliveryDate?: number | string | null;
@@ -115,6 +118,9 @@ export interface PurchaseOrderDto {
   paymentStatus: PurchaseOrderPaymentStatus;
   subtotal: number;
   taxAmount: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
   otherCharges?: number;
   grandTotal: number;
   totalPaid?: number;
@@ -280,12 +286,18 @@ export function normalizePurchaseOrderRecord(raw: unknown): PurchaseOrderDto {
     supplierPhone,
     supplierEmail,
     supplierAddress,
+    supplierGstin: String(r.supplierGstin || s?.gstin || "") || null,
+    supplierStateName: String(r.supplierStateName || s?.stateName || "") || null,
+    supplierStateCode: String(r.supplierStateCode || s?.stateCode || "") || null,
     orderDate,
     expectedDeliveryDate,
     deliveryStatus,
     paymentStatus,
     subtotal,
     taxAmount,
+    cgstAmount: r.cgstAmount !== undefined ? Number(r.cgstAmount) : undefined,
+    sgstAmount: r.sgstAmount !== undefined ? Number(r.sgstAmount) : undefined,
+    igstAmount: r.igstAmount !== undefined ? Number(r.igstAmount) : undefined,
     otherCharges,
     grandTotal,
     totalPaid,

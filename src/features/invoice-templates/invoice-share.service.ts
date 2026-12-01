@@ -1,8 +1,13 @@
 import { apiClient } from "@/services/api/api-client";
 import type { CompanyBranding } from "@/types/branding.types";
-import { buildStandaloneA4Html, type PdfDocumentType } from "./invoice-pdf.utils";
+import {
+  buildStandaloneA4Html,
+  detectPosReceiptFromDom,
+  type PdfDocumentType,
+} from "./invoice-pdf.utils";
 import {
   DEFAULT_INVOICE_TEMPLATE_VERSION,
+  resolveInvoiceTemplateName,
   resolveTemplateForKind,
 } from "./invoice-template.registry";
 import type { InvoiceTemplateData, InvoiceTemplateDocumentKind } from "./invoice-template.types";
@@ -34,6 +39,7 @@ export const invoiceShareService = {
     documentNumber: string;
     branding: CompanyBranding;
     documentData: InvoiceTemplateData;
+    templateName?: string;
     expiresInDays?: number;
   }): Promise<CreateShareLinkResult> {
     const printEl = typeof document !== "undefined" ? document.querySelector(".print-area") : null;
@@ -42,16 +48,22 @@ export const invoiceShareService = {
     }
     const safeTitle = (params.documentNumber || params.documentId).replace(/[^a-zA-Z0-9._-]/g, "_");
     const kind: InvoiceTemplateDocumentKind =
-      params.documentType === "purchase_invoice"
+      params.documentData.kind ||
+      (params.documentType === "purchase_invoice"
         ? "purchase"
         : params.documentType === "quotation"
           ? "quotation"
-          : "sales";
-    const templateName = resolveTemplateForKind(params.branding, kind);
+          : "sales");
+    const templateName = params.templateName
+      ? resolveInvoiceTemplateName(params.templateName)
+      : resolveTemplateForKind(params.branding, kind);
+    const domPos = detectPosReceiptFromDom(printEl);
+    const isPos = templateName === "pos-thermal-receipt" || domPos.isPos;
     const html = buildStandaloneA4Html(
       printEl.innerHTML,
       safeTitle,
-      templateName === "pos-thermal-receipt"
+      isPos,
+      params.branding.posPaperWidth || domPos.posWidth
     );
     const templateVersion = params.branding.selectedTemplateVersion || DEFAULT_INVOICE_TEMPLATE_VERSION;
 

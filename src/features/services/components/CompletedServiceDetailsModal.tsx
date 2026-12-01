@@ -13,6 +13,7 @@ import {
   Phone,
   Printer,
   Receipt,
+  Share2,
   ShieldCheck,
   User,
   Wrench,
@@ -35,10 +36,12 @@ import { unifiedInvoiceService } from "@/features/billing/services/unified-invoi
 import { apiClient } from "@/services/api/api-client";
 import {
   InvoiceTemplateRenderer,
+  ShareDocumentDialog,
   downloadDocumentPdf,
   extractServiceBillingBreakdown,
   getTemplatesForKind,
   mapServiceRequestToTemplateData,
+  parseGstRate,
   printDocumentA4,
   resolveTemplateForKind,
   type InvoiceTemplateName,
@@ -112,6 +115,7 @@ export function CompletedServiceDetailsModal({
   const [isLoadingMeta, setIsLoadingMeta] = useState(false);
   const [isGeneratingInvoice, setIsGeneratingInvoice] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     setSelectedTheme(defaultTheme);
@@ -122,8 +126,12 @@ export function CompletedServiceDetailsModal({
     setViewMode(initialMode);
   }, [open, initialMode, serviceRequest?.serviceRequestId]);
 
+  const activeServiceRequestId = serviceRequest?.serviceRequestId ?? "";
+  const activeInvoiceId = serviceRequest?.invoiceId ?? null;
+  const activeCustomerId = serviceRequest?.customerId ?? "";
+
   useEffect(() => {
-    if (!open || !serviceRequest) {
+    if (!open || !activeServiceRequestId) {
       setLinkedInvoice(null);
       setSpareParts([]);
       return;
@@ -133,20 +141,21 @@ export function CompletedServiceDetailsModal({
     setIsLoadingMeta(true);
 
     const loadInvoicePromise = unifiedInvoiceService.findByServiceRequest(
-      serviceRequest.serviceRequestId,
-      serviceRequest.customerId,
-      serviceRequest.invoiceId
+      activeServiceRequestId,
+      activeCustomerId,
+      activeInvoiceId
     );
 
-    const loadSparesPromise = serviceRequest.customerId
+    const defaultGst = parseGstRate(branding.defaultGstRate, 18);
+    const loadSparesPromise = activeCustomerId
       ? apiClient
           .get<RawCustomerSpareRecord[] | { data?: RawCustomerSpareRecord[] }>(
-            `/api/customer-spares/customer/${encodeURIComponent(serviceRequest.customerId)}`
+            `/api/customer-spares/customer/${encodeURIComponent(activeCustomerId)}`
           )
           .then((res) => {
             const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
             return list
-              .filter((sp) => sp.serviceRequestId === serviceRequest.serviceRequestId)
+              .filter((sp) => sp.serviceRequestId === activeServiceRequestId)
               .map((sp, idx): ServiceReplacedSpare => {
                 const qty = Math.max(1, Number(sp.quantity || 1));
                 const price = Number(sp.unitPrice ?? sp.sellingPrice ?? sp.price ?? 0);
@@ -155,7 +164,10 @@ export function CompletedServiceDetailsModal({
                   name: sp.sparePartName || sp.name || "Spare Part",
                   quantity: qty,
                   unitPrice: price,
-                  gstRate: Number(sp.gstRate ?? (Number(branding.defaultGstRate) || 18)),
+                  gstRate:
+                    sp.gstRate !== undefined && sp.gstRate !== null
+                      ? Number(sp.gstRate)
+                      : defaultGst,
                   lineTotal: sp.totalAmount !== undefined ? Number(sp.totalAmount) : price * qty,
                 };
               });
@@ -176,7 +188,7 @@ export function CompletedServiceDetailsModal({
     return () => {
       cancelled = true;
     };
-  }, [open, serviceRequest?.serviceRequestId, serviceRequest?.invoiceId, serviceRequest?.customerId, branding.defaultGstRate]);
+  }, [open, activeServiceRequestId, activeInvoiceId, activeCustomerId, branding.defaultGstRate]);
 
   const breakdown = useMemo(() => {
     if (!serviceRequest) return null;
@@ -184,7 +196,7 @@ export function CompletedServiceDetailsModal({
       serviceRequest,
       linkedInvoice,
       spareParts,
-      Math.max(0, Number(branding.defaultGstRate) || 18)
+      parseGstRate(branding.defaultGstRate, 18)
     );
   }, [serviceRequest, linkedInvoice, spareParts, branding.defaultGstRate]);
 
@@ -339,8 +351,22 @@ export function CompletedServiceDetailsModal({
                   onClick={handleDownloadPdf}
                   className="h-8 text-xs font-bold gap-1.5 cursor-pointer"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  {isDownloadingPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
                   {isDownloadingPdf ? "Generating..." : "Download PDF"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShareOpen(true)}
+                  className="h-8 text-xs font-bold gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share
                 </Button>
                 <Button
                   type="button"
@@ -663,6 +689,18 @@ export function CompletedServiceDetailsModal({
           </div>
         )}
       </DialogContent>
+      <ShareDocumentDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        documentType="sales_invoice"
+        documentId={linkedInvoice?.id || serviceRequest.invoiceId || serviceRequest.serviceRequestId}
+        documentNumber={templateData.documentNumber}
+        recipientName={serviceRequest.customerName}
+        recipientPhone={serviceRequest.customerPhone || undefined}
+        branding={branding}
+        documentData={templateData}
+        templateName={selectedTheme}
+      />
     </Dialog>
   );
 }

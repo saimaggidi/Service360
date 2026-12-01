@@ -18,7 +18,7 @@ import { useMasters, useAllMasterCounts } from "../hooks/useMasters";
 import { useMasterOptions } from "../hooks/useMasterOptions";
 import { mastersService, type MasterRow } from "../services/masters.service";
 import type { MasterAuditRecord } from "@/types/masters.types";
-import { getActiveUser } from "@/lib/permissions";
+import { getActiveUser, isAdministrator } from "@/lib/permissions";
 import { usersService } from "@/features/users/services/users.service";
 import { formatDisplayDateTime } from "@/lib/date-utils";
 import { LeadFormMasterPanel } from "./LeadFormMasterPanel";
@@ -3885,16 +3885,27 @@ function BarcodeForm({
 /* ─────────────────── Invoice Templates Visual Selection Panel ─────────────────── */
 function InvoiceTemplatesVisualPanel() {
   const { branding, persistBranding } = useCompanyBranding();
+  const canEditOrgBranding = isAdministrator();
   const [docKind, setDocKind] = useState<InvoiceTemplateDocumentKind>("sales");
   const [previewTemplate, setPreviewTemplate] = useState<InvoiceTemplateDefinition | null>(null);
-  const [posWidth, setPosWidth] = useState<PosReceiptWidth>("80mm");
+  const [posWidth, setPosWidth] = useState<PosReceiptWidth>(branding.posPaperWidth || "80mm");
   const [savingId, setSavingId] = useState<InvoiceTemplateName | null>(null);
+
+  useEffect(() => {
+    if (branding.posPaperWidth) {
+      setPosWidth(branding.posPaperWidth);
+    }
+  }, [branding.posPaperWidth]);
 
   const activeTemplateName = resolveTemplateForKind(branding, docKind);
   const templatesForKind = useMemo(() => getTemplatesForKind(docKind), [docKind]);
   const sampleData = useMemo(() => getSampleTemplateData(docKind, branding), [docKind, branding]);
 
   const handleSetDefault = async (tpl: InvoiceTemplateDefinition) => {
+    if (!canEditOrgBranding) {
+      toast.error("Only Administrators can change organization default invoice templates.");
+      return;
+    }
     if (savingId) return;
     setSavingId(tpl.id);
     try {
@@ -3912,6 +3923,7 @@ function InvoiceTemplatesVisualPanel() {
               salesTemplateName: tpl.id,
               selectedTemplateName: tpl.id,
               selectedTemplateVersion: tpl.version,
+              ...(tpl.id === "pos-thermal-receipt" ? { posPaperWidth: posWidth } : {}),
             };
         }
       })();
@@ -3919,7 +3931,7 @@ function InvoiceTemplatesVisualPanel() {
       toast.success(`"${tpl.name}" saved as the default template.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Server sync failed";
-      toast.error(`Saved locally, but server sync failed: ${msg}`);
+      toast.error(`Failed to save default template: ${msg}`);
     } finally {
       setSavingId(null);
     }
@@ -3927,6 +3939,12 @@ function InvoiceTemplatesVisualPanel() {
 
   return (
     <div className="space-y-4">
+      {!canEditOrgBranding && (
+        <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          Read-only view: Only Administrators can change default organization invoice templates.
+        </div>
+      )}
       {/* Document-kind preview switcher */}
       <div className="bg-card border rounded-xl p-2 shadow-sm">
         <Tabs value={docKind} onValueChange={(v) => setDocKind(v as InvoiceTemplateDocumentKind)} className="w-full lg:w-auto">
@@ -3983,11 +4001,11 @@ function InvoiceTemplatesVisualPanel() {
                   <Button
                     variant="default"
                     size="sm"
-                    disabled={isDefault || isSaving}
+                    disabled={!canEditOrgBranding || isDefault || isSaving}
                     onClick={() => void handleSetDefault(tpl)}
                     className="bg-primary text-white hover:bg-primary/90 font-bold text-xs cursor-pointer shadow-sm"
                   >
-                    <Check className="h-3.5 w-3.5 mr-1" />
+                    {isSaving ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Check className="h-3.5 w-3.5 mr-1" />}
                     {isDefault ? "Default" : isSaving ? "Saving..." : "Set Default"}
                   </Button>
                 </div>
@@ -4032,7 +4050,7 @@ function InvoiceTemplatesVisualPanel() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isDefault || isSaving}
+                    disabled={!canEditOrgBranding || isDefault || isSaving}
                     onClick={() => void handleSetDefault(tpl)}
                     className="h-8 text-[10px] font-bold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs gap-1"
                   >
@@ -4041,7 +4059,9 @@ function InvoiceTemplatesVisualPanel() {
                         <Check className="h-3 w-3 text-primary" /> Active Default
                       </>
                     ) : isSaving ? (
-                      "Saving..."
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin" /> Saving...
+                      </>
                     ) : (
                       "Set as Default"
                     )}
@@ -4130,7 +4150,7 @@ function InvoiceTemplatesVisualPanel() {
                   Close Preview
                 </Button>
                 <Button
-                  disabled={activeTemplateName === previewTemplate.id || savingId === previewTemplate.id}
+                  disabled={!canEditOrgBranding || activeTemplateName === previewTemplate.id || savingId === previewTemplate.id}
                   onClick={() => {
                     void handleSetDefault(previewTemplate);
                     setPreviewTemplate(null);

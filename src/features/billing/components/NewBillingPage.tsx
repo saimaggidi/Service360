@@ -787,7 +787,7 @@ export function NewBillingPage() {
 
       let finalCustomerId: string | null = (customerId && customerId !== "__walkin__") ? customerId : null;
       let finalCustomerName = customerName.trim();
-      let finalCustomerPhone = customerPhone.trim();
+      const finalCustomerPhone = customerPhone.trim();
 
       // Phase 3 Orchestration: Auto-create Customer Profile if New & Applicable
       const shouldCreateProfile =
@@ -1301,7 +1301,7 @@ export function NewBillingPage() {
                     <label className="text-xs font-semibold text-foreground/70">
                       Customer Mobile Number <span className="text-destructive">*</span>
                     </label>
-                    {Boolean(customerId) ? (
+                    {customerId ? (
                       <Badge
                         variant="outline"
                         className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs"
@@ -1443,7 +1443,7 @@ export function NewBillingPage() {
                     <label className="text-xs font-semibold text-foreground/70">
                       Company / Trade Name <span className="text-destructive">*</span>
                     </label>
-                    {Boolean(customerId) ? (
+                    {customerId ? (
                       <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px] font-semibold px-1.5 py-0 shadow-2xs">
                         Existing B2B
                       </Badge>
