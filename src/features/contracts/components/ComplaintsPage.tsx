@@ -28,9 +28,12 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { MessageSquareWarning, AlertOctagon, CheckCircle, CheckCircle2, AlertTriangle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search, Loader2, Calendar } from "lucide-react";
+import { MessageSquareWarning, AlertOctagon, CheckCircle, CheckCircle2, AlertTriangle, Timer, Plus, Clock, Users, User, ArrowUpRight, Search, Loader2, Calendar, Receipt } from "lucide-react";
 import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
+import { CompletedServiceDetailsModal } from "@/features/services/components/CompletedServiceDetailsModal";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
+import type { UnifiedInvoice } from "@/types/invoice.types";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 
 export type { ComplaintItem };
@@ -90,6 +93,40 @@ export function ComplaintsPage() {
 
   // Office closure modal states
   const [closureModalRequest, setClosureModalRequest] = useState<CustomerServiceRequest | null>(null);
+  const [linkedServiceRequest, setLinkedServiceRequest] = useState<CustomerServiceRequest | null>(null);
+  const [linkedServiceInvoice, setLinkedServiceInvoice] = useState<UnifiedInvoice | null>(null);
+  const [isLinkedInvoiceModalOpen, setIsLinkedInvoiceModalOpen] = useState(false);
+
+  useEffect(() => {
+    const srId = detailComplaint?.serviceRequestId;
+    if (!detailComplaint || !srId || detailComplaint.status !== "Resolved") {
+      setLinkedServiceRequest(null);
+      setLinkedServiceInvoice(null);
+      return;
+    }
+    let cancelled = false;
+    customerServiceRequestService
+      .getById(srId)
+      .then(async (req) => {
+        if (cancelled || !req) return;
+        setLinkedServiceRequest(req);
+        const inv = await unifiedInvoiceService.findByServiceRequest(
+          req.serviceRequestId,
+          req.customerId,
+          req.invoiceId
+        );
+        if (!cancelled) setLinkedServiceInvoice(inv);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLinkedServiceRequest(null);
+          setLinkedServiceInvoice(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detailComplaint?.id, detailComplaint?.status, detailComplaint?.serviceRequestId]);
   const [isClosureModalOpen, setIsClosureModalOpen] = useState(false);
   const [isLoadingClosureRequest, setIsLoadingClosureRequest] = useState(false);
 
@@ -978,6 +1015,41 @@ export function ComplaintsPage() {
                         <p className="text-muted-foreground/80 mt-1 italic">No resolution notes are currently added.</p>
                       )}
                     </div>
+                    {detailComplaint.status === "Resolved" && linkedServiceRequest && (
+                      <div className="border-t pt-2.5">
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-800 flex items-center gap-1.5">
+                              <Receipt className="h-3.5 w-3.5" />
+                              Linked Service &amp; Invoice Info
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setIsLinkedInvoiceModalOpen(true)}
+                              className="h-7 text-[11px] font-bold cursor-pointer bg-white"
+                            >
+                              View Service Invoice
+                            </Button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            <div>
+                              <span className="text-slate-500 block text-[10px]">Service Call</span>
+                              <span className="font-mono font-bold text-slate-800">{linkedServiceRequest.requestNumber}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 block text-[10px]">Invoice / Status</span>
+                              <span className="font-mono font-bold text-slate-800">
+                                {linkedServiceInvoice
+                                  ? `${linkedServiceInvoice.invoiceNumber} · ${linkedServiceInvoice.status}`
+                                  : linkedServiceRequest.manualBillNumber || "Service Closure Record"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex gap-2 pt-2 border-t mt-4 justify-between">
@@ -1097,6 +1169,15 @@ export function ComplaintsPage() {
           onSuccess={handleClosureSuccess}
         />
       )}
+
+      {/* Linked Completed Service Invoice Preview */}
+      <CompletedServiceDetailsModal
+        open={isLinkedInvoiceModalOpen}
+        onOpenChange={setIsLinkedInvoiceModalOpen}
+        serviceRequest={linkedServiceRequest}
+        complaintReference={detailComplaint?.id}
+        initialMode="invoice"
+      />
     </AppShell>
   );
 }

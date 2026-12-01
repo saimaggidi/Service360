@@ -29,21 +29,30 @@ import { getActiveUser } from "@/lib/permissions";
 import { authService } from "@/features/auth/services/auth.service";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DocumentBrandingTab } from "./DocumentBrandingTab";
-
-
+import { useCompanyBranding } from "../hooks/useCompanyBranding";
 
 export function SettingsPage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
+  const { branding, persistBranding } = useCompanyBranding();
 
-  // Company states - initialized with active user/organization data
-  const [companyName, setCompanyName] = useState(() => currentUser.organizationName || "Service360 Pvt. Ltd.");
-  const [companyGst, setCompanyGst] = useState("29AAACS1234F1Z5");
-  const [companyEmail, setCompanyEmail] = useState(() => currentUser.email || "ops@service360.in");
-  const [companyPhone, setCompanyPhone] = useState(() => currentUser.mobileNumber || "+91 80 4567 8901");
-  const [invoicePrefix, setInvoicePrefix] = useState("INV-");
-  const [gstRate, setGstRate] = useState("18");
+  // Company states - initialized from persisted organization branding
+  const [companyName, setCompanyName] = useState(() => branding.companyName || currentUser.organizationName || "");
+  const [companyGst, setCompanyGst] = useState(() => branding.gstin || "");
+  const [companyEmail, setCompanyEmail] = useState(() => branding.companyEmail || currentUser.email || "");
+  const [companyPhone, setCompanyPhone] = useState(() => branding.companyPhone || currentUser.mobileNumber || "");
+  const [invoicePrefix, setInvoicePrefix] = useState(() => branding.invoicePrefix || "INV-");
+  const [gstRate, setGstRate] = useState(() => branding.defaultGstRate || "");
   const [activeTab, setActiveTab] = useState("general");
+
+  useEffect(() => {
+    if (branding.companyName) setCompanyName(branding.companyName);
+    if (branding.gstin !== undefined) setCompanyGst(branding.gstin);
+    if (branding.companyEmail !== undefined) setCompanyEmail(branding.companyEmail);
+    if (branding.companyPhone !== undefined) setCompanyPhone(branding.companyPhone);
+    if (branding.invoicePrefix !== undefined) setInvoicePrefix(branding.invoicePrefix);
+    if (branding.defaultGstRate !== undefined) setGstRate(branding.defaultGstRate);
+  }, [branding]);
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -67,8 +76,21 @@ export function SettingsPage() {
   const [auditLogs, setAuditLogs] = useState(true);
   const [autoBackup, setAutoBackup] = useState(false);
 
-  const handleSaveSettings = () => {
-    toast.success("ERP system parameters updated successfully!");
+  const handleSaveSettings = async () => {
+    try {
+      await persistBranding({
+        companyName: companyName.trim(),
+        gstin: companyGst.trim(),
+        companyEmail: companyEmail.trim(),
+        companyPhone: companyPhone.trim(),
+        invoicePrefix: invoicePrefix.trim() || "INV-",
+        defaultGstRate: gstRate.trim(),
+      });
+      toast.success("ERP system parameters updated and saved!");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save settings";
+      toast.error(`Saved locally, but server sync failed: ${msg}`);
+    }
   };
 
   const handleLogout = () => {

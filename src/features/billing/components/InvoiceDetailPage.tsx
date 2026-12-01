@@ -6,6 +6,7 @@ import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import {
   ArrowLeft,
   Printer,
+  Download,
   Loader2,
   Share2,
   Pencil,
@@ -33,6 +34,12 @@ import { amcContractService } from "@/features/contracts/services/amc-contract.s
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import type { SalesOrderDetailDto, SalesReturnDto, SalesOrderStatus } from "@/types/sales.types";
 import { SalesInvoiceDocumentCard } from "./SalesInvoiceDocumentCard";
+import {
+  ShareDocumentDialog,
+  downloadDocumentPdf,
+  mapSalesOrderToTemplateData,
+  printDocumentA4,
+} from "@/features/invoice-templates";
 
 const toneMap: Record<string, StatusTone> = {
   Completed: "success",
@@ -311,37 +318,48 @@ export function InvoiceDetailPage() {
     });
   }, [order?.items]);
 
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
   const handlePrint = () => {
+    const title = order?.code || "Tax-Invoice";
     if (activeTab !== "invoice") {
       setActiveTab("invoice");
       setTimeout(() => {
-        window.print();
+        printDocumentA4(title);
       }, 150);
     } else {
-      window.print();
+      printDocumentA4(title);
     }
   };
 
-  const handleShare = async () => {
-    if (typeof window !== "undefined") {
-      try {
-        if (navigator.share) {
-          await navigator.share({
-            title: `Tax Invoice ${order?.code || order?.id}`,
-            url: window.location.href,
-          });
-          return;
-        }
-      } catch {
-        // Fall back to clipboard
-      }
-      try {
-        await navigator.clipboard.writeText(window.location.href);
-        toast.success("Invoice link copied to clipboard!");
-      } catch {
-        toast.info(`Invoice: ${order?.code || order?.id}`);
-      }
+  const handleDownloadPdf = async () => {
+    if (!order || isDownloadingPdf) return;
+    if (activeTab !== "invoice") {
+      setActiveTab("invoice");
+      await new Promise((r) => setTimeout(r, 150));
     }
+    setIsDownloadingPdf(true);
+    try {
+      await downloadDocumentPdf({
+        documentType: "sales_invoice",
+        documentId: order.id,
+        documentNumber: order.code || order.id,
+        templateName: branding.salesTemplateName || branding.selectedTemplateName,
+        templateVersion: branding.selectedTemplateVersion,
+      });
+      toast.success("Invoice PDF downloaded.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "PDF generation failed";
+      toast.error(`${msg}. Opening browser print dialog instead.`);
+      printDocumentA4(order.code || "Tax-Invoice");
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  const handleShare = () => {
+    setShareOpen(true);
   };
 
   if (loading) {
@@ -375,72 +393,6 @@ export function InvoiceDetailPage() {
 
   return (
     <AppShell>
-      {/* Optimized Print Stylesheet formatted for single-page A4 standard printing */}
-      <style>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 6mm;
-          }
-          header,
-          nav,
-          footer,
-          aside,
-          .no-print,
-          [data-slot="tabs-list"],
-          [role="tablist"],
-          [data-sidebar],
-          [data-slot="sidebar"],
-          [data-sidebar-inset] > header,
-          [role="region"][aria-label*="Notifications"],
-          .sonner-toaster {
-            display: none !important;
-          }
-          [data-state="inactive"] {
-            display: block !important;
-          }
-          [data-sidebar-provider],
-          [data-sidebar-inset],
-          #root,
-          main,
-          .invoice-page-container {
-            display: block !important;
-            position: static !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-            background-color: #ffffff !important;
-            border: none !important;
-            box-shadow: none !important;
-            overflow: visible !important;
-          }
-          .print-area {
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-between !important;
-            position: static !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            min-height: 278mm !important;
-            height: 278mm !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            border: none !important;
-            box-shadow: none !important;
-            background: #ffffff !important;
-            background-color: #ffffff !important;
-            color: #0f172a !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-            page-break-after: avoid !important;
-            break-after: avoid !important;
-            box-sizing: border-box !important;
-          }
-        }
-      `}</style>
-
       <div className="flex flex-col gap-6 max-w-4xl mx-auto px-2 sm:px-4 py-3 invoice-page-container">
         {/* Top Navigation & Action Bar matching View Quotation header */}
         <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/20 backdrop-blur-sm p-4 rounded-2xl border shadow-sm no-print">
@@ -479,12 +431,24 @@ export function InvoiceDetailPage() {
             <Button
               variant="outline"
               size="sm"
+              disabled={isDownloadingPdf}
+              onClick={() => void handleDownloadPdf()}
+              className="gap-1.5 cursor-pointer text-xs font-semibold"
+              title="Download A4 PDF"
+            >
+              {isDownloadingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {isDownloadingPdf ? "Generating..." : "Download PDF"}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
               onClick={handlePrint}
               className="gap-1.5 cursor-pointer text-xs font-semibold"
-              title="Print or Save as PDF"
+              title="Print A4 Document"
             >
               <Printer className="h-4 w-4" />
-              Print / PDF
+              Print
             </Button>
 
             {order.status === "Completed" ? (
@@ -821,6 +785,18 @@ export function InvoiceDetailPage() {
           </>
         )}
       </div>
+
+      <ShareDocumentDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        documentType="sales_invoice"
+        documentId={order.id}
+        documentNumber={order.code || order.id}
+        recipientName={order.customerName}
+        recipientPhone={order.customerPhone || undefined}
+        branding={branding}
+        documentData={mapSalesOrderToTemplateData(order, branding)}
+      />
     </AppShell>
   );
 }

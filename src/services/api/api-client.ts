@@ -230,6 +230,27 @@ class ApiClient {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
 
+  public async postBlob(path: string, body: unknown): Promise<Blob> {
+    const url = this.buildUrl(path);
+    const headers = this.getHeaders({ Accept: "application/pdf" }) as Record<string, string>;
+    const response = await fetch(url, {
+      method: "POST",
+      headers,
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let message = `HTTP ${response.status} ${response.statusText}`;
+      try {
+        const errData: unknown = await response.json();
+        message = this.extractErrorMessage(errData, message);
+      } catch {
+        // ignore non-JSON error
+      }
+      throw new ApiError(message, response.status);
+    }
+    return response.blob();
+  }
+
   /**
    * Sends multipart/form-data (file uploads). Uses XMLHttpRequest so callers
    * get upload progress, which fetch() cannot report. The browser sets the

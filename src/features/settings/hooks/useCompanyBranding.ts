@@ -20,23 +20,38 @@ export function useCompanyBranding() {
       }
     };
 
+    const handleStorage = () => handleUpdate();
+
     const unsubscribe = brandingService.subscribe(handleUpdate);
     window.addEventListener("company-branding-changed", handleCustomEvent);
-    window.addEventListener("storage", () => handleUpdate());
+    window.addEventListener("storage", handleStorage);
+
+    void brandingService.fetchBranding();
 
     return () => {
       unsubscribe();
       window.removeEventListener("company-branding-changed", handleCustomEvent);
-      window.removeEventListener("storage", () => handleUpdate());
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
   const updateBranding = useCallback((updates: Partial<CompanyBranding>) => {
-    return brandingService.saveBranding(updates);
+    const optimistic = brandingService.saveBranding(updates);
+    void brandingService.persistBranding(updates).catch((err) => {
+      console.warn("[useCompanyBranding] Backend branding sync failed:", err);
+    });
+    return optimistic;
+  }, []);
+
+  const persistBranding = useCallback(async (updates: Partial<CompanyBranding>) => {
+    return brandingService.persistBranding(updates);
   }, []);
 
   const resetBranding = useCallback(() => {
     const res = brandingService.resetToDefaults();
+    void brandingService.persistBranding(res).catch((err) => {
+      console.warn("[useCompanyBranding] Backend branding reset failed:", err);
+    });
     toast.success("Branding assets reset to default theme");
     return res;
   }, []);
@@ -77,6 +92,7 @@ export function useCompanyBranding() {
   return {
     branding,
     updateBranding,
+    persistBranding,
     resetBranding,
     processImageUpload,
   };
