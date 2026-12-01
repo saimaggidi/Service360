@@ -1,0 +1,319 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DEFAULT_INVOICE_TEMPLATE_NAME,
+  INVOICE_TEMPLATES,
+  getSampleTemplateData,
+  getTemplatesForKind,
+  isValidInvoiceTemplateName,
+  resolveInvoiceTemplateName,
+  resolveTemplateForKind,
+} from "./invoice-template.registry.ts";
+import {
+  detectInterStateSupply,
+  parseGstRate,
+  sanitizeRenderUrl,
+  splitIntraStateTax,
+} from "./invoice-tax.utils.ts";
+import {
+  extractServiceBillingBreakdown,
+  mapPurchaseOrderToTemplateData,
+  mapQuotationToTemplateData,
+  mapSalesOrderToTemplateData,
+  mapServiceRequestToTemplateData,
+} from "./invoice-template.mappers.ts";
+import { buildStandaloneA4Html, escapeHtml } from "./invoice-html.utils.ts";
+import type { CompanyBranding } from "../../types/branding.types.ts";
+import type { SalesOrderDetailDto } from "../../types/sales.types.ts";
+import type { PurchaseOrderDto } from "../../types/purchase.types.ts";
+import type { CustomerServiceRequest } from "../../types/customer-service-request.types.ts";
+import type { UnifiedInvoice } from "../../types/invoice.types.ts";
+
+const MOCK_BRANDING: CompanyBranding = {
+  showLogoOnInvoice: true,
+  logoHeight: 44,
+  companyName: "Test Corp",
+  companyEmail: "billing@testcorp.in",
+  companyPhone: "+91 99999 00000",
+  addressLine1: "Plot 1",
+  addressLine2: "Hyderabad",
+  gstin: "36ABCDE1234F1Z5",
+  invoicePrefix: "TC-",
+  defaultGstRate: "18",
+  stateName: "Telangana",
+  stateCode: "36",
+  showBankDetailsOnInvoice: true,
+  paymentDisplayMode: "both",
+  upiQrSourceType: "auto_generated",
+  signatoryName: "Test Signatory",
+  signatoryDesignation: "Director",
+  showSignatureOnInvoice: true,
+  showStampOnInvoice: true,
+  signatureAlignment: "right",
+};
+
+describe("invoice-template.registry", () => {
+  it("exposes 4 Sales (3 A4 + POS), 3 Quotation, 3 Purchase, and 3 Service & Maintenance templates", () => {
+    assert.equal(INVOICE_TEMPLATES.length, 7);
+    assert.deepEqual(
+      getTemplatesForKind("sales").map((t) => t.id),
+      ["professional-corporate", "modern-minimal", "gst-tax-invoice", "pos-thermal-receipt"]
+    );
+    assert.deepEqual(
+      getTemplatesForKind("quotation").map((t) => t.id),
+      ["professional-corporate", "modern-minimal", "gst-tax-invoice"]
+    );
+    assert.deepEqual(
+      getTemplatesForKind("purchase").map((t) => t.id),
+      ["professional-corporate", "modern-minimal", "gst-tax-invoice"]
+    );
+    assert.deepEqual(
+      getTemplatesForKind("service_maintenance").map((t) => t.id),
+      ["service-classic", "service-modern", "service-technical"]
+    );
+    assert.equal(isValidInvoiceTemplateName("pos-thermal-receipt"), true);
+    assert.equal(isValidInvoiceTemplateName("service-technical"), true);
+    assert.equal(isValidInvoiceTemplateName("unknown-template"), false);
+    assert.equal(resolveInvoiceTemplateName(undefined), DEFAULT_INVOICE_TEMPLATE_NAME);
+    assert.equal(resolveInvoiceTemplateName("service-maintenance"), "service-classic");
+    assert.equal(resolveInvoiceTemplateName("modern-minimal"), "modern-minimal");
+  });
+
+  it("generates dynamic sample data for sales, purchase, quotation, and service_maintenance", () => {
+    const sales = getSampleTemplateData("sales", MOCK_BRANDING);
+    assert.equal(sales.documentNumber, "TC-2026-0891");
+    assert.equal(sales.placeOfSupply, "Telangana (36)");
+    assert.ok(sales.items.length >= 2);
+    assert.ok(sales.grandTotal > sales.taxableAmount);
+
+    const purchase = getSampleTemplateData("purchase", MOCK_BRANDING);
+    assert.equal(purchase.kind, "purchase");
+    assert.ok(purchase.documentNumber.startsWith("PO-"));
+
+    const quotation = getSampleTemplateData("quotation", MOCK_BRANDING);
+    assert.equal(quotation.kind, "quotation");
+    assert.ok(quotation.documentNumber.startsWith("QT-"));
+
+    const service = getSampleTemplateData("service_maintenance", MOCK_BRANDING);
+    assert.equal(service.kind, "service_maintenance");
+    assert.ok(service.documentNumber.startsWith("SRV-"));
+    assert.ok(service.serviceContext?.technicianName);
+    assert.ok(service.items.some((i) => i.itemType === "service"));
+    assert.ok(service.items.some((i) => i.itemType === "spare_part"));
+  });
+
+  it("resolves independent default templates per document kind without cross-contamination", () => {
+    const perKindBranding: CompanyBranding = {
+      ...MOCK_BRANDING,
+      salesTemplateName: "pos-thermal-receipt",
+      quotationTemplateName: "modern-minimal",
+      purchaseTemplateName: "gst-tax-invoice",
+      serviceTemplateName: "service-technical",
+    };
+
+    assert.equal(resolveTemplateForKind(perKindBranding, "sales"), "pos-thermal-receipt");
+    assert.equal(resolveTemplateForKind(perKindBranding, "quotation"), "modern-minimal");
+    assert.equal(resolveTemplateForKind(perKindBranding, "purchase"), "gst-tax-invoice");
+    assert.equal(resolveTemplateForKind(perKindBranding, "service_maintenance"), "service-technical");
+
+    // Invalid template for a kind falls back safely to that kind's default
+    const invalidKindBranding: CompanyBranding = {
+      ...MOCK_BRANDING,
+      quotationTemplateName: "pos-thermal-receipt",
+      serviceTemplateName: "professional-corporate",
+    };
+    assert.equal(resolveTemplateForKind(invalidKindBranding, "quotation"), "professional-corporate");
+    assert.equal(resolveTemplateForKind(invalidKindBranding, "service_maintenance"), "service-classic");
+  });
+});
+
+describe("invoice-tax.utils & invoice-template.mappers", () => {
+  it("splits decimal rupee GST into exact paise-balanced CGST and SGST", () => {
+    const even = splitIntraStateTax(180.5);
+    assert.equal(even.cgstAmount, 90.25);
+    assert.equal(even.sgstAmount, 90.25);
+
+    const oddPaise = splitIntraStateTax(100.01);
+    assert.equal(oddPaise.cgstAmount, 50.01);
+    assert.equal(oddPaise.sgstAmount, 50);
+
+    assert.deepEqual(splitIntraStateTax(0), { cgstAmount: 0, sgstAmount: 0 });
+  });
+
+  it("preserves explicit 0% GST rate instead of falling back to 18%", () => {
+    assert.equal(parseGstRate("0", 18), 0);
+    assert.equal(parseGstRate(0, 18), 0);
+    assert.equal(parseGstRate("", 18), 18);
+    assert.equal(parseGstRate(undefined, 18), 18);
+  });
+
+  it("detects inter-state supply from seller vs party GSTIN/stateCode", () => {
+    assert.equal(
+      detectInterStateSupply(MOCK_BRANDING, { gstin: "29ABCDE1234F1Z5" }),
+      true
+    );
+    assert.equal(
+      detectInterStateSupply(MOCK_BRANDING, { gstin: "36ABCDE1234F1Z5" }),
+      false
+    );
+  });
+
+  it("maps inter-state Sales & Purchase Orders cleanly without losing decimal precision", () => {
+    const salesOrder: SalesOrderDetailDto = {
+      id: "so-1",
+      code: "INV-2026-101",
+      customerId: "cust-1",
+      customerName: "Bengaluru Buyer",
+      customerPhone: "9999999999",
+      customerGstin: "29AABCB1234E1Z2",
+      orderDate: 1775001600,
+      status: "Completed",
+      grossAmount: 1000,
+      discountAmount: 0,
+      taxableAmount: 1000,
+      taxAmount: 180.5,
+      otherCharges: 0,
+      grandTotal: 1180.5,
+      amountPaid: 500,
+      balanceDue: 680.5,
+      completedAt: 1775001600,
+      itemsCount: 0,
+      createdAt: 1775001600,
+      items: [],
+    };
+    const salesTemplate = mapSalesOrderToTemplateData(salesOrder, MOCK_BRANDING);
+    assert.equal(salesTemplate.isInterState, true);
+    assert.equal(salesTemplate.igstAmount, 180.5);
+    assert.equal(salesTemplate.cgstAmount, 0);
+    assert.equal(salesTemplate.sgstAmount, 0);
+
+    const intraPo: PurchaseOrderDto = {
+      id: "po-1",
+      orderNo: "PO-2026-11",
+      supplierName: "Hyderabad Supplier",
+      supplierGstin: "36AABCS9999D1Z1",
+      orderDate: "2026-04-01",
+      deliveryStatus: "Received",
+      paymentStatus: "Paid",
+      subtotal: 1000,
+      taxAmount: 180.5,
+      grandTotal: 1180.5,
+      items: [],
+    };
+    const poTemplate = mapPurchaseOrderToTemplateData(intraPo, MOCK_BRANDING);
+    assert.equal(poTemplate.isInterState, false);
+    assert.equal(poTemplate.cgstAmount, 90.25);
+    assert.equal(poTemplate.sgstAmount, 90.25);
+    assert.equal(poTemplate.igstAmount, 0);
+  });
+
+  it("maps inter-state quotations properly", () => {
+    const quote = mapQuotationToTemplateData(
+      {
+        quote: {
+          id: "qt-1",
+          customer: "Chennai Corp",
+          date: "2026-04-01",
+          validUntil: "2026-04-15",
+          status: "Approved",
+          itemsList: [{ name: "RO System", qty: 1, rate: 10000, total: 11800, gstRate: 18 }],
+        },
+        subtotal: 10000,
+        totalGst: 1800,
+        isInterState: true,
+        cgstAmount: 0,
+        sgstAmount: 0,
+        igstAmount: 1800,
+        grandTotal: 11800,
+      },
+      MOCK_BRANDING
+    );
+    assert.equal(quote.isInterState, true);
+    assert.equal(quote.igstAmount, 1800);
+    assert.equal(quote.cgstAmount, 0);
+    assert.equal(quote.sgstAmount, 0);
+  });
+
+  it("preserves zero-tax AMC warranty coverage and explicit 0% service invoices", () => {
+    const amcReq: CustomerServiceRequest = {
+      serviceRequestId: "srv-amc-1",
+      organizationId: "org-1",
+      requestNumber: "SRV-AMC-1",
+      customerId: "cust-1",
+      customerName: "Asha Rao",
+      serviceCategory: "Preventive Maintenance",
+      serviceType: "AMC",
+      serviceLocation: "Hyderabad",
+      scheduledDate: "2026-04-01",
+      timeSlot: "10:00 AM",
+      priority: "Medium",
+      status: "Completed",
+      totalCharges: 0,
+      customerPaidAmount: 0,
+      customerBalanceDue: 0,
+      createdDate: 1700000000,
+      updatedDate: 1700000100,
+    };
+    const amcMapped = mapServiceRequestToTemplateData(amcReq, MOCK_BRANDING);
+    assert.equal(amcMapped.status, "Covered (AMC)");
+    assert.equal(amcMapped.taxTotal, 0);
+    assert.equal(amcMapped.grandTotal, 0);
+
+    const exemptReq: CustomerServiceRequest = {
+      ...amcReq,
+      serviceRequestId: "srv-paid-0",
+      requestNumber: "SRV-PAID-0",
+      serviceType: "Paid Service",
+      totalCharges: 500,
+    };
+    const exemptInvoice: UnifiedInvoice = {
+      id: "inv-exempt",
+      invoiceNumber: "INV-EX-1",
+      customerId: "cust-1",
+      customerName: "Asha Rao",
+      invoiceCategory: "Service Booking",
+      sourceType: "service_booking",
+      invoiceDate: 1700000000,
+      grandTotal: 500,
+      subtotal: 500,
+      taxAmount: 0,
+      amountPaid: 500,
+      balanceDue: 0,
+      discountAmount: 0,
+      status: "Paid",
+    };
+    const exemptBreakdown = extractServiceBillingBreakdown(exemptReq, exemptInvoice, [], 18);
+    assert.equal(exemptBreakdown.taxAmount, 0);
+    assert.equal(exemptBreakdown.serviceCharges, 500);
+  });
+});
+
+describe("invoice-html.utils & URL sanitization", () => {
+  it("sanitizes unsafe URLs and SVG scripts while allowing safe assets", () => {
+    assert.equal(sanitizeRenderUrl("https://cdn.example.com/logo.png"), "https://cdn.example.com/logo.png");
+    assert.equal(sanitizeRenderUrl("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=");
+    assert.equal(sanitizeRenderUrl("/brand/vyavast-icon.png"), "/brand/vyavast-icon.png");
+    assert.equal(sanitizeRenderUrl("javascript:alert(1)"), undefined);
+    assert.equal(sanitizeRenderUrl("data:text/html,<script>alert(1)</script>"), undefined);
+
+    const badSvg = `data:image/svg+xml;base64,${Buffer.from("<svg onload=alert(1)></svg>").toString("base64")}`;
+    assert.equal(sanitizeRenderUrl(badSvg), undefined);
+  });
+
+  it("escapes HTML attributes/titles and emits A4, 80mm POS, and 58mm POS page rules", () => {
+    assert.equal(escapeHtml('INV-"1"</title><script>'), "INV-&quot;1&quot;&lt;/title&gt;&lt;script&gt;");
+
+    const a4Html = buildStandaloneA4Html("<p>Body</p>", 'INV-</title><script>alert(1)</script>', false);
+    assert.equal(a4Html.includes("<title>INV-&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;</title>"), true);
+    assert.equal(a4Html.includes("@page { size: A4 portrait; margin: 12mm; }"), true);
+    assert.equal(a4Html.includes("thead { display: table-header-group; }"), true);
+    assert.equal(a4Html.includes("break-inside: avoid;"), true);
+
+    const pos80 = buildStandaloneA4Html("<p>POS80</p>", "POS-80", true, "80mm");
+    assert.equal(pos80.includes("@page { size: 80mm auto; margin: 2mm; }"), true);
+
+    const pos58 = buildStandaloneA4Html("<p>POS58</p>", "POS-58", true, "58mm");
+    assert.equal(pos58.includes("@page { size: 58mm auto; margin: 2mm; }"), true);
+    assert.equal(pos58.includes("max-width: 58mm !important;"), true);
+  });
+});

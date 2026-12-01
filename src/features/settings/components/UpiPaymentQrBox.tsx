@@ -14,8 +14,8 @@ interface UpiPaymentQrBoxProps {
 }
 
 export function UpiPaymentQrBox({
-  upiId = "synergybilling@hdfcbank",
-  payeeName = "Synergy Sales & Service",
+  upiId = "",
+  payeeName = "",
   customQrUrl,
   sourceType = "auto_generated",
   size = 110,

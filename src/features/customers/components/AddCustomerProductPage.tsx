@@ -40,7 +40,19 @@ import {
   Image as ImageIcon,
   Trash2,
   Loader2,
+  Download,
+  Share2,
 } from "lucide-react";
+import { useCompanyBranding } from "@/features/settings";
+import {
+  InvoiceTemplateRenderer,
+  ShareDocumentDialog,
+  downloadDocumentPdf,
+  printDocumentA4,
+  resolveTemplateForKind,
+  splitIntraStateTax,
+  type InvoiceTemplateData,
+} from "@/features/invoice-templates";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
 import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
@@ -667,7 +679,11 @@ export function AddCustomerProductPage() {
   );
 
   // Attachment upload states
+  const { branding } = useCompanyBranding();
   const [createdInvoiceNumber, setCreatedInvoiceNumber] = useState("");
+  const [createdInvoiceRecordId, setCreatedInvoiceRecordId] = useState("");
+  const [shareOpen, setShareOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [invoiceFile, setInvoiceFile] = useState<{ name: string; url: string; type: string } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1157,6 +1173,7 @@ export function AddCustomerProductPage() {
       const createdInvoice = await unifiedInvoiceService.createInvoice(invoicePayload);
       const actualInvoiceNo = createdInvoice.invoiceNumber || createdInvoice.id || targetInvoiceNo;
       setCreatedInvoiceNumber(actualInvoiceNo);
+      setCreatedInvoiceRecordId(createdInvoice.id || actualInvoiceNo);
 
       // 4. Save each registered catalog product to live backend database with real price, quantity, invoiceNumber and image
       await Promise.all(
@@ -2892,165 +2909,172 @@ export function AddCustomerProductPage() {
           </div>
         )}
 
-        {/* STEP 3: Invoice Summary Receipt Screen */}
-        {activeStep === 3 && (
-          <div className="space-y-6 max-w-2xl mx-auto py-4">
-            <Card className="border border-border/80 shadow-md">
-              <CardContent className="p-8 space-y-6">
-                
-                {/* Checkmark Banner */}
-                <div className="flex flex-col items-center justify-center text-center space-y-3">
-                  <div className="h-14 w-14 rounded-full bg-success/10 text-success flex items-center justify-center shadow-sm">
-                    <Check className="h-8 w-8 stroke-[3]" />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-bold text-foreground">Invoice Generated Successfully!</h2>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      Registered product and billing details have been logged.
-                    </p>
-                  </div>
-                </div>
+        {/* STEP 3: Full Sales Invoice Screen */}
+        {activeStep === 3 && (() => {
+          const templateName = resolveTemplateForKind(branding, "sales");
+          const issueDateStr = new Date().toISOString().split("T")[0];
+          const totalTax = Number(calculations.totalTax || 0);
+          const { cgstAmount: splitCgst, sgstAmount: splitSgst } = splitIntraStateTax(totalTax);
+          const totalDiscountAmt =
+            (calculations.totalItemDiscounts || 0) +
+            (calculations.billDiscountAmount || 0) +
+            (calculations.extraDiscountAmount || 0) +
+            (calculations.exchangeTradeInAmount || 0);
 
-                {/* Receipt Details card */}
-                <div className="rounded-xl border bg-muted/20 p-5 space-y-4">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground font-semibold">Customer</span>
-                    <span className="font-bold text-foreground">{customer.name}</span>
-                  </div>
+          const invoiceTemplateData: InvoiceTemplateData = {
+            kind: "sales",
+            documentTitle: "TAX INVOICE",
+            documentNumber: createdInvoiceNumber || "INV-DRAFT",
+            issueDate: issueDateStr,
+            status: duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Pending",
+            paymentMethod:
+              appliedPayments.length > 0
+                ? appliedPayments.map((p) => p.method).join(", ")
+                : activePayMethod || "Cash",
+            partyLabel: "Billed To (Customer)",
+            party: {
+              name: customer.name,
+              phone: customer.phone || undefined,
+              email: customer.email || undefined,
+              address: customer.address || (customer.city ? `${customer.city}, India` : undefined),
+            },
+            items: items.map((it, idx) => {
+              const qty = Math.max(1, Number(it.quantity || 1));
+              const unitPrice = Number(it.mrp || it.offerPrice || 0);
+              const disc = Math.max(0, (unitPrice - Number(it.offerPrice || 0)) * qty);
+              const taxable = Math.max(0, Number(it.taxableAmount ?? unitPrice * qty - disc));
+              const gstRate = Number(it.gstRate || 0);
+              const taxAmt = Number(it.taxAmount ?? Math.round(taxable * gstRate) / 100);
+              const matchedReg = registeredProducts[idx];
+              return {
+                id: `${it.productId || "reg-item"}-${idx}`,
+                name: it.product || matchedReg?.productName || "Registered Product",
+                description: matchedReg?.serialNo ? `S/N: ${matchedReg.serialNo}` : undefined,
+                hsn: it.hsn || undefined,
+                itemType: "product",
+                quantity: qty,
+                unit: "Nos",
+                unitPrice,
+                discountAmount: disc,
+                gstRate,
+                taxableAmount: taxable,
+                taxAmount: taxAmt,
+                lineTotal: Number(it.total ?? taxable + taxAmt),
+              };
+            }),
+            subtotal: Number(calculations.totalGrossMrp || calculations.netTaxableSubtotal || grandTotal),
+            discountTotal: totalDiscountAmt,
+            taxableAmount: Number(calculations.netTaxableSubtotal || Math.max(0, grandTotal - totalTax)),
+            cgstAmount: splitCgst,
+            sgstAmount: splitSgst,
+            igstAmount: 0,
+            taxTotal: totalTax,
+            otherCharges: Number(calculations.otherAmt || 0),
+            grandTotal: Math.max(0, grandTotal),
+            paidAmount: Math.max(0, totalPaid),
+            balanceDue: Math.max(0, duePayment),
+            notes: notes || branding.invoiceNotes || undefined,
+          };
 
-                  {createdInvoiceNumber && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground font-semibold">Invoice Number</span>
-                      <span className="font-mono font-bold text-primary">{createdInvoiceNumber}</span>
-                    </div>
-                  )}
-                  
-                  <div className="border-t pt-3 space-y-2">
-                    <span className="text-muted-foreground font-semibold text-sm block">Registered Products</span>
-                    <div className="space-y-1.5">
-                      {registeredProducts.map((p, idx) => (
-                        <div key={idx} className="flex justify-between items-start text-xs bg-muted/40 p-2 rounded border">
-                          <div>
-                            <div className="font-bold text-foreground">{p.productName}</div>
-                            <div className="text-[10px] text-muted-foreground font-mono mt-0.5">S/N: {p.serialNo}</div>
-                          </div>
-                          <span className="font-semibold text-foreground">Qty: 1</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-sm border-t pt-3">
-                    <span className="text-muted-foreground font-semibold">Payment Status</span>
-                    <StatusBadge tone={duePayment <= 0 ? "success" : "warning"}>
-                      {duePayment <= 0 ? "Fully Paid" : totalPaid > 0 ? `Partial (Due: ₹${duePayment.toLocaleString("en-IN")})` : `Unpaid (Due: ₹${duePayment.toLocaleString("en-IN")})`}
-                    </StatusBadge>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>Total Amount Paid</span>
-                    <span className="font-semibold text-emerald-600">₹ {totalPaid.toLocaleString("en-IN")}</span>
-                  </div>
-
-                  {duePayment > 0 && (
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Remaining Balance Due</span>
-                      <span className="font-semibold text-destructive">₹ {duePayment.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-
-                  {appliedPayments.length > 0 && (
-                    <div className="border-t pt-2 space-y-1">
-                      <span className="text-[11px] font-bold text-muted-foreground block">Payment Methods:</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {appliedPayments.map((p, idx) => (
-                          <span key={idx} className="text-[10px] bg-muted/60 px-2 py-0.5 rounded border font-mono">
-                            {p.method}: ₹{p.amount.toLocaleString("en-IN")}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {notes && (
-                    <div className="border-t pt-2 text-xs">
-                      <span className="font-semibold text-muted-foreground block text-[11px]">Remarks:</span>
-                      <p className="text-foreground italic mt-0.5">{notes}</p>
-                    </div>
-                  )}
-
-                  {calculations.billDiscountAmount > 0 && (
-                    <div className="flex items-center justify-between text-xs text-emerald-600 font-semibold border-t pt-2">
-                      <span>
-                        Bill Discount (
-                        {calculations.billDiscountType === "percent"
-                          ? `${calculations.billDiscountValue}%`
-                          : `₹${calculations.billDiscountValue.toLocaleString("en-IN")}`}
-                        )
-                      </span>
-                      <span>- ₹ {calculations.billDiscountAmount.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-
-                  {calculations.otherAmt > 0 && (
-                    <div className="flex items-center justify-between text-xs text-muted-foreground border-t pt-2">
-                      <span>Other / Delivery Charges</span>
-                      <span className="font-semibold text-foreground">₹ {calculations.otherAmt.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-
-                  {calculations.exchangeTradeInAmount > 0 && (
-                    <div className="flex items-center justify-between text-xs text-emerald-600 font-semibold border-t pt-2 bg-emerald-500/5 p-2 rounded">
-                      <span className="flex items-center gap-1.5">
-                        <ArrowLeftRight className="h-3.5 w-3.5" />
-                        Exchange Trade-in ({exchangeName.trim() || "Old Device"})
-                      </span>
-                      <span>- ₹ {calculations.exchangeTradeInAmount.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between border-t border-dashed pt-4">
-                    <span className="text-base font-bold text-foreground">Grand Total Billed</span>
-                    <span className="text-lg font-extrabold text-foreground">₹ {grandTotal.toLocaleString("en-IN")}</span>
-                  </div>
-                </div>
-
-                {/* Action buttons */}
-                <div className="flex flex-col sm:flex-row items-center gap-3 pt-4 border-t">
+          return (
+            <div className="space-y-4 max-w-4xl mx-auto py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 no-print bg-muted/15 p-4 rounded-xl border">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
-                    onClick={() => {
-                      window.print();
+                    disabled={downloadingPdf}
+                    onClick={async () => {
+                      try {
+                        setDownloadingPdf(true);
+                        await downloadDocumentPdf({
+                          documentType: "sales_invoice",
+                          documentId: createdInvoiceRecordId || createdInvoiceNumber,
+                          documentNumber: createdInvoiceNumber || "invoice",
+                          templateName,
+                          posWidth: branding.posPaperWidth || "80mm",
+                        });
+                      } catch (err: unknown) {
+                        toast.error(err instanceof Error ? err.message : "Failed to download PDF");
+                      } finally {
+                        setDownloadingPdf(false);
+                      }
                     }}
+                    className="font-bold gap-1.5 cursor-pointer text-xs"
+                  >
+                    {downloadingPdf ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4" />
+                    )}
+                    {downloadingPdf ? "Generating PDF..." : "Download PDF"}
+                  </Button>
+                  <Button
                     variant="outline"
-                    className="w-full sm:flex-1 gap-2 font-semibold cursor-pointer"
+                    onClick={() => printDocumentA4(`Invoice - ${createdInvoiceNumber}`)}
+                    className="font-bold gap-1.5 cursor-pointer text-xs"
                   >
                     <Printer className="h-4 w-4" />
-                    Print Receipt
+                    Print Invoice
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setShareOpen(true)}
+                    className="font-bold gap-1.5 cursor-pointer text-xs"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    Share
                   </Button>
                   <Button
                     onClick={() => {
                       router.navigate({ to: "/billing" });
                     }}
                     variant="outline"
-                    className="w-full sm:flex-1 gap-2 font-semibold cursor-pointer"
+                    className="gap-1.5 font-bold text-xs cursor-pointer"
                   >
                     <FileText className="h-4 w-4" />
-                    View in Billing & Invoices
+                    View in Billing &amp; Invoices
                   </Button>
                   <Button
                     onClick={() => {
                       router.navigate({ to: "/customers/$id", params: { id: customer.id } });
                     }}
-                    className="w-full sm:flex-1 font-semibold cursor-pointer"
+                    variant="outline"
+                    className="font-bold text-xs cursor-pointer"
                   >
                     Go Back to Profile
                   </Button>
                 </div>
+                <StatusBadge tone={duePayment <= 0 ? "success" : "warning"}>
+                  {duePayment <= 0
+                    ? "Fully Paid"
+                    : totalPaid > 0
+                      ? `Partially Paid (Due: ₹${duePayment.toLocaleString("en-IN")})`
+                      : `Pending (Due: ₹${duePayment.toLocaleString("en-IN")})`}
+                </StatusBadge>
+              </div>
 
-              </CardContent>
-            </Card>
-          </div>
-        )}
+              <div className="print-area">
+                <InvoiceTemplateRenderer
+                  templateName={templateName}
+                  data={invoiceTemplateData}
+                  branding={branding}
+                  posWidth={branding.posPaperWidth || "80mm"}
+                />
+              </div>
+
+              <ShareDocumentDialog
+                open={shareOpen}
+                onOpenChange={setShareOpen}
+                documentType="sales_invoice"
+                documentId={createdInvoiceRecordId || createdInvoiceNumber}
+                documentNumber={createdInvoiceNumber || "invoice"}
+                recipientName={customer.name}
+                recipientPhone={customer.phone}
+                branding={branding}
+                documentData={invoiceTemplateData}
+              />
+            </div>
+          );
+        })()}
 
       </div>
 

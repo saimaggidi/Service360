@@ -149,6 +149,55 @@ class UnifiedInvoiceService {
   }
 
   /**
+   * Fetch a single unified invoice by ID
+   * GET /api/invoices/:id
+   */
+  async getInvoiceById(invoiceId: string): Promise<UnifiedInvoice | null> {
+    if (!invoiceId) return null;
+    try {
+      const res = await apiClient.get<{ success: boolean; data: UnifiedInvoice } | UnifiedInvoice>(
+        `/api/invoices/${encodeURIComponent(invoiceId)}`
+      );
+      const raw = res && "data" in res && res.data ? res.data : (res as UnifiedInvoice);
+      if (!raw || typeof raw !== "object") return null;
+      return {
+        ...raw,
+        id: raw.id || (raw as { invoiceId?: string }).invoiceId || invoiceId,
+      };
+    } catch (err: unknown) {
+      console.warn(`[UnifiedInvoiceService] Failed to fetch invoice ${invoiceId}:`, err);
+      return null;
+    }
+  }
+
+  /**
+   * Find an existing invoice linked to a service request (prevents duplicates)
+   */
+  async findByServiceRequest(
+    serviceRequestId: string,
+    customerId?: string | null,
+    invoiceId?: string | null
+  ): Promise<UnifiedInvoice | null> {
+    if (invoiceId) {
+      const direct = await this.getInvoiceById(invoiceId);
+      if (direct) return direct;
+    }
+    if (customerId) {
+      const customerInvoices = await this.getInvoicesByCustomer(customerId);
+      const match = customerInvoices.find(
+        (inv) => inv.sourceId === serviceRequestId && inv.sourceType === "service_booking"
+      );
+      if (match) return match;
+    }
+    const allServiceInvoices = await this.getInvoices({ category: "Service Booking" });
+    return (
+      allServiceInvoices.find(
+        (inv) => inv.sourceId === serviceRequestId && inv.sourceType === "service_booking"
+      ) || null
+    );
+  }
+
+  /**
    * List all invoices for a specific customer
    * GET /api/invoices/customer/:customerId
    */

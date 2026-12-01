@@ -41,6 +41,7 @@ import type {
   SchedulePeriodFilter,
 } from "@/types/customer-service-request.types";
 import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
+import { CompletedServiceDetailsModal } from "./CompletedServiceDetailsModal";
 import {
   Search,
   Clock,
@@ -1145,7 +1146,10 @@ export function ServiceListPage() {
       )}
 
       {/* ── SERVICE DETAIL POPUP ── */}
-      <Dialog open={isPopupOpen} onOpenChange={setIsPopupOpen}>
+      <Dialog
+        open={isPopupOpen && Boolean(selectedService && selectedService.status !== "Completed")}
+        onOpenChange={setIsPopupOpen}
+      >
         <DialogContent className="sm:max-w-md p-0 overflow-hidden bg-card border-border/70">
           {selectedService && (
             <>
@@ -1574,6 +1578,21 @@ export function ServiceListPage() {
         onOpenChange={setIsClosureModalOpen}
         serviceRequest={closureTargetService}
         onSuccess={() => {
+          void fetchServices();
+          void fetchStats();
+        }}
+      />
+
+      {/* ── COMPLETED SERVICE DETAILS & INVOICE MODAL ── */}
+      <CompletedServiceDetailsModal
+        open={isPopupOpen && Boolean(selectedService && selectedService.status === "Completed")}
+        onOpenChange={setIsPopupOpen}
+        serviceRequest={selectedService?.status === "Completed" ? selectedService : null}
+        onViewCustomerProfile={(customerId) => {
+          setIsPopupOpen(false);
+          router.navigate({ to: `/customers/${customerId}` });
+        }}
+        onInvoiceGenerated={() => {
           void fetchServices();
           void fetchStats();
         }}

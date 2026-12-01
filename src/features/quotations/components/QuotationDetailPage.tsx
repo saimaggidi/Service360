@@ -26,7 +26,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { QuotationDocumentCard } from "./QuotationDocumentCard";
-import { QuotationShareDialog } from "./QuotationShareDialog";
+import {
+  ShareDocumentDialog,
+  downloadDocumentPdf,
+  mapQuotationToTemplateData,
+  printDocumentA4,
+} from "@/features/invoice-templates";
 
 const statusToneMap: Record<string, StatusTone> = {
   Approved: "success",
@@ -114,6 +119,7 @@ export function QuotationDetailPage() {
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [statusOptions, setStatusOptions] = useState<MasterOptionItem[]>([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   // Fetch live quotation status options
   useEffect(() => {
@@ -373,7 +379,28 @@ export function QuotationDetailPage() {
     quote.amount !== undefined ? Number(quote.amount) : subtotal + totalGst;
 
   const handlePrint = () => {
-    window.print();
+    printDocumentA4(quote?.quotationNumber || quote?.code || "Quotation");
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!quote || isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    try {
+      await downloadDocumentPdf({
+        documentType: "quotation",
+        documentId: quote.apiId || quote.id,
+        documentNumber: quote.quotationNumber || quote.code || quote.id,
+        templateName: branding.quotationTemplateName || branding.selectedTemplateName,
+        templateVersion: branding.selectedTemplateVersion,
+      });
+      toast.success("Quotation PDF downloaded.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "PDF generation failed";
+      toast.error(`${msg}. Opening browser print dialog instead.`);
+      printDocumentA4(quote.quotationNumber || quote.code || "Quotation");
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   const handleUpdateStatus = async (statusIdOrName: string) => {
@@ -446,82 +473,6 @@ export function QuotationDetailPage() {
 
   return (
     <AppShell>
-      {/* Optimized Print Stylesheet formatted for single-page A4 standard printing */}
-      <style>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 6mm 8mm;
-          }
-          *, *::before, *::after {
-            box-sizing: border-box;
-          }
-          html, body {
-            background: #ffffff !important;
-            background-color: #ffffff !important;
-            color: #0f172a !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
-            overflow: visible !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          header,
-          nav,
-          footer,
-          aside,
-          .no-print,
-          [data-sidebar],
-          [data-slot="sidebar"],
-          [data-sidebar-inset] > header,
-          [role="region"][aria-label*="Notifications"],
-          .sonner-toaster {
-            display: none !important;
-          }
-          [data-sidebar-provider],
-          [data-sidebar-inset],
-          #root,
-          main,
-          .quotation-page-container {
-            display: block !important;
-            position: static !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-            background-color: #ffffff !important;
-            border: none !important;
-            box-shadow: none !important;
-            overflow: visible !important;
-          }
-          .print-area {
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-between !important;
-            position: static !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            min-height: 278mm !important;
-            height: 278mm !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            border: none !important;
-            box-shadow: none !important;
-            background: #ffffff !important;
-            background-color: #ffffff !important;
-            color: #0f172a !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-            page-break-after: avoid !important;
-            break-after: avoid !important;
-            box-sizing: border-box !important;
-          }
-        }
-      `}</style>
-
       <div className="flex flex-col gap-6 max-w-4xl mx-auto px-2 sm:px-4 py-3 quotation-page-container">
         {/* Top Navigation & Action Bar */}
         <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/20 backdrop-blur-sm p-4 rounded-2xl border shadow-sm no-print">
@@ -613,12 +564,24 @@ export function QuotationDetailPage() {
             <Button
               variant="outline"
               size="sm"
+              disabled={isDownloadingPdf}
+              onClick={() => void handleDownloadPdf()}
+              className="gap-1.5 cursor-pointer"
+              title="Download A4 PDF"
+            >
+              {isDownloadingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {isDownloadingPdf ? "Generating..." : "Download PDF"}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
               onClick={handlePrint}
               className="gap-1.5 cursor-pointer"
-              title="Print or Save as PDF"
+              title="Print A4 Document"
             >
               <Printer className="h-4 w-4" />
-              Print / PDF
+              Print
             </Button>
 
             {/* Edit Quotation Button */}
@@ -657,13 +620,28 @@ export function QuotationDetailPage() {
         />
 
         {/* Share Dialog */}
-        <QuotationShareDialog
+        <ShareDocumentDialog
           open={isShareOpen}
           onOpenChange={setIsShareOpen}
-          quote={quote}
-          grandTotal={grandTotal}
-          isGstExcluded={isGstExcluded}
-          subtotal={subtotal}
+          documentType="quotation"
+          documentId={quote.apiId || quote.id}
+          documentNumber={quote.quotationNumber || quote.code || quote.id}
+          recipientName={quote.customer}
+          recipientPhone={quote.customerPhone || quote.phone}
+          branding={branding}
+          documentData={mapQuotationToTemplateData(
+            {
+              quote,
+              subtotal,
+              totalGst,
+              isInterState,
+              cgstAmount,
+              sgstAmount,
+              igstAmount,
+              grandTotal,
+            },
+            branding
+          )}
         />
       </div>
     </AppShell>

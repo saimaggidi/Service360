@@ -32,12 +32,24 @@ import {
   CheckCircle,
   CreditCard,
   Smartphone,
+  Download,
+  Share2,
+  Loader2,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import { StatusBadge } from "@/components/data-primitives";
 import { BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared";
-import { useCompanyBranding, UpiPaymentQrBox } from "@/features/settings";
+import { useCompanyBranding } from "@/features/settings";
+import {
+  InvoiceTemplateRenderer,
+  ShareDocumentDialog,
+  downloadDocumentPdf,
+  printDocumentA4,
+  resolveTemplateForKind,
+  splitIntraStateTax,
+  type InvoiceTemplateData,
+} from "@/features/invoice-templates";
 import {
   Select,
   SelectContent,
@@ -113,6 +125,9 @@ export function CustomerBillingPage() {
   // Due prompt states
   const [isDuePromptOpen, setIsDuePromptOpen] = useState(false);
   const [generatedInvoiceId, setGeneratedInvoiceId] = useState("");
+  const [createdInvoiceRecordId, setCreatedInvoiceRecordId] = useState("");
+  const [shareOpen, setShareOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [dueDateValue, setDueDateValue] = useState(
     new Date(new Date().setDate(new Date().getDate() + 15)).toISOString().split("T")[0]
   );
@@ -266,6 +281,7 @@ export function CustomerBillingPage() {
         notes: lineItems.map((li) => `${li.productName} x${li.quantity}${li.remark ? ` (${li.remark})` : ""}`).join(", "),
       });
       finalInvoiceId = createdInv.invoiceNumber || createdInv.id || generatedNo;
+      setCreatedInvoiceRecordId(createdInv.id || finalInvoiceId);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to persist invoice to server: ${msg}`);
@@ -296,33 +312,6 @@ export function CustomerBillingPage() {
 
   return (
     <AppShell>
-      {/* Dynamic Print Stylesheet injected inline */}
-      <style>{`
-        @media print {
-          body {
-            background-color: white !important;
-            color: black !important;
-          }
-          main, .no-print, header, nav, footer, sidebar {
-            display: none !important;
-          }
-          .print-area {
-            display: block !important;
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            background: white !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            border: none !important;
-            box-shadow: none !important;
-          }
-          .print-area * {
-            color: black !important;
-          }
-        }
-      `}</style>
 
       <div className="flex flex-col gap-6 max-w-5xl mx-auto px-4 py-2">
         {/* Header Section */}
@@ -788,13 +777,49 @@ export function CustomerBillingPage() {
 
             {/* Action buttons (Hidden in Print) */}
             <div className="flex flex-wrap items-center justify-between gap-3 no-print bg-muted/10 p-4 rounded-xl border">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                  disabled={downloadingPdf}
+                  onClick={async () => {
+                    try {
+                      setDownloadingPdf(true);
+                      await downloadDocumentPdf({
+                        documentType: "sales_invoice",
+                        documentId: createdInvoiceRecordId || generatedInvoiceId,
+                        documentNumber: generatedInvoiceId || "invoice",
+                        templateName: resolveTemplateForKind(branding, "sales"),
+                        posWidth: branding.posPaperWidth || "80mm",
+                      });
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : "Failed to download PDF");
+                    } finally {
+                      setDownloadingPdf(false);
+                    }
+                  }}
+                  className="font-bold gap-1.5 cursor-pointer text-xs"
+                >
+                  {downloadingPdf ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  {downloadingPdf ? "Generating PDF..." : "Download PDF"}
+                </Button>
                 <Button
-                  onClick={() => window.print()}
+                  variant="outline"
+                  onClick={() => printDocumentA4(`Invoice - ${generatedInvoiceId}`)}
                   className="font-bold gap-1.5 cursor-pointer text-xs"
                 >
                   <Printer className="h-4 w-4" />
-                  Print Invoice / Save PDF
+                  Print
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setShareOpen(true)}
+                  className="font-bold gap-1.5 cursor-pointer text-xs"
+                >
+                  <Share2 className="h-4 w-4" />
+                  Share
                 </Button>
                 <Button
                   variant="outline"
@@ -813,327 +838,80 @@ export function CustomerBillingPage() {
               </div>
             </div>
 
-            {/* Invoice Printable Card */}
-            <Card className="border border-border/85 shadow-md bg-white text-slate-800 print-area p-8 sm:p-12 relative overflow-hidden">
-              
-              {/* Header Banner - Company Info */}
-              <div className="flex flex-col md:flex-row justify-between items-start border-b pb-8 gap-6">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    {branding.showLogoOnInvoice && branding.logoUrl ? (
-                      <img
-                        src={branding.logoUrl}
-                        alt="Company Logo"
-                        className="object-contain"
-                        style={{ height: `${branding.logoHeight || 44}px`, maxWidth: "220px" }}
-                      />
-                    ) : (
-                      <>
-                        <div className="h-9 w-9 bg-primary rounded-lg flex items-center justify-center text-primary-foreground font-black text-lg shadow-sm">
-                          {branding.companyName ? branding.companyName.charAt(0) : "S"}
-                        </div>
-                        <div className="leading-none">
-                          <span className="text-lg font-black tracking-tight text-slate-900 block uppercase">
-                            {branding.companyName || "SYNERGY"}
-                          </span>
-                          <span className="text-[10px] font-bold text-muted-foreground tracking-widest block">
-                            {branding.companyTagline || "SALES & SERVICE"}
-                          </span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <div className="text-xs text-slate-500 space-y-0.5 pt-1">
-                    <p className="flex items-center gap-1.5">
-                      <Building className="h-3 w-3 text-slate-400" />
-                      <span>{branding.addressLine1 || "Plot #44, Hitec City Phase 2"}</span>
-                    </p>
-                    {branding.addressLine2 && <p className="pl-4">{branding.addressLine2}</p>}
-                    <p className="flex items-center gap-1.5">
-                      <Phone className="h-3 w-3 text-slate-400" /> Phone: {branding.companyPhone || "+91 90000 12345"}
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <Mail className="h-3 w-3 text-slate-400" /> Email: {branding.companyEmail || "billing@synergy.com"}
-                    </p>
-                    <p className="font-semibold text-slate-700 mt-1">
-                      GSTIN: {branding.gstin || "36AAAAA1111A1Z1"}
-                      {branding.panNumber && (
-                        <span className="ml-2 font-normal text-slate-500">| PAN: {branding.panNumber}</span>
-                      )}
-                    </p>
-                  </div>
-                </div>
+            {(() => {
+              const templateName = resolveTemplateForKind(branding, "sales");
+              const issueDateStr = new Date().toISOString().split("T")[0];
+              const { cgstAmount: splitCgst, sgstAmount: splitSgst } = splitIntraStateTax(gstAmount);
+              const invoiceTemplateData: InvoiceTemplateData = {
+                kind: "sales",
+                documentTitle: "TAX INVOICE",
+                documentNumber: generatedInvoiceId || "INV-DRAFT",
+                issueDate: issueDateStr,
+                dueDate: duePayment > 0 ? dueDateValue : undefined,
+                status: duePayment <= 0 ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Pending",
+                partyLabel: "Billed To",
+                party: {
+                  name: customer.name,
+                  phone: customer.phone || undefined,
+                  email: customer.email || undefined,
+                  address: customer.address || (customer.city ? `${customer.city}, India` : undefined),
+                },
+                items: lineItems.map((item) => {
+                  const taxable = Math.max(0, item.price * item.quantity);
+                  const lineTax = taxable * (item.gstRate / 100);
+                  return {
+                    id: item.id,
+                    name: item.productName,
+                    description: item.remark || undefined,
+                    itemType: "product",
+                    quantity: item.quantity,
+                    unit: "Nos",
+                    unitPrice: item.price,
+                    discountAmount: item.discount * item.quantity,
+                    gstRate: item.gstRate,
+                    taxableAmount: taxable,
+                    taxAmount: lineTax,
+                    lineTotal: taxable + lineTax,
+                  };
+                }),
+                subtotal: Math.max(0, subtotal),
+                discountTotal: Math.max(0, totalDiscount + exchangeCredit),
+                taxableAmount: Math.max(0, subtotal),
+                cgstAmount: splitCgst,
+                sgstAmount: splitSgst,
+                igstAmount: 0,
+                taxTotal: Math.max(0, gstAmount),
+                otherCharges: Number(otherCharges) || 0,
+                grandTotal: Math.max(0, grandTotal),
+                paidAmount: Math.max(0, totalPaid),
+                balanceDue: Math.max(0, duePayment),
+                notes: branding.invoiceNotes || undefined,
+              };
 
-                <div className="text-left md:text-right space-y-2">
-                  <span className="text-xs uppercase font-extrabold tracking-widest text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded">
-                    TAX INVOICE
-                  </span>
-                  <h2 className="text-3xl font-black text-slate-900 leading-tight pt-1">{generatedInvoiceId}</h2>
-                  
-                  <div className="text-xs text-slate-500 space-y-1">
-                    <p><span className="font-semibold text-slate-700">Invoice Date:</span> {new Date().toISOString().split("T")[0]}</p>
-                    {duePayment > 0 && <p><span className="font-semibold text-slate-700">Due Date:</span> {dueDateValue}</p>}
-                    <p><span className="font-semibold text-slate-700">Prepared By:</span> Billing Administrator</p>
+              return (
+                <>
+                  <div className="print-area">
+                    <InvoiceTemplateRenderer
+                      templateName={templateName}
+                      data={invoiceTemplateData}
+                      branding={branding}
+                      posWidth={branding.posPaperWidth || "80mm"}
+                    />
                   </div>
-                </div>
-              </div>
-
-              {/* Client / Customer Billing Information */}
-              <div className="grid md:grid-cols-2 gap-6 py-8 border-b">
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest block mb-2">BILLED TO (CUSTOMER DETAILS)</span>
-                  <h4 className="text-base font-bold text-slate-900">{customer.name}</h4>
-                  <div className="text-xs text-slate-500 space-y-0.5 mt-1">
-                    <p><span className="font-semibold text-slate-700">Phone:</span> {customer.phone || "—"}</p>
-                    <p><span className="font-semibold text-slate-700">Address:</span> {customer.city ? `${customer.city}, India` : "—"}</p>
-                    <p>Status: Registered Member</p>
-                  </div>
-                </div>
-                <div className="md:text-right">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest block mb-2">PAYMENT TERMS</span>
-                  <div className="text-xs text-slate-500 space-y-1">
-                    <p><span className="font-semibold text-slate-700">Method:</span> {paymentMethod}</p>
-                    <p><span className="font-semibold text-slate-700">Status:</span> {duePayment <= 0 ? "Paid In Full" : "Partially Settled"}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Line Items Table */}
-              <div className="py-8">
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest block mb-3">ITEMIZED CHARGES</span>
-                <div className="overflow-x-auto rounded-lg border border-slate-200">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
-                        <th className="p-3 w-12 text-center">S.No</th>
-                        <th className="p-3">Product / Service Description</th>
-                        <th className="p-3 w-20 text-center">Qty</th>
-                        <th className="p-3 w-32 text-right">Unit Rate (₹)</th>
-                        <th className="p-3 w-36 text-right">Total Amount (₹)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {lineItems.map((item, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50/50">
-                          <td className="p-3 text-center text-slate-400 font-medium">{idx + 1}</td>
-                          <td className="p-3 font-semibold text-slate-800">{item.productName}</td>
-                          <td className="p-3 text-center font-medium">{item.quantity}</td>
-                          <td className="p-3 text-right font-medium">₹ {item.price.toLocaleString("en-IN")}</td>
-                          <td className="p-3 text-right font-semibold text-slate-900">₹ {(item.price * item.quantity).toLocaleString("en-IN")}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Pricing Calculations Summaries */}
-              <div className="flex flex-col md:flex-row justify-between items-start gap-6 border-t pt-6">
-                
-                {/* Notes / Terms */}
-                <div className="max-w-md space-y-2">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest block">INVOICE NOTES</span>
-                  {branding.invoiceNotes ? (
-                    <p className="text-[10px] text-slate-500 whitespace-pre-line leading-relaxed">
-                      {branding.invoiceNotes}
-                    </p>
-                  ) : (
-                    <ul className="text-[10px] text-slate-500 list-decimal pl-4 space-y-1 leading-relaxed">
-                      <li>This is a computer-generated tax invoice verified by authorized signatory.</li>
-                      <li>Receipt is valid subject to realization of payments.</li>
-                      <li>Manufacturer warranties apply directly as per standard terms.</li>
-                    </ul>
-                  )}
-                  {branding.jurisdiction && (
-                    <p className="text-[9px] text-slate-400 italic pt-1">
-                      * {branding.jurisdiction}
-                    </p>
-                  )}
-                </div>
-
-                {/* Total Block */}
-                <div className="w-full md:w-80 space-y-2">
-                  <div className="flex justify-between items-center text-xs text-slate-600">
-                    <span>Subtotal (Net Amount)</span>
-                    <span className="font-semibold">₹ {subtotal.toLocaleString("en-IN")}</span>
-                  </div>
-                  
-                  {exchangeCredit > 0 && (
-                    <div className="flex justify-between items-center text-xs text-emerald-600">
-                      <span>Exchange / Trade-in Discount</span>
-                      <span>- ₹ {exchangeCredit.toLocaleString("en-IN")}</span>
-                    </div>
-                  )}
-
-                  <div className="flex justify-between items-center text-xs text-slate-500">
-                    <span>CGST @ {(gstRate / 2)}%</span>
-                    <span>₹ {Math.floor(gstAmount / 2).toLocaleString("en-IN")}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-xs text-slate-500">
-                    <span>SGST @ {(gstRate / 2)}%</span>
-                    <span>₹ {(gstAmount - Math.floor(gstAmount / 2)).toLocaleString("en-IN")}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-xs text-slate-500 border-b pb-2">
-                    <span>Discount ({discountRate}%)</span>
-                    <span>- ₹ {totalDiscount.toLocaleString("en-IN")}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-xs text-slate-800">
-                    <span>Grand Total Billed</span>
-                    <span className="font-bold">₹ {grandTotal.toLocaleString("en-IN")}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-xs text-emerald-600">
-                    <span>Total Paid</span>
-                    <span>₹ {totalPaid.toLocaleString("en-IN")}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-base font-extrabold text-slate-900 pt-1 border-t">
-                    <span>Balance Due</span>
-                    <span className="text-primary text-lg">₹ {duePayment.toLocaleString("en-IN")}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Remittance & Payment QR Code Section */}
-              {branding.showBankDetailsOnInvoice && (
-                <div className="my-6">
-                  {branding.paymentDisplayMode === "upi_qr_only" ? (
-                    // Mode 1: Only UPI QR Code with UPI ID (No bank account displayed)
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-3">
-                        <span className="font-bold text-slate-800 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
-                          <Smartphone className="h-4 w-4 text-primary" /> Instant Scan & Pay via UPI
-                        </span>
-                        <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          Instant Settlement
-                        </span>
-                      </div>
-                      <UpiPaymentQrBox
-                        upiId={branding.upiId || "synergybilling@hdfcbank"}
-                        payeeName={branding.upiPayeeName || branding.companyName}
-                        customQrUrl={branding.customUpiQrUrl}
-                        sourceType={branding.upiQrSourceType}
-                        size={110}
-                        variant="standalone"
-                      />
-                    </div>
-                  ) : branding.paymentDisplayMode === "both" ? (
-                    // Mode 2: Both Bank Details & UPI QR Code side-by-side
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-200 pb-2 mb-3 gap-2">
-                        <span className="font-bold text-slate-800 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
-                          <CreditCard className="h-4 w-4 text-primary" /> Payment Remittance: Bank Transfer & UPI Scan
-                        </span>
-                        {branding.upiId && (
-                          <span className="text-[11px] font-semibold text-slate-700 bg-white px-2.5 py-0.5 rounded border border-slate-300">
-                            UPI: <span className="font-mono text-primary font-bold">{branding.upiId}</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                        <div className="lg:col-span-7 grid grid-cols-2 gap-3 text-[11px] text-slate-600">
-                          <div>
-                            <span className="text-[10px] text-slate-400 block uppercase font-medium">Bank Name</span>
-                            <span className="font-bold text-slate-800">{branding.bankName || "HDFC Bank Ltd."}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-slate-400 block uppercase font-medium">Account Number</span>
-                            <span className="font-mono font-bold text-slate-800">{branding.accountNumber || "50200089123456"}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-slate-400 block uppercase font-medium">IFSC Code</span>
-                            <span className="font-mono font-bold text-slate-800">{branding.ifscCode || "HDFC0000456"}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-slate-400 block uppercase font-medium">Branch</span>
-                            <span className="font-medium text-slate-700 truncate block">{branding.branchName || "Main Branch"}</span>
-                          </div>
-                        </div>
-                        <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4 flex items-center justify-center">
-                          <UpiPaymentQrBox
-                            upiId={branding.upiId || "synergybilling@hdfcbank"}
-                            payeeName={branding.upiPayeeName || branding.companyName}
-                            customQrUrl={branding.customUpiQrUrl}
-                            sourceType={branding.upiQrSourceType}
-                            size={95}
-                            variant="inline"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    // Mode 3: Bank Account Wire Details Only
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-3">
-                        <span className="font-bold text-slate-800 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
-                          <CreditCard className="h-4 w-4 text-primary" /> Bank Remittance / Wire Transfer (RTGS / NEFT / IMPS)
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] text-slate-600">
-                        <div>
-                          <span className="text-[10px] text-slate-400 block uppercase font-medium">Bank Name</span>
-                          <span className="font-bold text-slate-800">{branding.bankName}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-slate-400 block uppercase font-medium">Account Number</span>
-                          <span className="font-mono font-bold text-slate-800">{branding.accountNumber}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-slate-400 block uppercase font-medium">IFSC Code</span>
-                          <span className="font-mono font-bold text-slate-800">{branding.ifscCode}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-slate-400 block uppercase font-medium">Branch</span>
-                          <span className="font-medium text-slate-700 truncate block">{branding.branchName || "Main Branch"}</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Signatures */}
-              <div className="grid grid-cols-2 gap-12 pt-16 border-t mt-12 text-xs text-slate-500">
-                <div>
-                  <div className="h-14 border-b border-slate-300 w-48 flex items-end pb-1">
-                    <span className="text-[11px] text-slate-400 italic">Client acknowledgment</span>
-                  </div>
-                  <p className="mt-2 font-bold text-slate-700">Customer Signature</p>
-                  <p className="text-[10px]">Received goods in good working condition</p>
-                </div>
-                <div className="text-right flex flex-col items-end">
-                  <div className="min-h-[56px] border-b border-slate-300 w-52 flex flex-col items-end justify-end pb-1 relative">
-                    {branding.showSignatureOnInvoice && branding.signatureUrl ? (
-                      <div className="relative flex items-center justify-end">
-                        <img
-                          src={branding.signatureUrl}
-                          alt="Authorized Signature"
-                          className="h-12 max-w-[170px] object-contain"
-                        />
-                        {branding.showStampOnInvoice && branding.stampUrl && (
-                          <img
-                            src={branding.stampUrl}
-                            alt="Official Seal"
-                            className="absolute -top-3 -right-3 h-12 w-12 object-contain opacity-80 pointer-events-none transform -rotate-12"
-                          />
-                        )}
-                      </div>
-                    ) : (
-                      <div className="h-8" />
-                    )}
-                  </div>
-                  <p className="mt-2 font-bold text-slate-800">
-                    {branding.signatoryName || "Synergy Sales Authority"}
-                  </p>
-                  <p className="text-[10px] text-slate-500">
-                    {branding.signatoryDesignation || "Authorized signatory"}
-                  </p>
-                </div>
-              </div>
-
-            </Card>
+                  <ShareDocumentDialog
+                    open={shareOpen}
+                    onOpenChange={setShareOpen}
+                    documentType="sales_invoice"
+                    documentId={createdInvoiceRecordId || generatedInvoiceId}
+                    documentNumber={generatedInvoiceId || "invoice"}
+                    recipientName={customer.name}
+                    recipientPhone={customer.phone}
+                    branding={branding}
+                    documentData={invoiceTemplateData}
+                  />
+                </>
+              );
+            })()}
 
           </div>
         )}

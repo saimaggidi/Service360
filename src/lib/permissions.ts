@@ -47,29 +47,45 @@ export function setActiveUser(user: UserSession) {
   window.dispatchEvent(new CustomEvent("rbac-user-changed", { detail: user }));
 }
 
+interface StoredRolePermission {
+  name: string;
+  permissions?: {
+    crm?: PermissionKey[];
+    ops?: PermissionKey[];
+    finance?: PermissionKey[];
+    admin?: PermissionKey[];
+  };
+}
+
+export function isAdministrator(): boolean {
+  if (typeof window === "undefined") return true;
+  const role = getActiveUser().role;
+  return role === "Administrator" || role === "Admin";
+}
+
 export function hasPermission(permission: PermissionKey): boolean {
   if (typeof window === "undefined") return true;
   const activeUser = getActiveUser();
-  
+
   // Administrator gets unrestricted bypass access
-  if (activeUser.role === "Administrator") return true;
+  if (activeUser.role === "Administrator" || activeUser.role === "Admin") return true;
 
   const savedRoles = localStorage.getItem("service360_roles");
   if (!savedRoles) return false;
 
   try {
-    const roles = JSON.parse(savedRoles);
-    const userRole = roles.find((r: any) => r.name === activeUser.role);
-    if (!userRole) return false;
+    const roles = JSON.parse(savedRoles) as StoredRolePermission[];
+    const userRole = roles.find((r) => r.name === activeUser.role);
+    if (!userRole || !userRole.permissions) return false;
 
     const { permissions } = userRole;
-    return (
+    return Boolean(
       permissions.crm?.includes(permission) ||
-      permissions.ops?.includes(permission) ||
-      permissions.finance?.includes(permission) ||
-      permissions.admin?.includes(permission)
+        permissions.ops?.includes(permission) ||
+        permissions.finance?.includes(permission) ||
+        permissions.admin?.includes(permission)
     );
-  } catch (e) {
+  } catch {
     return false;
   }
 }

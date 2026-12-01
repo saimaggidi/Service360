@@ -169,15 +169,21 @@ function AppSidebar() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border">
-        <div className="flex items-center gap-2 px-2 py-2">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground font-bold">
-            S
+        <div className="flex items-center gap-2.5 px-2 py-2">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-white p-1.5 shadow-xs">
+            <img
+              src="/brand/vyavast-icon.png"
+              alt="VYAVAST"
+              className="h-full w-full object-contain"
+            />
           </div>
-          <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <div className="text-sm font-semibold text-sidebar-foreground truncate">
-              {currentUser.organizationName || "Service360"}
-            </div>
-            <div className="text-[11px] text-sidebar-foreground/60 truncate">
+          <div className="min-w-0 flex flex-col justify-center group-data-[collapsible=icon]:hidden">
+            <img
+              src="/brand/vyavast-wordmark-white.png"
+              alt="VYAVAST"
+              className="h-4 w-auto max-w-[136px] object-contain object-left"
+            />
+            <div className="text-[11px] text-sidebar-foreground/60 truncate mt-1">
               {currentUser.role} Context
             </div>
           </div>

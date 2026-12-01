@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
+import { CompletedServiceDetailsModal } from "./CompletedServiceDetailsModal";
 import type {
   CustomerServiceRequest,
   ServiceRequestStatus,
@@ -1037,7 +1038,7 @@ export function ServicesPage() {
           Modal 2: Service Request Details & Lifecycle Dialog
       ───────────────────────────────────────────────────────────── */}
       <Dialog
-        open={Boolean(detailRequest)}
+        open={Boolean(detailRequest && detailRequest.status !== "Completed")}
         onOpenChange={(open) => {
           if (!open) {
             setDetailRequest(null);
@@ -1348,6 +1349,24 @@ export function ServicesPage() {
         serviceRequest={closureModalRequest}
         onSuccess={() => {
           setClosureModalRequest(null);
+          void loadData(true);
+        }}
+      />
+
+      {/* ─────────────────────────────────────────────────────────────
+          Modal 4: Completed Service Call Details & Invoice Modal
+      ───────────────────────────────────────────────────────────── */}
+      <CompletedServiceDetailsModal
+        open={Boolean(detailRequest && detailRequest.status === "Completed")}
+        onOpenChange={(open) => {
+          if (!open) setDetailRequest(null);
+        }}
+        serviceRequest={detailRequest?.status === "Completed" ? detailRequest : null}
+        onViewCustomerProfile={(customerId) => {
+          setDetailRequest(null);
+          router.navigate({ to: `/customers/${customerId}` });
+        }}
+        onInvoiceGenerated={() => {
           void loadData(true);
         }}
       />

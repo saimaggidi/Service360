@@ -29,7 +29,7 @@ export interface CompanyBranding {
   accountNumber?: string;
   ifscCode?: string;
   branchName?: string;
-  accountType?: "Current" | "Savings";
+  accountType?: "Current" | "Savings" | "";
 
   // Authorized Signatory & Digital Signature
   signatureUrl?: string;
@@ -41,9 +41,24 @@ export interface CompanyBranding {
   stampUrl?: string;
   showStampOnInvoice: boolean;
 
+  // Template & Tax Preferences
+  selectedTemplateName?: string; // e.g. "professional-corporate"
+  selectedTemplateVersion?: string; // e.g. "1.0.0"
+  salesTemplateName?: string;
+  quotationTemplateName?: string;
+  purchaseTemplateName?: string;
+  serviceTemplateName?: string;
+  posPaperWidth?: "80mm" | "58mm";
+  invoicePrefix?: string; // e.g. "INV-"
+  defaultGstRate?: string; // e.g. "18"
+  stateName?: string; // e.g. "Telangana"
+  stateCode?: string; // e.g. "36"
+
   // Layout, Terms & Legal
   signatureAlignment: "right" | "left" | "dual";
   invoiceNotes?: string;
+  termsAndConditions?: string;
+  footerText?: string;
   jurisdiction?: string; // e.g. "Subject to Hyderabad Jurisdiction"
   invoiceCopyType?: string; // e.g. "Original for Recipient"
 }

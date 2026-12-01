@@ -230,6 +230,38 @@ class ApiClient {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
 
+  public async postBlob(path: string, body: unknown): Promise<Blob> {
+    const url = this.buildUrl(path);
+    const headers = this.getHeaders({ Accept: "application/pdf" }) as Record<string, string>;
+    const response = await fetch(url, {
+      method: "POST",
+      headers,
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let message = `HTTP ${response.status} ${response.statusText}`;
+      try {
+        const errData: unknown = await response.json();
+        message = this.extractErrorMessage(errData, message);
+      } catch {
+        // ignore non-JSON error
+      }
+      throw new ApiError(message, response.status);
+    }
+    const contentType = response.headers.get("content-type")?.toLowerCase() || "";
+    if (!contentType.includes("application/pdf")) {
+      throw new ApiError(
+        `Unexpected response content-type while downloading PDF: ${contentType || "unknown"}`,
+        response.status || 502
+      );
+    }
+    const blob = await response.blob();
+    if (blob.size === 0) {
+      throw new ApiError("Generated PDF file was empty.", response.status || 502);
+    }
+    return blob;
+  }
+
   /**
    * Sends multipart/form-data (file uploads). Uses XMLHttpRequest so callers
    * get upload progress, which fetch() cannot report. The browser sets the

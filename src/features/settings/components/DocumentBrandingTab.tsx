@@ -40,17 +40,21 @@ import {
   Smartphone,
   Landmark,
   Radio,
+  Loader2,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { isAdministrator } from "@/lib/permissions";
 import { useCompanyBranding } from "../hooks/useCompanyBranding";
-import {
-  DEFAULT_LOGO_SVG,
-  DEFAULT_SIGNATURE_SVG,
-  DEFAULT_STAMP_SVG,
-} from "../services/branding.service";
 import { UpiPaymentQrBox } from "./UpiPaymentQrBox";
 import type { CompanyBranding, PaymentRemittanceDisplayMode, UpiQrSourceType } from "@/types/branding.types";
+import {
+  INVOICE_TEMPLATES,
+  InvoiceTemplateRenderer,
+  getSampleTemplateData,
+  resolveTemplateForKind,
+} from "@/features/invoice-templates";
 
 interface DocumentBrandingTabProps {
   companyName: string;
@@ -66,24 +70,30 @@ export function DocumentBrandingTab({
   companyGst: companyGstProp,
   companyEmail: companyEmailProp,
   companyPhone: companyPhoneProp,
-  invoicePrefix,
-  gstRate,
+  invoicePrefix: invoicePrefixProp,
+  gstRate: gstRateProp,
 }: DocumentBrandingTabProps) {
-  const { branding, updateBranding, resetBranding, processImageUpload } = useCompanyBranding();
+  const { branding, isSaving, updateBranding, persistBranding, resetBranding, processImageUpload } =
+    useCompanyBranding();
+  const canEditOrgBranding = isAdministrator();
 
   // Subtab navigation inside Branding
   const [activeSubTab, setActiveSubTab] = useState<"address" | "logo" | "banking" | "signatory" | "terms">("address");
 
   // Local draft state for Company Correspondence & Address
-  const [companyName, setCompanyName] = useState(branding.companyName || companyNameProp || "Synergy Sales & Service");
-  const [companyTagline, setCompanyTagline] = useState(branding.companyTagline || "Commercial Sales, Maintenance & Industrial Services");
-  const [companyEmail, setCompanyEmail] = useState(branding.companyEmail || companyEmailProp || "billing@synergy.com");
-  const [companyPhone, setCompanyPhone] = useState(branding.companyPhone || companyPhoneProp || "+91 90000 12345");
-  const [addressLine1, setAddressLine1] = useState(branding.addressLine1 || "Plot #44, Hitec City Phase 2");
-  const [addressLine2, setAddressLine2] = useState(branding.addressLine2 || "Madhapur, Hyderabad, Telangana - 500081");
-  const [gstin, setGstin] = useState(branding.gstin || companyGstProp || "36AAAAA1111A1Z1");
-  const [panNumber, setPanNumber] = useState(branding.panNumber || "AAAAA1111A");
-  const [websiteUrl, setWebsiteUrl] = useState(branding.websiteUrl || "www.synergy.com");
+  const [companyName, setCompanyName] = useState(branding.companyName || companyNameProp || "");
+  const [companyTagline, setCompanyTagline] = useState(branding.companyTagline || "");
+  const [companyEmail, setCompanyEmail] = useState(branding.companyEmail || companyEmailProp || "");
+  const [companyPhone, setCompanyPhone] = useState(branding.companyPhone || companyPhoneProp || "");
+  const [addressLine1, setAddressLine1] = useState(branding.addressLine1 || "");
+  const [addressLine2, setAddressLine2] = useState(branding.addressLine2 || "");
+  const [gstin, setGstin] = useState(branding.gstin || companyGstProp || "");
+  const [panNumber, setPanNumber] = useState(branding.panNumber || "");
+  const [websiteUrl, setWebsiteUrl] = useState(branding.websiteUrl || "");
+  const [stateName, setStateName] = useState(branding.stateName || "");
+  const [stateCode, setStateCode] = useState(branding.stateCode || "");
+  const [invoicePrefix, setInvoicePrefix] = useState(branding.invoicePrefix || invoicePrefixProp || "INV-");
+  const [defaultGstRate, setDefaultGstRate] = useState(branding.defaultGstRate || gstRateProp || "");
 
   // Local draft state for Banking & Remittance
   const [showBankDetails, setShowBankDetails] = useState(branding.showBankDetailsOnInvoice ?? true);
@@ -94,56 +104,62 @@ export function DocumentBrandingTab({
     branding.upiQrSourceType || "auto_generated"
   );
   const [customUpiQrUrl, setCustomUpiQrUrl] = useState(branding.customUpiQrUrl || "");
-  const [upiId, setUpiId] = useState(branding.upiId || "synergybilling@hdfcbank");
-  const [upiPayeeName, setUpiPayeeName] = useState(branding.upiPayeeName || companyName || "Synergy Sales & Service");
-  const [bankName, setBankName] = useState(branding.bankName || "HDFC Bank Ltd.");
-  const [accountNumber, setAccountNumber] = useState(branding.accountNumber || "50200089123456");
-  const [ifscCode, setIfscCode] = useState(branding.ifscCode || "HDFC0000456");
-  const [branchName, setBranchName] = useState(branding.branchName || "Hitec City Cyber Towers, Hyderabad");
-  const [accountType, setAccountType] = useState<"Current" | "Savings">(branding.accountType || "Current");
+  const [upiId, setUpiId] = useState(branding.upiId || "");
+  const [upiPayeeName, setUpiPayeeName] = useState(branding.upiPayeeName || "");
+  const [bankName, setBankName] = useState(branding.bankName || "");
+  const [accountNumber, setAccountNumber] = useState(branding.accountNumber || "");
+  const [ifscCode, setIfscCode] = useState(branding.ifscCode || "");
+  const [branchName, setBranchName] = useState(branding.branchName || "");
+  const [accountType, setAccountType] = useState<"Current" | "Savings" | "">(branding.accountType || "");
 
   // Local draft states for Signatures & Seal
-  const [signatoryName, setSignatoryName] = useState(branding.signatoryName || "Synergy Sales Authority");
-  const [signatoryDesignation, setSignatoryDesignation] = useState(branding.signatoryDesignation || "Authorized Signatory");
+  const [signatoryName, setSignatoryName] = useState(branding.signatoryName || "");
+  const [signatoryDesignation, setSignatoryDesignation] = useState(branding.signatoryDesignation || "");
 
   // Local draft state for Terms & Legal
-  const [invoiceNotes, setInvoiceNotes] = useState(
-    branding.invoiceNotes || "This is a computer-generated tax invoice verified by authorized signatory. Receipt valid subject to payment realization."
-  );
-  const [jurisdiction, setJurisdiction] = useState(branding.jurisdiction || "Subject to Hyderabad Jurisdiction");
+  const [invoiceNotes, setInvoiceNotes] = useState(branding.invoiceNotes || "");
+  const [termsAndConditions, setTermsAndConditions] = useState(branding.termsAndConditions || "");
+  const [footerText, setFooterText] = useState(branding.footerText || "");
+  const [jurisdiction, setJurisdiction] = useState(branding.jurisdiction || "");
   const [invoiceCopyType, setInvoiceCopyType] = useState(branding.invoiceCopyType || "Original for Recipient");
 
   // Sync draft states whenever branding changes externally
   useEffect(() => {
     if (branding.companyName) setCompanyName(branding.companyName);
     if (branding.companyTagline !== undefined) setCompanyTagline(branding.companyTagline);
-    if (branding.companyEmail) setCompanyEmail(branding.companyEmail);
-    if (branding.companyPhone) setCompanyPhone(branding.companyPhone);
-    if (branding.addressLine1) setAddressLine1(branding.addressLine1);
-    if (branding.addressLine2) setAddressLine2(branding.addressLine2);
-    if (branding.gstin) setGstin(branding.gstin);
+    if (branding.companyEmail !== undefined) setCompanyEmail(branding.companyEmail);
+    if (branding.companyPhone !== undefined) setCompanyPhone(branding.companyPhone);
+    if (branding.addressLine1 !== undefined) setAddressLine1(branding.addressLine1);
+    if (branding.addressLine2 !== undefined) setAddressLine2(branding.addressLine2);
+    if (branding.gstin !== undefined) setGstin(branding.gstin);
     if (branding.panNumber !== undefined) setPanNumber(branding.panNumber);
     if (branding.websiteUrl !== undefined) setWebsiteUrl(branding.websiteUrl);
+    if (branding.stateName !== undefined) setStateName(branding.stateName);
+    if (branding.stateCode !== undefined) setStateCode(branding.stateCode);
+    if (branding.invoicePrefix !== undefined) setInvoicePrefix(branding.invoicePrefix);
+    if (branding.defaultGstRate !== undefined) setDefaultGstRate(branding.defaultGstRate);
     if (branding.showBankDetailsOnInvoice !== undefined) setShowBankDetails(branding.showBankDetailsOnInvoice);
     if (branding.paymentDisplayMode) setPaymentDisplayMode(branding.paymentDisplayMode);
     if (branding.upiQrSourceType) setUpiQrSourceType(branding.upiQrSourceType);
     if (branding.customUpiQrUrl !== undefined) setCustomUpiQrUrl(branding.customUpiQrUrl);
-    if (branding.upiId) setUpiId(branding.upiId);
-    if (branding.upiPayeeName) setUpiPayeeName(branding.upiPayeeName);
-    if (branding.bankName) setBankName(branding.bankName);
-    if (branding.accountNumber) setAccountNumber(branding.accountNumber);
-    if (branding.ifscCode) setIfscCode(branding.ifscCode);
-    if (branding.branchName) setBranchName(branding.branchName);
-    if (branding.accountType) setAccountType(branding.accountType);
-    if (branding.signatoryName) setSignatoryName(branding.signatoryName);
-    if (branding.signatoryDesignation) setSignatoryDesignation(branding.signatoryDesignation);
+    if (branding.upiId !== undefined) setUpiId(branding.upiId);
+    if (branding.upiPayeeName !== undefined) setUpiPayeeName(branding.upiPayeeName);
+    if (branding.bankName !== undefined) setBankName(branding.bankName);
+    if (branding.accountNumber !== undefined) setAccountNumber(branding.accountNumber);
+    if (branding.ifscCode !== undefined) setIfscCode(branding.ifscCode);
+    if (branding.branchName !== undefined) setBranchName(branding.branchName);
+    if (branding.accountType !== undefined) setAccountType(branding.accountType);
+    if (branding.signatoryName !== undefined) setSignatoryName(branding.signatoryName);
+    if (branding.signatoryDesignation !== undefined) setSignatoryDesignation(branding.signatoryDesignation);
     if (branding.invoiceNotes !== undefined) setInvoiceNotes(branding.invoiceNotes);
+    if (branding.termsAndConditions !== undefined) setTermsAndConditions(branding.termsAndConditions);
+    if (branding.footerText !== undefined) setFooterText(branding.footerText);
     if (branding.jurisdiction !== undefined) setJurisdiction(branding.jurisdiction);
     if (branding.invoiceCopyType !== undefined) setInvoiceCopyType(branding.invoiceCopyType);
   }, [branding]);
 
   // Preview options
-  const [previewDocType, setPreviewDocType] = useState<"invoice" | "quotation">("invoice");
+  const [previewDocType, setPreviewDocType] = useState<"invoice" | "quotation" | "service_maintenance">("invoice");
   const [previewBgDark, setPreviewBgDark] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
@@ -222,17 +238,30 @@ export function DocumentBrandingTab({
   };
 
   // Save all custom configurations
-  const handleSaveAll = () => {
-    updateBranding({
-      companyName: companyName.trim() || "Synergy Sales & Service",
+  const handleSaveAll = async () => {
+    if (!canEditOrgBranding) {
+      toast.error("Only Administrators can modify organization branding and invoice defaults.");
+      return;
+    }
+    const trimmedCompany = companyName.trim();
+    if (!trimmedCompany) {
+      toast.error("Company Name is required before saving branding settings.");
+      return;
+    }
+    const payload = {
+      companyName: trimmedCompany,
       companyTagline: companyTagline.trim(),
-      companyEmail: companyEmail.trim() || "billing@synergy.com",
-      companyPhone: companyPhone.trim() || "+91 90000 12345",
-      addressLine1: addressLine1.trim() || "Plot #44, Hitec City Phase 2",
-      addressLine2: addressLine2.trim() || "Madhapur, Hyderabad, Telangana - 500081",
-      gstin: gstin.trim() || "36AAAAA1111A1Z1",
+      companyEmail: companyEmail.trim(),
+      companyPhone: companyPhone.trim(),
+      addressLine1: addressLine1.trim(),
+      addressLine2: addressLine2.trim(),
+      gstin: gstin.trim(),
       panNumber: panNumber.trim(),
       websiteUrl: websiteUrl.trim(),
+      stateName: stateName.trim(),
+      stateCode: stateCode.trim(),
+      invoicePrefix: invoicePrefix.trim() || "INV-",
+      defaultGstRate: defaultGstRate.trim(),
       showBankDetailsOnInvoice: showBankDetails,
       paymentDisplayMode,
       upiQrSourceType,
@@ -244,28 +273,21 @@ export function DocumentBrandingTab({
       ifscCode: ifscCode.trim(),
       branchName: branchName.trim(),
       accountType,
-      signatoryName: signatoryName.trim() || "Synergy Sales Authority",
-      signatoryDesignation: signatoryDesignation.trim() || "Authorized Signatory",
+      signatoryName: signatoryName.trim(),
+      signatoryDesignation: signatoryDesignation.trim(),
       invoiceNotes: invoiceNotes.trim(),
+      termsAndConditions: termsAndConditions.trim(),
+      footerText: footerText.trim(),
       jurisdiction: jurisdiction.trim(),
       invoiceCopyType: invoiceCopyType.trim(),
-    });
-    toast.success("Invoice branding & payment customization saved successfully!");
-  };
-
-  const handlePresetLogo = () => {
-    updateBranding({ logoUrl: DEFAULT_LOGO_SVG, showLogoOnInvoice: true });
-    toast.info("Restored default vector logo preset");
-  };
-
-  const handlePresetSignature = () => {
-    updateBranding({
-      signatureUrl: DEFAULT_SIGNATURE_SVG,
-      stampUrl: DEFAULT_STAMP_SVG,
-      showSignatureOnInvoice: true,
-      showStampOnInvoice: true,
-    });
-    toast.info("Restored default digital signature & seal preset");
+    };
+    try {
+      await persistBranding(payload);
+      toast.success("Invoice branding & payment customization saved successfully!");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to sync with server";
+      toast.error(`Failed to save branding: ${msg}`);
+    }
   };
 
   // Compile draft branding object for real-time live preview
@@ -280,6 +302,10 @@ export function DocumentBrandingTab({
     gstin,
     panNumber,
     websiteUrl,
+    stateName,
+    stateCode,
+    invoicePrefix,
+    defaultGstRate,
     showBankDetailsOnInvoice: showBankDetails,
     paymentDisplayMode,
     upiQrSourceType,
@@ -294,9 +320,21 @@ export function DocumentBrandingTab({
     signatoryName,
     signatoryDesignation,
     invoiceNotes,
+    termsAndConditions,
+    footerText,
     jurisdiction,
     invoiceCopyType,
   };
+
+  const previewKind =
+    previewDocType === "quotation"
+      ? "quotation"
+      : previewDocType === "service_maintenance"
+        ? "service_maintenance"
+        : "sales";
+  const activeTemplateName = resolveTemplateForKind(livePreviewBranding, previewKind);
+  const activeTemplateDef = INVOICE_TEMPLATES.find((t) => t.id === activeTemplateName);
+  const previewSampleData = getSampleTemplateData(previewKind, livePreviewBranding);
 
   return (
     <div className="space-y-6">
@@ -319,10 +357,16 @@ export function DocumentBrandingTab({
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {!canEditOrgBranding && (
+            <Badge variant="outline" className="text-[10px] border-amber-300 bg-amber-50 text-amber-800 gap-1">
+              <ShieldAlert className="h-3 w-3" /> Read-Only
+            </Badge>
+          )}
           <Button
             variant="outline"
             size="sm"
-            onClick={resetBranding}
+            disabled={!canEditOrgBranding || isSaving}
+            onClick={() => void resetBranding()}
             className="text-xs h-8 gap-1.5 cursor-pointer text-muted-foreground hover:text-foreground"
             title="Reset to default logo and signature"
           >
@@ -331,11 +375,12 @@ export function DocumentBrandingTab({
           </Button>
           <Button
             size="sm"
-            onClick={handleSaveAll}
+            disabled={!canEditOrgBranding || isSaving}
+            onClick={() => void handleSaveAll()}
             className="text-xs h-8 font-bold gap-1.5 shadow-sm"
           >
-            <Save className="h-3.5 w-3.5" />
-            Save Changes
+            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            {isSaving ? "Saving..." : "Save Changes"}
           </Button>
         </div>
       </div>
@@ -345,7 +390,13 @@ export function DocumentBrandingTab({
         
         {/* Left Column: Form Customization Tabs */}
         <div className="lg:col-span-7 space-y-4">
-          <Tabs value={activeSubTab} onValueChange={(val) => setActiveSubTab(val as any)} className="w-full">
+          <Tabs
+            value={activeSubTab}
+            onValueChange={(val) =>
+              setActiveSubTab(val as "address" | "logo" | "banking" | "signatory" | "terms")
+            }
+            className="w-full"
+          >
             <TabsList className="w-full grid grid-cols-5 h-auto p-1 bg-muted/60 border rounded-lg text-xs">
               <TabsTrigger value="address" className="gap-1 text-[11px] py-1.5 px-2">
                 <MapPin className="h-3 w-3" /> Address & Info
@@ -475,7 +526,7 @@ export function DocumentBrandingTab({
                         id="company-pan"
                         value={panNumber}
                         onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
-                        placeholder="e.g. AAAAA1111A"
+                        placeholder="Enter PAN / Tax ID"
                         className="h-9 text-xs font-mono"
                       />
                     </div>
@@ -487,15 +538,64 @@ export function DocumentBrandingTab({
                         id="company-web"
                         value={websiteUrl}
                         onChange={(e) => setWebsiteUrl(e.target.value)}
-                        placeholder="e.g. www.synergy.com"
+                        placeholder="Enter website URL"
                         className="h-9 text-xs"
                       />
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="company-state" className="text-xs font-semibold">State Name</Label>
+                      <Input
+                        id="company-state"
+                        value={stateName}
+                        onChange={(e) => setStateName(e.target.value)}
+                        placeholder="e.g. Telangana"
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="company-state-code" className="text-xs font-semibold">State Code</Label>
+                      <Input
+                        id="company-state-code"
+                        value={stateCode}
+                        onChange={(e) => setStateCode(e.target.value)}
+                        placeholder="e.g. 36"
+                        className="h-9 text-xs font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="branding-inv-prefix" className="text-xs font-semibold">Invoice Prefix</Label>
+                      <Input
+                        id="branding-inv-prefix"
+                        value={invoicePrefix}
+                        onChange={(e) => setInvoicePrefix(e.target.value)}
+                        placeholder="e.g. INV-"
+                        className="h-9 text-xs font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="branding-gst-rate" className="text-xs font-semibold">Default GST (%)</Label>
+                      <Input
+                        id="branding-gst-rate"
+                        value={defaultGstRate}
+                        onChange={(e) => setDefaultGstRate(e.target.value)}
+                        placeholder="Enter GST %"
+                        className="h-9 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+
                   <div className="pt-2 flex justify-end">
-                    <Button size="sm" onClick={handleSaveAll} className="text-xs font-bold gap-1.5">
-                      <Check className="h-3.5 w-3.5" /> Save Address & Contact
+                    <Button
+                      size="sm"
+                      disabled={!canEditOrgBranding || isSaving}
+                      onClick={() => void handleSaveAll()}
+                      className="text-xs font-bold gap-1.5"
+                    >
+                      {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      {isSaving ? "Saving..." : "Save Address & Contact"}
                     </Button>
                   </div>
                 </CardContent>
@@ -599,16 +699,8 @@ export function DocumentBrandingTab({
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handlePresetLogo}
-                          className="text-[11px] h-7 px-2 cursor-pointer text-muted-foreground hover:text-primary"
-                        >
-                          Use Sample Logo
-                        </Button>
-                        {branding.logoUrl && (
+                      {branding.logoUrl && (
+                        <div className="flex items-center justify-end gap-2 mt-3 pt-2 border-t">
                           <Button
                             variant="ghost"
                             size="sm"
@@ -617,8 +709,8 @@ export function DocumentBrandingTab({
                           >
                             <Trash2 className="h-3 w-3 mr-1" /> Remove
                           </Button>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -806,7 +898,7 @@ export function DocumentBrandingTab({
                             id="upi-vpa"
                             value={upiId}
                             onChange={(e) => setUpiId(e.target.value)}
-                            placeholder="e.g. synergybilling@hdfcbank or 9876543210@paytm"
+                            placeholder="Enter UPI VPA / ID"
                             className="h-9 text-xs font-mono font-bold"
                           />
                           <span className="text-[10px] text-muted-foreground">
@@ -822,7 +914,7 @@ export function DocumentBrandingTab({
                             id="upi-payee"
                             value={upiPayeeName}
                             onChange={(e) => setUpiPayeeName(e.target.value)}
-                            placeholder="e.g. Synergy Sales and Service"
+                            placeholder="Enter registered payee name"
                             className="h-9 text-xs"
                           />
                           <span className="text-[10px] text-muted-foreground">
@@ -972,7 +1064,7 @@ export function DocumentBrandingTab({
                             id="bank-name"
                             value={bankName}
                             onChange={(e) => setBankName(e.target.value)}
-                            placeholder="e.g. HDFC Bank Ltd. / State Bank of India"
+                            placeholder="Enter bank name"
                             className="h-9 text-xs"
                           />
                         </div>
@@ -982,7 +1074,7 @@ export function DocumentBrandingTab({
                             id="bank-acc"
                             value={accountNumber}
                             onChange={(e) => setAccountNumber(e.target.value)}
-                            placeholder="e.g. 50200089123456"
+                            placeholder="Enter account number"
                             className="h-9 text-xs font-mono font-bold"
                           />
                         </div>
@@ -995,7 +1087,7 @@ export function DocumentBrandingTab({
                             id="bank-ifsc"
                             value={ifscCode}
                             onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
-                            placeholder="e.g. HDFC0000456"
+                            placeholder="Enter IFSC code"
                             className="h-9 text-xs font-mono font-bold"
                           />
                         </div>
@@ -1005,7 +1097,7 @@ export function DocumentBrandingTab({
                             id="bank-branch"
                             value={branchName}
                             onChange={(e) => setBranchName(e.target.value)}
-                            placeholder="e.g. Hitec City Cyber Towers"
+                            placeholder="Enter branch name"
                             className="h-9 text-xs"
                           />
                         </div>
@@ -1014,8 +1106,8 @@ export function DocumentBrandingTab({
                           <Input
                             id="bank-type"
                             value={accountType}
-                            onChange={(e) => setAccountType(e.target.value as any)}
-                            placeholder="Current Account"
+                            onChange={(e) => setAccountType(e.target.value as "Current" | "Savings" | "")}
+                            placeholder="Enter account type"
                             className="h-9 text-xs"
                           />
                         </div>
@@ -1024,8 +1116,14 @@ export function DocumentBrandingTab({
                   )}
 
                   <div className="pt-2 flex justify-end">
-                    <Button size="sm" onClick={handleSaveAll} className="text-xs font-bold gap-1.5">
-                      <Check className="h-3.5 w-3.5" /> Save Remittance Settings
+                    <Button
+                      size="sm"
+                      disabled={!canEditOrgBranding || isSaving}
+                      onClick={() => void handleSaveAll()}
+                      className="text-xs font-bold gap-1.5"
+                    >
+                      {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      {isSaving ? "Saving..." : "Save Remittance Settings"}
                     </Button>
                   </div>
                 </CardContent>
@@ -1212,18 +1310,6 @@ export function DocumentBrandingTab({
                       </div>
                     </div>
                   </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t text-xs">
-                    <span className="text-[11px] text-muted-foreground">Need standard vector presets for quick testing?</span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handlePresetSignature}
-                      className="text-[11px] h-7 px-2.5 cursor-pointer font-medium"
-                    >
-                      Load Sample Signature & Seal
-                    </Button>
-                  </div>
                 </CardContent>
               </Card>
             </TabsContent>
@@ -1268,22 +1354,55 @@ export function DocumentBrandingTab({
                   </div>
 
                   <div className="space-y-1.5 pt-2 border-t">
-                    <Label htmlFor="inv-notes" className="text-xs font-semibold">
-                      Invoice Footer Certification & Terms
+                    <Label htmlFor="inv-terms" className="text-xs font-semibold">
+                      Terms & Conditions
                     </Label>
                     <Textarea
-                      id="inv-notes"
+                      id="inv-terms"
                       rows={3}
-                      value={invoiceNotes}
-                      onChange={(e) => setInvoiceNotes(e.target.value)}
-                      placeholder="e.g. This is a computer-generated tax invoice verified by authorized signatory. Interest @ 18% p.a. charged after 15 days."
+                      value={termsAndConditions}
+                      onChange={(e) => setTermsAndConditions(e.target.value)}
+                      placeholder="1. Goods once sold will not be taken back.&#10;2. Payment due within 15 days."
                       className="text-xs resize-none"
                     />
                   </div>
 
+                  <div className="space-y-1.5 pt-2 border-t">
+                    <Label htmlFor="inv-notes" className="text-xs font-semibold">
+                      Invoice Certification / Notes
+                    </Label>
+                    <Textarea
+                      id="inv-notes"
+                      rows={2}
+                      value={invoiceNotes}
+                      onChange={(e) => setInvoiceNotes(e.target.value)}
+                      placeholder="e.g. This is a computer-generated tax invoice verified by authorized signatory."
+                      className="text-xs resize-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t">
+                    <Label htmlFor="inv-footer" className="text-xs font-semibold">
+                      Footer Information
+                    </Label>
+                    <Input
+                      id="inv-footer"
+                      value={footerText}
+                      onChange={(e) => setFooterText(e.target.value)}
+                      placeholder="e.g. Thank you for your business! | Support: support@company.com"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
                   <div className="pt-2 flex justify-end">
-                    <Button size="sm" onClick={handleSaveAll} className="text-xs font-bold gap-1.5">
-                      <Check className="h-3.5 w-3.5" /> Save Terms & Legal
+                    <Button
+                      size="sm"
+                      disabled={!canEditOrgBranding || isSaving}
+                      onClick={() => void handleSaveAll()}
+                      className="text-xs font-bold gap-1.5"
+                    >
+                      {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      {isSaving ? "Saving..." : "Save Terms & Legal"}
                     </Button>
                   </div>
                 </CardContent>
@@ -1313,23 +1432,22 @@ export function DocumentBrandingTab({
                       <Maximize2 className="h-3.5 w-3.5" /> Expand
                     </Button>
                   </DialogTrigger>
-                  <DialogContent className="max-w-3xl p-6 bg-card border-border">
+                  <DialogContent className="max-w-4xl p-6 bg-card border-border">
                     <DialogHeader>
                       <DialogTitle className="text-base font-bold flex items-center gap-2">
                         <FileSpreadsheet className="h-4 w-4 text-primary" />
-                        Full Scale Document Template Preview
+                        Full Scale A4 Preview · {activeTemplateDef?.name || "Professional Corporate"}
                       </DialogTitle>
                       <DialogDescription className="text-xs">
-                        Full representation of {previewDocType === "invoice" ? "Tax Invoice" : "Quotation Proposal"} with your active branding and remittance assets.
+                        Full representation of {previewDocType === "invoice" ? "Tax Invoice" : "Quotation Proposal"} using your selected Masters template and live branding.
                       </DialogDescription>
                     </DialogHeader>
                     <div className="mt-4 max-h-[75vh] overflow-y-auto rounded-lg border bg-slate-100 p-6 dark:bg-slate-950">
-                      <InvoiceMiniSheet
+                      <InvoiceTemplateRenderer
+                        templateName={activeTemplateName}
+                        data={previewSampleData}
                         branding={livePreviewBranding}
-                        invoicePrefix={invoicePrefix}
-                        gstRate={gstRate}
-                        docType={previewDocType}
-                        fullScale
+                        posWidth={branding.posPaperWidth || "80mm"}
                       />
                     </div>
                   </DialogContent>
@@ -1337,7 +1455,7 @@ export function DocumentBrandingTab({
               </div>
 
               {/* Document Type Toggle Tabs */}
-              <div className="flex items-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 <Button
                   type="button"
                   variant={previewDocType === "invoice" ? "default" : "outline"}
@@ -1356,21 +1474,37 @@ export function DocumentBrandingTab({
                 >
                   Sales Quotation
                 </Button>
-                <span className="text-[11px] text-muted-foreground ml-auto flex items-center gap-1 font-mono">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live
-                </span>
+                <Button
+                  type="button"
+                  variant={previewDocType === "service_maintenance" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setPreviewDocType("service_maintenance")}
+                  className={cn(
+                    "h-7 text-xs px-3 font-semibold",
+                    previewDocType === "service_maintenance" && "font-bold"
+                  )}
+                >
+                  Service &amp; Maintenance
+                </Button>
+                <div className="ml-auto flex items-center gap-2">
+                  <Badge variant="outline" className="text-[10px] font-semibold bg-primary/5 text-primary border-primary/20">
+                    {activeTemplateDef?.name || "Professional Corporate"}
+                  </Badge>
+                  <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-mono">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live
+                  </span>
+                </div>
               </div>
             </CardHeader>
 
             <CardContent className="p-0">
-              <div className="overflow-hidden bg-slate-100 dark:bg-slate-950 p-3 sm:p-4 rounded-b-xl">
-                <div className="bg-white dark:bg-slate-900 rounded-lg shadow-md border border-slate-200 dark:border-slate-800 transition-all">
-                  <InvoiceMiniSheet
+              <div className="overflow-x-auto bg-slate-100 dark:bg-slate-950 p-3 sm:p-4 rounded-b-xl flex justify-center">
+                <div className="w-[794px] bg-white rounded-lg shadow-md transition-all" style={{ zoom: 0.56 }}>
+                  <InvoiceTemplateRenderer
+                    templateName={activeTemplateName}
+                    data={previewSampleData}
                     branding={livePreviewBranding}
-                    invoicePrefix={invoicePrefix}
-                    gstRate={gstRate}
-                    docType={previewDocType}
-                    fullScale={false}
+                    posWidth={branding.posPaperWidth || "80mm"}
                   />
                 </div>
               </div>
@@ -1383,272 +1517,3 @@ export function DocumentBrandingTab({
   );
 }
 
-// -------------------------------------------------------------
-// Interactive Mini Sheet rendering live documents
-// -------------------------------------------------------------
-interface InvoiceMiniSheetProps {
-  branding: CompanyBranding;
-  invoicePrefix: string;
-  gstRate: string;
-  docType: "invoice" | "quotation";
-  fullScale?: boolean;
-}
-
-function InvoiceMiniSheet({
-  branding,
-  invoicePrefix,
-  gstRate,
-  docType,
-  fullScale = false,
-}: InvoiceMiniSheetProps) {
-  const isInvoice = docType === "invoice";
-  const docNumber = isInvoice ? `${invoicePrefix}2026-0891` : "QUO-2026-0412";
-
-  return (
-    <div className={cn("p-4 sm:p-5 text-slate-800 dark:text-slate-200 select-none", fullScale ? "p-8 text-sm space-y-6" : "space-y-4 text-xs")}>
-      
-      {/* 1. Header Row */}
-      <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-        {/* Left: Logo & Company Address */}
-        <div className="space-y-1.5 max-w-[65%]">
-          {branding.showLogoOnInvoice && branding.logoUrl ? (
-            <img
-              src={branding.logoUrl}
-              alt="Company Logo"
-              style={{ maxHeight: fullScale ? `${branding.logoHeight * 1.2}px` : `${Math.min(branding.logoHeight, 38)}px` }}
-              className="object-contain filter drop-shadow-xs"
-            />
-          ) : (
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-md bg-primary flex items-center justify-center text-primary-foreground font-black text-xs">
-                {branding.companyName.charAt(0) || "S"}
-              </div>
-              <span className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white uppercase">
-                {branding.companyName || "Service360 Enterprises"}
-              </span>
-            </div>
-          )}
-
-          {branding.companyTagline && (
-            <p className="text-[10px] text-muted-foreground font-medium italic">
-              {branding.companyTagline}
-            </p>
-          )}
-
-          <div className={cn("text-[10px] text-slate-500 space-y-0.5 pt-0.5", fullScale && "text-xs")}>
-            <p className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
-              <MapPin className="h-2.5 w-2.5 text-primary shrink-0" />
-              <span>{branding.addressLine1 || "Plot #44, Hitec City Phase 2"}</span>
-            </p>
-            {branding.addressLine2 && <p className="pl-3.5">{branding.addressLine2}</p>}
-            <p className="flex items-center gap-1">
-              <Mail className="h-2.5 w-2.5 text-muted-foreground" /> {branding.companyEmail || "billing@synergy.com"}
-              <span className="mx-1 text-slate-300">|</span>
-              <Phone className="h-2.5 w-2.5 text-muted-foreground" /> {branding.companyPhone || "+91 90000 12345"}
-            </p>
-            <p className="font-semibold text-slate-700 dark:text-slate-300 mt-1">
-              GSTIN: {branding.gstin || "36AAAAA1111A1Z1"}
-              {branding.panNumber && <span className="ml-2 font-normal text-slate-400">| PAN: {branding.panNumber}</span>}
-            </p>
-          </div>
-        </div>
-
-        {/* Right: Document Tag & Details */}
-        <div className="text-right space-y-1">
-          <Badge
-            variant="outline"
-            className={cn(
-              "text-[9px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded",
-              isInvoice
-                ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-400"
-                : "bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950 dark:text-blue-400"
-            )}
-          >
-            {isInvoice ? (branding.invoiceCopyType || "TAX INVOICE") : "COMMERCIAL QUOTATION"}
-          </Badge>
-          <div className={cn("font-mono font-bold text-slate-900 dark:text-white pt-0.5", fullScale ? "text-xl" : "text-sm")}>
-            {docNumber}
-          </div>
-          <div className={cn("text-[10px] text-slate-500", fullScale && "text-xs")}>
-            <p><span className="font-semibold text-slate-600 dark:text-slate-400">Date:</span> {new Date().toLocaleDateString("en-IN")}</p>
-            <p><span className="font-semibold text-slate-600 dark:text-slate-400">State:</span> Telangana (36)</p>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Customer Billed To */}
-      <div className="grid grid-cols-2 gap-4 text-[11px] bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200/70 dark:border-slate-800">
-        <div>
-          <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block">Billed To (Client)</span>
-          <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs mt-0.5">Apollo Diagnostics Centre</span>
-          <span className="text-[10px] text-slate-500 block">Indiranagar 100ft Road, Bengaluru</span>
-        </div>
-        <div className="text-right">
-          <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block">Payment Terms</span>
-          <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs mt-0.5">Immediate Clearance</span>
-          <span className="text-[10px] text-slate-500 block">GST Rate: {gstRate}%</span>
-        </div>
-      </div>
-
-      {/* 3. Sample Line Items Table */}
-      <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-800">
-        <table className="w-full text-left text-[10px] border-collapse">
-          <thead>
-            <tr className="bg-slate-100/80 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
-              <th className="p-1.5 w-7 text-center">#</th>
-              <th className="p-1.5">Description</th>
-              <th className="p-1.5 text-center w-12">Qty</th>
-              <th className="p-1.5 text-right w-20">Amount (₹)</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-            <tr>
-              <td className="p-1.5 text-center text-slate-400">1</td>
-              <td className="p-1.5 font-medium">Commercial RO 250 LPH Plant (SS-304)</td>
-              <td className="p-1.5 text-center">1</td>
-              <td className="p-1.5 text-right font-semibold">45,000</td>
-            </tr>
-            <tr>
-              <td className="p-1.5 text-center text-slate-400">2</td>
-              <td className="p-1.5 font-medium">High Pressure Booster Pump 1.5 HP</td>
-              <td className="p-1.5 text-center">1</td>
-              <td className="p-1.5 text-right font-semibold">12,500</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      {/* 4. Remittance & Calculations Row */}
-      <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pt-1">
-        {/* Left: Remittance Box (Based on paymentDisplayMode) */}
-        {branding.showBankDetailsOnInvoice ? (
-          <div className="flex-1 w-full max-w-sm">
-            {branding.paymentDisplayMode === "upi_qr_only" ? (
-              // Mode 1: Only UPI QR Code & ID
-              <UpiPaymentQrBox
-                upiId={branding.upiId || "synergybilling@hdfcbank"}
-                payeeName={branding.upiPayeeName || branding.companyName}
-                customQrUrl={branding.customUpiQrUrl}
-                sourceType={branding.upiQrSourceType}
-                size={fullScale ? 90 : 72}
-                variant="compact"
-              />
-            ) : branding.paymentDisplayMode === "both" ? (
-              // Mode 2: Both Bank Details & UPI QR Code side-by-side
-              <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 text-[9px] space-y-2">
-                <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 uppercase tracking-wider text-[8.5px]">
-                  <CreditCard className="h-2.5 w-2.5 text-primary" /> Remittance & Scan to Pay:
-                </span>
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
-                  <div className="md:col-span-7 grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-500">
-                    <p><span className="font-semibold text-slate-600 dark:text-slate-400">Bank:</span> {branding.bankName}</p>
-                    <p><span className="font-semibold text-slate-600 dark:text-slate-400">A/C:</span> {branding.accountNumber}</p>
-                    <p><span className="font-semibold text-slate-600 dark:text-slate-400">IFSC:</span> {branding.ifscCode}</p>
-                    <p><span className="font-semibold text-slate-600 dark:text-slate-400">Branch:</span> {branding.branchName || "Main"}</p>
-                  </div>
-                  <div className="md:col-span-5 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-700 pt-1 md:pt-0 md:pl-2 flex items-center justify-center">
-                    <UpiPaymentQrBox
-                      upiId={branding.upiId || "synergybilling@hdfcbank"}
-                      payeeName={branding.upiPayeeName || branding.companyName}
-                      customQrUrl={branding.customUpiQrUrl}
-                      sourceType={branding.upiQrSourceType}
-                      size={fullScale ? 75 : 60}
-                      variant="inline"
-                    />
-                  </div>
-                </div>
-              </div>
-            ) : (
-              // Mode 3: Bank Account Only
-              <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 text-[9px] space-y-1">
-                <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 uppercase tracking-wider text-[8.5px]">
-                  <CreditCard className="h-2.5 w-2.5 text-primary" /> Bank Wire Details:
-                </span>
-                <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-500">
-                  <p><span className="font-semibold text-slate-600 dark:text-slate-400">Bank:</span> {branding.bankName}</p>
-                  <p><span className="font-semibold text-slate-600 dark:text-slate-400">A/C:</span> {branding.accountNumber}</p>
-                  <p><span className="font-semibold text-slate-600 dark:text-slate-400">IFSC:</span> {branding.ifscCode}</p>
-                  <p><span className="font-semibold text-slate-600 dark:text-slate-400">Type:</span> {branding.accountType || "Current"}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="max-w-[220px] text-[9px] text-slate-500 leading-tight">
-            <span className="font-bold text-slate-600 dark:text-slate-400 block mb-0.5">Terms:</span>
-            {branding.invoiceNotes || "Standard commercial warranty terms apply."}
-          </div>
-        )}
-
-        {/* Right: Calculations */}
-        <div className="w-36 sm:w-40 text-right space-y-1 text-[10px] ml-auto shrink-0">
-          <div className="flex justify-between text-slate-500">
-            <span>Taxable Amount</span>
-            <span>₹ 57,500</span>
-          </div>
-          <div className="flex justify-between text-slate-500">
-            <span>GST ({gstRate}%)</span>
-            <span>₹ {Math.round(57500 * (Number(gstRate) / 100)).toLocaleString("en-IN")}</span>
-          </div>
-          <div className="flex justify-between font-extrabold text-slate-900 dark:text-white pt-1 border-t text-xs">
-            <span>Grand Total</span>
-            <span className="text-primary">₹ {Math.round(57500 * (1 + Number(gstRate) / 100)).toLocaleString("en-IN")}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Jurisdiction clause */}
-      {branding.jurisdiction && (
-        <p className="text-[8.5px] text-slate-400 italic">
-          * {branding.jurisdiction}
-        </p>
-      )}
-
-      {/* 5. Footer Signatures Row */}
-      <div className="pt-6 border-t border-slate-200 dark:border-slate-800 mt-4 flex items-end justify-between">
-        {/* Customer Acknowledgement */}
-        <div className="text-left space-y-1">
-          <div className="h-6 w-28 border-b border-dashed border-slate-300 dark:border-slate-700" />
-          <p className="text-[10px] font-bold text-slate-700 dark:text-slate-300">Customer Signature</p>
-          <p className="text-[8px] text-slate-400">Accepted terms & receipt of goods</p>
-        </div>
-
-        {/* Authorized Signatory Block */}
-        <div className="text-right flex flex-col items-end space-y-1">
-          <div className="flex items-center gap-2 justify-end min-h-[44px]">
-            {/* Optional Official Stamp */}
-            {branding.showStampOnInvoice && branding.stampUrl && (
-              <img
-                src={branding.stampUrl}
-                alt="Official Seal"
-                className="h-10 w-10 object-contain opacity-85 rotate-[-6deg] drop-shadow-xs"
-              />
-            )}
-
-            {/* Authorized Signature Image */}
-            {branding.showSignatureOnInvoice && branding.signatureUrl ? (
-              <img
-                src={branding.signatureUrl}
-                alt="Authorized Signature"
-                className="h-9 max-w-[130px] object-contain filter contrast-125"
-              />
-            ) : (
-              <div className="h-6 w-32 border-b border-dashed border-slate-300 dark:border-slate-700" />
-            )}
-          </div>
-
-          <div className="border-t border-slate-300 dark:border-slate-700 w-36 pt-1">
-            <p className="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate">
-              {branding.signatoryName || "Synergy Sales Authority"}
-            </p>
-            <p className="text-[8px] text-slate-500 uppercase tracking-wider font-semibold">
-              {branding.signatoryDesignation || "Authorized Signatory"}
-            </p>
-          </div>
-        </div>
-
-      </div>
-
-    </div>
-  );
-}
