@@ -121,6 +121,9 @@ export function PaymentsPage() {
     () => resolveDatePresetBounds(datePreset, customFromDate, customToDate),
     [datePreset, customFromDate, customToDate],
   );
+  const isCustomDateRangeInvalid =
+    datePreset === "custom" &&
+    Boolean(customFromDate && customToDate && customFromDate > customToDate);
 
   // Transactions query filters
   const [searchInput, setSearchInput] = useState("");
@@ -198,6 +201,7 @@ export function PaymentsPage() {
   }, [duesSearch]);
 
   const loadOverview = useCallback(async () => {
+    if (isCustomDateRangeInvalid) return;
     setOverviewLoading(true);
     setOverviewError(null);
     try {
@@ -215,9 +219,10 @@ export function PaymentsPage() {
     } finally {
       setOverviewLoading(false);
     }
-  }, [resolvedDates.fromDate, resolvedDates.toDate]);
+  }, [isCustomDateRangeInvalid, resolvedDates.fromDate, resolvedDates.toDate]);
 
   const loadTransactions = useCallback(async () => {
+    if (isCustomDateRangeInvalid) return;
     setTxLoading(true);
     setTxError(null);
     try {
@@ -243,6 +248,7 @@ export function PaymentsPage() {
       setTxLoading(false);
     }
   }, [
+    isCustomDateRangeInvalid,
     debouncedSearch,
     directionFilter,
     categoryFilter,
@@ -256,6 +262,7 @@ export function PaymentsPage() {
   ]);
 
   const loadLedger = useCallback(async () => {
+    if (isCustomDateRangeInvalid) return;
     setLedgerLoading(true);
     setLedgerError(null);
     try {
@@ -274,6 +281,7 @@ export function PaymentsPage() {
       setLedgerLoading(false);
     }
   }, [
+    isCustomDateRangeInvalid,
     resolvedDates.fromDate,
     resolvedDates.toDate,
     directionFilter,
@@ -327,6 +335,10 @@ export function PaymentsPage() {
   }, [activeTab, loadOverview, loadTransactions, loadLedger, loadDues]);
 
   const handleDownloadLedgerCsv = async () => {
+    if (isCustomDateRangeInvalid) {
+      toast.error("Start date cannot be after end date");
+      return;
+    }
     setExportingCsv(true);
     try {
       const blob = await paymentsLedgerService.downloadLedgerCsv({
@@ -1009,29 +1021,42 @@ export function PaymentsPage() {
               </FilterField>
 
               <FilterField label="Custom Date Range">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Input
-                    type="date"
-                    value={customFromDate}
-                    onChange={(e) => {
-                      setCustomFromDate(e.target.value);
-                      setDatePreset("custom");
-                      setPage(1);
-                    }}
-                    className="h-9 text-xs bg-background"
-                    aria-label="From Date"
-                  />
-                  <Input
-                    type="date"
-                    value={customToDate}
-                    onChange={(e) => {
-                      setCustomToDate(e.target.value);
-                      setDatePreset("custom");
-                      setPage(1);
-                    }}
-                    className="h-9 text-xs bg-background"
-                    aria-label="To Date"
-                  />
+                <div className="space-y-1">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Input
+                      type="date"
+                      value={customFromDate}
+                      onChange={(e) => {
+                        setCustomFromDate(e.target.value);
+                        setDatePreset("custom");
+                        setPage(1);
+                      }}
+                      className={cn(
+                        "h-9 text-xs bg-background",
+                        isCustomDateRangeInvalid && "border-destructive",
+                      )}
+                      aria-label="From Date"
+                    />
+                    <Input
+                      type="date"
+                      value={customToDate}
+                      onChange={(e) => {
+                        setCustomToDate(e.target.value);
+                        setDatePreset("custom");
+                        setPage(1);
+                      }}
+                      className={cn(
+                        "h-9 text-xs bg-background",
+                        isCustomDateRangeInvalid && "border-destructive",
+                      )}
+                      aria-label="To Date"
+                    />
+                  </div>
+                  {isCustomDateRangeInvalid && (
+                    <p className="text-[11px] text-destructive">
+                      From date cannot be after To date
+                    </p>
+                  )}
                 </div>
               </FilterField>
             </FilterExpandablePanel>
@@ -1196,19 +1221,23 @@ export function PaymentsPage() {
                                   >
                                     <Eye className="h-3.5 w-3.5" />
                                   </Button>
-                                  {tx.receiptNumber && (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() =>
-                                        setActiveReceiptNumber(tx.receiptNumber)
-                                      }
-                                      className="h-7 px-2 text-xs cursor-pointer"
-                                      title="View Official Receipt"
-                                    >
-                                      <Receipt className="h-3.5 w-3.5 text-primary" />
-                                    </Button>
-                                  )}
+                                  {tx.receiptNumber &&
+                                    tx.sourceModule ===
+                                      "payment_transaction" && (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          setActiveReceiptNumber(
+                                            tx.receiptNumber,
+                                          )
+                                        }
+                                        className="h-7 px-2 text-xs cursor-pointer"
+                                        title="View Official Receipt"
+                                      >
+                                        <Receipt className="h-3.5 w-3.5 text-primary" />
+                                      </Button>
+                                    )}
                                 </div>
                               </td>
                             </tr>
@@ -1292,7 +1321,10 @@ export function PaymentsPage() {
                   pageSize={pageSize}
                   totalItems={txPage.total}
                   onPageChange={setPage}
-                  onPageSizeChange={setPageSize}
+                  onPageSizeChange={(nextSize) => {
+                    setPageSize(nextSize);
+                    setPage(1);
+                  }}
                 />
               </>
             )}
