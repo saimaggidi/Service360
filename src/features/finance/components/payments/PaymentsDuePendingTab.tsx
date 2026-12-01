@@ -443,7 +443,10 @@ export function PaymentsDuePendingTab({
             pageSize={pageSize}
             totalItems={dues.length}
             onPageChange={setPage}
-            onPageSizeChange={setPageSize}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
           />
         )}
       </Card>
