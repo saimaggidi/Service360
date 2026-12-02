@@ -1,40 +1,54 @@
-import { StorageRepository } from "@/services/storage/repository.service";
+import { apiClient } from "@/services/api/api-client";
+import type { ApiSuccessResponse } from "@/types/api.types";
+import type {
+  CalendarEvent,
+  CalendarEventsQuery,
+  CalendarEventSourceType,
+  CreateCalendarEventInput,
+  UpdateCalendarEventInput,
+} from "@/types/calendar.types";
 
-export interface CalendarServiceItem {
-  id: string;
-  [key: string]: any;
-}
+const CALENDAR_EVENTS_BASE = "/api/calendar/events";
 
-class CalendarService {
-  private repo = new StorageRepository<CalendarServiceItem>("calendar_events", []);
+export const calendarService = {
+  async listEvents(query?: CalendarEventsQuery): Promise<CalendarEvent[]> {
+    const params: Record<string, string> = {};
+    if (query?.fromDate) params.fromDate = query.fromDate;
+    if (query?.toDate) params.toDate = query.toDate;
 
-  public getAll(): CalendarServiceItem[] {
-    return this.repo.getAll();
-  }
+    const response = await apiClient.get<ApiSuccessResponse<CalendarEvent[]>>(
+      CALENDAR_EVENTS_BASE,
+      Object.keys(params).length > 0 ? params : undefined,
+    );
+    return response.data ?? [];
+  },
 
-  public getById(id: string): CalendarServiceItem | undefined {
-    return this.repo.getById(id);
-  }
+  async createEvent(input: CreateCalendarEventInput): Promise<CalendarEvent> {
+    const response = await apiClient.post<ApiSuccessResponse<CalendarEvent>>(
+      CALENDAR_EVENTS_BASE,
+      input,
+    );
+    return response.data;
+  },
 
-  public create(item: Omit<CalendarServiceItem, "id"> & { id?: string }): CalendarServiceItem {
-    const newItem: CalendarServiceItem = {
-      ...item,
-      id: item.id || `ID-${Date.now()}`,
-    };
-    return this.repo.create(newItem);
-  }
+  async updateEvent(
+    sourceType: CalendarEventSourceType,
+    sourceId: string,
+    input: UpdateCalendarEventInput,
+  ): Promise<CalendarEvent> {
+    const response = await apiClient.patch<ApiSuccessResponse<CalendarEvent>>(
+      `${CALENDAR_EVENTS_BASE}/${encodeURIComponent(sourceType)}/${encodeURIComponent(sourceId)}`,
+      input,
+    );
+    return response.data;
+  },
 
-  public update(id: string, updates: Partial<CalendarServiceItem>): CalendarServiceItem | undefined {
-    return this.repo.update(id, updates);
-  }
-
-  public delete(id: string): boolean {
-    return this.repo.delete(id);
-  }
-
-  public subscribe(callback: (data: CalendarServiceItem[]) => void) {
-    return this.repo.subscribe(callback);
-  }
-}
-
-export const calendarService = new CalendarService();
+  async deleteEvent(
+    sourceType: CalendarEventSourceType,
+    sourceId: string,
+  ): Promise<void> {
+    await apiClient.delete<ApiSuccessResponse<void>>(
+      `${CALENDAR_EVENTS_BASE}/${encodeURIComponent(sourceType)}/${encodeURIComponent(sourceId)}`,
+    );
+  },
+};
