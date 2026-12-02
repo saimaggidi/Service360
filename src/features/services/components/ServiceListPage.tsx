@@ -41,7 +41,7 @@ import type {
   SchedulePeriodFilter,
 } from "@/types/customer-service-request.types";
 import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
-import { CompletedServiceDetailsModal } from "./CompletedServiceDetailsModal";
+import { ServiceRequestViewDialog } from "./ServiceRequestViewDialog";
 import {
   Search,
   Clock,
@@ -103,7 +103,9 @@ function getDateLabel(dateStr?: string | null): string {
   today.setHours(0, 0, 0, 0);
   const date = new Date(dateStr);
   date.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((date.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const diffDays = Math.round(
+    (date.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+  );
   if (diffDays < 0) return "Overdue";
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Tomorrow";
@@ -151,7 +153,11 @@ function StatBlock({
           <div className="min-w-0">
             <div className="text-sm text-muted-foreground">{label}</div>
             <div className="mt-2 text-3xl font-bold tracking-tight">
-              {loading ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : value}
+              {loading ? (
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              ) : (
+                value
+              )}
             </div>
           </div>
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
@@ -193,25 +199,15 @@ export function ServiceListPage() {
   >("all");
 
   // Popup & Details state
-  const [selectedService, setSelectedService] = useState<CustomerServiceRequest | null>(null);
+  const [selectedService, setSelectedService] =
+    useState<CustomerServiceRequest | null>(null);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
   const [hoveredPin, setHoveredPin] = useState<string | null>(null);
 
-  // Modal actions (Reschedule, Reassign, Cancel, Complete)
-  const [isRescheduling, setIsRescheduling] = useState(false);
-  const [isChangingTech, setIsChangingTech] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
-  const [isLoggingRefusal, setIsLoggingRefusal] = useState(false);
-  const [tempScheduleVal, setTempScheduleVal] = useState("");
-  const [tempTechVal, setTempTechVal] = useState("");
-  const [refusalRemarks, setRefusalRemarks] = useState("");
-  const [isActionSubmitting, setIsActionSubmitting] = useState(false);
-
   // Office Closure Modal State
   const [isClosureModalOpen, setIsClosureModalOpen] = useState(false);
-  const [closureTargetService, setClosureTargetService] = useState<CustomerServiceRequest | null>(
-    null
-  );
+  const [closureTargetService, setClosureTargetService] =
+    useState<CustomerServiceRequest | null>(null);
 
   const [fieldAgentOptions, setFieldAgentOptions] = useState<StaffOption[]>([]);
 
@@ -250,7 +246,10 @@ export function ServiceListPage() {
         serviceType: typeFilter !== "all" ? typeFilter : undefined,
         tab: serviceTab !== "all" ? serviceTab : undefined,
         schedulePeriod,
-        scheduledDate: scheduleFilter === "Custom Date" && customDate ? customDate : undefined,
+        scheduledDate:
+          scheduleFilter === "Custom Date" && customDate
+            ? customDate
+            : undefined,
         page: currentPage,
         limit: pageSize,
       });
@@ -265,7 +264,16 @@ export function ServiceListPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [q, statusFilter, typeFilter, serviceTab, scheduleFilter, customDate, currentPage, pageSize]);
+  }, [
+    q,
+    statusFilter,
+    typeFilter,
+    serviceTab,
+    scheduleFilter,
+    customDate,
+    currentPage,
+    pageSize,
+  ]);
 
   // Load field agents for technician dropdown
   useEffect(() => {
@@ -304,139 +312,11 @@ export function ServiceListPage() {
     setCurrentPage(1);
   }, [q, statusFilter, typeFilter, scheduleFilter, customDate, serviceTab]);
 
-  // Reset action forms when modal closes
-  useEffect(() => {
-    if (!isPopupOpen) {
-      setIsRescheduling(false);
-      setIsChangingTech(false);
-      setIsCancelling(false);
-      setIsLoggingRefusal(false);
-      setTempScheduleVal("");
-      setTempTechVal("");
-      setRefusalRemarks("");
-    }
-  }, [isPopupOpen]);
-
   // Filter count for badge
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
     (typeFilter !== "all" ? 1 : 0) +
     (scheduleFilter !== "all" ? 1 : 0);
-
-  // Action: Reschedule
-  const handleSaveReschedule = async () => {
-    if (!selectedService || !tempScheduleVal.trim()) {
-      toast.error("Please enter a valid schedule date");
-      return;
-    }
-    try {
-      setIsActionSubmitting(true);
-      const updated = await customerServiceRequestService.update(selectedService.serviceRequestId, {
-        scheduledDate: tempScheduleVal.trim(),
-      });
-      if (updated) {
-        setSelectedService(updated);
-        toast.success(`Service ${updated.requestNumber} rescheduled to ${tempScheduleVal.trim()}`);
-        setIsRescheduling(false);
-        void fetchServices();
-        void fetchStats();
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error("Failed to reschedule: " + msg);
-    } finally {
-      setIsActionSubmitting(false);
-    }
-  };
-
-  // Action: Assign / Change Technician
-  const handleSaveTechChange = async () => {
-    if (!selectedService) return;
-    if (!tempTechVal) {
-      toast.error("Please select a technician to assign");
-      return;
-    }
-    try {
-      setIsActionSubmitting(true);
-      const agent = fieldAgentOptions.find((a) => a.id === tempTechVal);
-      const updated = await customerServiceRequestService.assignTechnician(
-        selectedService.serviceRequestId,
-        {
-          technicianId: tempTechVal,
-          technicianName: agent?.name,
-        }
-      );
-      if (updated) {
-        setSelectedService(updated);
-        toast.success(`Technician ${agent?.name || "Field Agent"} assigned to service call`);
-        setIsChangingTech(false);
-        void fetchServices();
-        void fetchStats();
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error("Failed to assign technician: " + msg);
-    } finally {
-      setIsActionSubmitting(false);
-    }
-  };
-
-  // Action: Cancel Service Request
-  const handleConfirmCancellation = async () => {
-    if (!selectedService) return;
-    try {
-      setIsActionSubmitting(true);
-      const updated = await customerServiceRequestService.updateStatus(
-        selectedService.serviceRequestId,
-        {
-          status: "Cancelled",
-          cancellationReason: "Cancelled by service operations admin",
-        }
-      );
-      if (updated) {
-        setSelectedService(updated);
-        toast.success(`Service ${selectedService.requestNumber} has been cancelled`);
-        setIsCancelling(false);
-        void fetchServices();
-        void fetchStats();
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error("Failed to cancel service: " + msg);
-    } finally {
-      setIsActionSubmitting(false);
-    }
-  };
-
-  // Action: Log Refusal / Already Serviced
-  const handleSaveRefusal = async () => {
-    if (!selectedService || !refusalRemarks.trim()) {
-      toast.error("Please enter refusal remarks or customer feedback.");
-      return;
-    }
-    try {
-      setIsActionSubmitting(true);
-      const updated = await customerServiceRequestService.updateStatus(
-        selectedService.serviceRequestId,
-        {
-          status: "Cancelled",
-          cancellationReason: `Customer Refusal: ${refusalRemarks.trim()}`,
-        }
-      );
-      if (updated) {
-        setSelectedService(updated);
-        toast.success("Refusal feedback logged. Service call closed.");
-        setIsLoggingRefusal(false);
-        void fetchServices();
-        void fetchStats();
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error("Failed to log refusal: " + msg);
-    } finally {
-      setIsActionSubmitting(false);
-    }
-  };
 
   // Action: Launch Complete & Close Modal
   const handleOpenClosureModal = (item: CustomerServiceRequest) => {
@@ -504,7 +384,9 @@ export function ServiceListPage() {
             </div>
             <div>
               <div className="text-sm text-muted-foreground">AMC Services</div>
-              <div className="text-xl font-bold">{stats ? stats.byType.amc : 0}</div>
+              <div className="text-xl font-bold">
+                {stats ? stats.byType.amc : 0}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -515,7 +397,9 @@ export function ServiceListPage() {
             </div>
             <div>
               <div className="text-sm text-muted-foreground">Paid Services</div>
-              <div className="text-xl font-bold">{stats ? stats.byType.paidService : 0}</div>
+              <div className="text-xl font-bold">
+                {stats ? stats.byType.paidService : 0}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -525,8 +409,12 @@ export function ServiceListPage() {
               <BadgeCheck className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-sm text-muted-foreground">Warranty Services</div>
-              <div className="text-xl font-bold">{stats ? stats.byType.warranty : 0}</div>
+              <div className="text-sm text-muted-foreground">
+                Warranty Services
+              </div>
+              <div className="text-xl font-bold">
+                {stats ? stats.byType.warranty : 0}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -538,7 +426,12 @@ export function ServiceListPage() {
           value={serviceTab}
           onValueChange={(val) =>
             setServiceTab(
-              val as "all" | "unassigned" | "assigned" | "cancelled" | "next_day_cancelled"
+              val as
+                | "all"
+                | "unassigned"
+                | "assigned"
+                | "cancelled"
+                | "next_day_cancelled",
             )
           }
         >
@@ -611,7 +504,7 @@ export function ServiceListPage() {
                     "flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                     viewMode === v.key
                       ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   <v.icon className="h-3.5 w-3.5" />
@@ -687,11 +580,19 @@ export function ServiceListPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Schedules</SelectItem>
-                <SelectItem value="Today">Today ({stats ? stats.todayCount : 0})</SelectItem>
-                <SelectItem value="Tomorrow">Tomorrow ({stats ? stats.tomorrowCount : 0})</SelectItem>
+                <SelectItem value="Today">
+                  Today ({stats ? stats.todayCount : 0})
+                </SelectItem>
+                <SelectItem value="Tomorrow">
+                  Tomorrow ({stats ? stats.tomorrowCount : 0})
+                </SelectItem>
                 <SelectItem value="This Week">This Week</SelectItem>
-                <SelectItem value="Next Week">Next Week ({stats ? stats.nextWeekCount : 0})</SelectItem>
-                <SelectItem value="Overdue">Overdue ({stats ? stats.overdueCount : 0})</SelectItem>
+                <SelectItem value="Next Week">
+                  Next Week ({stats ? stats.nextWeekCount : 0})
+                </SelectItem>
+                <SelectItem value="Overdue">
+                  Overdue ({stats ? stats.overdueCount : 0})
+                </SelectItem>
                 <SelectItem value="Custom Date">Custom Date</SelectItem>
               </SelectContent>
             </Select>
@@ -721,21 +622,32 @@ export function ServiceListPage() {
               <tbody>
                 {isLoading ? (
                   <tr>
-                    <td colSpan={10} className="p-12 text-center text-muted-foreground">
+                    <td
+                      colSpan={10}
+                      className="p-12 text-center text-muted-foreground"
+                    >
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                        <span className="text-xs font-semibold">Loading live service requests...</span>
+                        <span className="text-xs font-semibold">
+                          Loading live service requests...
+                        </span>
                       </div>
                     </td>
                   </tr>
                 ) : services.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-12 text-center text-muted-foreground">
+                    <td
+                      colSpan={10}
+                      className="p-12 text-center text-muted-foreground"
+                    >
                       <div className="flex flex-col items-center justify-center gap-1.5">
                         <Wrench className="h-7 w-7 text-muted-foreground/60 mb-1" />
-                        <span className="text-sm font-bold text-foreground">No service requests found</span>
+                        <span className="text-sm font-bold text-foreground">
+                          No service requests found
+                        </span>
                         <span className="text-xs text-muted-foreground">
-                          Try adjusting search filters or schedule a new service request.
+                          Try adjusting search filters or schedule a new service
+                          request.
                         </span>
                       </div>
                     </td>
@@ -743,7 +655,8 @@ export function ServiceListPage() {
                 ) : (
                   services.map((s, idx) => {
                     const dateLabel = getDateLabel(s.scheduledDate);
-                    const isUnassigned = !s.technicianId || s.status === "Scheduled";
+                    const isUnassigned =
+                      !s.technicianId || s.status === "Scheduled";
                     return (
                       <tr
                         key={s.serviceRequestId}
@@ -757,7 +670,10 @@ export function ServiceListPage() {
                         </td>
                         <td className="px-4 py-3">
                           <EntityCell
-                            title={s.customerName || (s.isGuest ? "Guest Customer" : "Customer")}
+                            title={
+                              s.customerName ||
+                              (s.isGuest ? "Guest Customer" : "Customer")
+                            }
                             subtitle={s.customerPhone || "Phone N/A"}
                           />
                         </td>
@@ -768,7 +684,9 @@ export function ServiceListPage() {
                           />
                         </td>
                         <td className="px-4 py-3">
-                          <StatusBadge tone={serviceTypeTone[s.serviceType] || "default"}>
+                          <StatusBadge
+                            tone={serviceTypeTone[s.serviceType] || "default"}
+                          >
                             {s.serviceType}
                           </StatusBadge>
                         </td>
@@ -778,17 +696,22 @@ export function ServiceListPage() {
                           </StatusBadge>
                         </td>
                         <td className="px-4 py-3">
-                          <StatusBadge tone={priorityTone[s.priority] || "default"}>
+                          <StatusBadge
+                            tone={priorityTone[s.priority] || "default"}
+                          >
                             {s.priority}
                           </StatusBadge>
                         </td>
                         <td className="px-4 py-3 text-xs">
                           <div className="tabular-nums font-medium text-foreground">
-                            {new Date(s.scheduledDate).toLocaleDateString("en-IN", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                            })}
+                            {new Date(s.scheduledDate).toLocaleDateString(
+                              "en-IN",
+                              {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              },
+                            )}
                           </div>
                           <div
                             className={cn(
@@ -796,8 +719,8 @@ export function ServiceListPage() {
                               dateLabel === "Today" || dateLabel === "Overdue"
                                 ? "text-destructive font-bold"
                                 : dateLabel === "Tomorrow"
-                                ? "text-amber-600 dark:text-amber-400 font-semibold"
-                                : "text-muted-foreground"
+                                  ? "text-amber-600 dark:text-amber-400 font-semibold"
+                                  : "text-muted-foreground",
                             )}
                           >
                             {dateLabel}
@@ -824,16 +747,17 @@ export function ServiceListPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {s.status !== "Completed" && s.status !== "Cancelled" && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 px-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
-                                onClick={() => handleOpenClosureModal(s)}
-                              >
-                                <Check className="h-3 w-3 mr-1" /> Complete
-                              </Button>
-                            )}
+                            {s.status !== "Completed" &&
+                              s.status !== "Cancelled" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                                  onClick={() => handleOpenClosureModal(s)}
+                                >
+                                  <Check className="h-3 w-3 mr-1" /> Complete
+                                </Button>
+                              )}
                             <ActionCell onView={() => openPopup(s)} />
                           </div>
                         </td>
@@ -869,7 +793,8 @@ export function ServiceListPage() {
               <span>entries</span>
             </div>
             <span>
-              Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of {totalItems} entries
+              Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of{" "}
+              {totalItems} entries
             </span>
             <div className="flex items-center gap-1">
               <Button
@@ -889,7 +814,8 @@ export function ServiceListPage() {
                   onClick={() => setCurrentPage(p)}
                   className={cn(
                     "h-8 w-8 p-0 cursor-pointer",
-                    p === activePage && "bg-primary text-primary-foreground font-bold"
+                    p === activePage &&
+                      "bg-primary text-primary-foreground font-bold",
                   )}
                 >
                   {p}
@@ -898,7 +824,9 @@ export function ServiceListPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(totalPages, p + 1))
+                }
                 disabled={activePage === totalPages}
                 className="h-8 px-2 cursor-pointer"
               >
@@ -915,7 +843,9 @@ export function ServiceListPage() {
           {isLoading ? (
             <div className="col-span-full p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-2">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="text-xs font-semibold">Loading live service requests...</span>
+              <span className="text-xs font-semibold">
+                Loading live service requests...
+              </span>
             </div>
           ) : services.length === 0 ? (
             <div className="col-span-full p-12 text-center text-muted-foreground">
@@ -934,9 +864,12 @@ export function ServiceListPage() {
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-start justify-between">
                       <div>
-                        <div className="text-xs font-semibold text-primary">{s.requestNumber}</div>
+                        <div className="text-xs font-semibold text-primary">
+                          {s.requestNumber}
+                        </div>
                         <div className="font-bold text-foreground mt-0.5">
-                          {s.customerName || (s.isGuest ? "Guest Customer" : "Customer")}
+                          {s.customerName ||
+                            (s.isGuest ? "Guest Customer" : "Customer")}
                         </div>
                         <div className="text-xs text-muted-foreground">
                           {s.serviceLocation || "On-site"}
@@ -950,7 +883,9 @@ export function ServiceListPage() {
                       {s.productName || s.serviceCategory}
                     </div>
                     <div className="flex items-center gap-4 text-xs">
-                      <StatusBadge tone={serviceTypeTone[s.serviceType] || "default"}>
+                      <StatusBadge
+                        tone={serviceTypeTone[s.serviceType] || "default"}
+                      >
                         {s.serviceType}
                       </StatusBadge>
                       <StatusBadge tone={priorityTone[s.priority] || "default"}>
@@ -970,22 +905,27 @@ export function ServiceListPage() {
                               .map((n) => n[0])
                               .join("")}
                           </div>
-                          <span className="text-xs font-medium">{s.technicianName}</span>
+                          <span className="text-xs font-medium">
+                            {s.technicianName}
+                          </span>
                         </div>
                       )}
                       <div className="text-right">
                         <div className="text-xs tabular-nums font-medium">
-                          {new Date(s.scheduledDate).toLocaleDateString("en-IN", {
-                            day: "2-digit",
-                            month: "short",
-                          })}
+                          {new Date(s.scheduledDate).toLocaleDateString(
+                            "en-IN",
+                            {
+                              day: "2-digit",
+                              month: "short",
+                            },
+                          )}
                         </div>
                         <div
                           className={cn(
                             "text-[10px] font-semibold",
                             dateLabel === "Today" || dateLabel === "Overdue"
                               ? "text-destructive font-bold"
-                              : "text-muted-foreground"
+                              : "text-muted-foreground",
                           )}
                         >
                           {dateLabel}
@@ -1074,7 +1014,8 @@ export function ServiceListPage() {
                     onMouseEnter={() => setHoveredPin(s.serviceRequestId)}
                     onMouseLeave={() => setHoveredPin(null)}
                   >
-                    {(s.status === "Scheduled" || s.status === "In Progress") && (
+                    {(s.status === "Scheduled" ||
+                      s.status === "In Progress") && (
                       <div
                         className="absolute bottom-0 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full animate-ping"
                         style={{ backgroundColor: pinColor, opacity: 0.25 }}
@@ -1082,32 +1023,50 @@ export function ServiceListPage() {
                     )}
                     <div
                       className="relative transition-transform duration-200"
-                      style={{ transform: isHovered ? "scale(1.3)" : "scale(1)" }}
+                      style={{
+                        transform: isHovered ? "scale(1.3)" : "scale(1)",
+                      }}
                     >
-                      <svg width="24" height="32" viewBox="0 0 28 36" fill="none">
+                      <svg
+                        width="24"
+                        height="32"
+                        viewBox="0 0 28 36"
+                        fill="none"
+                      >
                         <path
                           d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.268 21.732 0 14 0z"
                           fill={pinColor}
                           stroke="white"
                           strokeWidth="1.5"
                         />
-                        <circle cx="14" cy="13" r="5" fill="white" fillOpacity="0.9" />
+                        <circle
+                          cx="14"
+                          cy="13"
+                          r="5"
+                          fill="white"
+                          fillOpacity="0.9"
+                        />
                       </svg>
                     </div>
                     {isHovered && (
                       <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 min-w-[170px] rounded-lg border bg-card/95 px-3 py-2 backdrop-blur shadow-xl text-left pointer-events-none z-50">
                         <div className="text-[11px] font-bold text-foreground truncate">
-                          {s.customerName || (s.isGuest ? "Guest Customer" : "Customer")}
+                          {s.customerName ||
+                            (s.isGuest ? "Guest Customer" : "Customer")}
                         </div>
                         <div className="text-[10px] text-muted-foreground">
-                          {s.productName || s.serviceCategory} • {s.serviceLocation}
+                          {s.productName || s.serviceCategory} •{" "}
+                          {s.serviceLocation}
                         </div>
                         <div className="flex items-center gap-1 mt-1">
                           <span
                             className="h-1.5 w-1.5 rounded-full"
                             style={{ backgroundColor: pinColor }}
                           />
-                          <span className="text-[9px] font-bold" style={{ color: pinColor }}>
+                          <span
+                            className="text-[9px] font-bold"
+                            style={{ color: pinColor }}
+                          >
                             {s.status}
                           </span>
                           <span className="text-[9px] text-muted-foreground ml-1">
@@ -1128,14 +1087,21 @@ export function ServiceListPage() {
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   {Object.entries(statusPinColor).map(([status, color]) => (
                     <div key={status} className="flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
-                      <span className="text-[9px] font-semibold text-foreground/70">{status}</span>
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="text-[9px] font-semibold text-foreground/70">
+                        {status}
+                      </span>
                     </div>
                   ))}
                 </div>
               </div>
               <div className="absolute top-3 right-3 rounded-lg border bg-card/90 px-3 py-2 backdrop-blur shadow-md">
-                <div className="text-[10px] text-muted-foreground">Service Locations</div>
+                <div className="text-[10px] text-muted-foreground">
+                  Service Locations
+                </div>
                 <div className="text-sm font-black text-foreground">
                   {services.length} Displayed Calls
                 </div>
@@ -1145,432 +1111,21 @@ export function ServiceListPage() {
         </Card>
       )}
 
-      {/* ── SERVICE DETAIL POPUP ── */}
-      <Dialog
-        open={isPopupOpen && Boolean(selectedService && selectedService.status !== "Completed")}
+      {/* ── SERVICE REQUEST VIEW & WORKFLOW DIALOG ── */}
+      <ServiceRequestViewDialog
+        open={isPopupOpen}
         onOpenChange={setIsPopupOpen}
-      >
-        <DialogContent className="sm:max-w-md p-0 overflow-hidden bg-card border-border/70">
-          {selectedService && (
-            <>
-              {/* Header with status color bar */}
-              <div
-                className="px-5 pt-5 pb-4"
-                style={{
-                  borderBottom: `3px solid ${statusPinColor[selectedService.status] || "#3b82f6"}`,
-                }}
-              >
-                <DialogHeader>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <DialogTitle className="text-base font-bold text-foreground leading-snug">
-                        {selectedService.customerName ||
-                          (selectedService.isGuest ? "Guest Customer" : "Customer")}
-                      </DialogTitle>
-                      <DialogDescription className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                        <MapPin className="h-3 w-3" />
-                        {selectedService.serviceLocation || "On-site"} •{" "}
-                        <span className="font-mono font-bold">{selectedService.requestNumber}</span>
-                      </DialogDescription>
-                    </div>
-                    <StatusBadge tone={statusTone[selectedService.status] || "default"}>
-                      {selectedService.status}
-                    </StatusBadge>
-                  </div>
-                </DialogHeader>
-              </div>
-
-              <div className="px-5 py-4 space-y-4 text-xs">
-                {/* Contact */}
-                <div className="flex items-center justify-between border-b pb-3">
-                  <div>
-                    <div className="text-xs font-bold text-foreground">
-                      {selectedService.customerPhone || "Phone N/A"}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      Slot: {selectedService.timeSlot || "Flexible"}
-                    </div>
-                  </div>
-                  {selectedService.customerPhone && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 gap-1 text-xs font-bold text-emerald-600 border-emerald-200 hover:bg-emerald-50 cursor-pointer"
-                      onClick={() => toast.success(`Calling ${selectedService.customerPhone}...`)}
-                    >
-                      <Phone className="h-3.5 w-3.5" /> Call Customer
-                    </Button>
-                  )}
-                </div>
-
-                {/* Equipment & Service Details */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                      Equipment / Category
-                    </div>
-                    <div className="text-xs font-semibold text-foreground mt-0.5">
-                      {selectedService.productName || selectedService.serviceCategory}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                      Service Type
-                    </div>
-                    <div className="mt-0.5">
-                      <StatusBadge tone={serviceTypeTone[selectedService.serviceType] || "default"}>
-                        {selectedService.serviceType}
-                      </StatusBadge>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                      Priority
-                    </div>
-                    <div className="mt-0.5">
-                      <StatusBadge tone={priorityTone[selectedService.priority] || "default"}>
-                        {selectedService.priority}
-                      </StatusBadge>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                      Scheduled Date
-                    </div>
-                    <div className="text-xs font-semibold text-foreground mt-0.5">
-                      {new Date(selectedService.scheduledDate).toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Complaint Remarks / Notes */}
-                {(selectedService.complaintRemarks || selectedService.internalNotes) && (
-                  <div className="rounded-lg border border-border/60 p-3 bg-muted/20">
-                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                      Complaint Remarks & Notes
-                    </div>
-                    <div className="text-xs text-foreground mt-1">
-                      {selectedService.complaintRemarks || selectedService.internalNotes}
-                    </div>
-                  </div>
-                )}
-
-                {/* Technician Display */}
-                {!selectedService.technicianId || selectedService.status === "Scheduled" ? (
-                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 flex items-center gap-3">
-                    <UserRound className="h-5 w-5 text-amber-600 shrink-0" />
-                    <div>
-                      <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                        Technician Not Assigned
-                      </div>
-                      <div className="text-[11px] text-amber-600/90 dark:text-amber-300">
-                        Assign an active field agent below to confirm dispatch.
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    className={cn(
-                      "rounded-lg border p-3",
-                      selectedService.status === "In Progress"
-                        ? "border-primary/30 bg-primary/5"
-                        : "border-border/60"
-                    )}
-                  >
-                    <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                      {selectedService.status === "In Progress"
-                        ? "Technician Currently Servicing"
-                        : "Assigned Field Agent"}
-                    </div>
-                    <div className="flex items-center gap-2 mt-1.5">
-                      <div className="grid h-8 w-8 place-items-center rounded-full bg-primary/10 text-primary text-xs font-bold">
-                        {(selectedService.technicianName || "TA")
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")}
-                      </div>
-                      <div>
-                        <div className="text-sm font-bold text-foreground">
-                          {selectedService.technicianName}
-                        </div>
-                        {selectedService.status === "In Progress" && (
-                          <div className="text-[10px] text-primary font-semibold flex items-center gap-1">
-                            <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
-                            Work started on-site
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Completed Details */}
-                {selectedService.status === "Completed" && (
-                  <div className="rounded-lg border border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 space-y-1">
-                    <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-bold">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      <span>Service Completed & Closed</span>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      Completed by {selectedService.completedBy || "Office Admin"}. Bill:{" "}
-                      <strong className="font-mono text-foreground">
-                        {selectedService.manualBillNumber || "MB-Generated"}
-                      </strong>
-                      . Total Charges:{" "}
-                      <strong className="font-mono text-foreground">
-                        ₹{(selectedService.totalCharges || 0).toLocaleString("en-IN")}
-                      </strong>
-                    </div>
-                  </div>
-                )}
-
-                {/* Action Operations (Reschedule, Change Tech, Cancel, Complete) */}
-                {selectedService.status !== "Completed" && selectedService.status !== "Cancelled" && (
-                  <div className="space-y-3 border-t pt-3 mt-1">
-                    {!isRescheduling && !isChangingTech && !isCancelling && !isLoggingRefusal && (
-                      <div className="space-y-2">
-                        <div className="grid grid-cols-3 gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
-                            onClick={() => {
-                              setIsRescheduling(true);
-                              setTempScheduleVal(selectedService.scheduledDate);
-                            }}
-                          >
-                            Reschedule
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold border-primary text-primary hover:bg-primary/10 cursor-pointer"
-                            onClick={() => {
-                              setIsChangingTech(true);
-                              setTempTechVal(selectedService.technicianId || "");
-                            }}
-                          >
-                            Assign Tech
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold border-destructive text-destructive hover:bg-destructive/10 cursor-pointer"
-                            onClick={() => setIsCancelling(true)}
-                          >
-                            Cancel Call
-                          </Button>
-                        </div>
-
-                        {selectedService.status === "Scheduled" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="w-full h-8 text-xs font-bold border-amber-600 text-amber-700 hover:bg-amber-50 cursor-pointer"
-                            onClick={() => setIsLoggingRefusal(true)}
-                          >
-                            Log Customer Refusal / Feedback
-                          </Button>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Reschedule Form */}
-                    {isRescheduling && (
-                      <div className="space-y-2 p-2.5 rounded-lg border bg-muted/20">
-                        <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                          Reschedule Date
-                        </div>
-                        <div className="flex gap-2">
-                          <Input
-                            type="date"
-                            value={tempScheduleVal}
-                            onChange={(e) => setTempScheduleVal(e.target.value)}
-                            className="h-8 text-xs bg-background"
-                          />
-                          <Button
-                            size="sm"
-                            className="h-8 text-xs font-bold cursor-pointer"
-                            onClick={handleSaveReschedule}
-                            disabled={isActionSubmitting}
-                          >
-                            {isActionSubmitting ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              "Save"
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold cursor-pointer"
-                            onClick={() => setIsRescheduling(false)}
-                            disabled={isActionSubmitting}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Change Tech Form */}
-                    {isChangingTech && (
-                      <div className="space-y-2 p-2.5 rounded-lg border bg-muted/20">
-                        <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                          Select Field Agent
-                        </div>
-                        <div className="flex gap-2">
-                          <Select value={tempTechVal} onValueChange={setTempTechVal}>
-                            <SelectTrigger className="h-8 text-xs bg-background flex-1">
-                              <SelectValue placeholder="— Select Field Agent —" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {fieldAgentOptions.map((agent) => (
-                                <SelectItem key={agent.id} value={agent.id}>
-                                  {agent.name} {agent.code ? `(${agent.code})` : ""}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <Button
-                            size="sm"
-                            className="h-8 text-xs font-bold cursor-pointer"
-                            onClick={handleSaveTechChange}
-                            disabled={isActionSubmitting}
-                          >
-                            {isActionSubmitting ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              "Assign"
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold cursor-pointer"
-                            onClick={() => setIsChangingTech(false)}
-                            disabled={isActionSubmitting}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Cancel Call Confirmation */}
-                    {isCancelling && (
-                      <div className="space-y-2 p-3 rounded-lg border border-destructive/20 bg-destructive/5">
-                        <div className="text-xs font-bold text-destructive">
-                          Cancel Service Request?
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          Are you sure you want to cancel this service call? This action is terminal.
-                        </div>
-                        <div className="flex gap-2 mt-1">
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            className="h-8 text-xs font-bold cursor-pointer"
-                            onClick={handleConfirmCancellation}
-                            disabled={isActionSubmitting}
-                          >
-                            {isActionSubmitting ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              "Confirm Cancellation"
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold cursor-pointer border-border"
-                            onClick={() => setIsCancelling(false)}
-                            disabled={isActionSubmitting}
-                          >
-                            Keep Active
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Refusal Form */}
-                    {isLoggingRefusal && (
-                      <div className="space-y-2 p-3 rounded-lg border border-amber-500/20 bg-amber-500/5">
-                        <div className="text-xs font-bold text-amber-700">
-                          Log Customer Refusal / Feedback
-                        </div>
-                        <Textarea
-                          placeholder="Enter customer refusal reason (e.g. serviced externally, relocated)..."
-                          value={refusalRemarks}
-                          onChange={(e) => setRefusalRemarks(e.target.value)}
-                          rows={3}
-                          className="bg-background text-xs"
-                        />
-                        <div className="flex gap-2 mt-1">
-                          <Button
-                            size="sm"
-                            className="h-8 text-xs font-bold cursor-pointer bg-amber-600 text-white hover:bg-amber-700"
-                            onClick={handleSaveRefusal}
-                            disabled={isActionSubmitting}
-                          >
-                            {isActionSubmitting ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              "Submit Refusal"
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-bold cursor-pointer border-border"
-                            onClick={() => setIsLoggingRefusal(false)}
-                            disabled={isActionSubmitting}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Primary Bottom Actions */}
-                <div className="space-y-2 pt-2 border-t">
-                  {/* Complete Service & Office Closure */}
-                  {selectedService.status !== "Completed" && selectedService.status !== "Cancelled" && (
-                    <Button
-                      size="sm"
-                      className="w-full h-9 gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm"
-                      onClick={() => handleOpenClosureModal(selectedService)}
-                    >
-                      <CheckCircle2 className="h-4 w-4" /> Complete & Close Office Workflow
-                    </Button>
-                  )}
-
-                  {/* Customer Profile Link */}
-                  {selectedService.customerId && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="w-full h-9 gap-1.5 text-xs font-bold cursor-pointer shadow-xs"
-                      onClick={() => {
-                        setIsPopupOpen(false);
-                        router.navigate({ to: `/customers/${selectedService.customerId}` });
-                      }}
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" /> View Customer Profile
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+        serviceRequest={selectedService}
+        technicians={fieldAgentOptions}
+        onServiceUpdated={setSelectedService}
+        onMutated={() => {
+          void fetchServices();
+          void fetchStats();
+        }}
+        onViewCustomerProfile={(customerId) => {
+          router.navigate({ to: `/customers/${customerId}` });
+        }}
+      />
 
       {/* ── SERVICE COMPLETION & OFFICE CLOSURE MODAL ── */}
       <ServiceCompletionClosureModal
@@ -1578,21 +1133,6 @@ export function ServiceListPage() {
         onOpenChange={setIsClosureModalOpen}
         serviceRequest={closureTargetService}
         onSuccess={() => {
-          void fetchServices();
-          void fetchStats();
-        }}
-      />
-
-      {/* ── COMPLETED SERVICE DETAILS & INVOICE MODAL ── */}
-      <CompletedServiceDetailsModal
-        open={isPopupOpen && Boolean(selectedService && selectedService.status === "Completed")}
-        onOpenChange={setIsPopupOpen}
-        serviceRequest={selectedService?.status === "Completed" ? selectedService : null}
-        onViewCustomerProfile={(customerId) => {
-          setIsPopupOpen(false);
-          router.navigate({ to: `/customers/${customerId}` });
-        }}
-        onInvoiceGenerated={() => {
           void fetchServices();
           void fetchStats();
         }}
