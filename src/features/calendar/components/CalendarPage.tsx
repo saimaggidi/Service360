@@ -1,6 +1,13 @@
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { useCalendar } from "@/features/calendar/hooks/useCalendar";
+import {
+  filterCalendarEventsForDay,
+  formatHourLabel,
+  layoutDayEvents,
+  normalizeCalendarCategoryKey,
+  normalizeCalendarTechKey,
+} from "@/features/calendar/utils/calendar-grid-utils";
 import { complaintService } from "@/features/contracts/services/complaint.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { ServiceRequestViewDialog } from "@/features/services/components/ServiceRequestViewDialog";
@@ -61,76 +68,6 @@ function getDefaultWeekRange(): { fromDate: string; toDate: string } {
     fromDate: formatDateISO(monday),
     toDate: formatDateISO(sunday),
   };
-}
-
-function formatHourLabel(hour: number): string {
-  const normalized = ((hour % 24) + 24) % 24;
-  if (normalized === 0) return "12:00 AM";
-  if (normalized === 12) return "12:00 PM";
-  return normalized > 12 ? `${normalized - 12}:00 PM` : `${normalized}:00 AM`;
-}
-
-interface PositionedCalendarEvent {
-  event: CalendarEvent;
-  colIndex: number;
-  totalCols: number;
-  startHour: number;
-  endHour: number;
-}
-
-function layoutDayEvents(
-  dayEvents: CalendarEvent[],
-): PositionedCalendarEvent[] {
-  if (dayEvents.length === 0) return [];
-  const sorted = [...dayEvents].sort(
-    (a, b) =>
-      a.start - b.start || b.dur - a.dur || a.title.localeCompare(b.title),
-  );
-
-  const items: PositionedCalendarEvent[] = sorted.map((event) => {
-    const startHour = Math.max(8, Math.min(19, event.start));
-    const endHour = Math.min(
-      20,
-      Math.max(startHour + 1, startHour + event.dur),
-    );
-    return { event, colIndex: 0, totalCols: 1, startHour, endHour };
-  });
-
-  // Partition into overlapping clusters so non-overlapping events still get full width
-  let clusterStart = 0;
-  while (clusterStart < items.length) {
-    let clusterEndHour = items[clusterStart].endHour;
-    let clusterEndIdx = clusterStart + 1;
-    while (
-      clusterEndIdx < items.length &&
-      items[clusterEndIdx].startHour < clusterEndHour
-    ) {
-      clusterEndHour = Math.max(clusterEndHour, items[clusterEndIdx].endHour);
-      clusterEndIdx++;
-    }
-
-    const colEndHours: number[] = [];
-    for (let i = clusterStart; i < clusterEndIdx; i++) {
-      let placedCol = colEndHours.findIndex(
-        (endH) => endH <= items[i].startHour,
-      );
-      if (placedCol === -1) {
-        placedCol = colEndHours.length;
-        colEndHours.push(items[i].endHour);
-      } else {
-        colEndHours[placedCol] = items[i].endHour;
-      }
-      items[i].colIndex = placedCol;
-    }
-
-    const totalCols = Math.max(1, colEndHours.length);
-    for (let i = clusterStart; i < clusterEndIdx; i++) {
-      items[i].totalCols = totalCols;
-    }
-    clusterStart = clusterEndIdx;
-  }
-
-  return items;
 }
 
 const toneMap: Record<string, string> = {
@@ -224,8 +161,9 @@ export function CalendarPage() {
       let changed = false;
       const next = { ...prev };
       for (const evt of events) {
-        if (evt.type && !(evt.type in next)) {
-          next[evt.type] = true;
+        const catKey = normalizeCalendarCategoryKey(evt.type);
+        if (!(catKey in next)) {
+          next[catKey] = true;
           changed = true;
         }
       }
@@ -236,8 +174,9 @@ export function CalendarPage() {
       let changed = false;
       const next = { ...prev };
       for (const evt of events) {
-        if (evt.tech && !(evt.tech in next)) {
-          next[evt.tech] = true;
+        const techKey = normalizeCalendarTechKey(evt.tech);
+        if (!(techKey in next)) {
+          next[techKey] = true;
           changed = true;
         }
       }
@@ -636,11 +575,11 @@ export function CalendarPage() {
                 {/* Day Columns */}
                 {daysArray.map((dayColumn) => {
                   // Filter events falling on this date, category and tech
-                  const dayEvents = events.filter(
-                    (e) =>
-                      e.dateStr === dayColumn.dateStr &&
-                      activeFilters[e.type] &&
-                      activeTechs[e.tech],
+                  const dayEvents = filterCalendarEventsForDay(
+                    events,
+                    dayColumn.dateStr,
+                    activeFilters,
+                    activeTechs,
                   );
                   const positionedEvents = layoutDayEvents(dayEvents);
 

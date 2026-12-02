@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +19,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  resolveEditingCategoryLabel,
+  resolveEditingTechId,
+} from "@/features/calendar/utils/calendar-grid-utils";
 import {
   getMasterOptionId,
   getMasterOptionLabel,
@@ -170,31 +174,64 @@ export function NewCalendarEventDrawer({
     setRemarks("");
   };
 
+  const initializedKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
-    if (editingEvent) {
-      setTitle(editingEvent.title);
-      setDateStr(editingEvent.dateStr);
-      setStartHour(String(editingEvent.start));
-      setDuration(String(editingEvent.dur));
-      setSelectedCategory(editingEvent.type);
-      setRemarks(editingEvent.remarks || "");
-      const matched = technicians.find(
-        (t) =>
-          (editingEvent.techId && t.id === editingEvent.techId) ||
-          t.name === editingEvent.tech,
-      );
-      setSelectedTechId(matched?.id || editingEvent.techId || "");
-    } else {
-      setTitle("");
-      setDateStr("");
-      setStartHour("");
-      setDuration("");
-      setSelectedCategory("");
-      setSelectedTechId("");
-      setRemarks("");
+    if (!open) {
+      initializedKeyRef.current = null;
+      return;
     }
-  }, [open, editingEvent, technicians]);
+
+    const sessionKey = `${open}:${editingEvent?.sourceId ?? "new"}`;
+    if (initializedKeyRef.current !== sessionKey) {
+      initializedKeyRef.current = sessionKey;
+      if (editingEvent) {
+        setTitle(editingEvent.title);
+        setDateStr(editingEvent.dateStr);
+        setStartHour(String(editingEvent.start));
+        setDuration(String(editingEvent.dur));
+        setSelectedCategory(
+          resolveEditingCategoryLabel(editingEvent, categories),
+        );
+        setSelectedTechId(resolveEditingTechId(editingEvent, technicians));
+        setRemarks(editingEvent.remarks || "");
+      } else {
+        setTitle("");
+        setDateStr("");
+        setStartHour("");
+        setDuration("");
+        setSelectedCategory("");
+        setSelectedTechId("");
+        setRemarks("");
+      }
+      return;
+    }
+
+    if (editingEvent) {
+      if (categories.length > 0 && editingEvent.categoryId) {
+        const resolvedCat = resolveEditingCategoryLabel(
+          editingEvent,
+          categories,
+        );
+        if (resolvedCat !== selectedCategory) {
+          setSelectedCategory((prev) =>
+            prev === editingEvent.type ? resolvedCat : prev,
+          );
+        }
+      }
+      if (technicians.length > 0 && !selectedTechId) {
+        const resolvedTech = resolveEditingTechId(editingEvent, technicians);
+        if (resolvedTech) setSelectedTechId(resolvedTech);
+      }
+    }
+  }, [
+    open,
+    editingEvent,
+    categories,
+    technicians,
+    selectedCategory,
+    selectedTechId,
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,7 +271,7 @@ export function NewCalendarEventDrawer({
         category: effectiveCategory,
         categoryId: matchedCategory
           ? getMasterOptionId(matchedCategory)
-          : undefined,
+          : (editingEvent?.categoryId ?? undefined),
         tech: matchedTech.name,
         techId: matchedTech.id,
         remarks: remarks.trim(),
