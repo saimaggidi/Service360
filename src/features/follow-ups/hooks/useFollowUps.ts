@@ -1,21 +1,90 @@
-import { useState, useEffect } from "react";
-import { followUpService, type FollowUpServiceItem } from "../services/follow-up.service";
+import { useCallback, useEffect, useState } from "react";
+import { followUpService } from "../services/follow-up.service";
+import type {
+  CreateFollowUpPayload,
+  FollowUpRecord,
+  FollowUpStats,
+  LogFollowUpOutcomePayload,
+} from "@/types/follow-up.types";
+
+const EMPTY_STATS: FollowUpStats = {
+  total: 0,
+  scheduled: 0,
+  missed: 0,
+  completed: 0,
+  pending: 0,
+};
 
 export function useFollowUps() {
-  const [data, setData] = useState<FollowUpServiceItem[]>(() => followUpService.getAll());
-  const [loading, setLoading] = useState(false);
+  const [records, setRecords] = useState<FollowUpRecord[]>([]);
+  const [stats, setStats] = useState<FollowUpStats>(EMPTY_STATS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return followUpService.subscribe((updated) => {
-      setData(updated);
-    });
+  const refetch = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await followUpService.list();
+      setRecords(res.records);
+      setStats(res.stats);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load follow-ups";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    void refetch();
+  }, [refetch]);
+
+  const createFollowUp = useCallback(
+    async (payload: CreateFollowUpPayload): Promise<FollowUpRecord> => {
+      const created = await followUpService.create(payload);
+      await refetch();
+      return created;
+    },
+    [refetch],
+  );
+
+  const logOutcome = useCallback(
+    async (
+      followUpId: string,
+      payload: LogFollowUpOutcomePayload,
+    ): Promise<FollowUpRecord> => {
+      const updated = await followUpService.logOutcome(followUpId, payload);
+      await refetch();
+      return updated;
+    },
+    [refetch],
+  );
+
+  const convertToLead = useCallback(
+    async (
+      followUpId: string,
+    ): Promise<{
+      record: FollowUpRecord;
+      leadId: string;
+      leadCode: string;
+    }> => {
+      const result = await followUpService.convertToLead(followUpId);
+      await refetch();
+      return result;
+    },
+    [refetch],
+  );
+
   return {
-    data,
+    records,
+    stats,
     loading,
-    create: followUpService.create.bind(followUpService),
-    update: followUpService.update.bind(followUpService),
-    delete: followUpService.delete.bind(followUpService),
+    error,
+    refetch,
+    createFollowUp,
+    logOutcome,
+    convertToLead,
   };
 }

@@ -1,7 +1,14 @@
-import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { customers } from "@/lib/mock-data";
-import { leadService } from "@/features/leads";
+import { useFollowUps } from "../hooks/useFollowUps";
+import type {
+  FollowUpOutcomeType,
+  FollowUpRecord,
+} from "@/types/follow-up.types";
+import {
+  NewFollowUpDrawer,
+  type FollowUpRecordInput,
+} from "./NewFollowUpDrawer";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,8 +16,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   StatusBadge,
-  AddDrawer,
-  Field,
   DataTable,
   Column,
   EntityCell,
@@ -51,78 +56,30 @@ import {
   AlertCircle,
   X,
   User,
+  UserPlus,
   Clock,
   ExternalLink,
+  Loader2,
 } from "lucide-react";
 
-
-
-export interface FollowUpRecord {
-  id: string;
-  customerName: string;
-  phone: string;
-  productInterest: string;
-  type: string; // e.g. "Call", "WhatsApp", "Email", "In-person"
-  dateTime: string;
-  status: "Scheduled" | "Missed" | "Completed" | "Pending";
-  outcome?: string;
-  notes?: string;
-  address?: string;
+function parseDateTimeToEpoch(dateTime: string): number {
+  const parsed = Date.parse(dateTime.replace(" ", "T"));
+  if (!Number.isNaN(parsed)) return Math.floor(parsed / 1000);
+  return Math.floor(Date.now() / 1000);
 }
 
-const initialFollowUps: FollowUpRecord[] = [
-  {
-    id: "FU-1001",
-    customerName: "Acme Manufacturing",
-    phone: "+91 98450 12345",
-    productInterest: "Kent Elite II 50 LPH",
-    type: "Call",
-    dateTime: "2026-08-15 10:30",
-    status: "Completed",
-    outcome: "Called and shared pricing details. Customer requested quotation.",
-    notes: "Follow up about RO system replacement order.",
-    address: "Peenya Industrial Area, Bengaluru"
-  },
-  {
-    id: "FU-1002",
-    customerName: "Ramesh Sharma",
-    phone: "+91 98451 22334",
-    productInterest: "75 GPD Membrane Filter",
-    type: "WhatsApp",
-    dateTime: "2026-08-14 11:00",
-    status: "Missed",
-    outcome: "",
-    notes: "Direct counter purchase followup on installation feedback.",
-    address: "Flat 302, Green Glen Layout, Bellandur, Bengaluru"
-  },
-  {
-    id: "FU-1003",
-    customerName: "Sunrise Hospital",
-    phone: "+91 99887 65432",
-    productInterest: "UV Sterilizer Commercial",
-    type: "In-person",
-    dateTime: "2026-08-16 14:00",
-    status: "Scheduled",
-    outcome: "",
-    notes: "Site inspection callback.",
-    address: "Marathahalli Ring Road, Bengaluru"
-  },
-  {
-    id: "FU-1004",
-    customerName: "Metro Residency",
-    phone: "+91 98450 99876",
-    productInterest: "AMC Contract Renewal",
-    type: "Email",
-    dateTime: "2026-08-15 15:30",
-    status: "Pending",
-    outcome: "",
-    notes: "Send renewal proposal details under standard pricing plan.",
-    address: "Koramangala 5th Block, Bengaluru"
-  }
-];
-
 export function FollowUpsPage() {
-  const [records, setRecords] = useState<FollowUpRecord[]>(initialFollowUps);
+  const navigate = useNavigate();
+  const {
+    records,
+    stats,
+    loading,
+    error,
+    refetch,
+    createFollowUp,
+    logOutcome,
+    convertToLead,
+  } = useFollowUps();
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
@@ -138,57 +95,41 @@ export function FollowUpsPage() {
 
   // Drawer state
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [newCustomerName, setNewCustomerName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newProduct, setNewProduct] = useState("");
-  const [newAddress, setNewAddress] = useState("");
-  const [newDate, setNewDate] = useState("");
-  const [newTime, setNewTime] = useState("");
-  const [newType, setNewType] = useState("Call");
-  const [newNotes, setNewNotes] = useState("");
-
-  const [selectionMode, setSelectionMode] = useState<"lead" | "customer" | "manual">("lead");
-  const [selectedEntityId, setSelectedEntityId] = useState("");
-
-  const handleSelectionModeChange = (mode: "lead" | "customer" | "manual") => {
-    setSelectionMode(mode);
-    setSelectedEntityId("");
-    setNewCustomerName("");
-    setNewPhone("");
-    setNewProduct("");
-    setNewAddress("");
-  };
-
-  const handleEntitySelect = (id: string) => {
-    setSelectedEntityId(id);
-    if (selectionMode === "lead") {
-      const lead = leadService.getCachedLeads().find((l: any) => l.id === id);
-      if (lead) {
-        setNewCustomerName(lead.customerName);
-        setNewPhone(lead.phone);
-        setNewProduct(lead.productsSummary || lead.address || "—");
-        setNewAddress(lead.address);
-      }
-    } else if (selectionMode === "customer") {
-      const customerObj = customers.find((c) => c.id === id);
-      if (customerObj) {
-        setNewCustomerName(customerObj.name);
-        setNewPhone(customerObj.phone);
-        setNewProduct(customerObj.industry || "Water Purifier Service");
-        setNewAddress(customerObj.city || "Bengaluru");
-      }
-    }
-  };
 
   // Outcome logger state
-  const [activeLogItem, setActiveLogItem] = useState<FollowUpRecord | null>(null);
+  const [activeLogItem, setActiveLogItem] = useState<FollowUpRecord | null>(
+    null,
+  );
   const [outcomeType, setOutcomeType] = useState("Completed");
   const [outcomeRemarks, setOutcomeRemarks] = useState("");
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("");
 
-  // Details pop-up
-  const [activeDetailItem, setActiveDetailItem] = useState<FollowUpRecord | null>(null);
+  // Details pop-up + inline status/feedback update
+  const [activeDetailItem, setActiveDetailItem] =
+    useState<FollowUpRecord | null>(null);
+  const [convertingToLead, setConvertingToLead] = useState(false);
+  const [detailStatus, setDetailStatus] =
+    useState<FollowUpOutcomeType>("Completed");
+  const [detailFeedback, setDetailFeedback] = useState("");
+  const [detailRescheduleDate, setDetailRescheduleDate] = useState("");
+  const [detailRescheduleTime, setDetailRescheduleTime] = useState("");
+  const [savingDetailUpdate, setSavingDetailUpdate] = useState(false);
+
+  const openDetailDialog = (item: FollowUpRecord) => {
+    setActiveDetailItem(item);
+    setDetailStatus(
+      item.status === "Completed" ||
+        item.status === "Missed" ||
+        item.status === "Pending" ||
+        item.status === "Cancelled"
+        ? item.status
+        : "Completed",
+    );
+    setDetailFeedback(item.outcome || "");
+    setDetailRescheduleDate("");
+    setDetailRescheduleTime("");
+  };
 
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
@@ -197,12 +138,10 @@ export function FollowUpsPage() {
         r.customerName.toLowerCase().includes(q.toLowerCase()) ||
         r.phone.includes(q) ||
         r.id.toLowerCase().includes(q.toLowerCase());
-        
-      const matchStatus =
-        statusFilter === "All" || r.status === statusFilter;
-        
-      const matchType =
-        typeFilter === "All" || r.type === typeFilter;
+
+      const matchStatus = statusFilter === "All" || r.status === statusFilter;
+
+      const matchType = typeFilter === "All" || r.type === typeFilter;
 
       let matchDate = true;
       if (datePreset !== "all" && r.dateTime) {
@@ -226,7 +165,11 @@ export function FollowUpsPage() {
             lastWeek.setDate(lastWeek.getDate() - 7);
             const compDate = new Date(dObj);
             compDate.setHours(0, 0, 0, 0);
-            if (compDate.getTime() < lastWeek.getTime() || compDate.getTime() > today.getTime()) matchDate = false;
+            if (
+              compDate.getTime() < lastWeek.getTime() ||
+              compDate.getTime() > today.getTime()
+            )
+              matchDate = false;
           } else if (datePreset === "custom") {
             if (startDate) {
               const sD = new Date(startDate);
@@ -241,51 +184,28 @@ export function FollowUpsPage() {
           }
         }
       }
-        
+
       return matchQ && matchStatus && matchType && matchDate;
     });
   }, [records, q, statusFilter, typeFilter, datePreset, startDate, endDate]);
 
-  const stats = useMemo(() => {
-    return {
-      total: records.length,
-      scheduled: records.filter((r) => r.status === "Scheduled").length,
-      missed: records.filter((r) => r.status === "Missed").length,
-      completed: records.filter((r) => r.status === "Completed").length,
-      pending: records.filter((r) => r.status === "Pending").length,
-    };
-  }, [records]);
-
-  const handleSaveFollowUp = () => {
-    if (!newCustomerName || !newPhone || !newDate || !newTime) {
-      toast.error("Please fill in all required fields.");
-      return;
-    }
-    const newRecord: FollowUpRecord = {
-      id: `FU-${1000 + records.length + 1}`,
-      customerName: newCustomerName,
-      phone: newPhone,
-      productInterest: newProduct || "General Inquiry",
-      type: newType,
-      dateTime: `${newDate} ${newTime}`,
-      status: "Scheduled",
-      notes: newNotes,
-      address: newAddress,
-    };
-    setRecords([newRecord, ...records]);
-    setIsAddOpen(false);
-    toast.success(`Follow-up schedule created for ${newCustomerName}`);
-    
-    // Reset fields
-    setNewCustomerName("");
-    setNewPhone("");
-    setNewProduct("");
-    setNewAddress("");
-    setNewDate("");
-    setNewTime("");
-    setNewType("Call");
-    setNewNotes("");
-    setSelectedEntityId("");
+  const handleCreateFollowUp = async (input: FollowUpRecordInput) => {
+    const created = await createFollowUp({
+      sourceType: input.sourceType ?? "manual",
+      sourceId: input.sourceId ?? null,
+      contactName: input.customerName,
+      phone: input.phone,
+      productInterest: input.productInterest || "General Inquiry",
+      address: input.address ?? null,
+      channel: input.type,
+      scheduledAt: parseDateTimeToEpoch(input.dateTime),
+      status: input.status,
+      outcome: input.outcome ?? null,
+      notes: input.notes ?? null,
+    });
+    toast.success(
+      `Follow-up ${created.code} created for ${created.customerName}`,
+    );
   };
 
   const handleOpenLogOutcome = (r: FollowUpRecord) => {
@@ -296,35 +216,84 @@ export function FollowUpsPage() {
     setRescheduleTime("");
   };
 
-  const handleSaveOutcome = () => {
+  const handleSaveOutcome = async () => {
     if (!activeLogItem) return;
-    if (!outcomeRemarks) {
+    if (!outcomeRemarks.trim()) {
       toast.error("Please enter outcome remarks.");
       return;
     }
+    if (outcomeType === "Rescheduled" && (!rescheduleDate || !rescheduleTime)) {
+      toast.error("Please select a rescheduled date and time.");
+      return;
+    }
 
-    setRecords((prev) =>
-      prev.map((r) => {
-        if (r.id !== activeLogItem.id) return r;
-        if (outcomeType === "Rescheduled") {
-          return {
-            ...r,
-            status: "Scheduled",
-            dateTime: `${rescheduleDate} ${rescheduleTime}`,
-            outcome: `Rescheduled outcome logged: ${outcomeRemarks}`,
-          };
-        } else {
-          return {
-            ...r,
-            status: outcomeType as any,
-            outcome: outcomeRemarks,
-          };
-        }
-      })
-    );
+    try {
+      await logOutcome(activeLogItem.id, {
+        outcomeType: outcomeType as FollowUpOutcomeType,
+        outcomeRemarks: outcomeRemarks.trim(),
+        rescheduledAt:
+          outcomeType === "Rescheduled"
+            ? parseDateTimeToEpoch(`${rescheduleDate} ${rescheduleTime}`)
+            : null,
+      });
+      toast.success(`Outcome logged for ${activeLogItem.customerName}`);
+      setActiveLogItem(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save outcome";
+      toast.error(msg);
+    }
+  };
 
-    toast.success(`Outcome details logged for ${activeLogItem.customerName}`);
-    setActiveLogItem(null);
+  const handleConvertManualToLead = async (item: FollowUpRecord) => {
+    setConvertingToLead(true);
+    try {
+      const result = await convertToLead(item.id);
+      setActiveDetailItem(result.record);
+      toast.success(`Converted to Lead ${result.leadCode}`);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to convert to lead";
+      toast.error(msg);
+    } finally {
+      setConvertingToLead(false);
+    }
+  };
+
+  const handleSaveDetailUpdate = async () => {
+    if (!activeDetailItem) return;
+    if (!detailFeedback.trim()) {
+      toast.error("Please enter feedback / outcome remarks.");
+      return;
+    }
+    if (
+      detailStatus === "Rescheduled" &&
+      (!detailRescheduleDate || !detailRescheduleTime)
+    ) {
+      toast.error("Please select a rescheduled date and time.");
+      return;
+    }
+
+    setSavingDetailUpdate(true);
+    try {
+      const updated = await logOutcome(activeDetailItem.id, {
+        outcomeType: detailStatus,
+        outcomeRemarks: detailFeedback.trim(),
+        rescheduledAt:
+          detailStatus === "Rescheduled"
+            ? parseDateTimeToEpoch(
+                `${detailRescheduleDate} ${detailRescheduleTime}`,
+              )
+            : null,
+      });
+      setActiveDetailItem(updated);
+      toast.success(`Follow-up ${updated.code} updated to ${updated.status}`);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to update follow-up";
+      toast.error(msg);
+    } finally {
+      setSavingDetailUpdate(false);
+    }
   };
 
   const getIcon = (type: string) => {
@@ -344,12 +313,14 @@ export function FollowUpsPage() {
     {
       key: "id",
       header: "Follow-up ID",
-      cell: (row) => <IdCell id={row.id} />,
+      cell: (row) => <IdCell id={row.code || row.id} />,
     },
     {
       key: "customerName",
       header: "Customer / Lead",
-      cell: (row) => <EntityCell title={row.customerName} subtitle={row.phone} />,
+      cell: (row) => (
+        <EntityCell title={row.customerName} subtitle={row.phone} />
+      ),
     },
     {
       key: "type",
@@ -364,7 +335,11 @@ export function FollowUpsPage() {
     {
       key: "productInterest",
       header: "Product / Inquiry",
-      cell: (row) => <span className="text-xs font-medium text-slate-800 dark:text-slate-200">{row.productInterest}</span>,
+      cell: (row) => (
+        <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
+          {row.productInterest}
+        </span>
+      ),
     },
     {
       key: "dateTime",
@@ -391,14 +366,16 @@ export function FollowUpsPage() {
       ),
     },
     {
-      key: "actions" as any,
+      key: "actions",
       header: "Action",
       align: "center",
       cell: (row) => (
         <ActionCell
-          onView={() => setActiveDetailItem(row)}
+          onView={() => openDetailDialog(row)}
           extra={
-            (row.status === "Scheduled" || row.status === "Missed" || row.status === "Pending") && (
+            (row.status === "Scheduled" ||
+              row.status === "Missed" ||
+              row.status === "Pending") && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -420,171 +397,61 @@ export function FollowUpsPage() {
       title="Follow-ups"
       subtitle="Schedule, track, and log follow-up actions with your pipeline leads and registered customers"
       actions={
-        <AddDrawer
-          title="New Follow-up Call"
-          description="Create a new scheduled follow-up request"
-          submitLabel="Create Call"
-          onSave={handleSaveFollowUp}
-          onCancel={() => setIsAddOpen(false)}
-          open={isAddOpen}
-          onOpenChange={setIsAddOpen}
-          trigger={
-            <Button size="sm" className="cursor-pointer gap-1.5 font-bold">
-              <Plus className="h-4 w-4" /> New Follow-up
-            </Button>
-          }
+        <Button
+          size="sm"
+          onClick={() => setIsAddOpen(true)}
+          className="cursor-pointer gap-1.5 font-bold"
         >
-          <Field label="Choose Entity Source">
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant={selectionMode === "lead" ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleSelectionModeChange("lead")}
-                className="flex-1 text-xs cursor-pointer"
-              >
-                Lead Directory
-              </Button>
-              <Button
-                type="button"
-                variant={selectionMode === "customer" ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleSelectionModeChange("customer")}
-                className="flex-1 text-xs cursor-pointer"
-              >
-                Onboarded Customers
-              </Button>
-              <Button
-                type="button"
-                variant={selectionMode === "manual" ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleSelectionModeChange("manual")}
-                className="flex-1 text-xs cursor-pointer"
-              >
-                Manual Entry
-              </Button>
-            </div>
-          </Field>
-
-          {selectionMode !== "manual" ? (
-            <Field label={`Select ${selectionMode === "lead" ? "Lead" : "Customer"}`} required>
-              <Select value={selectedEntityId} onValueChange={handleEntitySelect}>
-                <SelectTrigger>
-                  <SelectValue placeholder={`Select a ${selectionMode === "lead" ? "lead" : "customer"}...`} />
-                </SelectTrigger>
-                <SelectContent>
-                  {selectionMode === "lead" ? (
-                    leadService.getCachedLeads().map((lead: any) => (
-                      <SelectItem key={lead.id} value={lead.id}>
-                        {lead.customerName} ({lead.productsSummary || lead.phone})
-                      </SelectItem>
-                    ))
-                  ) : (
-                    customers.map((cust) => (
-                      <SelectItem key={cust.id} value={cust.id}>
-                        {cust.name} ({cust.contact})
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : (
-            <Field label="Customer / Lead Name" required>
-              <Input
-                placeholder="e.g. Acme Industries"
-                value={newCustomerName}
-                onChange={(e) => setNewCustomerName(e.target.value)}
-              />
-            </Field>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Phone Number" required>
-              <Input
-                placeholder="e.g. +91 9900..."
-                value={newPhone}
-                onChange={(e) => setNewPhone(e.target.value)}
-              />
-            </Field>
-            <Field label="Product/SLA Interest">
-              <Input
-                placeholder="e.g. RO Filter"
-                value={newProduct}
-                onChange={(e) => setNewProduct(e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <Field label="Address / Location Details">
-            <Input
-              placeholder="e.g. Plot 12, Whitefield, Bengaluru"
-              value={newAddress}
-              onChange={(e) => setNewAddress(e.target.value)}
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Callback Date" required>
-              <Input
-                type="date"
-                value={newDate}
-                onChange={(e) => setNewDate(e.target.value)}
-              />
-            </Field>
-            <Field label="Callback Time" required>
-              <Input
-                type="text"
-                placeholder="e.g. 11:30"
-                value={newTime}
-                onChange={(e) => setNewTime(e.target.value)}
-              />
-            </Field>
-          </div>
-          <Field label="Follow-up Channel">
-            <Select value={newType} onValueChange={setNewType}>
-              <SelectTrigger>
-                <SelectValue placeholder="Call" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Call">Call</SelectItem>
-                <SelectItem value="WhatsApp">WhatsApp</SelectItem>
-                <SelectItem value="Email">Email</SelectItem>
-                <SelectItem value="In-person">In-person Visit</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="Special Instructions / Notes">
-            <Textarea
-              placeholder="Mention any notes here..."
-              value={newNotes}
-              onChange={(e) => setNewNotes(e.target.value)}
-              rows={3}
-            />
-          </Field>
-        </AddDrawer>
+          <Plus className="h-4 w-4" /> New Follow-up
+        </Button>
       }
     >
+      <NewFollowUpDrawer
+        open={isAddOpen}
+        onOpenChange={setIsAddOpen}
+        onCreate={handleCreateFollowUp}
+      />
       {/* Stat indicators */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Total Actions</span>
-          <span className="text-xl font-bold mt-1 text-slate-800">{stats.total}</span>
+          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
+            Total Actions
+          </span>
+          <span className="text-xl font-bold mt-1 text-slate-800">
+            {stats.total}
+          </span>
         </Card>
         <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Scheduled</span>
-          <span className="text-xl font-bold mt-1 text-primary">{stats.scheduled}</span>
+          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
+            Scheduled
+          </span>
+          <span className="text-xl font-bold mt-1 text-primary">
+            {stats.scheduled}
+          </span>
         </Card>
         <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Missed</span>
-          <span className="text-xl font-bold mt-1 text-destructive">{stats.missed}</span>
+          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
+            Missed
+          </span>
+          <span className="text-xl font-bold mt-1 text-destructive">
+            {stats.missed}
+          </span>
         </Card>
         <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Completed</span>
-          <span className="text-xl font-bold mt-1 text-success">{stats.completed}</span>
+          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
+            Completed
+          </span>
+          <span className="text-xl font-bold mt-1 text-success">
+            {stats.completed}
+          </span>
         </Card>
         <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Pending Mail</span>
-          <span className="text-xl font-bold mt-1 text-info">{stats.pending}</span>
+          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
+            Pending Mail
+          </span>
+          <span className="text-xl font-bold mt-1 text-info">
+            {stats.pending}
+          </span>
         </Card>
       </div>
 
@@ -626,7 +493,9 @@ export function FollowUpsPage() {
             datePreset === "custom" && (
               <>
                 <div className="flex-1 min-w-[140px]">
-                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Start Date</label>
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">
+                    Start Date
+                  </label>
                   <Input
                     type="date"
                     value={startDate}
@@ -634,9 +503,13 @@ export function FollowUpsPage() {
                     className="h-9 w-full bg-background text-xs"
                   />
                 </div>
-                <span className="text-xs text-muted-foreground font-semibold self-end pb-2">to</span>
+                <span className="text-xs text-muted-foreground font-semibold self-end pb-2">
+                  to
+                </span>
                 <div className="flex-1 min-w-[140px]">
-                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">End Date</label>
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">
+                    End Date
+                  </label>
                   <Input
                     type="date"
                     value={endDate}
@@ -706,11 +579,33 @@ export function FollowUpsPage() {
 
       {/* Table view */}
       <div className="mt-4">
-        <DataTable
-          columns={columns}
-          rows={filteredRecords}
-          empty="No follow-up actions found matching filters."
-        />
+        {error && (
+          <div className="mb-3 flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
+            <span>{error}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              className="h-7 text-xs cursor-pointer"
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-14 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            <span>Loading follow-ups...</span>
+          </div>
+        ) : (
+          <DataTable
+            columns={columns}
+            rows={filteredRecords}
+            empty="No follow-up actions found matching filters."
+          />
+        )}
       </div>
 
       {/* Outcome Logger Dialog */}
@@ -718,18 +613,26 @@ export function FollowUpsPage() {
         open={!!activeLogItem}
         onOpenChange={(open) => !open && setActiveLogItem(null)}
       >
-        <DialogContent className="sm:max-w-md p-5 bg-card border-border">
-          <DialogHeader>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col overflow-hidden p-0 bg-card border-border">
+          <DialogHeader className="border-b px-5 py-4 pr-10 shrink-0">
             <DialogTitle>Log Follow-up Outcome</DialogTitle>
             <DialogDescription>
-              Record the outcome of call <span className="font-bold font-mono text-primary">{activeLogItem?.id}</span>.
+              Record the outcome of call{" "}
+              <span className="font-bold font-mono text-primary">
+                {activeLogItem?.id}
+              </span>
+              .
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-3 text-xs">
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
             <div className="space-y-1">
               <Label>Lead Name</Label>
-              <Input value={activeLogItem?.customerName || ""} disabled className="bg-muted" />
+              <Input
+                value={activeLogItem?.customerName || ""}
+                disabled
+                className="bg-muted"
+              />
             </div>
 
             <div className="space-y-1">
@@ -739,7 +642,9 @@ export function FollowUpsPage() {
                   <SelectValue placeholder="Completed" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Completed">Completed (Close Call)</SelectItem>
+                  <SelectItem value="Completed">
+                    Completed (Close Call)
+                  </SelectItem>
                   <SelectItem value="Rescheduled">Reschedule Call</SelectItem>
                   <SelectItem value="Missed">Missed Callback</SelectItem>
                   <SelectItem value="Pending">Pending Action</SelectItem>
@@ -751,19 +656,19 @@ export function FollowUpsPage() {
               <div className="grid grid-cols-2 gap-3 animate-in fade-in duration-200">
                 <div className="space-y-1">
                   <Label>New Date</Label>
-                  <Input 
-                    type="date" 
-                    value={rescheduleDate} 
-                    onChange={(e) => setRescheduleDate(e.target.value)} 
+                  <Input
+                    type="date"
+                    value={rescheduleDate}
+                    onChange={(e) => setRescheduleDate(e.target.value)}
                   />
                 </div>
                 <div className="space-y-1">
                   <Label>New Time</Label>
-                  <Input 
-                    type="text" 
-                    placeholder="e.g. 10:30" 
-                    value={rescheduleTime} 
-                    onChange={(e) => setRescheduleTime(e.target.value)} 
+                  <Input
+                    type="text"
+                    placeholder="e.g. 10:30"
+                    value={rescheduleTime}
+                    onChange={(e) => setRescheduleTime(e.target.value)}
                   />
                 </div>
               </div>
@@ -780,11 +685,17 @@ export function FollowUpsPage() {
             </div>
           </div>
 
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setActiveLogItem(null)}>Cancel</Button>
-            <Button 
-              onClick={handleSaveOutcome}
-              disabled={!outcomeRemarks || (outcomeType === "Rescheduled" && (!rescheduleDate || !rescheduleTime))}
+          <DialogFooter className="border-t bg-muted/20 px-5 py-3 shrink-0 gap-2">
+            <Button variant="outline" onClick={() => setActiveLogItem(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void handleSaveOutcome()}
+              disabled={
+                !outcomeRemarks ||
+                (outcomeType === "Rescheduled" &&
+                  (!rescheduleDate || !rescheduleTime))
+              }
             >
               Confirm Log
             </Button>
@@ -797,68 +708,272 @@ export function FollowUpsPage() {
         open={!!activeDetailItem}
         onOpenChange={(open) => !open && setActiveDetailItem(null)}
       >
-        <DialogContent className="sm:max-w-md p-5 bg-card border-border">
-          <DialogHeader>
-            <DialogTitle>Follow-up Action Details</DialogTitle>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col overflow-hidden p-0 bg-card border-border">
+          <DialogHeader className="border-b px-5 py-4 pr-10 shrink-0">
+            <DialogTitle className="flex flex-wrap items-center gap-2">
+              <span>Follow-up Action Details</span>
+              {activeDetailItem && (
+                <>
+                  <StatusBadge
+                    tone={
+                      activeDetailItem.status === "Completed"
+                        ? "success"
+                        : activeDetailItem.status === "Scheduled"
+                          ? "primary"
+                          : activeDetailItem.status === "Pending"
+                            ? "info"
+                            : "destructive"
+                    }
+                  >
+                    {activeDetailItem.status}
+                  </StatusBadge>
+                  <StatusBadge
+                    tone={
+                      activeDetailItem.sourceType === "lead"
+                        ? "info"
+                        : activeDetailItem.sourceType === "customer"
+                          ? "success"
+                          : "muted"
+                    }
+                  >
+                    {activeDetailItem.sourceType === "lead"
+                      ? "Lead Directory"
+                      : activeDetailItem.sourceType === "customer"
+                        ? "Onboarded Customer"
+                        : "Manual Entry"}
+                  </StatusBadge>
+                </>
+              )}
+            </DialogTitle>
             <DialogDescription>
-              Logging history for follow-up record <span className="font-bold font-mono text-primary">{activeDetailItem?.id}</span>.
+              Logging history for follow-up record{" "}
+              <span className="font-bold font-mono text-primary">
+                {activeDetailItem?.code || activeDetailItem?.id}
+              </span>
+              .
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-3 text-xs">
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3 border-b pb-3">
               <div>
-                <span className="text-muted-foreground block font-medium">Customer Name</span>
-                <span className="font-semibold text-slate-900 text-sm">{activeDetailItem?.customerName}</span>
+                <span className="text-muted-foreground block font-medium">
+                  Customer Name
+                </span>
+                <span className="font-semibold text-slate-900 text-sm">
+                  {activeDetailItem?.customerName}
+                </span>
               </div>
               <div>
-                <span className="text-muted-foreground block font-medium">Phone</span>
-                <span className="font-semibold text-slate-900 font-mono">{activeDetailItem?.phone}</span>
+                <span className="text-muted-foreground block font-medium">
+                  Phone
+                </span>
+                <span className="font-semibold text-slate-900 font-mono">
+                  {activeDetailItem?.phone}
+                </span>
               </div>
             </div>
 
             {activeDetailItem?.address && (
               <div className="border-b pb-3">
-                <span className="text-muted-foreground block font-medium">Address / Location Details</span>
-                <span className="font-semibold text-slate-900">{activeDetailItem.address}</span>
+                <span className="text-muted-foreground block font-medium">
+                  Address / Location Details
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {activeDetailItem.address}
+                </span>
               </div>
             )}
 
             <div className="grid grid-cols-3 gap-3 border-b pb-3">
               <div>
-                <span className="text-muted-foreground block font-medium">Channel</span>
+                <span className="text-muted-foreground block font-medium">
+                  Channel
+                </span>
                 <span className="font-semibold text-slate-900 flex items-center gap-1 mt-0.5">
                   {activeDetailItem && getIcon(activeDetailItem.type)}
                   {activeDetailItem?.type}
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block font-medium">Inquiry Interest</span>
-                <span className="font-semibold text-slate-900">{activeDetailItem?.productInterest}</span>
+                <span className="text-muted-foreground block font-medium">
+                  Inquiry Interest
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {activeDetailItem?.productInterest}
+                </span>
               </div>
               <div>
-                <span className="text-muted-foreground block font-medium">Callback Time</span>
-                <span className="font-semibold text-slate-900">{activeDetailItem?.dateTime}</span>
+                <span className="text-muted-foreground block font-medium">
+                  Callback Time
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {activeDetailItem?.dateTime}
+                </span>
               </div>
             </div>
 
             <div className="border-b pb-3">
-              <span className="text-muted-foreground block font-medium">Initial Instructions</span>
+              <span className="text-muted-foreground block font-medium">
+                Initial Instructions
+              </span>
               <p className="mt-1 text-slate-700 bg-muted/20 p-2 rounded">
                 {activeDetailItem?.notes || "No special instructions logged."}
               </p>
             </div>
 
-            <div>
-              <span className="text-muted-foreground block font-medium">Outcome Remarks</span>
+            <div className="border-b pb-3">
+              <span className="text-muted-foreground block font-medium">
+                Outcome Remarks
+              </span>
               <p className="mt-1 font-semibold text-slate-900 bg-muted/40 p-2.5 rounded italic">
-                {activeDetailItem?.outcome || "Waiting for follow-up completion details."}
+                {activeDetailItem?.outcome ||
+                  "Waiting for follow-up completion details."}
               </p>
+            </div>
+
+            {/* Inline Status & Feedback Update */}
+            <div className="space-y-3 rounded-lg border border-border/70 bg-muted/15 p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-foreground">
+                  Update Status &amp; Feedback
+                </span>
+                {activeDetailItem?.sourceType === "lead" && (
+                  <span className="text-[10px] font-medium text-primary">
+                    Syncs to Lead Profile
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[11px]">Status</Label>
+                <Select
+                  value={detailStatus}
+                  onValueChange={(v) =>
+                    setDetailStatus(v as FollowUpOutcomeType)
+                  }
+                >
+                  <SelectTrigger className="h-8 bg-background text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Completed">Completed</SelectItem>
+                    <SelectItem value="Rescheduled">Rescheduled</SelectItem>
+                    <SelectItem value="Missed">Missed</SelectItem>
+                    <SelectItem value="Pending">Pending Action</SelectItem>
+                    <SelectItem value="Cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {detailStatus === "Rescheduled" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">New Date</Label>
+                    <Input
+                      type="date"
+                      value={detailRescheduleDate}
+                      onChange={(e) => setDetailRescheduleDate(e.target.value)}
+                      className="h-8 bg-background text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">New Time</Label>
+                    <Input
+                      type="time"
+                      value={detailRescheduleTime}
+                      onChange={(e) => setDetailRescheduleTime(e.target.value)}
+                      className="h-8 bg-background text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label className="text-[11px]">
+                  Feedback / Outcome Remarks{" "}
+                  <span className="text-destructive">*</span>
+                </Label>
+                <Textarea
+                  placeholder="Enter call feedback, customer response, or next steps..."
+                  value={detailFeedback}
+                  onChange={(e) => setDetailFeedback(e.target.value)}
+                  rows={2}
+                  className="bg-background text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingDetailUpdate || !detailFeedback.trim()}
+                  onClick={() => void handleSaveDetailUpdate()}
+                  className="h-8 gap-1.5 text-xs cursor-pointer"
+                >
+                  {savingDetailUpdate ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  {savingDetailUpdate ? "Saving..." : "Save Update"}
+                </Button>
+              </div>
             </div>
           </div>
 
-          <DialogFooter>
-            <Button onClick={() => setActiveDetailItem(null)}>Close</Button>
+          <DialogFooter className="border-t bg-muted/20 px-5 py-3 shrink-0 flex flex-wrap items-center justify-between gap-2 sm:justify-between">
+            <div className="flex items-center gap-2">
+              {activeDetailItem?.sourceType === "manual" &&
+                !activeDetailItem.convertedLeadId && (
+                  <Button
+                    type="button"
+                    disabled={convertingToLead}
+                    onClick={() =>
+                      void handleConvertManualToLead(activeDetailItem)
+                    }
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    {convertingToLead ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="h-4 w-4" />
+                    )}
+                    {convertingToLead ? "Converting..." : "Convert to Lead"}
+                  </Button>
+                )}
+              {(activeDetailItem?.convertedLeadId ||
+                activeDetailItem?.leadId) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const targetLeadId =
+                      activeDetailItem.convertedLeadId ||
+                      activeDetailItem.leadId;
+                    setActiveDetailItem(null);
+                    if (targetLeadId) {
+                      void navigate({
+                        to: "/leads/$id",
+                        params: { id: targetLeadId },
+                      });
+                    }
+                  }}
+                  className="gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  View Lead Profile
+                </Button>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setActiveDetailItem(null)}
+              className="cursor-pointer"
+            >
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
