@@ -99,6 +99,21 @@ export interface CreateUnifiedInvoiceInput {
   paymentMode?: string;
   dueNote?: string | null;
   notes?: string | null;
+  salesSourceType?: "lead_source" | "referral";
+  salesLeadSourceId?: string | null;
+  salesReferralId?: string | null;
+  salesSourceName?: string | null;
+  commissionItems?: Array<{
+    productId?: string | null;
+    productName?: string | null;
+    sku?: string | null;
+    quantity: number;
+    unitPrice: number;
+    taxableAmount: number;
+    gstAmount?: number;
+    totalAmount?: number;
+    customerProductId?: string | null;
+  }>;
 }
 
 export interface RecordPaymentInput {

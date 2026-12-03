@@ -36,6 +36,9 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { customerService } from "../services/customer.service";
+import { leadService } from "@/features/leads/services/lead.service";
+import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
+import type { CombinedLeadSourceType } from "@/types/referral.types";
 import type { CreateCustomerApiInput, UpdateCustomerApiInput } from "@/types/customer.types";
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { useMasterOptions } from "@/features/masters";
@@ -243,7 +246,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     zoneId: "",
     mainArea: parsedAddress.mainArea || "",
     referenceSource: initialValues?.source || "",
+    customerSourceType: "lead_source" as CombinedLeadSourceType,
     customerSourceId: "",
+    referralId: "",
 
     // Address
     houseNumber: parsedAddress.houseNumber || "",
@@ -444,8 +449,10 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           zone: c.operationalDetails?.zone || "",
           zoneId: c.operationalDetails?.zoneId || "",
           mainArea: c.addressDetails?.mainArea || c.area || "",
-          referenceSource: c.customerSource || c.operationalDetails?.referenceSource || "",
+          referenceSource: c.referralName || c.customerSource || c.operationalDetails?.referenceSource || "",
+          customerSourceType: c.customerSourceType || (c.referralId ? "referral" : "lead_source"),
           customerSourceId: c.customerSourceId || c.operationalDetails?.customerSourceId || "",
+          referralId: c.referralId || "",
           houseNumber: c.addressDetails?.houseNumber || "",
           buildingName: c.addressDetails?.buildingName || "",
           landmark: c.addressDetails?.landmark || "",
@@ -602,6 +609,31 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   }, []);
 
   // Form Submit Handler connecting to POST /api/customers
+  useEffect(() => {
+    if (isEditMode || !initialValues?.leadId) return;
+    let active = true;
+    leadService
+      .getLeadById(initialValues.leadId)
+      .then((lead) => {
+        if (!active || !lead) return;
+        const type: CombinedLeadSourceType =
+          lead.sourceType === "referral" || lead.referral?.id ? "referral" : "lead_source";
+        setFormData((prev) => ({
+          ...prev,
+          customerSourceType: type,
+          customerSourceId: type === "lead_source" ? (lead.source?.id || lead.leadSourceId || "") : "",
+          referralId: type === "referral" ? (lead.referral?.id || lead.referralId || "") : "",
+          referenceSource: lead.referral?.name || lead.source?.name || prev.referenceSource,
+        }));
+      })
+      .catch(() => {
+        // Fallback to backend sourceLeadId inheritance on submit
+      });
+    return () => {
+      active = false;
+    };
+  }, [isEditMode, initialValues?.leadId]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -632,7 +664,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       zoneId,
       mainArea,
       referenceSource,
+      customerSourceType,
       customerSourceId,
+      referralId,
       houseNumber,
       buildingName,
       landmark,
@@ -733,7 +767,11 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
           zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
           mainArea: !isB2B ? mainArea.trim() : undefined,
-          ...(!isB2B && isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+          ...(!isB2B && customerSourceType === "referral" && isUuid(referralId)
+            ? { customerSourceType: "referral" as const, referralId, customerSourceId: null }
+            : !isB2B && isUuid(resolvedCustomerSourceId)
+              ? { customerSourceType: "lead_source" as const, customerSourceId: resolvedCustomerSourceId, referralId: null }
+              : {}),
           houseNumber: houseNumber.trim(),
           buildingName: buildingName.trim(),
           landmark: landmark.trim(),
@@ -787,7 +825,11 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
         zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
         mainArea: !isB2B ? mainArea.trim() : undefined,
-        ...(!isB2B && isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+        ...(!isB2B && customerSourceType === "referral" && isUuid(referralId)
+          ? { customerSourceType: "referral" as const, referralId, customerSourceId: null }
+          : !isB2B && isUuid(resolvedCustomerSourceId)
+            ? { customerSourceType: "lead_source" as const, customerSourceId: resolvedCustomerSourceId, referralId: null }
+            : {}),
         houseNumber: houseNumber.trim(),
         buildingName: buildingName.trim(),
         landmark: landmark.trim(),
@@ -1332,28 +1374,28 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
                     Reference Source
                   </Label>
-                  <Select
-                    value={formData.customerSourceId || (apiLeadSources.find((s) => s.name === formData.referenceSource)?.id || "")}
-                    onValueChange={(val) => {
-                      const match = apiLeadSources.find((s) => s.id === val);
+                  <CombinedLeadSourceSelect
+                    sourceType={formData.customerSourceType}
+                    leadSourceId={
+                      formData.customerSourceType === "lead_source"
+                        ? (formData.customerSourceId || (apiLeadSources.find((s) => s.name === formData.referenceSource)?.id || null))
+                        : null
+                    }
+                    referralId={formData.customerSourceType === "referral" ? (formData.referralId || null) : null}
+                    fallbackLabel={formData.referenceSource || null}
+                    allowClear
+                    clearLabel="None"
+                    onChange={(sel) => {
                       setFormData((prev) => ({
                         ...prev,
-                        customerSourceId: val,
-                        referenceSource: match ? match.name : prev.referenceSource,
+                        customerSourceType: sel.sourceType,
+                        customerSourceId: sel.leadSourceId || "",
+                        referralId: sel.referralId || "",
+                        referenceSource: sel.label,
                       }));
                     }}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Source" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {apiLeadSources.map((source) => (
-                        <SelectItem key={source.id} value={source.id}>
-                          {source.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    className="h-10 text-sm bg-background"
+                  />
                 </div>
               </div>
             </SectionCard>

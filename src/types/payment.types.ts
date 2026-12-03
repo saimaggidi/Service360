@@ -301,7 +301,8 @@ export type OrgTransactionCategory =
   | "Supplier Purchase"
   | "Operating Expense"
   | "Customer Refund"
-  | "Sales Return Refund";
+  | "Sales Return Refund"
+  | "Referral Payout";
 
 export type OrgModuleGroup =
   | "sales"
@@ -311,7 +312,8 @@ export type OrgModuleGroup =
   | "advance"
   | "purchase"
   | "expense"
-  | "refund";
+  | "refund"
+  | "referral";
 
 export type OrgTransactionSourceModule =
   | "payment_transaction"
@@ -321,7 +323,8 @@ export type OrgTransactionSourceModule =
   | "purchase_order_payment"
   | "expense"
   | "customer_refund"
-  | "sales_return";
+  | "sales_return"
+  | "referral_commission";
 
 export type NormalizedPaymentChannel =
   "Cash" | "UPI" | "Card" | "Bank Transfer" | "Cheque" | "Other";
@@ -333,7 +336,7 @@ export interface OrgUnifiedTransaction {
   category: OrgTransactionCategory;
   moduleGroup: OrgModuleGroup;
   sourceModule: OrgTransactionSourceModule;
-  partyType: "Customer" | "Supplier" | "Staff" | "Expense";
+  partyType: "Customer" | "Supplier" | "Staff" | "Expense" | "Referral";
   partyId: string | null;
   partyName: string;
   partyPhone: string | null;
@@ -344,7 +347,8 @@ export interface OrgUnifiedTransaction {
     | "purchase_order"
     | "expense"
     | "refund"
-    | "sales_return";
+    | "sales_return"
+    | "referral_payout";
   documentId: string;
   documentNumber: string;
   receiptNumber: string | null;
@@ -393,6 +397,7 @@ export interface OrgPaymentsOverview {
   productCollectedAmount: number;
   purchasePaidAmount: number;
   expensePaidAmount: number;
+  referralPayoutAmount?: number;
   channels: OrgChannelSummary[];
 }
 

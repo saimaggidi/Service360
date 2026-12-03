@@ -1,840 +1,1265 @@
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { useState, useMemo, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { StatusBadge, StatCard, type StatusTone } from "@/components/data-primitives";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { toast } from "sonner";
 import {
-  Gift,
-  Users,
+  StatCard,
+  StatusBadge,
+  type StatusTone,
+} from "@/components/data-primitives";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Award,
+  Building2,
+  CheckCircle2,
+  ChevronLeft,
+  CreditCard,
+  Edit3,
   IndianRupee,
-  TrendingUp,
-  ArrowLeft,
-  Phone,
+  LayoutGrid,
+  Loader2,
   Mail,
   MapPin,
-  Trophy,
-  Calendar,
+  Phone,
+  Power,
+  ShoppingBag,
+  Users,
   Wallet,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  Eye,
-  Download
 } from "lucide-react";
-import { partnersData, referralsData, payoutsData, type Referral } from "./ReferralsPage";
+import { toast } from "sonner";
+import { referralsService } from "../services/referrals.service";
+import { AddReferralDrawer } from "./AddReferralDrawer";
+import { formatDisplayDate } from "@/lib/date-utils";
+import type {
+  CreateReferralInput,
+  ReferralCommissionHistoryRow,
+  ReferralPerformanceDto,
+} from "@/types/referral.types";
 
+const formatInr = (val?: number | null): string =>
+  `₹${Number(val || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
-
-const tierTone: Record<string, StatusTone> = {
-  Platinum: "primary", Gold: "warning", Silver: "info", Bronze: "muted",
-};
-
-const statusTone: Record<string, StatusTone> = {
-  New: "info", Contacted: "warning", Converted: "success", Rejected: "destructive",
-  Paid: "success", Pending: "warning", Processing: "info",
-};
-
-const inr = (n: number | undefined | null) => {
-  if (n === undefined || n === null || isNaN(Number(n))) return "₹0";
-  return `₹${Number(n).toLocaleString("en-IN")}`;
-};
+function commissionStatusTone(status: string): StatusTone {
+  switch (status) {
+    case "Paid":
+    case "Completed":
+      return "success";
+    case "Approved":
+      return "info";
+    case "On Hold":
+      return "warning";
+    case "Reversed":
+      return "destructive";
+    default:
+      return "muted";
+  }
+}
 
 export function ReferralDetailPage() {
-  const params = useParams({ strict: false });
-  const partnerId = (params as Record<string, string>).id;
+  const { id } = useParams({ from: "/referrals_/$id" });
 
-  // Initialize with static layout default references (safely loaded during SSR)
-  const [partners, setPartners] = useState<any[]>(partnersData);
-  const [referrals, setReferrals] = useState<any[]>(() => {
-    const defaultRefs = [...referralsData];
-    const hasAcmeUndeclared = defaultRefs.some(r => r.referrer === "Acme Manufacturing" && r.reward === 0 && r.status === "Converted");
-    if (!hasAcmeUndeclared) {
-      defaultRefs.push({
-        id: "REF-3199",
-        referrer: "Acme Manufacturing",
-        referrerType: "Customer",
-        lead: "GigaCorp Industries",
-        phone: "+91 99000 88888",
-        city: "Bengaluru",
-        product: "Custom Industrial RO Plant (Custom Specs)",
-        date: "2026-08-05",
-        value: 450000,
-        reward: 0,
-        status: "Converted"
-      });
-      defaultRefs.push({
-        id: "REF-3198",
-        referrer: "Deepak Traders",
-        referrerType: "Partner",
-        lead: "Novotel Suites",
-        phone: "+91 91111 22222",
-        city: "Mumbai",
-        product: "Commercial Softener - High Output",
-        date: "2026-08-06",
-        value: 280000,
-        reward: 0,
-        status: "Converted"
-      });
+  const [performance, setPerformance] = useState<ReferralPerformanceDto | null>(
+    null,
+  );
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [editDrawerOpen, setEditDrawerOpen] = useState<boolean>(false);
+
+  // Redeem Commission Wallet dialog state
+  const [redeemOpen, setRedeemOpen] = useState<boolean>(false);
+  const [redeemAmount, setRedeemAmount] = useState<string>("");
+  const [redeemMode, setRedeemMode] = useState<string>("Bank Transfer");
+  const [redeemReference, setRedeemReference] = useState<string>("");
+  const [redeemNotes, setRedeemNotes] = useState<string>("");
+  const [isRedeeming, setIsRedeeming] = useState<boolean>(false);
+
+  // Edit Commission row dialog state
+  const [editingCommission, setEditingCommission] = useState<{
+    referralCommissionId: string;
+    productName: string;
+    invoiceNumber: string | null;
+    commissionAmount: number;
+    status: string;
+  } | null>(null);
+  const [editCommStatus, setEditCommStatus] = useState<
+    "Pending" | "Approved" | "Completed" | "On Hold"
+  >("Pending");
+  const [editCommAmount, setEditCommAmount] = useState<string>("");
+  const [editCommNotes, setEditCommNotes] = useState<string>("");
+  const [isSavingCommission, setIsSavingCommission] = useState<boolean>(false);
+  const [updatingSaleStatusId, setUpdatingSaleStatusId] = useState<string | null>(
+    null,
+  );
+
+  const loadPerformance = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await referralsService.getPerformance(id);
+      setPerformance(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load referral performance",
+      );
+    } finally {
+      setLoading(false);
     }
-    return defaultRefs;
-  });
-  const [payouts, setPayouts] = useState<any[]>(payoutsData);
+  }, [id]);
 
-  // Defer localStorage updates to post-mount useEffect to prevent hydration mismatch crashes
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("partners_list");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setPartners(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    loadPerformance();
+  }, [loadPerformance]);
 
-    try {
-      const saved = localStorage.getItem("referrals_list");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const combined = [...parsed];
-          const hasREF3199 = combined.some(r => r.id === "REF-3199");
-          if (!hasREF3199) {
-            combined.push({
-              id: "REF-3199",
-              referrer: "Acme Manufacturing",
-              referrerType: "Customer",
-              lead: "GigaCorp Industries",
-              phone: "+91 99000 88888",
-              city: "Bengaluru",
-              product: "Custom Industrial RO Plant (Custom Specs)",
-              date: "2026-08-05",
-              value: 450000,
-              reward: 0,
-              status: "Converted"
-            });
-          }
-          const hasREF3198 = combined.some(r => r.id === "REF-3198");
-          if (!hasREF3198) {
-            combined.push({
-              id: "REF-3198",
-              referrer: "Deepak Traders",
-              referrerType: "Partner",
-              lead: "Novotel Suites",
-              phone: "+91 91111 22222",
-              city: "Mumbai",
-              product: "Commercial Softener - High Output",
-              date: "2026-08-06",
-              value: 280000,
-              reward: 0,
-              status: "Converted"
-            });
-          }
-          setReferrals(combined);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-
-    try {
-      const saved = localStorage.getItem("payouts_list");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setPayouts(parsed);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  // Dialog & Form States
-  const [isSettlementOpen, setIsSettlementOpen] = useState(false);
-  const [settlementAmount, setSettlementAmount] = useState("");
-  const [settlementMode, setSettlementMode] = useState("UPI");
-  const [selectedPayoutInvoice, setSelectedPayoutInvoice] = useState<any | null>(null);
-
-  const [selectedUndeclaredRefId, setSelectedUndeclaredRefId] = useState("");
-  const [declaredRate, setDeclaredRate] = useState("5");
-  const [declaredFixedReward, setDeclaredFixedReward] = useState("");
-  const [isCustomRewardMode, setIsCustomRewardMode] = useState(false);
-
-  // Find partner details either from partner ID (e.g. PRT-01) or from referral ID (e.g. REF-3101)
-  const partner = useMemo(() => {
-    let found = partners.find(p => p.id === partnerId);
-    if (!found) {
-      const ref = referrals.find(r => r.id === partnerId);
-      if (ref) {
-        found = partners.find(p => p.name === ref.referrer);
-      }
-    }
-    return found || partners[0] || partnersData[0];
-  }, [partnerId, partners, referrals]);
-
-  // Filter referrals made by this partner
-  const partnerReferrals = useMemo(() => {
-    return referrals.filter(r => r.referrer === partner.name);
-  }, [partner, referrals]);
-
-  // Filter payouts for this partner
-  const partnerPayouts = useMemo(() => {
-    return payouts.filter(p => p.partner === partner.name);
-  }, [partner, payouts]);
-
-  // Wallet Calculations
-  const totalEarned = useMemo(() => {
-    return partnerReferrals.filter(r => r.status === "Converted").reduce((sum, r) => sum + (r.reward || 0), 0);
-  }, [partnerReferrals]);
-
-  const totalSettled = useMemo(() => {
-    return partnerPayouts.filter(p => p.status === "Paid" || p.status === "Processing").reduce((sum, p) => sum + p.amount, 0);
-  }, [partnerPayouts]);
-
-  const unsettledBalance = Math.max(0, totalEarned - totalSettled);
-  const conversionRate = partnerReferrals.length ? Math.round((partnerReferrals.filter(r => r.status === "Converted").length / partnerReferrals.length) * 100) : 0;
-
-  // Process Settlement Payout
-  const handleProcessSettlement = () => {
-    const amt = parseFloat(settlementAmount);
-    if (isNaN(amt) || amt <= 0) {
-      toast.error("Please enter a valid payout amount");
-      return;
-    }
-    if (amt > unsettledBalance) {
-      toast.error("Payout amount exceeds the available unsettled balance");
-      return;
-    }
-
-    const newPayout = {
-      id: `PAY-${Math.floor(900 + Math.random() * 100)}`,
-      partner: partner.name,
-      period: new Date().toLocaleString("en-US", { month: "short", year: "numeric" }),
-      amount: amt,
-      mode: settlementMode,
-      status: "Paid" as const
-    };
-
-    const updatedPayouts = [newPayout, ...payouts];
-    setPayouts(updatedPayouts);
-    localStorage.setItem("payouts_list", JSON.stringify(updatedPayouts));
-
-    // Update partner record life-time settlement metrics
-    const updatedPartners = partners.map(p => {
-      if (p.name !== partner.name) return p;
-      return { ...p, earned: totalEarned };
-    });
-    setPartners(updatedPartners);
-    localStorage.setItem("partners_list", JSON.stringify(updatedPartners));
-
-    toast.success(`Disbursed payout of ${inr(amt)} to ${partner.name} successfully!`);
-    setIsSettlementOpen(false);
+  const handleUpdateProfile = async (input: CreateReferralInput) => {
+    if (!performance) return;
+    await referralsService.update(performance.profile.id, input);
+    toast.success("Referral profile updated.");
+    await loadPerformance();
   };
 
-  // Declare custom commissions for custom product orders
-  const handleDeclareCommission = () => {
-    if (!selectedUndeclaredRefId) {
-      toast.error("Please select a converted deal first");
+  const handleToggleProfileStatus = async () => {
+    if (!performance) return;
+    const nextStatus =
+      performance.profile.status === "Active" ? "Inactive" : "Active";
+    try {
+      await referralsService.updateStatus(performance.profile.id, nextStatus);
+      toast.success(`Referral profile marked ${nextStatus}.`);
+      await loadPerformance();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update status",
+      );
+    }
+  };
+
+  const handleOpenRedeem = () => {
+    if (!performance) return;
+    const avail = performance.overview.redeemableCommission ?? 0;
+    setRedeemAmount(avail > 0 ? String(avail) : "");
+    setRedeemMode("Bank Transfer");
+    setRedeemReference("");
+    setRedeemNotes("");
+    setRedeemOpen(true);
+  };
+
+  const handleConfirmRedeem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!performance) return;
+    const amt = Number(redeemAmount);
+    const maxAvail = performance.overview.redeemableCommission ?? 0;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error("Please enter a valid redeem amount greater than 0.");
       return;
     }
-    const ref = referrals.find(r => r.id === selectedUndeclaredRefId);
-    if (!ref) return;
-
-    let reward = 0;
-    if (!isCustomRewardMode) {
-      const pct = parseFloat(declaredRate) || 5;
-      reward = Math.round(ref.value * (pct / 100));
-    } else {
-      reward = parseFloat(declaredFixedReward) || 5000;
+    if (amt > maxAvail) {
+      toast.error(
+        `Redeem amount cannot exceed available balance (${formatInr(maxAvail)}).`,
+      );
+      return;
     }
 
-    const updatedReferrals = referrals.map(r => {
-      if (r.id !== selectedUndeclaredRefId) return r;
-      return { ...r, reward };
-    });
-
-    setReferrals(updatedReferrals);
-    localStorage.setItem("referrals_list", JSON.stringify(updatedReferrals));
-
-    // Also update partners earned amount in state
-    const updatedPartners = partners.map(p => {
-      if (p.name !== partner.name) return p;
-      return { ...p, earned: p.earned + reward };
-    });
-    setPartners(updatedPartners);
-    localStorage.setItem("partners_list", JSON.stringify(updatedPartners));
-
-    toast.success(`Commission of ${inr(reward)} approved for deal ${selectedUndeclaredRefId}!`);
-    setSelectedUndeclaredRefId("");
-    setDeclaredRate("5");
-    setDeclaredFixedReward("");
+    setIsRedeeming(true);
+    try {
+      const payout = await referralsService.redeemCommission(
+        performance.profile.id,
+        {
+          amount: amt,
+          paymentMode: redeemMode,
+          paymentReference: redeemReference.trim() || null,
+          notes: redeemNotes.trim() || null,
+        },
+      );
+      toast.success(
+        `Redeemed ${formatInr(payout.amount)} (${payout.payoutCode}) and recorded in Payments.`,
+      );
+      setRedeemOpen(false);
+      await loadPerformance();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to redeem commission",
+      );
+    } finally {
+      setIsRedeeming(false);
+    }
   };
+
+  const handleOpenEditCommission = (sale: {
+    referralCommissionId: string;
+    productName: string;
+    invoiceNumber: string | null;
+    commissionAmount: number;
+    status: string;
+  }) => {
+    setEditingCommission(sale);
+    const normalized =
+      sale.status === "Approved" ||
+      sale.status === "Completed" ||
+      sale.status === "On Hold"
+        ? sale.status
+        : "Pending";
+    setEditCommStatus(normalized);
+    setEditCommAmount(String(sale.commissionAmount));
+    const histMatch = commissionHistory.find(
+      (c) => c.referralCommissionId === sale.referralCommissionId,
+    );
+    setEditCommNotes(histMatch?.paymentNotes || "");
+  };
+
+  const handleSaveEditCommission = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCommission) return;
+    const nextAmt = Number(editCommAmount);
+    if (!Number.isFinite(nextAmt) || nextAmt < 0) {
+      toast.error("Commission amount must be 0 or greater.");
+      return;
+    }
+
+    setIsSavingCommission(true);
+    try {
+      await referralsService.editCommission(
+        editingCommission.referralCommissionId,
+        {
+          status: editCommStatus,
+          commissionAmount: nextAmt,
+          paymentNotes: editCommNotes.trim() || null,
+        },
+      );
+      toast.success("Commission record updated.");
+      setEditingCommission(null);
+      await loadPerformance();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update commission",
+      );
+    } finally {
+      setIsSavingCommission(false);
+    }
+  };
+
+  const handleInlineSaleStatusChange = async (
+    commissionId: string,
+    nextStatus: "Pending" | "Approved" | "Completed" | "On Hold",
+  ) => {
+    setUpdatingSaleStatusId(commissionId);
+    try {
+      await referralsService.editCommission(commissionId, {
+        status: nextStatus,
+      });
+      toast.success(`Status updated to ${nextStatus}.`);
+      await loadPerformance();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update status",
+      );
+    } finally {
+      setUpdatingSaleStatusId(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <AppShell>
+        <div className="flex items-center justify-center py-24 text-muted-foreground gap-2">
+          <Loader2 className="h-5 w-5 animate-spin" />
+          <span>Loading referral profile...</span>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (error || !performance) {
+    return (
+      <AppShell>
+        <div className="py-16 text-center space-y-4">
+          <p className="text-sm text-destructive">
+            {error || "Referral profile not found"}
+          </p>
+          <Link to="/referrals">
+            <Button variant="outline">Back to Referrals</Button>
+          </Link>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const {
+    profile,
+    overview,
+    referredLeads,
+    acquiredCustomers,
+    productSales,
+    commissionHistory,
+    payoutHistory = [],
+  } = performance;
+
+  const redeemableBalance = overview.redeemableCommission ?? 0;
+  const parsedRedeem = Number(redeemAmount);
+  const remainingAfterRedeem =
+    Number.isFinite(parsedRedeem) && parsedRedeem > 0
+      ? Math.max(0, redeemableBalance - parsedRedeem)
+      : redeemableBalance;
+
+  const initials =
+    profile.name
+      .split(" ")
+      .map((w) => w[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || profile.name.substring(0, 2).toUpperCase();
 
   return (
-    <AppShell
-      title="Referrer Profile"
-      subtitle={`${partner.name} — Loyalty & Rewards Ledger`}
-      actions={
-        <div className="flex gap-2">
-          <Button variant="outline" asChild>
-            <Link to="/referrals">
-              <ArrowLeft className="h-4 w-4" />
-              Back to referrals
-            </Link>
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-6 max-w-7xl mx-auto">
-        {/* Header Hero Card */}
-        <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card overflow-hidden">
-          <div className="bg-gradient-to-r from-primary/5 via-primary/10 to-transparent p-6 sm:p-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16 border-2 border-primary/20 shadow-md">
-                  <AvatarFallback className="bg-primary/10 text-primary text-xl font-bold">
-                    {(partner.name || "").split(" ").filter(Boolean).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">{partner.name}</h1>
-                    <StatusBadge tone={tierTone[partner.tier]}>{partner.tier} Tier</StatusBadge>
-                  </div>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Partner ID: <span className="font-semibold text-foreground">{partner.id}</span> · Type: <span className="font-semibold text-foreground">{partner.type}</span>
-                  </p>
+    <AppShell>
+      {/* Top back navigation matching Customer & Supplier Profiles */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/referrals"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Back to referrals
+        </Link>
+      </div>
+
+      {/* Profile Header Card matching Customer & Supplier Profiles */}
+      <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+        <CardContent className="p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-4">
+              <Avatar className="h-16 w-16 shrink-0 ring-2 ring-border/50">
+                <AvatarFallback className="bg-primary text-primary-foreground text-lg font-bold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-xl font-bold sm:text-2xl text-foreground">
+                    {profile.name}
+                  </h2>
+                  <Badge
+                    variant="outline"
+                    className="font-mono text-xs px-2 py-0.5 bg-muted/50 border-border/80 text-foreground font-semibold"
+                  >
+                    {profile.code}
+                  </Badge>
+                  <StatusBadge
+                    tone={profile.status === "Active" ? "success" : "muted"}
+                  >
+                    {profile.status}
+                  </StatusBadge>
+                </div>
+
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  <Badge
+                    variant="outline"
+                    className="text-xs bg-primary/10 text-primary border-primary/25 font-semibold px-2 py-0.5"
+                  >
+                    {profile.referralCategory}
+                  </Badge>
+                  {profile.companyName && (
+                    <span className="inline-flex items-center gap-1 text-muted-foreground font-medium">
+                      <Building2 className="h-3.5 w-3.5" />
+                      {profile.companyName}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                  <a
+                    href={`tel:${profile.phone}`}
+                    className="inline-flex items-center gap-1 hover:text-primary transition-colors"
+                  >
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                    <span className="font-medium text-foreground/90">
+                      {profile.phone}
+                    </span>
+                  </a>
+                  {profile.email && (
+                    <a
+                      href={`mailto:${profile.email}`}
+                      className="inline-flex items-center gap-1 hover:text-primary transition-colors"
+                    >
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
+                      <span>{profile.email}</span>
+                    </a>
+                  )}
+                  {(profile.address || profile.city || profile.state) && (
+                    <span className="inline-flex items-center gap-1 text-foreground/90 font-medium">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span>
+                        {[profile.address, profile.city, profile.state]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
+                    </span>
+                  )}
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  onClick={() => {
-                    setSettlementAmount(String(unsettledBalance));
-                    setIsSettlementOpen(true);
-                  }}
-                  disabled={unsettledBalance <= 0}
-                  className="gap-1.5 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                >
-                  <Wallet className="h-4 w-4" />
-                  Process Payout (Settle)
-                </Button>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Stats Section */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Total Referrals" value={String(partnerReferrals.length)} hint="Referrals submitted" icon={Gift} tone="primary" />
-          <StatCard label="Conversions" value={String(partnerReferrals.filter(r => r.status === "Converted").length)} hint="Deals closed successfully" icon={CheckCircle2} tone="success" />
-          <StatCard label="Conversion Rate" value={`${conversionRate}%`} hint="Referral-to-deal ratio" icon={TrendingUp} tone="info" />
-          <StatCard label="Unsettled Wallet Balance" value={inr(unsettledBalance)} hint="Pending payout disbursement" icon={Wallet} tone="warning" />
-        </div>
-
-        {/* Warning Banner for Undeclared Commissions */}
-        {partnerReferrals.some(r => r.status === "Converted" && r.reward === 0) && (
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3 text-xs leading-relaxed text-amber-800">
-            <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold block text-amber-900 mb-0.5">Undeclared Commissions Awaiting Review:</span>
-              There are referred conversions without a declared commission payout value. Select them in the review form below to set custom rates or fixed fees.
-            </div>
-          </div>
-        )}
-
-        {/* Profile Tabs */}
-        <Tabs defaultValue="leads">
-          <div className="border-b">
-            <TabsList className="bg-transparent h-12 p-0 gap-6">
-              <TabsTrigger value="leads" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-1 h-full shadow-none font-semibold">
-                Referred Leads
-              </TabsTrigger>
-              <TabsTrigger value="payouts" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-1 h-full shadow-none font-semibold">
-                Payout Ledger
-              </TabsTrigger>
-              <TabsTrigger value="details" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-1 h-full shadow-none font-semibold">
-                Advocate Details
-              </TabsTrigger>
-            </TabsList>
-          </div>
-
-          <TabsContent value="leads" className="mt-6">
-            <div className="space-y-6">
-              <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
-                <CardHeader className="border-b bg-muted/20 py-4 px-6">
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <Users className="h-5 w-5 text-primary" />
-                    Referral Conversions Log & Billing Dues
-                  </CardTitle>
-                  <CardDescription>Track the deal progression, customer billing dues, and reward statuses of all referred accounts.</CardDescription>
-                </CardHeader>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                        <th className="px-6 py-3">Lead / Company</th>
-                        <th className="px-6 py-3">Product Interest</th>
-                        <th className="px-6 py-3 font-mono text-xs">Referral Date</th>
-                        <th className="px-6 py-3 text-right">Deal Value</th>
-                        <th className="px-6 py-3 text-center">Customer Invoice Status</th>
-                        <th className="px-6 py-3 text-right">Reward Status</th>
-                        <th className="px-6 py-3 text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {partnerReferrals.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="p-10 text-center text-muted-foreground">
-                            No referrals recorded for this advocate partner.
-                          </td>
-                        </tr>
-                      ) : (
-                        partnerReferrals.map((r) => {
-                          // Simulate customer invoice payment status based on referral attributes
-                          let invoiceBadge = <span className="text-muted-foreground font-medium">—</span>;
-                          if (r.status === "Converted") {
-                            if (r.id === "REF-3199" || r.id === "REF-3102") {
-                              invoiceBadge = (
-                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700 font-bold hover:bg-amber-50">
-                                  Due ₹85,000 (Partial Paid)
-                                </Badge>
-                              );
-                            } else {
-                              invoiceBadge = (
-                                <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-50">
-                                  Settled (Fully Paid)
-                                </Badge>
-                              );
-                            }
-                          }
-
-                          return (
-                            <tr key={r.id} className="border-b last:border-0 hover:bg-muted/10 transition-colors">
-                              <td className="px-6 py-4">
-                                <div className="font-semibold text-foreground">{r.lead}</div>
-                                <div className="text-xs text-muted-foreground font-mono">{r.phone} · {r.city}</div>
-                              </td>
-                              <td className="px-6 py-4 text-muted-foreground font-medium">{r.product}</td>
-                              <td className="px-6 py-4 font-mono text-xs">{r.date}</td>
-                              <td className="px-6 py-4 text-right font-mono font-semibold">{inr(r.value)}</td>
-                              <td className="px-6 py-4 text-center">{invoiceBadge}</td>
-                              <td className="px-6 py-4 text-right font-mono font-semibold">
-                                {r.status === "Converted" ? (
-                                  r.reward === 0 ? (
-                                    <Badge className="bg-amber-100/70 text-amber-800 hover:bg-amber-100/70 border-0 font-bold text-[10px]">
-                                      Undeclared Review Pending
-                                    </Badge>
-                                  ) : (
-                                    <span className="text-emerald-600 font-bold">{inr(r.reward)}</span>
-                                  )
-                                ) : (
-                                  <span className="text-muted-foreground">—</span>
-                                )}
-                              </td>
-                              <td className="px-6 py-4 text-center">
-                                <StatusBadge tone={statusTone[r.status]}>{r.status}</StatusBadge>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              {/* Undeclared Commissions Review Card */}
-              {partnerReferrals.some(r => r.status === "Converted" && r.reward === 0) && (
-                <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
-                  <CardHeader className="pb-3 border-b bg-muted/20">
-                    <CardTitle className="text-sm font-bold text-foreground">Declare Commissions for Converted Deals</CardTitle>
-                    <CardDescription>Select a referral deal, specify commission parameters, and authorize reward addition.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="p-5">
-                    <div className="grid gap-4 md:grid-cols-4 items-end text-xs">
-                      <div className="space-y-1.5 md:col-span-2">
-                        <label className="font-semibold text-foreground/70">Select Converted Deal</label>
-                        <Select
-                          value={selectedUndeclaredRefId}
-                          onValueChange={setSelectedUndeclaredRefId}
-                        >
-                          <SelectTrigger className="h-9">
-                            <SelectValue placeholder="Select Deal..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {partnerReferrals.filter(r => r.status === "Converted" && r.reward === 0).map(r => (
-                              <SelectItem key={r.id} value={r.id}>
-                                {r.id} · {r.lead} ({r.product} — {inr(r.value)})
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="font-semibold text-foreground/70">Commission Mode</label>
-                        <div className="flex gap-4 h-9 items-center border rounded-lg px-3 bg-background">
-                          <label className="flex items-center gap-1 cursor-pointer font-medium text-foreground">
-                            <input
-                              type="radio"
-                              name="rewardMode"
-                              checked={!isCustomRewardMode}
-                              onChange={() => setIsCustomRewardMode(false)}
-                            /> Rate (%)
-                          </label>
-                          <label className="flex items-center gap-1 cursor-pointer font-medium text-foreground">
-                            <input
-                              type="radio"
-                              name="rewardMode"
-                              checked={isCustomRewardMode}
-                              onChange={() => setIsCustomRewardMode(true)}
-                            /> Fixed (₹)
-                          </label>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        {!isCustomRewardMode ? (
-                          <>
-                            <label className="font-semibold text-foreground/70">Commission Rate (%)</label>
-                            <Input
-                              type="number"
-                              placeholder="5"
-                              value={declaredRate}
-                              onChange={(e) => setDeclaredRate(e.target.value)}
-                              className="h-9 text-xs"
-                            />
-                          </>
-                        ) : (
-                          <>
-                            <label className="font-semibold text-foreground/70">Fixed Reward Fee (₹)</label>
-                            <Input
-                              type="number"
-                              placeholder="10000"
-                              value={declaredFixedReward}
-                              onChange={(e) => setDeclaredFixedReward(e.target.value)}
-                              className="h-9 text-xs"
-                            />
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end pt-4 border-t mt-4">
-                      <Button
-                        size="sm"
-                        onClick={handleDeclareCommission}
-                        className="bg-primary text-white hover:bg-primary/90 text-xs font-bold cursor-pointer gap-1.5"
-                      >
-                        <Trophy className="h-4 w-4" /> Declare & Approve Commission
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-          </TabsContent>
-
-          <TabsContent value="payouts" className="mt-6">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
-              <CardHeader className="border-b bg-muted/20 py-4 px-6">
-                <CardTitle className="text-base font-bold flex items-center gap-2">
-                  <Wallet className="h-5 w-5 text-primary" />
-                  Commission Settlement Ledger & History
-                </CardTitle>
-                <CardDescription>Track payments settled, cash payouts, and active disbursements.</CardDescription>
-              </CardHeader>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                      <th className="px-6 py-3">Payout ID</th>
-                      <th className="px-6 py-3">Period</th>
-                      <th className="px-6 py-3">Payment Mode</th>
-                      <th className="px-6 py-3 text-right">Settled Amount</th>
-                      <th className="px-6 py-3 text-center">Status</th>
-                      <th className="px-6 py-3 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {partnerPayouts.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="p-10 text-center text-muted-foreground">
-                          No payout distributions settled for this partner yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      partnerPayouts.map((p) => (
-                        <tr key={p.id} className="border-b last:border-0 hover:bg-muted/10 transition-colors">
-                          <td className="px-6 py-4 font-mono font-semibold text-primary">{p.id}</td>
-                          <td className="px-6 py-4 text-muted-foreground font-medium">{p.period}</td>
-                          <td className="px-6 py-4 text-muted-foreground">{p.mode}</td>
-                          <td className="px-6 py-4 text-right font-mono font-bold text-foreground">{inr(p.amount)}</td>
-                          <td className="px-6 py-4 text-center">
-                            <StatusBadge tone={statusTone[p.status]}>{p.status}</StatusBadge>
-                          </td>
-                          <td className="px-6 py-4 text-center">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setSelectedPayoutInvoice(p)}
-                              className="h-7 text-xs font-bold cursor-pointer hover:bg-primary hover:text-white gap-1"
-                            >
-                              <Eye className="h-3 w-3" /> View
-                            </Button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="details" className="mt-6">
-            <div className="grid gap-6 md:grid-cols-3">
-              {/* Partner Profile Details */}
-              <Card className="border-border/70 shadow-[var(--shadow-elegant)] md:col-span-2">
-                <CardHeader className="border-b py-4 px-6 bg-muted/20">
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <FileText className="h-5 w-5 text-primary" />
-                    Advocate Credentials & Contact Details
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-6 space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2 text-sm">
-                    <div className="flex items-start gap-3">
-                      <Phone className="h-4 w-4 text-muted-foreground mt-0.5" />
-                      <div>
-                        <div className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Mobile Number</div>
-                        <div className="font-semibold mt-0.5">+91 98450 12345</div>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <Mail className="h-4 w-4 text-muted-foreground mt-0.5" />
-                      <div>
-                        <div className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Email Address</div>
-                        <div className="font-semibold mt-0.5">contact@partner.service360.in</div>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3 border-t sm:border-t-0 pt-3 sm:pt-0">
-                      <Calendar className="h-4 w-4 text-muted-foreground mt-0.5" />
-                      <div>
-                        <div className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Registered Since</div>
-                        <div className="font-semibold mt-0.5">24 March, 2025</div>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3 border-t sm:border-t-0 pt-3 sm:pt-0">
-                      <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
-                      <div>
-                        <div className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Location Branch</div>
-                        <div className="font-semibold mt-0.5">Main Branch Office</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="border-t pt-4 space-y-2 text-sm">
-                    <div className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Advocate Address Details</div>
-                    <p className="text-muted-foreground leading-relaxed">
-                      123 Business Boulevard, Sector 4, Hyderabad, 500033
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Administrative Compliance Checklist */}
-              <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-                <CardHeader className="border-b py-4 px-6 bg-muted/20">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <AlertCircle className="h-4.5 w-4.5 text-primary" />
-                    Admin Verification Notes
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-6 space-y-4">
-                  <div className="space-y-3 text-xs">
-                    <div className="flex items-center justify-between border-b pb-2">
-                      <span className="font-medium text-muted-foreground">PAN KYC verified</span>
-                      <StatusBadge tone="success">Passed</StatusBadge>
-                    </div>
-                    <div className="flex items-center justify-between border-b pb-2">
-                      <span className="font-medium text-muted-foreground">Bank ledger link</span>
-                      <StatusBadge tone="success">Linked</StatusBadge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-muted-foreground">Commission rate</span>
-                      <span className="font-bold text-foreground">5.0% flat</span>
-                    </div>
-                  </div>
-                  <div className="border-t pt-4">
-                    <label className="text-xs font-bold text-muted-foreground block mb-1">Administrative Notes</label>
-                    <p className="text-xs text-muted-foreground leading-relaxed italic">
-                      Highly responsive promoter with a wide network of local residential societies. Consistent performance month-over-month.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-        </Tabs>
-
-        {/* Process Settlement Dialog */}
-        <Dialog open={isSettlementOpen} onOpenChange={setIsSettlementOpen}>
-          <DialogContent className="sm:max-w-md p-5 bg-card border-border">
-            <DialogHeader>
-              <DialogTitle className="text-base font-bold text-foreground">Process Payout Settlement</DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground">
-                Disburse reward balance to the referrer's account.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-2 text-xs">
-              <div className="p-3 bg-muted/20 border rounded-lg flex justify-between">
-                <span className="text-muted-foreground font-medium">Unsettled Wallet Balance:</span>
-                <span className="font-bold text-slate-800">{inr(unsettledBalance)}</span>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-semibold text-foreground/70">Payout Settlement Amount (₹)</label>
-                <Input
-                  type="number"
-                  value={settlementAmount}
-                  onChange={(e) => setSettlementAmount(e.target.value)}
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-semibold text-foreground/70">Payment Settlement Mode</label>
-                <Select value={settlementMode} onValueChange={setSettlementMode}>
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="Select Mode" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="UPI">UPI Transfer</SelectItem>
-                    <SelectItem value="Bank Transfer">Bank Wire Transfer</SelectItem>
-                    <SelectItem value="Credit Note">Credit Note</SelectItem>
-                    <SelectItem value="Cash">Cash Handover</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t mt-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
-                variant="ghost"
                 size="sm"
-                onClick={() => setIsSettlementOpen(false)}
-                className="text-xs font-semibold hover:bg-muted cursor-pointer"
+                variant="outline"
+                onClick={handleToggleProfileStatus}
+                className="gap-1.5 cursor-pointer"
+              >
+                <Power className="h-3.5 w-3.5" />
+                {profile.status === "Active" ? "Deactivate" : "Activate"}
+              </Button>
+              <Button
+                size="sm"
+                className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
+                onClick={() => setEditDrawerOpen(true)}
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit Profile
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* KPI Strip matching existing 4-column StatCard grid */}
+      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard
+          label="Leads Generated"
+          value={String(overview.totalLeadsGenerated)}
+          hint={`${overview.convertedLeads} converted • ${overview.pendingLeads} active`}
+          icon={Users}
+          tone="primary"
+        />
+        <StatCard
+          label="Customers Acquired"
+          value={String(acquiredCustomers.length)}
+          hint={`${overview.directCustomersAcquired} direct • ${overview.totalProductSales} sales`}
+          icon={Award}
+          tone="info"
+        />
+        <StatCard
+          label="Business Generated"
+          value={formatInr(overview.totalBusinessGenerated)}
+          hint="Attributed taxable sales"
+          icon={ShoppingBag}
+          tone="success"
+        />
+        <StatCard
+          label="Commission Earned"
+          value={formatInr(overview.totalCommissionEarned)}
+          hint={`Across ${overview.totalProductSales} eligible product sales`}
+          icon={IndianRupee}
+          tone="warning"
+        />
+      </div>
+
+      {/* Clubbed Commission Wallet & Redemption Card */}
+      <Card className="mt-4 border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+        <CardContent className="p-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-foreground">
+                Commission Wallet &amp; Settlement
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                All earned commissions across multiple invoices are clubbed here
+                for partial or full payout redemption.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <span className="text-[11px] font-medium text-muted-foreground block">
+                Total Earned
+              </span>
+              <span className="text-base font-bold text-foreground">
+                {formatInr(overview.totalCommissionEarned)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-muted-foreground block">
+                Redeemed / Paid
+              </span>
+              <span className="text-base font-bold text-muted-foreground">
+                {formatInr(overview.paidCommission)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-muted-foreground block">
+                Available to Redeem
+              </span>
+              <span className="text-base font-extrabold text-emerald-600">
+                {formatInr(redeemableBalance)}
+              </span>
+            </div>
+
+            <Button
+              size="sm"
+              disabled={redeemableBalance <= 0}
+              onClick={handleOpenRedeem}
+              className="gap-1.5 font-semibold cursor-pointer"
+            >
+              <IndianRupee className="h-3.5 w-3.5" />
+              Redeem Commission
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Left-aligned Profile Tabs matching CustomerDetailPage & SupplierDetailPage */}
+      <Tabs defaultValue="overview" className="mt-4">
+        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 border border-border/60 p-1 gap-1">
+          <TabsTrigger
+            value="overview"
+            className="gap-2 text-xs font-semibold px-3 shrink-0"
+          >
+            <LayoutGrid className="h-4 w-4" />
+            Overview
+          </TabsTrigger>
+          <TabsTrigger
+            value="leads"
+            className="gap-2 text-xs font-semibold px-3 shrink-0"
+          >
+            <Users className="h-4 w-4" />
+            Referred Leads ({referredLeads.length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="customers"
+            className="gap-2 text-xs font-semibold px-3 shrink-0"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            Acquired Customers ({acquiredCustomers.length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="sales"
+            className="gap-2 text-xs font-semibold px-3 shrink-0"
+          >
+            <ShoppingBag className="h-4 w-4" />
+            Product Sales ({productSales.length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="commissions"
+            className="gap-2 text-xs font-semibold px-3 shrink-0"
+          >
+            <CreditCard className="h-4 w-4" />
+            Commission History ({payoutHistory.length})
+          </TabsTrigger>
+        </TabsList>
+
+        {/* 1. OVERVIEW TAB */}
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Referral Profile Details
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-muted-foreground" />
+                  <span className="font-medium">{profile.phone}</span>
+                </div>
+                {profile.email && (
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-4 w-4 text-muted-foreground" />
+                    <span>{profile.email}</span>
+                  </div>
+                )}
+                {(profile.address || profile.city || profile.state) && (
+                  <div className="flex items-start gap-2">
+                    <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
+                    <span>
+                      {[profile.address, profile.city, profile.state]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </span>
+                  </div>
+                )}
+                <div className="pt-2 border-t text-xs text-muted-foreground">
+                  Created on {formatDisplayDate(profile.createdDate)}
+                </div>
+                {profile.remarks && (
+                  <div className="pt-2 border-t">
+                    <span className="text-xs font-semibold text-muted-foreground block mb-1">
+                      Remarks
+                    </span>
+                    <p className="text-sm">{profile.remarks}</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Commission &amp; Pipeline Breakdown
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="text-xs text-muted-foreground block">
+                    Pending Leads
+                  </span>
+                  <span className="text-lg font-bold">
+                    {overview.pendingLeads}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-muted-foreground block">
+                    Lost Leads
+                  </span>
+                  <span className="text-lg font-bold">
+                    {overview.lostLeads}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-muted-foreground block">
+                    Total Earned
+                  </span>
+                  <span className="text-lg font-bold">
+                    {formatInr(overview.totalCommissionEarned)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-muted-foreground block">
+                    Available to Redeem
+                  </span>
+                  <span className="text-lg font-bold text-emerald-600">
+                    {formatInr(redeemableBalance)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-muted-foreground block">
+                    Paid Out
+                  </span>
+                  <span className="text-lg font-bold text-blue-600">
+                    {formatInr(overview.paidCommission)}
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* 2. REFERRED LEADS TAB */}
+        <TabsContent value="leads" className="mt-4">
+          <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+            <CardContent className="p-0 overflow-x-auto">
+              {referredLeads.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  No leads attributed to this referral yet.
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Lead</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead>Assigned To</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Est. Value</TableHead>
+                      <TableHead>Converted Customer</TableHead>
+                      <TableHead className="text-right">Closed Sales</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {referredLeads.map((lead) => (
+                      <TableRow key={lead.leadId}>
+                        <TableCell>
+                          <Link
+                            to="/leads/$id"
+                            params={{ id: lead.leadId }}
+                            className="font-semibold text-primary hover:underline"
+                          >
+                            {lead.customerName}
+                          </Link>
+                          <div className="text-xs font-mono text-muted-foreground">
+                            {lead.code}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-xs">{lead.phone}</TableCell>
+                        <TableCell className="text-xs">
+                          {formatDisplayDate(lead.createdDate)}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {lead.assignedEmployee || "Unassigned"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-xs">
+                            {lead.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {formatInr(lead.estimatedDealValue)}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {lead.convertedCustomerId ? (
+                            <Link
+                              to="/customers/$id"
+                              params={{ id: lead.convertedCustomerId }}
+                              className="text-primary hover:underline font-medium"
+                            >
+                              {lead.convertedCustomerName || "View Customer"}
+                            </Link>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold">
+                          {formatInr(lead.actualClosedSalesValue)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 3. ACQUIRED CUSTOMERS TAB */}
+        <TabsContent value="customers" className="mt-4">
+          <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+            <CardContent className="p-0 overflow-x-auto">
+              {acquiredCustomers.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  No customers acquired through this referral yet.
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Origin</TableHead>
+                      <TableHead>Joined</TableHead>
+                      <TableHead className="text-right">Purchases</TableHead>
+                      <TableHead className="text-right">
+                        Total Business
+                      </TableHead>
+                      <TableHead>Last Purchase</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {acquiredCustomers.map((cust) => (
+                      <TableRow key={cust.customerId}>
+                        <TableCell>
+                          <Link
+                            to="/customers/$id"
+                            params={{ id: cust.customerId }}
+                            className="font-semibold text-primary hover:underline"
+                          >
+                            {cust.name}
+                          </Link>
+                          <div className="text-xs font-mono text-muted-foreground">
+                            {cust.code}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-xs">{cust.phone}</TableCell>
+                        <TableCell className="text-xs">
+                          {cust.sourceLeadCode ? (
+                            <Badge variant="secondary" className="text-[11px]">
+                              Lead {cust.sourceLeadCode}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[11px]">
+                              Direct Acquisition
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {formatDisplayDate(cust.createdDate)}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {cust.totalPurchases}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold">
+                          {formatInr(cust.totalBusinessGenerated)}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {cust.lastPurchaseDate
+                            ? formatDisplayDate(cust.lastPurchaseDate)
+                            : "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 4. PRODUCT SALES TAB */}
+        <TabsContent value="sales" className="mt-4">
+          <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+            <CardContent className="p-0 overflow-x-auto">
+              {productSales.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  No product sales attributed to this referral yet.
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Sale Date</TableHead>
+                      <TableHead>Invoice</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Product</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead className="text-right">
+                        Taxable Value
+                      </TableHead>
+                      <TableHead>Commission Rule</TableHead>
+                      <TableHead className="text-right">Commission</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {productSales.map((sale) => (
+                      <TableRow key={sale.referralCommissionId}>
+                        <TableCell className="text-xs">
+                          {formatDisplayDate(sale.saleDate)}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          <div>{sale.invoiceNumber || "—"}</div>
+                          {Number(sale.invoiceBalanceDue || 0) > 0 && (
+                            <div className="mt-1 font-sans">
+                              <Badge
+                                variant="outline"
+                                className="bg-amber-500/10 text-amber-700 border-amber-500/30 text-[10px] font-semibold"
+                              >
+                                This invoice due {formatInr(sale.invoiceBalanceDue)}
+                              </Badge>
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {sale.customerId ? (
+                            <Link
+                              to="/customers/$id"
+                              params={{ id: sale.customerId }}
+                              className="text-primary hover:underline font-medium"
+                            >
+                              {sale.customerName || "Customer"}
+                            </Link>
+                          ) : (
+                            sale.customerName || "—"
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="text-sm font-medium">
+                            {sale.productName}
+                          </div>
+                          {sale.sku && (
+                            <div className="text-xs text-muted-foreground">
+                              SKU: {sale.sku}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {sale.quantity}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatInr(sale.taxableValue)}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {sale.commissionType === "Percentage"
+                            ? `${sale.commissionRateOrAmount}%`
+                            : `${formatInr(sale.commissionRateOrAmount)} / unit`}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold">
+                          {formatInr(sale.commissionAmount)}
+                        </TableCell>
+                        <TableCell>
+                          {sale.status === "Reversed" ||
+                          sale.status === "Paid" ? (
+                            <StatusBadge tone={commissionStatusTone(sale.status)}>
+                              {sale.status}
+                            </StatusBadge>
+                          ) : (
+                            <Select
+                              value={sale.status}
+                              disabled={
+                                updatingSaleStatusId ===
+                                sale.referralCommissionId
+                              }
+                              onValueChange={(val) =>
+                                handleInlineSaleStatusChange(
+                                  sale.referralCommissionId,
+                                  val as
+                                    | "Pending"
+                                    | "Approved"
+                                    | "Completed"
+                                    | "On Hold",
+                                )
+                              }
+                            >
+                              <SelectTrigger className="h-7 w-[125px] text-xs font-semibold">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Pending">Pending</SelectItem>
+                                <SelectItem value="Approved">
+                                  Approved
+                                </SelectItem>
+                                <SelectItem value="Completed">
+                                  Completed
+                                </SelectItem>
+                                <SelectItem value="On Hold">On Hold</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {sale.status !== "Reversed" &&
+                            sale.status !== "Paid" && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs font-semibold gap-1 cursor-pointer"
+                                onClick={() => handleOpenEditCommission(sale)}
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                Edit
+                              </Button>
+                            )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 5. COMMISSION HISTORY TAB */}
+        <TabsContent value="commissions" className="mt-4">
+          <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
+            <CardHeader className="py-3 px-4 border-b">
+              <CardTitle className="text-sm font-bold">
+                Payout &amp; Redemption History ({payoutHistory.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0 overflow-x-auto">
+              {payoutHistory.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  No commission payouts redeemed yet. Use the Commission Wallet
+                  above to redeem earned commissions.
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Payout Code</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Payment Mode</TableHead>
+                      <TableHead>Reference</TableHead>
+                      <TableHead>Notes</TableHead>
+                      <TableHead className="text-right">Amount Paid</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {payoutHistory.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell className="font-mono text-xs font-semibold">
+                          {p.payoutCode}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {formatDisplayDate(p.paidAt)}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {p.paymentMode}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {p.paymentReference || "—"}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {p.notes || "—"}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold text-emerald-600">
+                          {formatInr(p.amount)}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge tone={commissionStatusTone(p.status)}>
+                            {p.status}
+                          </StatusBadge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      <AddReferralDrawer
+        open={editDrawerOpen}
+        onOpenChange={setEditDrawerOpen}
+        initialReferral={profile}
+        onSubmit={handleUpdateProfile}
+      />
+
+      {/* Redeem Commission Wallet Modal */}
+      <Dialog open={redeemOpen} onOpenChange={setRedeemOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Redeem Commission Payout</DialogTitle>
+            <DialogDescription>
+              Pay out any partial or full amount from {profile.name}&apos;s
+              clubbed commission balance.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmRedeem} className="space-y-4">
+            <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+              <div>
+                <span className="text-muted-foreground block">
+                  Clubbed Earned
+                </span>
+                <span className="font-bold text-foreground">
+                  {formatInr(overview.totalCommissionEarned)}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Redeemed</span>
+                <span className="font-bold text-muted-foreground">
+                  {formatInr(overview.paidCommission)}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Available</span>
+                <span className="font-bold text-emerald-600">
+                  {formatInr(redeemableBalance)}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="redeem-amt" className="text-xs font-semibold">
+                Redeem Amount (₹) <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="redeem-amt"
+                type="number"
+                step="0.01"
+                min="1"
+                max={redeemableBalance}
+                value={redeemAmount}
+                onChange={(e) => setRedeemAmount(e.target.value)}
+                required
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Remaining balance after payout:{" "}
+                <strong className="text-foreground">
+                  {formatInr(remainingAfterRedeem)}
+                </strong>
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Payment Mode</Label>
+              <Select value={redeemMode} onValueChange={setRedeemMode}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select payment mode" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                  <SelectItem value="UPI">UPI</SelectItem>
+                  <SelectItem value="Cash">Cash</SelectItem>
+                  <SelectItem value="Cheque">Cheque</SelectItem>
+                  <SelectItem value="Card">Card</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="redeem-ref" className="text-xs font-semibold">
+                Payment Reference (UPI / NEFT / Voucher)
+              </Label>
+              <Input
+                id="redeem-ref"
+                placeholder="e.g. UPI-123456789"
+                value={redeemReference}
+                onChange={(e) => setRedeemReference(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="redeem-notes" className="text-xs font-semibold">
+                Notes
+              </Label>
+              <Textarea
+                id="redeem-notes"
+                rows={2}
+                placeholder="Optional settlement notes..."
+                value={redeemNotes}
+                onChange={(e) => setRedeemNotes(e.target.value)}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRedeemOpen(false)}
+                disabled={isRedeeming}
               >
                 Cancel
               </Button>
-              <Button
-                size="sm"
-                onClick={handleProcessSettlement}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer gap-1.5 animate-pulse"
-              >
-                <Wallet className="h-4 w-4" /> Authorize & Clear Settlement
+              <Button type="submit" disabled={isRedeeming}>
+                {isRedeeming ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  "Confirm Payout"
+                )}
               </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Commission Row Modal */}
+      <Dialog
+        open={Boolean(editingCommission)}
+        onOpenChange={(open) => {
+          if (!open) setEditingCommission(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Commission</DialogTitle>
+            <DialogDescription>
+              {editingCommission
+                ? `${editingCommission.productName} • ${
+                    editingCommission.invoiceNumber || "Direct"
+                  }`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEditCommission} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Status</Label>
+              <Select
+                value={editCommStatus}
+                onValueChange={(val) =>
+                  setEditCommStatus(
+                    val as "Pending" | "Approved" | "Completed" | "On Hold",
+                  )
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Pending">Pending</SelectItem>
+                  <SelectItem value="Approved">Approved</SelectItem>
+                  <SelectItem value="Completed">Completed</SelectItem>
+                  <SelectItem value="On Hold">On Hold</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-          </DialogContent>
-        </Dialog>
 
-        {/* Payout Invoice Dialog */}
-        <Dialog open={!!selectedPayoutInvoice} onOpenChange={(open) => !open && setSelectedPayoutInvoice(null)}>
-          <DialogContent className="sm:max-w-md p-0 overflow-hidden bg-card border-border">
-            {selectedPayoutInvoice && (
-              <div className="flex flex-col">
-                <div className="p-4 border-b shrink-0 flex justify-between items-center bg-muted/20">
-                  <div>
-                    <DialogTitle className="text-sm font-bold text-foreground">
-                      Payout Invoice Receipt
-                    </DialogTitle>
-                    <span className="text-[10px] text-muted-foreground font-mono">
-                      Transaction Receipt ID: {selectedPayoutInvoice.id}
-                    </span>
-                  </div>
-                  <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-0 text-[10px]">
-                    {selectedPayoutInvoice.status}
-                  </Badge>
-                </div>
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="edit-comm-amt"
+                className="text-xs font-semibold"
+              >
+                Commission Amount (₹)
+              </Label>
+              <Input
+                id="edit-comm-amt"
+                type="number"
+                step="0.01"
+                min="0"
+                value={editCommAmount}
+                onChange={(e) => setEditCommAmount(e.target.value)}
+                required
+              />
+            </div>
 
-                <div className="p-6 space-y-6 text-xs bg-muted/5 font-sans">
-                  {/* Styled Receipt Statement */}
-                  <div className="border rounded-lg bg-white p-4 space-y-4 shadow-xs relative overflow-hidden">
-                    <div className="absolute right-3 top-3 border border-emerald-500/20 text-emerald-500/20 rounded font-black text-[9px] p-1 transform rotate-12 tracking-widest text-center">
-                      PAID OUT
-                    </div>
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="edit-comm-notes"
+                className="text-xs font-semibold"
+              >
+                Notes
+              </Label>
+              <Textarea
+                id="edit-comm-notes"
+                rows={2}
+                placeholder="Adjustment or approval notes..."
+                value={editCommNotes}
+                onChange={(e) => setEditCommNotes(e.target.value)}
+              />
+            </div>
 
-                    <div className="text-center border-b pb-3">
-                      <h4 className="font-bold text-slate-800 tracking-wider">SERVICE360 COMMISSION DISBURSEMENT</h4>
-                      <p className="text-[9px] text-slate-400">LOYALTY & INCENTIVE REWARDS STATEMENT</p>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="flex justify-between border-b pb-1.5">
-                        <span className="text-slate-400">REFERRER/PARTNER:</span>
-                        <span className="font-bold text-slate-800">{selectedPayoutInvoice.partner}</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1.5">
-                        <span className="text-slate-400">SETTLEMENT PERIOD:</span>
-                        <span className="font-semibold text-slate-700">{selectedPayoutInvoice.period}</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1.5">
-                        <span className="text-slate-400">DISBURSEMENT MODE:</span>
-                        <span className="font-semibold text-slate-700">{selectedPayoutInvoice.mode}</span>
-                      </div>
-                      <div className="flex justify-between border-b pb-1.5">
-                        <span className="text-slate-400">DISBURSED AMOUNT:</span>
-                        <span className="font-mono font-bold text-emerald-600 text-sm">{inr(selectedPayoutInvoice.amount)}</span>
-                      </div>
-                      <div className="flex justify-between pt-1">
-                        <span className="text-slate-400">TRANSACTION HASH:</span>
-                        <span className="font-mono text-slate-500">TXN-360-PAY-{(selectedPayoutInvoice.id || "").split("-")[1] || selectedPayoutInvoice.id}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="text-center text-[10px] text-muted-foreground leading-relaxed italic">
-                    "This receipt validates the electronic settlement process handled by the partner commission ledger. Verified under auth hash system standard protocols."
-                  </p>
-                </div>
-
-                <div className="p-3 border-t shrink-0 flex justify-end gap-2 bg-muted/10">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSelectedPayoutInvoice(null)}
-                    className="text-xs font-bold cursor-pointer"
-                  >
-                    Close
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      toast.success(`Receipt for ${selectedPayoutInvoice.id} downloaded successfully!`);
-                    }}
-                    className="bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold cursor-pointer gap-1"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Download PDF
-                  </Button>
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-      </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditingCommission(null)}
+                disabled={isSavingCommission}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSavingCommission}>
+                {isSavingCommission ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

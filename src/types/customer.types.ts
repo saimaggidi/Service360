@@ -89,7 +89,10 @@ export type Customer = {
   customerTagId?: string;
   customerTagColor?: string;
   customerSource?: string;
+  customerSourceType?: "lead_source" | "referral";
   customerSourceId?: string;
+  referralId?: string | null;
+  referralName?: string | null;
   customerSourceColor?: string;
   sourceLeadId?: string;
   dob?: string | number;
@@ -144,7 +147,9 @@ export interface CreateCustomerApiInput {
   customerTagId?: string | null;
   zoneId?: string | null;
   mainArea?: string | null;
+  customerSourceType?: "lead_source" | "referral";
   customerSourceId?: string | null;
+  referralId?: string | null;
   houseNumber?: string | null;
   buildingName?: string | null;
   landmark?: string | null;
@@ -174,7 +179,9 @@ export interface CustomerApiItem {
   customerType?: MasterEntityRef | string | null;
   customerCategory?: MasterEntityRef | string | null;
   customerTag?: MasterEntityRef | string | null;
+  customerSourceType?: "lead_source" | "referral";
   customerSource?: MasterEntityRef | string | null;
+  referral?: { id: string; code: string; name: string } | null;
   zone?: ZoneEntityRef | string | null;
   zoneId?: string;
   zoneName?: string;

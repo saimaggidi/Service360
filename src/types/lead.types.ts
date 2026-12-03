@@ -22,7 +22,9 @@ export interface CreateLeadInput {
   phone: string;
   email?: string;
   address: string;
-  leadSourceId?: string;
+  sourceType?: "lead_source" | "referral";
+  leadSourceId?: string | null;
+  referralId?: string | null;
   referrerName?: string;
   referrerPhone?: string;
   leadStatusId?: string;
@@ -40,7 +42,9 @@ export interface LeadApiItem {
   phone: string;
   email?: string;
   address: string;
-  source?: LeadSourceObj;
+  sourceType?: "lead_source" | "referral";
+  source?: LeadSourceObj | null;
+  referral?: { id: string; code: string; name: string } | null;
   productsSummary?: string;
   estimatedValue?: number;
   catalogMrp?: number;
@@ -217,8 +221,11 @@ export interface LeadDetailApiResponse {
   email?: string;
   address: string;
   location?: string;
-  source?: LeadSourceObj;
-  leadSourceId?: string;
+  sourceType?: "lead_source" | "referral";
+  source?: LeadSourceObj | null;
+  referral?: { id: string; code: string; name: string } | null;
+  leadSourceId?: string | null;
+  referralId?: string | null;
   sourceName?: string;
   referrerName?: string;
   referrerPhone?: string;

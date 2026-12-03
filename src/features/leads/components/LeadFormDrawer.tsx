@@ -12,6 +12,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ProductSelectCombobox } from "@/components/shared/catalog";
+import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
+import type { CombinedLeadSourceType } from "@/types/referral.types";
 import { leadService } from "../services/lead.service";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { MasterOptionItem } from "@/types/masters.types";
@@ -50,7 +52,9 @@ export function LeadFormDrawer({
   const [formPhone, setFormPhone] = useState("");
   const [formEmail, setFormEmail] = useState("");
   const [formAddress, setFormAddress] = useState("");
+  const [formSourceType, setFormSourceType] = useState<CombinedLeadSourceType>("lead_source");
   const [formSourceId, setFormSourceId] = useState<string>("");
+  const [formReferralId, setFormReferralId] = useState<string>("");
   const [formRefName, setFormRefName] = useState("");
   const [formRefPhone, setFormRefPhone] = useState("");
   const [formStatusId, setFormStatusId] = useState<string>("");
@@ -158,7 +162,11 @@ export function LeadFormDrawer({
     return defaultStatusProp || statuses.find((st) => st.isDefault) || statuses[0] || null;
   }, [defaultStatusProp, statuses]);
 
-  const selectedSourceId = formSourceId || defaultSource?.id || "";
+  const selectedSourceType: CombinedLeadSourceType =
+    formReferralId ? "referral" : formSourceId ? formSourceType : "lead_source";
+  const selectedSourceId =
+    selectedSourceType === "lead_source" ? (formSourceId || defaultSource?.id || "") : "";
+  const selectedReferralId = selectedSourceType === "referral" ? formReferralId : "";
   const selectedStatusId = formStatusId || defaultStatus?.id || "";
 
   // Reset form helper
@@ -167,7 +175,9 @@ export function LeadFormDrawer({
     setFormPhone("");
     setFormEmail("");
     setFormAddress("");
+    setFormSourceType("lead_source");
     setFormSourceId("");
+    setFormReferralId("");
     setFormRefName("");
     setFormRefPhone("");
     setFormStatusId("");
@@ -251,7 +261,9 @@ export function LeadFormDrawer({
         phone: formPhone.trim(),
         email: formEmail.trim() || undefined,
         address: formAddress.trim(),
-        leadSourceId: selectedSourceId || undefined,
+        sourceType: selectedSourceType,
+        leadSourceId: selectedSourceType === "lead_source" ? (selectedSourceId || null) : null,
+        referralId: selectedSourceType === "referral" ? (selectedReferralId || null) : null,
         referrerName: formRefName.trim() || undefined,
         referrerPhone: formRefPhone.trim() || undefined,
         leadStatusId: selectedStatusId || undefined,
@@ -368,18 +380,17 @@ export function LeadFormDrawer({
           {/* Lead Source & Lead Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Lead Source" required>
-              <Select value={selectedSourceId} onValueChange={setFormSourceId}>
-                <SelectTrigger className="h-10 bg-background text-sm font-normal">
-                  <SelectValue placeholder={loadingMasters ? "Loading sources..." : "Select Source"} />
-                </SelectTrigger>
-                <SelectContent className="max-h-56">
-                  {sources.map((s) => (
-                    <SelectItem key={s.id} value={s.id} className="cursor-pointer text-sm">
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CombinedLeadSourceSelect
+                sourceType={selectedSourceType}
+                leadSourceId={selectedSourceId || null}
+                referralId={selectedReferralId || null}
+                onChange={(sel) => {
+                  setFormSourceType(sel.sourceType);
+                  setFormSourceId(sel.leadSourceId || "");
+                  setFormReferralId(sel.referralId || "");
+                }}
+                className="h-10 bg-background text-sm font-normal"
+              />
             </Field>
 
             <Field label="Lead Status" required>

@@ -166,9 +166,16 @@ class CustomerService {
     const tagColor = resolveColor(item.customerTag);
     const tagId = resolveId(item.customerTag);
 
-    const sourceName = resolveName(item.customerSource) || "Direct Walk-in";
+    const sourceType: "lead_source" | "referral" =
+      item.customerSourceType ?? (item.referral?.id ? "referral" : "lead_source");
+    const sourceName =
+      sourceType === "referral"
+        ? item.referral?.name || "Referral"
+        : resolveName(item.customerSource) || "Direct Walk-in";
     const sourceColor = resolveColor(item.customerSource);
-    const sourceId = resolveId(item.customerSource);
+    const sourceId = sourceType === "lead_source" ? resolveId(item.customerSource) : undefined;
+    const referralId = sourceType === "referral" ? (item.referral?.id ?? null) : null;
+    const referralName = sourceType === "referral" ? (item.referral?.name ?? null) : null;
 
     const zoneName = resolveName(item.zone) || item.zoneName || "South";
     const zoneId = resolveId(item.zone) || item.zoneId;
@@ -233,7 +240,10 @@ class CustomerService {
       customerTagId: tagId,
       customerTagColor: tagColor,
       customerSource: sourceName,
+      customerSourceType: sourceType,
       customerSourceId: sourceId,
+      referralId,
+      referralName,
       customerSourceColor: sourceColor,
       sourceLeadId: item.sourceLeadId || undefined,
       gstId: gstinValue || undefined,
@@ -539,6 +549,9 @@ class CustomerService {
     if (!isUuid(apiPayload.customerSourceId)) {
       delete apiPayload.customerSourceId;
     }
+    if (!isUuid(apiPayload.referralId)) {
+      delete apiPayload.referralId;
+    }
     if (!isUuid(apiPayload.zoneId)) {
       delete apiPayload.zoneId;
     }
@@ -640,7 +653,13 @@ class CustomerService {
     if (input.customerTagId && isUuid(input.customerTagId)) apiPayload.customerTagId = input.customerTagId;
     if (input.zoneId && isUuid(input.zoneId)) apiPayload.zoneId = input.zoneId;
     if (input.mainArea !== undefined) apiPayload.mainArea = input.mainArea;
-    if (input.customerSourceId && isUuid(input.customerSourceId)) apiPayload.customerSourceId = input.customerSourceId;
+    if (input.customerSourceType !== undefined) apiPayload.customerSourceType = input.customerSourceType;
+    if (input.customerSourceId !== undefined) {
+      apiPayload.customerSourceId = input.customerSourceId && isUuid(input.customerSourceId) ? input.customerSourceId : null;
+    }
+    if (input.referralId !== undefined) {
+      apiPayload.referralId = input.referralId && isUuid(input.referralId) ? input.referralId : null;
+    }
     if (input.houseNumber !== undefined) apiPayload.houseNumber = input.houseNumber;
     if (input.buildingName !== undefined) apiPayload.buildingName = input.buildingName;
     if (input.landmark !== undefined) apiPayload.landmark = input.landmark;
