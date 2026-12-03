@@ -215,28 +215,6 @@ export function ReferralDetailPage() {
     }
   };
 
-  const handleOpenEditCommission = (sale: {
-    referralCommissionId: string;
-    productName: string;
-    invoiceNumber: string | null;
-    commissionAmount: number;
-    status: string;
-  }) => {
-    setEditingCommission(sale);
-    const normalized =
-      sale.status === "Approved" ||
-      sale.status === "Completed" ||
-      sale.status === "On Hold"
-        ? sale.status
-        : "Pending";
-    setEditCommStatus(normalized);
-    setEditCommAmount(String(sale.commissionAmount));
-    const histMatch = commissionHistory.find(
-      (c) => c.referralCommissionId === sale.referralCommissionId,
-    );
-    setEditCommNotes(histMatch?.paymentNotes || "");
-  };
-
   const handleSaveEditCommission = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCommission) return;
@@ -323,6 +301,28 @@ export function ReferralDetailPage() {
     commissionHistory,
     payoutHistory = [],
   } = performance;
+
+  const handleOpenEditCommission = (sale: {
+    referralCommissionId: string;
+    productName: string;
+    invoiceNumber: string | null;
+    commissionAmount: number;
+    status: string;
+  }) => {
+    setEditingCommission(sale);
+    const normalized =
+      sale.status === "Approved" ||
+      sale.status === "Completed" ||
+      sale.status === "On Hold"
+        ? sale.status
+        : "Pending";
+    setEditCommStatus(normalized);
+    setEditCommAmount(String(sale.commissionAmount));
+    const histMatch = commissionHistory.find(
+      (c) => c.referralCommissionId === sale.referralCommissionId,
+    );
+    setEditCommNotes(histMatch?.paymentNotes || "");
+  };
 
   const redeemableBalance = overview.redeemableCommission ?? 0;
   const parsedRedeem = Number(redeemAmount);

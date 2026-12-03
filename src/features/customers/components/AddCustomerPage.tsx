@@ -343,7 +343,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   }, [apiCustomerTags, formData.customerTagId, formData.customerTag]);
 
   useEffect(() => {
-    if (apiLeadSources.length > 0) {
+    if (formData.customerSourceType !== "referral" && apiLeadSources.length > 0) {
       const targetSource = formData.referenceSource || initialValues?.source;
       if (!formData.customerSourceId && targetSource) {
         const match = apiLeadSources.find(
@@ -354,7 +354,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         }
       }
     }
-  }, [apiLeadSources, formData.customerSourceId, formData.referenceSource, initialValues?.source]);
+  }, [apiLeadSources, formData.customerSourceId, formData.customerSourceType, formData.referenceSource, initialValues?.source]);
 
   useEffect(() => {
     if (zoneOptionsList.length > 0 && !formData.zoneId && formData.zone) {
@@ -695,6 +695,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       return;
     }
 
+    const isUuid = (val?: string): boolean =>
+      Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim()));
+
+    if (!isB2B && customerSourceType === "referral" && !isUuid(referralId)) {
+      toast.error("Please select a valid referral partner.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -740,9 +748,6 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       const resolvedCustomerSourceId =
         customerSourceId ||
         (apiLeadSources.find((s) => s.name === referenceSource || s.id === referenceSource)?.id || "");
-
-      const isUuid = (val?: string): boolean =>
-        Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim()));
 
       if (isEditMode && editCustomerId) {
         // Strictly typed payload according to OpenAPI PUT /api/customers/{id} schema
@@ -794,7 +799,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           customerType: !isB2B ? (customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name) : undefined,
           customerCategory: !isB2B ? (customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name) : undefined,
           customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
-          referenceSource: !isB2B ? (referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name) : undefined,
+          referenceSource: !isB2B
+            ? (referenceSource || (customerSourceType !== "referral" ? apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name : undefined))
+            : undefined,
           zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
         });
 
@@ -854,7 +861,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         customerType: !isB2B ? (customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name) : undefined,
         customerCategory: !isB2B ? (customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name) : undefined,
         customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
-        referenceSource: !isB2B ? (referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name) : undefined,
+        referenceSource: !isB2B
+          ? (referenceSource || (customerSourceType !== "referral" ? apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name : undefined))
+          : undefined,
         zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
       });
 
