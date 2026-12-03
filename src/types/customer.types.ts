@@ -204,6 +204,7 @@ export interface CustomerApiItem {
   address?: string | null;
   status: "Active" | "Inactive" | "VIP" | "Blacklisted" | "Blocked" | string;
   sourceLeadId?: string | null;
+  referralId?: string | null;
   totalSpent?: number;
   productsCount?: number;
   isGuest?: boolean;

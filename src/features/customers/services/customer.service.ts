@@ -167,14 +167,14 @@ class CustomerService {
     const tagId = resolveId(item.customerTag);
 
     const sourceType: "lead_source" | "referral" =
-      item.customerSourceType ?? (item.referral?.id ? "referral" : "lead_source");
+      item.customerSourceType ?? ((item.referral?.id || item.referralId) ? "referral" : "lead_source");
     const sourceName =
       sourceType === "referral"
         ? item.referral?.name || "Referral"
         : resolveName(item.customerSource) || "Direct Walk-in";
     const sourceColor = resolveColor(item.customerSource);
     const sourceId = sourceType === "lead_source" ? resolveId(item.customerSource) : undefined;
-    const referralId = sourceType === "referral" ? (item.referral?.id ?? null) : null;
+    const referralId = sourceType === "referral" ? (item.referral?.id ?? item.referralId ?? null) : null;
     const referralName = sourceType === "referral" ? (item.referral?.name ?? null) : null;
 
     const zoneName = resolveName(item.zone) || item.zoneName || "South";
@@ -611,8 +611,13 @@ class CustomerService {
       },
       operationalDetails: {
         zone: extraData?.zone || input.zoneId || undefined,
+        customerSourceId: input.customerSourceType !== "referral" ? (input.customerSourceId || undefined) : undefined,
         referenceSource: extraData?.referenceSource || input.customerSourceId || undefined,
       },
+      customerSourceType: input.customerSourceType ?? (input.referralId ? "referral" : "lead_source"),
+      customerSourceId: input.customerSourceType !== "referral" ? (input.customerSourceId || undefined) : undefined,
+      referralId: input.customerSourceType === "referral" ? (input.referralId ?? null) : null,
+      referralName: input.customerSourceType === "referral" ? (extraData?.referenceSource ?? null) : null,
       profileImage: extraData?.profileImage,
       documents: extraData?.documents,
       totalSpent: extraData?.totalSpent || 0,

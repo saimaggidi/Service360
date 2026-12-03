@@ -347,7 +347,7 @@ export function LeadsPage() {
         `"${r.code || r.id}"`,
         `"${(r.customerName || "").replace(/"/g, '""')}"`,
         `"${r.phone}"`,
-        `"${(r.source?.name || "WhatsApp").replace(/"/g, '""')}"`,
+        `"${(r.sourceType === "referral" && r.referral ? `${r.referral.name} (Referral)` : r.source?.name || "Direct").replace(/"/g, '""')}"`,
         `"${(r.productsSummary || "").replace(/"/g, '""')}"`,
         `"${r.estimatedValue || 0}"`,
         `"${formatDisplayDate(r.nextFollowUpAt)}"`,
@@ -798,7 +798,9 @@ export function LeadsPage() {
                       </td>
                       <td className="px-4 py-4">
                         <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-foreground border border-border/60">
-                          {r.source?.name || "Direct"}
+                          {r.sourceType === "referral" && r.referral
+                            ? `${r.referral.name} (Referral)`
+                            : r.source?.name || "Direct"}
                         </span>
                       </td>
                       <td className="px-4 py-4">
@@ -878,7 +880,11 @@ export function LeadsPage() {
                           </div>
                           <div className="text-right">
                             <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Lead Source</span>
-                            <span className="font-semibold text-foreground">{r.source?.name || "WhatsApp"}</span>
+                            <span className="font-semibold text-foreground">
+                              {r.sourceType === "referral" && r.referral
+                                ? `${r.referral.name} (Referral)`
+                                : r.source?.name || "Direct"}
+                            </span>
                           </div>
                         </div>
                         <div>

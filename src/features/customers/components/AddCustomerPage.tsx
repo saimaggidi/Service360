@@ -399,7 +399,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     async function loadCustomer() {
       setIsLoadingCustomer(true);
       try {
-        const c = await customerService.resolveCustomer(targetId);
+        const c =
+          (await customerService.fetchCustomerById(targetId, true)) ||
+          (await customerService.resolveCustomer(targetId));
         if (!active || !c) return;
 
         let parsedSpecialDay = "none";
@@ -764,8 +766,8 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           whatsapp: whatsapp.trim() || phone.trim(),
           gstin: gstId.trim(),
           dob: parseDateToTimestamp(dob),
-          specialDay: chosenSpecialDay,
-          specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
+          specialDay: chosenSpecialDay || undefined,
+          specialDate: chosenSpecialDay && specialDate ? parseDateToTimestamp(specialDate) : undefined,
           notes: notes.trim(),
           customerTypeId: !isB2B && isUuid(resolvedCustomerTypeId) ? resolvedCustomerTypeId : undefined,
           ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
@@ -824,8 +826,8 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         whatsapp: whatsapp.trim() || phone.trim(),
         gstin: gstId.trim(),
         dob: parseDateToTimestamp(dob),
-        specialDay: chosenSpecialDay,
-        specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
+        specialDay: chosenSpecialDay || undefined,
+        specialDate: chosenSpecialDay && specialDate ? parseDateToTimestamp(specialDate) : undefined,
         notes: notes.trim(),
         customerTypeId: !isB2B && isUuid(resolvedCustomerTypeId) ? resolvedCustomerTypeId : undefined,
         ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
