@@ -27,6 +27,8 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { ProductSelectCombobox } from "@/components/shared/catalog";
+import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
+import type { CombinedLeadSourceType } from "@/types/referral.types";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { toast } from "sonner";
 import {
@@ -144,7 +146,9 @@ export function LeadDetailPage({ id }: { id?: string }) {
   const [editPhone, setEditPhone] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editAddress, setEditAddress] = useState("");
+  const [editSourceType, setEditSourceType] = useState<CombinedLeadSourceType>("lead_source");
   const [editSourceId, setEditSourceId] = useState("");
+  const [editReferralId, setEditReferralId] = useState("");
   const [editStatusId, setEditStatusId] = useState("");
   const [editRefName, setEditRefName] = useState("");
   const [editRefPhone, setEditRefPhone] = useState("");
@@ -365,7 +369,11 @@ export function LeadDetailPage({ id }: { id?: string }) {
     setEditPhone(lead.phone || "");
     setEditEmail(lead.email || "");
     setEditAddress(lead.address || "");
-    setEditSourceId(lead.source?.id || effectiveSources[0]?.id || "");
+    const resolvedType: CombinedLeadSourceType =
+      lead.sourceType === "referral" || lead.referral?.id ? "referral" : "lead_source";
+    setEditSourceType(resolvedType);
+    setEditSourceId(resolvedType === "lead_source" ? (lead.source?.id || effectiveSources[0]?.id || "") : "");
+    setEditReferralId(resolvedType === "referral" ? (lead.referral?.id || "") : "");
     setEditStatusId(lead.status?.id || effectiveStatuses[0]?.id || "");
     setEditRefName(lead.referrerName || "");
     setEditRefPhone(lead.referrerPhone || "");
@@ -392,7 +400,9 @@ export function LeadDetailPage({ id }: { id?: string }) {
         phone: editPhone.trim(),
         email: editEmail.trim() || undefined,
         address: editAddress.trim(),
-        leadSourceId: editSourceId || undefined,
+        sourceType: editSourceType,
+        leadSourceId: editSourceType === "lead_source" ? (editSourceId || null) : null,
+        referralId: editSourceType === "referral" ? (editReferralId || null) : null,
         leadStatusId: editStatusId || undefined,
         referrerName: editRefName.trim() || undefined,
         referrerPhone: editRefPhone.trim() || undefined,
@@ -734,7 +744,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
         name: lead.customerName,
         phone: lead.phone,
         address: lead.address,
-        source: lead.source?.name,
+        source: lead.referral?.name || lead.source?.name,
         leadId: lead.id,
         value: String(currentDealValue),
       },
@@ -777,8 +787,18 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   <TrendingUp className="h-3.5 w-3.5 text-primary" /> Lead Code:{" "}
                   <strong className="font-mono text-foreground">{lead.code || lead.id}</strong>
                 </span>
-                {lead.source?.name && (
-                  <span className="text-muted-foreground">• Source: <strong className="text-foreground">{lead.source.name}</strong></span>
+                {(lead.referral?.name || lead.source?.name) && (
+                  <span className="text-muted-foreground">
+                    • Source:{" "}
+                    <strong className="text-foreground">
+                      {lead.referral?.name || lead.source?.name}
+                    </strong>
+                    {lead.sourceType === "referral" && (
+                      <Badge variant="secondary" className="ml-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
+                        Referral
+                      </Badge>
+                    )}
+                  </span>
                 )}
                 {lead.createdAt && (
                   <span className="text-muted-foreground">• Created: <strong className="text-foreground">{formatLeadDate(lead.createdAt)}</strong></span>
@@ -1046,7 +1066,9 @@ export function LeadDetailPage({ id }: { id?: string }) {
                     <Building2 className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
                       <span className="text-[9px] uppercase font-bold text-muted-foreground tracking-wider block">Lead Source</span>
-                      <span className="text-xs font-bold text-foreground">{lead.source?.name || "Direct"}</span>
+                      <span className="text-xs font-bold text-foreground">
+                        {lead.referral?.name || lead.source?.name || "Direct"}
+                      </span>
                     </div>
                   </div>
 
@@ -1911,18 +1933,18 @@ export function LeadDetailPage({ id }: { id?: string }) {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-foreground">Lead Source</label>
-                  <Select value={editSourceId} onValueChange={setEditSourceId}>
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue placeholder="Select Source" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {effectiveSources.map((s) => (
-                        <SelectItem key={s.id} value={s.id} className="text-xs">
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <CombinedLeadSourceSelect
+                    sourceType={editSourceType}
+                    leadSourceId={editSourceId || null}
+                    referralId={editReferralId || null}
+                    fallbackLabel={lead.referral?.name || lead.source?.name || null}
+                    onChange={(sel) => {
+                      setEditSourceType(sel.sourceType);
+                      setEditSourceId(sel.leadSourceId || "");
+                      setEditReferralId(sel.referralId || "");
+                    }}
+                    className="h-9 text-xs"
+                  />
                 </div>
 
                 <div className="space-y-1">

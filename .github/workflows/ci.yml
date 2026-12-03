@@ -36,6 +36,9 @@ jobs:
           src/features/billing/components/InvoiceDetailPage.tsx
           src/features/billing/components/SalesInvoiceDocumentCard.tsx
           src/features/services/components/CompletedServiceDetailsModal.tsx
+          src/features/referrals
+          src/components/shared/CombinedLeadSourceSelect.tsx
+          src/types/referral.types.ts
           src/services/api/api-client.ts
           src/lib/permissions.ts
 

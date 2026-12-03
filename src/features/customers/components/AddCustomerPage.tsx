@@ -36,6 +36,9 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { customerService } from "../services/customer.service";
+import { leadService } from "@/features/leads/services/lead.service";
+import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
+import type { CombinedLeadSourceType } from "@/types/referral.types";
 import type { CreateCustomerApiInput, UpdateCustomerApiInput } from "@/types/customer.types";
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { useMasterOptions } from "@/features/masters";
@@ -243,7 +246,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     zoneId: "",
     mainArea: parsedAddress.mainArea || "",
     referenceSource: initialValues?.source || "",
+    customerSourceType: "lead_source" as CombinedLeadSourceType,
     customerSourceId: "",
+    referralId: "",
 
     // Address
     houseNumber: parsedAddress.houseNumber || "",
@@ -338,7 +343,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   }, [apiCustomerTags, formData.customerTagId, formData.customerTag]);
 
   useEffect(() => {
-    if (apiLeadSources.length > 0) {
+    if (formData.customerSourceType !== "referral" && apiLeadSources.length > 0) {
       const targetSource = formData.referenceSource || initialValues?.source;
       if (!formData.customerSourceId && targetSource) {
         const match = apiLeadSources.find(
@@ -349,7 +354,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         }
       }
     }
-  }, [apiLeadSources, formData.customerSourceId, formData.referenceSource, initialValues?.source]);
+  }, [apiLeadSources, formData.customerSourceId, formData.customerSourceType, formData.referenceSource, initialValues?.source]);
 
   useEffect(() => {
     if (zoneOptionsList.length > 0 && !formData.zoneId && formData.zone) {
@@ -394,7 +399,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     async function loadCustomer() {
       setIsLoadingCustomer(true);
       try {
-        const c = await customerService.resolveCustomer(targetId);
+        const c =
+          (await customerService.fetchCustomerById(targetId, true)) ||
+          (await customerService.resolveCustomer(targetId));
         if (!active || !c) return;
 
         let parsedSpecialDay = "none";
@@ -444,8 +451,10 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           zone: c.operationalDetails?.zone || "",
           zoneId: c.operationalDetails?.zoneId || "",
           mainArea: c.addressDetails?.mainArea || c.area || "",
-          referenceSource: c.customerSource || c.operationalDetails?.referenceSource || "",
+          referenceSource: c.referralName || c.customerSource || c.operationalDetails?.referenceSource || "",
+          customerSourceType: c.customerSourceType || (c.referralId ? "referral" : "lead_source"),
           customerSourceId: c.customerSourceId || c.operationalDetails?.customerSourceId || "",
+          referralId: c.referralId || "",
           houseNumber: c.addressDetails?.houseNumber || "",
           buildingName: c.addressDetails?.buildingName || "",
           landmark: c.addressDetails?.landmark || "",
@@ -602,6 +611,31 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   }, []);
 
   // Form Submit Handler connecting to POST /api/customers
+  useEffect(() => {
+    if (isEditMode || !initialValues?.leadId) return;
+    let active = true;
+    leadService
+      .getLeadById(initialValues.leadId)
+      .then((lead) => {
+        if (!active || !lead) return;
+        const type: CombinedLeadSourceType =
+          lead.sourceType === "referral" || lead.referral?.id ? "referral" : "lead_source";
+        setFormData((prev) => ({
+          ...prev,
+          customerSourceType: type,
+          customerSourceId: type === "lead_source" ? (lead.source?.id || lead.leadSourceId || "") : "",
+          referralId: type === "referral" ? (lead.referral?.id || lead.referralId || "") : "",
+          referenceSource: lead.referral?.name || lead.source?.name || prev.referenceSource,
+        }));
+      })
+      .catch(() => {
+        // Fallback to backend sourceLeadId inheritance on submit
+      });
+    return () => {
+      active = false;
+    };
+  }, [isEditMode, initialValues?.leadId]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -632,7 +666,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       zoneId,
       mainArea,
       referenceSource,
+      customerSourceType,
       customerSourceId,
+      referralId,
       houseNumber,
       buildingName,
       landmark,
@@ -658,6 +694,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     }
     if (!city.trim()) {
       toast.error("City is required.");
+      return;
+    }
+
+    const isUuid = (val?: string): boolean =>
+      Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim()));
+
+    if (!isB2B && customerSourceType === "referral" && !isUuid(referralId)) {
+      toast.error("Please select a valid referral partner.");
       return;
     }
 
@@ -707,9 +751,6 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         customerSourceId ||
         (apiLeadSources.find((s) => s.name === referenceSource || s.id === referenceSource)?.id || "");
 
-      const isUuid = (val?: string): boolean =>
-        Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim()));
-
       if (isEditMode && editCustomerId) {
         // Strictly typed payload according to OpenAPI PUT /api/customers/{id} schema
         const updatePayload: UpdateCustomerApiInput = {
@@ -725,15 +766,19 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           whatsapp: whatsapp.trim() || phone.trim(),
           gstin: gstId.trim(),
           dob: parseDateToTimestamp(dob),
-          specialDay: chosenSpecialDay,
-          specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
+          specialDay: chosenSpecialDay || undefined,
+          specialDate: chosenSpecialDay && specialDate ? parseDateToTimestamp(specialDate) : undefined,
           notes: notes.trim(),
           customerTypeId: !isB2B && isUuid(resolvedCustomerTypeId) ? resolvedCustomerTypeId : undefined,
           ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
           ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
           zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
           mainArea: !isB2B ? mainArea.trim() : undefined,
-          ...(!isB2B && isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+          ...(!isB2B && customerSourceType === "referral" && isUuid(referralId)
+            ? { customerSourceType: "referral" as const, referralId, customerSourceId: null }
+            : !isB2B && isUuid(resolvedCustomerSourceId)
+              ? { customerSourceType: "lead_source" as const, customerSourceId: resolvedCustomerSourceId, referralId: null }
+              : {}),
           houseNumber: houseNumber.trim(),
           buildingName: buildingName.trim(),
           landmark: landmark.trim(),
@@ -756,7 +801,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           customerType: !isB2B ? (customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name) : undefined,
           customerCategory: !isB2B ? (customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name) : undefined,
           customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
-          referenceSource: !isB2B ? (referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name) : undefined,
+          referenceSource: !isB2B
+            ? (referenceSource || (customerSourceType !== "referral" ? apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name : undefined))
+            : undefined,
           zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
         });
 
@@ -779,15 +826,19 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         whatsapp: whatsapp.trim() || phone.trim(),
         gstin: gstId.trim(),
         dob: parseDateToTimestamp(dob),
-        specialDay: chosenSpecialDay,
-        specialDate: specialDay !== "none" ? parseDateToTimestamp(specialDate) : 0,
+        specialDay: chosenSpecialDay || undefined,
+        specialDate: chosenSpecialDay && specialDate ? parseDateToTimestamp(specialDate) : undefined,
         notes: notes.trim(),
         customerTypeId: !isB2B && isUuid(resolvedCustomerTypeId) ? resolvedCustomerTypeId : undefined,
         ...(!isB2B && isUuid(resolvedCustomerCategoryId) ? { customerCategoryId: resolvedCustomerCategoryId } : {}),
         ...(isUuid(resolvedCustomerTagId) ? { customerTagId: resolvedCustomerTagId } : {}),
         zoneId: !isB2B && isUuid(resolvedZoneId) ? resolvedZoneId : undefined,
         mainArea: !isB2B ? mainArea.trim() : undefined,
-        ...(!isB2B && isUuid(resolvedCustomerSourceId) ? { customerSourceId: resolvedCustomerSourceId } : {}),
+        ...(!isB2B && customerSourceType === "referral" && isUuid(referralId)
+          ? { customerSourceType: "referral" as const, referralId, customerSourceId: null }
+          : !isB2B && isUuid(resolvedCustomerSourceId)
+            ? { customerSourceType: "lead_source" as const, customerSourceId: resolvedCustomerSourceId, referralId: null }
+            : {}),
         houseNumber: houseNumber.trim(),
         buildingName: buildingName.trim(),
         landmark: landmark.trim(),
@@ -812,7 +863,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         customerType: !isB2B ? (customerType || apiCustomerTypes.find((t) => t.id === resolvedCustomerTypeId)?.name) : undefined,
         customerCategory: !isB2B ? (customerCategory || apiCustomerCategories.find((c) => c.id === resolvedCustomerCategoryId)?.name) : undefined,
         customerTag: customerTag || apiCustomerTags.find((tg) => tg.id === resolvedCustomerTagId)?.name,
-        referenceSource: !isB2B ? (referenceSource || apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name) : undefined,
+        referenceSource: !isB2B
+          ? (referenceSource || (customerSourceType !== "referral" ? apiLeadSources.find((s) => s.id === resolvedCustomerSourceId)?.name : undefined))
+          : undefined,
         zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
       });
 
@@ -1332,28 +1385,28 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                   <Label className="text-xs font-semibold text-foreground mb-1.5 block">
                     Reference Source
                   </Label>
-                  <Select
-                    value={formData.customerSourceId || (apiLeadSources.find((s) => s.name === formData.referenceSource)?.id || "")}
-                    onValueChange={(val) => {
-                      const match = apiLeadSources.find((s) => s.id === val);
+                  <CombinedLeadSourceSelect
+                    sourceType={formData.customerSourceType}
+                    leadSourceId={
+                      formData.customerSourceType === "lead_source"
+                        ? (formData.customerSourceId || (apiLeadSources.find((s) => s.name === formData.referenceSource)?.id || null))
+                        : null
+                    }
+                    referralId={formData.customerSourceType === "referral" ? (formData.referralId || null) : null}
+                    fallbackLabel={formData.referenceSource || null}
+                    allowClear
+                    clearLabel="None"
+                    onChange={(sel) => {
                       setFormData((prev) => ({
                         ...prev,
-                        customerSourceId: val,
-                        referenceSource: match ? match.name : prev.referenceSource,
+                        customerSourceType: sel.sourceType,
+                        customerSourceId: sel.leadSourceId || "",
+                        referralId: sel.referralId || "",
+                        referenceSource: sel.label,
                       }));
                     }}
-                  >
-                    <SelectTrigger className="h-10 text-sm bg-background">
-                      <SelectValue placeholder="Select Source" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {apiLeadSources.map((source) => (
-                        <SelectItem key={source.id} value={source.id}>
-                          {source.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    className="h-10 text-sm bg-background"
+                  />
                 </div>
               </div>
             </SectionCard>

@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
+import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
+import type { CombinedLeadSourceType } from "@/types/referral.types";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -329,6 +331,9 @@ export function AddCustomerProductPage() {
     productName: string;
     serialNo: string;
     purchaseDate: string;
+    sourceType?: CombinedLeadSourceType;
+    leadSourceId?: string | null;
+    referralId?: string | null;
     referenceBy: string;
     warrantyCode: string;
     serviceTimeline: string;
@@ -364,6 +369,9 @@ export function AddCustomerProductPage() {
       productName: "",
       serialNo: "",
       purchaseDate: formatDateISO(today),
+      sourceType: "lead_source",
+      leadSourceId: null,
+      referralId: null,
       referenceBy: "",
       warrantyCode: "",
       serviceTimeline: "",
@@ -1140,6 +1148,34 @@ export function AddCustomerProductPage() {
         attachmentName: invoiceFile?.name || null,
       });
 
+      const attributedReferralProduct = registeredProducts.find(
+        (p) => p.sourceType === "referral" && p.referralId
+      );
+      const attributedSourceProduct =
+        attributedReferralProduct ||
+        registeredProducts.find((p) => p.leadSourceId);
+
+      const commissionItemsPayload = items
+        .filter((it) => Boolean(it.productId))
+        .map((it) => {
+          const qty = Math.max(1, Number(it.quantity || 1));
+          const unitPrice = Number(it.offerPrice || it.mrp || 0);
+          const taxableAmount = Number((unitPrice * qty).toFixed(2));
+          const matchedProd = registeredProducts.find(
+            (p) => (it.productId && p.productId === it.productId) || p.productName === it.product
+          );
+          return {
+            productId: it.productId || null,
+            productName: it.product,
+            sku: matchedProd?.sku || matchedProd?.product?.sku || null,
+            quantity: qty,
+            unitPrice,
+            taxableAmount,
+            gstAmount: 0,
+            totalAmount: taxableAmount,
+          };
+        });
+
       // 3. Call backend API to create live Unified Invoice in PostgreSQL
       const invoicePayload: CreateUnifiedInvoiceInput = {
         invoiceNumber: targetInvoiceNo,
@@ -1168,6 +1204,11 @@ export function AddCustomerProductPage() {
         initialPayment: totalPaid,
         paymentMode: activePayMethod || "Cash",
         notes: notesPayload,
+        salesSourceType: attributedReferralProduct ? "referral" : "lead_source",
+        salesLeadSourceId: attributedReferralProduct ? null : (attributedSourceProduct?.leadSourceId || null),
+        salesReferralId: attributedReferralProduct?.referralId || null,
+        salesSourceName: attributedSourceProduct?.referenceBy || null,
+        commissionItems: attributedReferralProduct ? commissionItemsPayload : undefined,
       };
 
       const createdInvoice = await unifiedInvoiceService.createInvoice(invoicePayload);
@@ -1199,6 +1240,9 @@ export function AddCustomerProductPage() {
             imageUrl: p.image || p.product?.imageUrl || p.product?.image || (invoiceFile?.type?.startsWith("image/") ? invoiceFile.url : undefined),
             serialNumber: p.serialNo || undefined,
             purchaseDate: p.purchaseDate,
+            sourceType: p.sourceType || "lead_source",
+            leadSourceId: p.sourceType === "lead_source" ? (p.leadSourceId || null) : null,
+            referralId: p.sourceType === "referral" ? (p.referralId || null) : null,
             referenceBy: p.referenceBy,
             warrantyCode: p.serviceTimeline === "None" ? undefined : (p.warrantyCode || undefined),
             warrantyTimeline: p.serviceTimeline === "None" ? "None" : (p.serviceTimeline || "None"),
@@ -1587,25 +1631,26 @@ export function AddCustomerProductPage() {
 
                         <div className="space-y-2">
                           <label className="text-sm font-semibold text-foreground">Reference by</label>
-                          <Select 
-                            value={prod.referenceBy} 
-                            onValueChange={(val) => {
+                          <CombinedLeadSourceSelect
+                            sourceType={prod.sourceType || "lead_source"}
+                            leadSourceId={prod.leadSourceId || null}
+                            referralId={prod.referralId || null}
+                            fallbackLabel={prod.referenceBy || null}
+                            allowClear
+                            clearLabel="None"
+                            onChange={(sel) => {
                               const updated = [...registeredProducts];
-                              updated[index] = { ...updated[index], referenceBy: val };
+                              updated[index] = {
+                                ...updated[index],
+                                sourceType: sel.sourceType,
+                                leadSourceId: sel.leadSourceId,
+                                referralId: sel.referralId,
+                                referenceBy: sel.label,
+                              };
                               setRegisteredProducts(updated);
                             }}
-                          >
-                            <SelectTrigger className="bg-background">
-                              <SelectValue placeholder="Select reference source" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Website Form">Website Form</SelectItem>
-                              <SelectItem value="Customer Referral">Customer Referral</SelectItem>
-                              <SelectItem value="Cold Outreach">Cold Outreach</SelectItem>
-                              <SelectItem value="Trade Event / Expo">Trade Event / Expo</SelectItem>
-                              <SelectItem value="Social Media">Social Media</SelectItem>
-                            </SelectContent>
-                          </Select>
+                            className="bg-background"
+                          />
                         </div>
 
                         <div className="space-y-2">

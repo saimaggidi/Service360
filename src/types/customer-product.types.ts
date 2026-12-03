@@ -50,6 +50,9 @@ export interface CustomerProduct {
   invoiceNumber?: string | null;
   purchaseYear: string | null;
   purchaseDate: string | null;
+  sourceType?: "lead_source" | "referral";
+  leadSourceId?: string | null;
+  referralId?: string | null;
   referenceBy: string | null;
   reference_by?: string | null;
   warrantyCode: string | null;
@@ -93,6 +96,9 @@ export interface CreateCustomerProductInput {
   invoiceNumber?: string | null;
   purchaseYear?: string | null;
   purchaseDate?: string | null;
+  sourceType?: "lead_source" | "referral";
+  leadSourceId?: string | null;
+  referralId?: string | null;
   referenceBy?: string | null;
   warrantyCode?: string | null;
   warrantyTimeline?: string | null;

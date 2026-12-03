@@ -302,6 +302,7 @@ export function CatalogFormDrawer({
           allowNegative: Boolean(item.allowNegative),
           specs: formattedSpecs,
           spares: formattedSpares,
+          referralCommissionEnabled: item.referralCommissionEnabled !== undefined ? Boolean(item.referralCommissionEnabled) : true,
           referralRewardType: item.referralRewardType || "Fixed Amount",
           referralRewardValue: Number(item.referralRewardValue || 0),
           renewalMonths: item.renewalMonths ?? "",
@@ -356,6 +357,7 @@ export function CatalogFormDrawer({
             warrantyMonths: "",
             warrantyType: "",
             warrantyTypeId: "",
+            referralCommissionEnabled: true,
             referralRewardType: "Fixed Amount",
             referralRewardValue: 0,
           });
@@ -1405,6 +1407,31 @@ export function CatalogFormDrawer({
                     title="Referral Settings"
                     hint="Configure referral reward details for this product"
                   >
+                    <div className="mb-4">
+                      <Field label="Enable Referral Commission">
+                        <Select
+                          value={
+                            formData.referralCommissionEnabled === false
+                              ? "false"
+                              : "true"
+                          }
+                          onValueChange={(val) =>
+                            setFormData({
+                              ...formData,
+                              referralCommissionEnabled: val === "true",
+                            })
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="true">Yes (Enabled)</SelectItem>
+                            <SelectItem value="false">No (Disabled)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    </div>
                     <div className="grid grid-cols-2 gap-4">
                       <Field label="Reward Type" required>
                         <Select

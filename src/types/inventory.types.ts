@@ -58,6 +58,7 @@ export interface CatalogProductItem {
   specs: Array<[string, string]>;
   spares: Array<[string, number, number]>;
   description: string;
+  referralCommissionEnabled?: boolean;
   referralRewardType: string;
   referralRewardValue: number;
   color?: string;
@@ -186,6 +187,7 @@ export interface CatalogFormData {
   images?: string[];
   /** Stored images (object storage), primary first. */
   media?: MediaAsset[];
+  referralCommissionEnabled?: boolean;
   referralRewardType?: string;
   referralRewardValue?: number | string;
   renewalMonths?: string | number;
@@ -250,6 +252,7 @@ export interface CatalogItemInput {
   images?: string[];
   /** Stored images (object storage), primary first. */
   media?: MediaAsset[];
+  referralCommissionEnabled?: boolean;
   referralRewardType?: string;
   referralRewardValue?: number | string;
   renewalMonths?: string | number;

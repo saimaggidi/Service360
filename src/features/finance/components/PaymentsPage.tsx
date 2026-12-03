@@ -697,6 +697,28 @@ export function PaymentsPage() {
             </span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter((prev) =>
+                prev === "referral" ? "all" : "referral",
+              );
+              setActiveTab("transactions");
+              setPage(1);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              categoryFilter === "referral"
+                ? "bg-amber-600 text-white border-amber-600"
+                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
+            )}
+          >
+            <span>Referral Payouts:</span>
+            <span className="font-mono font-bold">
+              {formatInrAmount(overview.referralPayoutAmount ?? 0)}
+            </span>
+          </button>
+
           {overview.pendingSupplierPayableCount > 0 && (
             <button
               type="button"
@@ -928,6 +950,9 @@ export function PaymentsPage() {
                     <SelectItem value="refund">
                       Refunds & Sales Returns
                     </SelectItem>
+                    <SelectItem value="referral">
+                      Referral Payouts
+                    </SelectItem>
                     <SelectItem value="Credit Note Advance">
                       Credit Note Advance
                     </SelectItem>
@@ -993,6 +1018,9 @@ export function PaymentsPage() {
                     </SelectItem>
                     <SelectItem value="sales_return">
                       Sales Return Refunds
+                    </SelectItem>
+                    <SelectItem value="referral_commission">
+                      Referral Payouts
                     </SelectItem>
                   </SelectContent>
                 </Select>

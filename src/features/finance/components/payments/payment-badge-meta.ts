@@ -20,6 +20,7 @@ export const CATEGORY_TONE_MAP: Record<OrgTransactionCategory, StatusTone> = {
   "Operating Expense": "destructive",
   "Customer Refund": "destructive",
   "Sales Return Refund": "destructive",
+  "Referral Payout": "warning",
 };
 
 export const SOURCE_MODULE_LABEL: Record<OrgTransactionSourceModule, string> = {
@@ -31,6 +32,7 @@ export const SOURCE_MODULE_LABEL: Record<OrgTransactionSourceModule, string> = {
   expense: "Expense Claim",
   customer_refund: "Advance Refund",
   sales_return: "Sales Return",
+  referral_commission: "Referral Payout",
 };
 
 export const CHANNEL_COLOR_MAP: Record<NormalizedPaymentChannel, string> = {

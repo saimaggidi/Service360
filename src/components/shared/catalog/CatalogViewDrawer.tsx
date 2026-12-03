@@ -84,6 +84,7 @@ export interface CatalogViewItem {
   reorder?: number | string;
   reorderLevel?: number | string;
   allowNegative?: boolean;
+  referralCommissionEnabled?: boolean;
   referralRewardType?: string;
   referralRewardValue?: number | string;
   status?: string;
@@ -468,6 +469,10 @@ export function CatalogViewDrawer({
                         ["Stock", item.stock ?? "—"],
                         ["Reorder Level", item.reorder ?? item.reorderLevel ?? "—"],
                         ["Allow Negative Stock", item.allowNegative ? "Yes" : "No"],
+                        [
+                          "Referral Commission",
+                          item.referralCommissionEnabled === false ? "Disabled" : "Enabled",
+                        ],
                         [
                           "Referral Reward Type",
                           item.referralRewardType || "Fixed Amount",

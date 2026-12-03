@@ -153,12 +153,18 @@ class LeadService {
    * Create a new lead record
    */
   public async createLead(input: CreateLeadInput): Promise<LeadApiItem> {
+    const sourceType =
+      input.sourceType ?? (input.referralId ? "referral" : "lead_source");
     const payload: CreateLeadInput = {
       customerName: input.customerName.trim(),
       phone: input.phone.trim(),
       email: input.email?.trim() || undefined,
       address: input.address.trim(),
-      leadSourceId: input.leadSourceId || undefined,
+      sourceType,
+      leadSourceId:
+        sourceType === "lead_source" ? input.leadSourceId || undefined : null,
+      referralId:
+        sourceType === "referral" ? input.referralId || undefined : null,
       referrerName: input.referrerName?.trim() || undefined,
       referrerPhone: input.referrerPhone?.trim() || undefined,
       leadStatusId: input.leadStatusId || undefined,
