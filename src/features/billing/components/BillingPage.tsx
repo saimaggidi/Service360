@@ -43,6 +43,13 @@ export function BillingPage() {
   const router = useRouter();
 
   const [orders, setOrders] = useState<SalesOrderListDto[]>([]);
+  const [overview, setOverview] = useState<{
+    totalOrders: number;
+    totalInvoiced: number;
+    totalCollected: number;
+    totalOutstanding: number;
+    completedOrders: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [statusFilter, setStatusFilter] = useState("all");
@@ -65,19 +72,30 @@ export function BillingPage() {
         const fromSec = dateFilter === "custom" && startDate ? Math.floor(new Date(startDate).getTime() / 1000) : undefined;
         const toSec = dateFilter === "custom" && endDate ? Math.floor(new Date(endDate).getTime() / 1000) : undefined;
 
-        const res = await salesService.getOrders({
-          page: currentPage,
-          limit: pageSize,
-          search: searchQuery.trim() || undefined,
-          status: statusFilter === "all" ? undefined : statusFilter,
-          orderDateFrom: fromSec,
-          orderDateTo: toSec,
-        });
+        const [res, overviewRes] = await Promise.allSettled([
+          salesService.getOrders({
+            page: currentPage,
+            limit: pageSize,
+            search: searchQuery.trim() || undefined,
+            status: statusFilter === "all" ? undefined : statusFilter,
+            orderDateFrom: fromSec,
+            orderDateTo: toSec,
+          }),
+          salesService.getOverview(),
+        ]);
 
         if (!isCancelled) {
-          setOrders(res.data || []);
-          setTotalPages(Math.max(1, res.totalPages || 1));
-          setTotalElements(res.totalElements || 0);
+          if (res.status === "fulfilled") {
+            setOrders(res.value.data || []);
+            setTotalPages(Math.max(1, res.value.totalPages || 1));
+            setTotalElements(res.value.totalElements || 0);
+          } else {
+            const msg = res.reason instanceof Error ? res.reason.message : String(res.reason);
+            console.warn("Failed to load sales orders:", msg);
+          }
+          if (overviewRes.status === "fulfilled") {
+            setOverview(overviewRes.value);
+          }
         }
       } catch (err: unknown) {
         if (!isCancelled) {
@@ -104,10 +122,12 @@ export function BillingPage() {
     (statusFilter !== "all" ? 1 : 0) +
     (dateFilter !== "all" ? 1 : 0);
 
-  // Stats computed from current result
-  const totalInvoiced = useMemo(() => orders.reduce((s, r) => s + (r.grandTotal || 0), 0), [orders]);
-  const totalCollected = useMemo(() => orders.reduce((s, r) => s + (r.amountPaid || 0), 0), [orders]);
-  const totalOutstanding = useMemo(() => orders.reduce((s, r) => s + (r.balanceDue || 0), 0), [orders]);
+  // Stats from GET /api/sales-orders/overview with fallback to current result
+  const totalInvoiced = overview?.totalInvoiced ?? orders.reduce((s, r) => s + (r.grandTotal || 0), 0);
+  const totalCollected = overview?.totalCollected ?? orders.reduce((s, r) => s + (r.amountPaid || 0), 0);
+  const totalOutstanding = overview?.totalOutstanding ?? orders.reduce((s, r) => s + (r.balanceDue || 0), 0);
+  const totalOrdersCount = overview?.totalOrders ?? totalElements;
+  const completedOrdersCount = overview?.completedOrders ?? orders.filter((o) => o.status === "Completed").length;
 
   return (
     <AppShell
@@ -124,7 +144,7 @@ export function BillingPage() {
         <StatCard
           label="Total Invoiced"
           value={`₹${totalInvoiced.toLocaleString("en-IN")}`}
-          hint={`${totalElements} sales orders`}
+          hint={`${totalOrdersCount} sales orders`}
           icon={Receipt}
           tone="primary"
         />
@@ -144,7 +164,7 @@ export function BillingPage() {
         />
         <StatCard
           label="Completed Orders"
-          value={String(orders.filter((o) => o.status === "Completed").length)}
+          value={String(completedOrdersCount)}
           hint="Fulfilled orders"
           icon={AlertCircle}
           tone="info"

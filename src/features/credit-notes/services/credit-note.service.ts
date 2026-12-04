@@ -85,6 +85,36 @@ class CreditNoteService {
     };
   }
 
+  async getOverview(): Promise<{
+    totalNotes: number;
+    totalAdvanceHeld: number;
+    totalAdjustedToInvoice: number;
+    pendingConversion: number;
+  }> {
+    const res = await apiClient.get<
+      | ApiEnvelope<{
+          totalNotes: number;
+          totalAdvanceHeld: number;
+          totalAdjustedToInvoice: number;
+          pendingConversion: number;
+        }>
+      | {
+          totalNotes: number;
+          totalAdvanceHeld: number;
+          totalAdjustedToInvoice: number;
+          pendingConversion: number;
+        }
+    >("/api/credit-notes/overview");
+    return (
+      unwrapData(res) ?? {
+        totalNotes: 0,
+        totalAdvanceHeld: 0,
+        totalAdjustedToInvoice: 0,
+        pendingConversion: 0,
+      }
+    );
+  }
+
   async getStats(): Promise<CreditNoteStats> {
     const res = await apiClient.get<ApiEnvelope<CreditNoteStats> | CreditNoteStats>("/api/credit-notes/stats");
     return unwrapData(res) ?? EMPTY_STATS;

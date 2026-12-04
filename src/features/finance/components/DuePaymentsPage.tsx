@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Popover,
@@ -259,12 +259,22 @@ export function DuePaymentsPage() {
   const [ledgerLoading, setLedgerLoading] = useState<boolean>(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
 
+  const [overview, setOverview] = useState<{
+    totalDueCustomersCount: number;
+    totalDueValue: number;
+    totalOverdueValue: number;
+  } | null>(null);
+
   const loadDueCustomers = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await paymentService.getDueCustomers();
+      const [data, ov] = await Promise.all([
+        paymentService.getDueCustomers(),
+        paymentService.getDuePaymentsOverview().catch(() => null),
+      ]);
       setAccounts(data);
+      if (ov) setOverview(ov);
     } catch (err: unknown) {
       setLoadError(err instanceof Error ? err.message : "Failed to load due payments from server");
     } finally {
@@ -307,6 +317,7 @@ export function DuePaymentsPage() {
   }, [q, statusFilter, customerTypeFilter, categoryFilter]);
 
   const stats = useMemo(() => {
+    if (overview) return overview;
     const activeAccounts = accounts.filter((a) => a.totalDueAmount > 0);
     const totalDueValue = accounts.reduce((sum, a) => sum + (a.totalDueAmount || 0), 0);
     const totalOverdueValue = accounts.reduce((sum, a) => sum + (a.overdueAmount || 0), 0);
@@ -315,7 +326,7 @@ export function DuePaymentsPage() {
       totalDueValue,
       totalOverdueValue,
     };
-  }, [accounts]);
+  }, [overview, accounts]);
 
   const filteredAccounts = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -532,54 +543,33 @@ export function DuePaymentsPage() {
           </div>
 
           {/* KPI Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] font-bold text-muted-foreground uppercase">Total Billed</div>
-                  <div className="text-xl font-black text-foreground mt-1">
-                    ₹{selectedAccount.totalBilled.toLocaleString("en-IN")}
-                  </div>
-                </div>
-                <Receipt className="h-7 w-7 text-primary/40" />
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] font-bold text-muted-foreground uppercase">Amount Received</div>
-                  <div className="text-xl font-black text-emerald-600 mt-1">
-                    ₹{selectedAccount.totalPaid.toLocaleString("en-IN")}
-                  </div>
-                </div>
-                <CheckCircle2 className="h-7 w-7 text-emerald-500/40" />
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] font-bold text-muted-foreground uppercase">Pending Balance</div>
-                  <div className={cn("text-xl font-black mt-1", selectedAccount.totalDueAmount > 0 ? "text-destructive" : "text-emerald-600")}>
-                    ₹{selectedAccount.totalDueAmount.toLocaleString("en-IN")}
-                  </div>
-                </div>
-                <IndianRupee className="h-7 w-7 text-destructive/40" />
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] font-bold text-muted-foreground uppercase">Earliest Due Date</div>
-                  <div className="text-lg font-bold text-foreground mt-1">
-                    {selectedAccount.earliestDueDate ? formatDisplayDate(selectedAccount.earliestDueDate) : "Cleared"}
-                  </div>
-                </div>
-                <Calendar className="h-7 w-7 text-amber-500/40" />
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <StatCard
+              label="Total Billed"
+              value={`₹${selectedAccount.totalBilled.toLocaleString("en-IN")}`}
+              icon={Receipt}
+              tone="primary"
+            />
+            <StatCard
+              label="Amount Received"
+              value={`₹${selectedAccount.totalPaid.toLocaleString("en-IN")}`}
+              icon={CheckCircle2}
+              tone="success"
+              valueClassName="text-emerald-600"
+            />
+            <StatCard
+              label="Pending Balance"
+              value={`₹${selectedAccount.totalDueAmount.toLocaleString("en-IN")}`}
+              icon={IndianRupee}
+              tone={selectedAccount.totalDueAmount > 0 ? "destructive" : "success"}
+              valueClassName={selectedAccount.totalDueAmount > 0 ? "text-destructive" : "text-emerald-600"}
+            />
+            <StatCard
+              label="Earliest Due Date"
+              value={selectedAccount.earliestDueDate ? formatDisplayDate(selectedAccount.earliestDueDate) : "Cleared"}
+              icon={Calendar}
+              tone="warning"
+            />
           </div>
 
           {/* Detail Tabs: Invoices & Authoritative Ledger */}
@@ -1092,46 +1082,27 @@ export function DuePaymentsPage() {
       ) : (
         <div className="space-y-4">
           {/* Top Summary Cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground font-semibold">Due Payments Accounts</div>
-                  <div className="text-3xl font-black text-foreground mt-1">{stats.totalDueCustomersCount}</div>
-                </div>
-                <div className="grid h-10 w-10 place-items-center rounded-full bg-primary/10 text-primary">
-                  <Users className="h-5 w-5" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground font-semibold">Total Due Amount Value</div>
-                  <div className="text-3xl font-black text-destructive mt-1">
-                    ₹{stats.totalDueValue.toLocaleString("en-IN")}
-                  </div>
-                </div>
-                <div className="grid h-10 w-10 place-items-center rounded-full bg-destructive/10 text-destructive">
-                  <IndianRupee className="h-5 w-5" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-muted-foreground font-semibold">Total Overdue Amount Value</div>
-                  <div className="text-3xl font-black text-destructive mt-1">
-                    ₹{stats.totalOverdueValue.toLocaleString("en-IN")}
-                  </div>
-                </div>
-                <div className="grid h-10 w-10 place-items-center rounded-full bg-destructive/10 text-destructive">
-                  <Clock className="h-5 w-5" />
-                </div>
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <StatCard
+              label="Due Payments Accounts"
+              value={String(stats.totalDueCustomersCount)}
+              icon={Users}
+              tone="primary"
+            />
+            <StatCard
+              label="Total Due Amount Value"
+              value={`₹${stats.totalDueValue.toLocaleString("en-IN")}`}
+              icon={IndianRupee}
+              tone="destructive"
+              valueClassName="text-destructive"
+            />
+            <StatCard
+              label="Total Overdue Amount Value"
+              value={`₹${stats.totalOverdueValue.toLocaleString("en-IN")}`}
+              icon={Clock}
+              tone="destructive"
+              valueClassName="text-destructive"
+            />
           </div>
 
           {/* Search & Filter Toolbar */}

@@ -97,6 +97,64 @@ class CustomerServiceRequestServiceClass {
   }
 
   /**
+   * Retrieves lightweight KPIs for Service Management overview cards.
+   * GET /api/customer-service-requests/management-overview
+   */
+  async getManagementOverview(): Promise<{
+    activeCalls: number;
+    inProgress: number;
+    completed: number;
+    slaBreachRisk: number;
+  }> {
+    const res = await apiClient.get<
+      | {
+          activeCalls: number;
+          inProgress: number;
+          completed: number;
+          slaBreachRisk: number;
+        }
+      | {
+          data: {
+            activeCalls: number;
+            inProgress: number;
+            completed: number;
+            slaBreachRisk: number;
+          };
+        }
+    >("/api/customer-service-requests/management-overview");
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Retrieves lightweight KPIs for Service List overview cards.
+   * GET /api/customer-service-requests/overview
+   */
+  async getOverview(): Promise<{
+    total: number;
+    scheduled: number;
+    inProgress: number;
+    completed: number;
+  }> {
+    const res = await apiClient.get<
+      | {
+          total: number;
+          scheduled: number;
+          inProgress: number;
+          completed: number;
+        }
+      | {
+          data: {
+            total: number;
+            scheduled: number;
+            inProgress: number;
+            completed: number;
+          };
+        }
+    >("/api/customer-service-requests/overview");
+    return unwrapResponse(res);
+  }
+
+  /**
    * Retrieves organization-wide aggregate service request KPIs.
    * GET /api/customer-service-requests/stats
    */

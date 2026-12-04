@@ -88,6 +88,28 @@ export function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
 
 class ComplaintService {
   /**
+   * GET /api/complaints/overview
+   * Lightweight SQL-aggregated KPIs for Complaints overview cards.
+   */
+  async getOverview(): Promise<{
+    open: number;
+    critical: number;
+    resolvedMtd: number;
+    avgResolutionHours: number;
+  }> {
+    const res = await apiClient.get<{
+      success: boolean;
+      data: {
+        open: number;
+        critical: number;
+        resolvedMtd: number;
+        avgResolutionHours: number;
+      };
+    }>("/api/complaints/overview");
+    return res.data;
+  }
+
+  /**
    * Retrieves organization-wide complaints from the live PostgreSQL backend.
    * GET /api/complaints
    */

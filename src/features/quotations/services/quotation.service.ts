@@ -31,6 +31,37 @@ class QuotationService {
   }
 
   /**
+   * GET /api/quotations/overview
+   * Lightweight KPIs for Quotations overview cards
+   */
+  public async getOverview(): Promise<{
+    totalCount: number;
+    totalQuotedValue: number;
+    acceptedValue: number;
+    newThisMonth: number;
+  }> {
+    type QuotationOverviewPayload = {
+      totalCount: number;
+      totalQuotedValue: number;
+      acceptedValue: number;
+      newThisMonth: number;
+    };
+    const res = await apiClient.get<QuotationOverviewPayload | { data: QuotationOverviewPayload }>(
+      "/api/quotations/overview"
+    );
+    const data =
+      res && typeof res === "object" && "data" in res && res.data
+        ? res.data
+        : (res as QuotationOverviewPayload);
+    return {
+      totalCount: Number(data?.totalCount ?? 0),
+      totalQuotedValue: Number(data?.totalQuotedValue ?? 0),
+      acceptedValue: Number(data?.acceptedValue ?? 0),
+      newThisMonth: Number(data?.newThisMonth ?? 0),
+    };
+  }
+
+  /**
    * GET /api/quotations/stats
    * Returns dashboard stat aggregates (total, byStatus, totalQuotedValue, etc.)
    */

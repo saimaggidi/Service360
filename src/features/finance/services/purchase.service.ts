@@ -530,6 +530,43 @@ class PurchaseService {
   }
 
   /**
+   * GET /api/purchase-orders/overview
+   * Lightweight KPIs for Purchase & Procurement overview cards
+   */
+  public async getOverview(): Promise<{
+    pendingDelivery: number;
+    totalSpent: number;
+    totalCount: number;
+    unpaidAmount: number;
+  }> {
+    const res = await apiClient.get<
+      | {
+          pendingDelivery: number;
+          totalSpent: number;
+          totalCount: number;
+          unpaidAmount: number;
+        }
+      | {
+          data: {
+            pendingDelivery: number;
+            totalSpent: number;
+            totalCount: number;
+            unpaidAmount: number;
+          };
+        }
+    >("/api/purchase-orders/overview");
+    if (res && typeof res === "object" && "data" in res && res.data) {
+      return res.data;
+    }
+    return res as {
+      pendingDelivery: number;
+      totalSpent: number;
+      totalCount: number;
+      unpaidAmount: number;
+    };
+  }
+
+  /**
    * Helper to remove PO from browser storage
    */
   private removeFromLocalCache(id: string): void {

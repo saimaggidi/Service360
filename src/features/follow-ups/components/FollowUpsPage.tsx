@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   StatusBadge,
+  StatCard,
   DataTable,
   Column,
   EntityCell,
@@ -412,47 +413,32 @@ export function FollowUpsPage() {
         onCreate={handleCreateFollowUp}
       />
       {/* Stat indicators */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-            Total Actions
-          </span>
-          <span className="text-xl font-bold mt-1 text-slate-800">
-            {stats.total}
-          </span>
-        </Card>
-        <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-            Scheduled
-          </span>
-          <span className="text-xl font-bold mt-1 text-primary">
-            {stats.scheduled}
-          </span>
-        </Card>
-        <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-            Missed
-          </span>
-          <span className="text-xl font-bold mt-1 text-destructive">
-            {stats.missed}
-          </span>
-        </Card>
-        <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-            Completed
-          </span>
-          <span className="text-xl font-bold mt-1 text-success">
-            {stats.completed}
-          </span>
-        </Card>
-        <Card className="border-border/70 p-3 flex flex-col justify-between shadow-xs">
-          <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-            Pending Mail
-          </span>
-          <span className="text-xl font-bold mt-1 text-info">
-            {stats.pending}
-          </span>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <StatCard label="Total Actions" value={String(stats.total)} tone="muted" />
+        <StatCard
+          label="Scheduled"
+          value={String(stats.scheduled)}
+          tone="primary"
+          valueClassName="text-primary"
+        />
+        <StatCard
+          label="Missed"
+          value={String(stats.missed)}
+          tone="destructive"
+          valueClassName="text-destructive"
+        />
+        <StatCard
+          label="Completed"
+          value={String(stats.completed)}
+          tone="success"
+          valueClassName="text-success"
+        />
+        <StatCard
+          label="Pending Mail"
+          value={String(stats.pending)}
+          tone="info"
+          valueClassName="text-info"
+        />
       </div>
 
       {/* Toolbar filters */}

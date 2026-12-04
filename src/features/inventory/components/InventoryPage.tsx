@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { apiClient } from "@/services/api/api-client";
 import {
   DataTable,
   StatCard,
@@ -882,27 +883,59 @@ export function InventoryPage() {
     }
   };
 
-  const totalSkus = (products.length + spareParts.length).toLocaleString();
+  const [overview, setOverview] = useState<{
+    totalSkus: number;
+    inventoryValue: number;
+    lowStockCount: number;
+    inStockCount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .get<{
+        success: boolean;
+        data: {
+          totalSkus: number;
+          inventoryValue: number;
+          lowStockCount: number;
+          inStockCount: number;
+        };
+      }>("/api/inventory/overview")
+      .then((res) => {
+        if (active && res?.data) setOverview(res.data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [products.length, spareParts.length]);
+
+  const totalSkus = (overview ? overview.totalSkus : products.length + spareParts.length).toLocaleString();
   const totalInventoryValue = useMemo(() => {
-    const prodVal = products.reduce((sum, p) => sum + (Number(p.cost || p.price || 0) * Number(p.stock || 0)), 0);
-    const spareVal = spareParts.reduce((sum, s) => sum + (Number(s.cost || s.price || 0) * Number(s.stock || 0)), 0);
-    const total = prodVal + spareVal;
+    const total =
+      overview !== null
+        ? overview.inventoryValue
+        : products.reduce((sum, p) => sum + Number(p.cost || p.price || 0) * Number(p.stock || 0), 0) +
+          spareParts.reduce((sum, s) => sum + Number(s.cost || s.price || 0) * Number(s.stock || 0), 0);
     if (total >= 10000000) return `₹${(total / 10000000).toFixed(1)} Cr`;
     if (total >= 100000) return `₹${(total / 100000).toFixed(1)} L`;
     return `₹${total.toLocaleString("en-IN")}`;
-  }, [products, spareParts]);
+  }, [overview, products, spareParts]);
 
   const lowStockCount = useMemo(() => {
+    if (overview !== null) return String(overview.lowStockCount);
     const prodLow = products.filter(p => p.status === "Low Stock").length;
     const spareLow = spareParts.filter(s => s.status === "Low Stock").length;
     return (prodLow + spareLow).toString();
-  }, [products, spareParts]);
+  }, [overview, products, spareParts]);
 
   const inStockCount = useMemo(() => {
+    if (overview !== null) return String(overview.inStockCount);
     const prodIn = products.filter(p => p.status === "In Stock").length;
     const spareIn = spareParts.filter(s => s.status === "In Stock").length;
     return (prodIn + spareIn).toString();
-  }, [products, spareParts]);
+  }, [overview, products, spareParts]);
 
   return (
     <AppShell

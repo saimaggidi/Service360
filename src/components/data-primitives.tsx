@@ -55,6 +55,7 @@ export function StatusBadge({
   children,
 }: {
   tone?: StatusTone;
+
   children: React.ReactNode;
 }) {
   return (
@@ -70,29 +71,32 @@ export function StatCard({
   hint,
   icon: Icon,
   tone = "primary",
+  valueClassName,
 }: {
   label: string;
   value: string;
   hint?: string;
   icon?: LucideIcon;
+  valueClassName?: string;
   tone?: StatusTone;
+
 }) {
   return (
     <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-3">
+      <CardContent className="px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <div className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground leading-tight">
               {label}
             </div>
-            <div className="mt-1.5 truncate text-base font-bold tracking-tight">{value}</div>
-            {hint && <div className="mt-0.5 text-xs text-muted-foreground truncate">{hint}</div>}
+            <div className={cn("mt-0.5 truncate text-base font-bold tracking-tight leading-snug", valueClassName)}>{value}</div>
+            {hint && <div className="mt-0.5 truncate text-[11px] text-muted-foreground leading-tight">{hint}</div>}
           </div>
           {Icon && (
             <div
-              className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-md", toneClass[tone])}
+              className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-md", toneClass[tone])}
             >
-              <Icon className="h-4.5 w-4.5" />
+              <Icon className="h-4 w-4" />
             </div>
           )}
         </div>
@@ -675,6 +679,7 @@ export function ActionCell({
   onView?: () => void;
   label?: string;
   icon?: LucideIcon;
+  valueClassName?: string;
   extra?: React.ReactNode;
   actions?: Array<{ label: string; icon?: LucideIcon; onClick: () => void }>;
 }) {

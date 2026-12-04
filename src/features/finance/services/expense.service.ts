@@ -33,6 +33,18 @@ interface ExpenseBackendDetailResponse {
  */
 class ExpenseService {
   /**
+   * GET /api/expenses/overview
+   * Lightweight SQL-aggregated KPIs for Expenses & Claims overview cards.
+   */
+  public async getOverview(): Promise<ExpenseStatsResult> {
+    const res = await apiClient.get<{
+      success: boolean;
+      data: ExpenseStatsResult;
+    }>("/api/expenses/overview");
+    return res.data;
+  }
+
+  /**
    * GET /api/expenses
    * Fetches paginated or filtered expense claims from the live backend
    */

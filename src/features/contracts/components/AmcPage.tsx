@@ -73,6 +73,12 @@ function visitStatusTone(s: string): StatusTone {
 export function AmcPage() {
   const router = useRouter();
   const [contracts, setContracts] = useState<CustomerAmcContractItem[]>([]);
+  const [overview, setOverview] = useState<{
+    activeCount: number;
+    expiringCount: number;
+    expiredCount: number;
+    totalRegisteredCount: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Filter and search states
@@ -95,16 +101,22 @@ export function AmcPage() {
 
     const fetchContracts = async () => {
       try {
-        const res = await amcContractService.listContracts({
-          status: statusFilter !== "all" ? statusFilter : undefined,
-          search: searchTerm.trim() || undefined,
-          page: 1,
-          limit: 100,
-        });
+        const [res, overviewRes] = await Promise.allSettled([
+          amcContractService.listContracts({
+            status: statusFilter !== "all" ? statusFilter : undefined,
+            search: searchTerm.trim() || undefined,
+            page: 1,
+            limit: 100,
+          }),
+          amcContractService.getOverview(),
+        ]);
 
         if (isMounted) {
-          if (res?.items && Array.isArray(res.items)) {
-            setContracts(res.items);
+          if (overviewRes.status === "fulfilled") {
+            setOverview(overviewRes.value);
+          }
+          if (res.status === "fulfilled" && res.value?.items && Array.isArray(res.value.items)) {
+            setContracts(res.value.items);
           } else {
             // Check any local contracts created in this session
             const localRaw = typeof window !== "undefined" ? localStorage.getItem("amc_plans_list") : null;
@@ -178,18 +190,16 @@ export function AmcPage() {
     };
   }, [statusFilter, searchTerm]);
 
-  // Compute live summary stats directly from contracts
-  const activeCount = useMemo(() => contracts.filter((a) => a.status === "Active").length, [contracts]);
-  const expiringCount = useMemo(
-    () =>
-      contracts.filter((a) => {
-        if (a.status === "Expired" || a.status === "Cancelled") return false;
-        return a.daysRemaining > 0 && a.daysRemaining <= 30;
-      }).length,
-    [contracts]
-  );
-  const expiredCount = useMemo(() => contracts.filter((a) => a.status === "Expired").length, [contracts]);
-  const totalRegisteredCount = contracts.length;
+  // Compute live summary stats from GET /api/amc-contracts/overview with fallback to contracts
+  const activeCount = overview?.activeCount ?? contracts.filter((a) => a.status === "Active").length;
+  const expiringCount =
+    overview?.expiringCount ??
+    contracts.filter((a) => {
+      if (a.status === "Expired" || a.status === "Cancelled") return false;
+      return a.daysRemaining > 0 && a.daysRemaining <= 30;
+    }).length;
+  const expiredCount = overview?.expiredCount ?? contracts.filter((a) => a.status === "Expired").length;
+  const totalRegisteredCount = overview?.totalRegisteredCount ?? contracts.length;
 
   // Filtered rows for main table
   const filteredRows = useMemo(() => {

@@ -3,8 +3,18 @@ import { referralsService } from "../services/referrals.service";
 import type {
   CreateReferralInput,
   ReferralDto,
+  ReferralOverviewDto,
   UpdateReferralInput,
 } from "@/types/referral.types";
+
+const EMPTY_OVERVIEW: ReferralOverviewDto = {
+  total: 0,
+  active: 0,
+  referredLeads: 0,
+  acquiredCustomers: 0,
+  businessGenerated: 0,
+  pendingCommission: 0,
+};
 
 export interface ReferralFilterParams {
   search?: string;
@@ -14,6 +24,7 @@ export interface ReferralFilterParams {
 
 export function useReferrals(initialFilters?: ReferralFilterParams) {
   const [referrals, setReferrals] = useState<ReferralDto[]>([]);
+  const [overview, setOverview] = useState<ReferralOverviewDto>(EMPTY_OVERVIEW);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<ReferralFilterParams>(
@@ -26,8 +37,12 @@ export function useReferrals(initialFilters?: ReferralFilterParams) {
       setLoading(true);
       setError(null);
       try {
-        const list = await referralsService.list(activeFilters);
+        const [list, ov] = await Promise.all([
+          referralsService.list(activeFilters),
+          referralsService.getOverview().catch(() => EMPTY_OVERVIEW),
+        ]);
         setReferrals(list);
+        setOverview(ov);
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : "Failed to load referrals";
@@ -75,6 +90,7 @@ export function useReferrals(initialFilters?: ReferralFilterParams) {
 
   return {
     referrals,
+    overview,
     loading,
     error,
     filters,

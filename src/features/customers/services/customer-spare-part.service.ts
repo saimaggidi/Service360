@@ -27,6 +27,24 @@ export function getSparePartDisplayAmount(
 }
 
 class CustomerSparePartService {
+  async getOverview(): Promise<{
+    total: number;
+    dueOrUpcoming: number;
+    overdue: number;
+    completed: number;
+  }> {
+    const res = await apiClient.get<{
+      success: boolean;
+      data: {
+        total: number;
+        dueOrUpcoming: number;
+        overdue: number;
+        completed: number;
+      };
+    }>("/api/customer-spares/overview");
+    return res.data;
+  }
+
   private getStorageKey(customerId: string): string {
     return `customer_spares_${customerId}`;
   }

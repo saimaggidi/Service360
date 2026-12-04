@@ -119,6 +119,37 @@ class StaffService {
   }
 
   /**
+   * GET /api/staff/overview
+   * Lightweight KPIs for Staff List overview cards
+   */
+  public async getOverview(): Promise<{
+    total: number;
+    fieldAgents: number;
+    officeSalesStaff: number;
+    active: number;
+  }> {
+    type StaffOverviewPayload = {
+      total: number;
+      fieldAgents: number;
+      officeSalesStaff: number;
+      active: number;
+    };
+    const res = await apiClient.get<StaffOverviewPayload | { data: StaffOverviewPayload }>(
+      "/api/staff/overview"
+    );
+    const data =
+      res && typeof res === "object" && "data" in res && res.data
+        ? res.data
+        : (res as StaffOverviewPayload);
+    return {
+      total: Number(data?.total ?? 0),
+      fieldAgents: Number(data?.fieldAgents ?? 0),
+      officeSalesStaff: Number(data?.officeSalesStaff ?? 0),
+      active: Number(data?.active ?? 0),
+    };
+  }
+
+  /**
    * GET /api/staff/stats
    * Fetches aggregate staff statistics
    */

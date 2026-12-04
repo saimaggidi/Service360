@@ -10,6 +10,7 @@ import type {
   CustomerListApiResponse,
   CustomerQueryParams,
   CustomerStatsApiResponse,
+  GuestOverviewDto,
   CustomerOptionItem,
   MasterEntityRef,
   ZoneEntityRef,
@@ -518,6 +519,56 @@ class CustomerService {
     })();
 
     return this.inFlightStatsPromise;
+  }
+
+  /**
+   * GET /api/customers/overview
+   * Fetches lightweight SQL-aggregated KPIs for All Customer List overview cards.
+   */
+  public async getOverview(): Promise<{
+    total: number;
+    active: number;
+    inactive: number;
+    newThisMonth: number;
+  }> {
+    type CustomerOverviewPayload = {
+      total: number;
+      active: number;
+      inactive: number;
+      newThisMonth: number;
+    };
+    const res = await apiClient.get<CustomerOverviewPayload | { data: CustomerOverviewPayload }>(
+      "/api/customers/overview"
+    );
+    const data =
+      res && typeof res === "object" && "data" in res && res.data
+        ? res.data
+        : (res as CustomerOverviewPayload);
+    return {
+      total: Number(data?.total ?? 0),
+      active: Number(data?.active ?? 0),
+      inactive: Number(data?.inactive ?? 0),
+      newThisMonth: Number(data?.newThisMonth ?? 0),
+    };
+  }
+
+  /**
+   * GET /api/customers/guests/overview
+   * Fetches lightweight SQL-aggregated KPIs for Guest Customers Directory.
+   */
+  public async getGuestOverview(): Promise<GuestOverviewDto> {
+    const res = await apiClient.get<GuestOverviewDto | { data: GuestOverviewDto }>(
+      "/api/customers/guests/overview"
+    );
+    const data =
+      res && typeof res === "object" && "data" in res && res.data
+        ? res.data
+        : (res as GuestOverviewDto);
+    return {
+      guestTotal: Number(data?.guestTotal ?? 0),
+      guestServiceCalls: Number(data?.guestServiceCalls ?? 0),
+      guestSpendTotal: Number(data?.guestSpendTotal ?? 0),
+    };
   }
 
   /**

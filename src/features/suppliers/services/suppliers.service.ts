@@ -16,6 +16,26 @@ class SuppliersService {
   private repo = new StorageRepository<SupplierRecord>("suppliers", []);
 
   /**
+   * GET /api/masters/suppliers/overview
+   * Lightweight SQL-aggregated KPIs for Supplier Directory overview cards.
+   */
+  public async getOverview(): Promise<{
+    totalCount: number;
+    activeCount: number;
+    defaultCount: number;
+  }> {
+    const res = await apiClient.get<{
+      success: boolean;
+      data: {
+        totalCount: number;
+        activeCount: number;
+        defaultCount: number;
+      };
+    }>("/api/masters/suppliers/overview");
+    return res.data;
+  }
+
+  /**
    * GET /api/masters/suppliers
    * Fetches supplier master list from the live backend
    */

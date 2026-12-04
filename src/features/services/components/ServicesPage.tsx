@@ -104,6 +104,12 @@ export function ServicesPage() {
 
   // Live Database States
   const [requests, setRequests] = useState<CustomerServiceRequest[]>([]);
+  const [overview, setOverview] = useState<{
+    activeCalls: number;
+    inProgress: number;
+    completed: number;
+    slaBreachRisk: number;
+  } | null>(null);
   const [fieldAgents, setFieldAgents] = useState<StaffOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -140,9 +146,10 @@ export function ServicesPage() {
     }
     setError(null);
     try {
-      const [reqsRes, agentsRes] = await Promise.allSettled([
+      const [reqsRes, agentsRes, overviewRes] = await Promise.allSettled([
         customerServiceRequestService.list({ limit: 100 }),
         staffService.getFieldAgents(),
+        customerServiceRequestService.getManagementOverview(),
       ]);
 
       if (reqsRes.status === "fulfilled" && reqsRes.value?.items) {
@@ -153,6 +160,10 @@ export function ServicesPage() {
 
       if (agentsRes.status === "fulfilled" && Array.isArray(agentsRes.value)) {
         setFieldAgents(agentsRes.value);
+      }
+
+      if (overviewRes.status === "fulfilled") {
+        setOverview(overviewRes.value);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -192,11 +203,9 @@ export function ServicesPage() {
   }, [requests, searchQuery, priorityFilter, statusFilter]);
 
   // ─────────────────────────────────────────────────────────────
-  // Real-Time KPI Calculations
+  // Real-Time KPI Calculations (from GET /api/customer-service-requests/management-overview)
   // ─────────────────────────────────────────────────────────────
-  const activeCount = useMemo(() => {
-    return requests.filter((r) => r.status !== "Completed" && r.status !== "Cancelled").length;
-  }, [requests]);
+  const activeCount = overview?.activeCalls ?? requests.filter((r) => r.status !== "Completed" && r.status !== "Cancelled").length;
 
   const pendingCount = useMemo(() => {
     return requests.filter(
@@ -204,17 +213,11 @@ export function ServicesPage() {
     ).length;
   }, [requests]);
 
-  const inProgressCount = useMemo(() => {
-    return requests.filter((r) => r.status === "In Progress").length;
-  }, [requests]);
+  const inProgressCount = overview?.inProgress ?? requests.filter((r) => r.status === "In Progress").length;
 
-  const completedCount = useMemo(() => {
-    return requests.filter((r) => r.status === "Completed").length;
-  }, [requests]);
+  const completedCount = overview?.completed ?? requests.filter((r) => r.status === "Completed").length;
 
-  const slaBreachCount = useMemo(() => {
-    return requests.filter((r) => r.priority === "Critical" && r.status !== "Completed").length;
-  }, [requests]);
+  const slaBreachCount = overview?.slaBreachRisk ?? requests.filter((r) => r.priority === "Critical" && r.status !== "Completed").length;
 
   // ─────────────────────────────────────────────────────────────
   // Quick Assign Field Technician Handler

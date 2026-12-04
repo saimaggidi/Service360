@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import {
   Select,
   SelectContent,
@@ -69,34 +69,6 @@ import { cn } from "@/lib/utils";
 import { formatDisplayDate } from "@/lib/date-utils";
 import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
 
-function StatBlock({
-  label,
-  value,
-  icon: Icon = UserPlus,
-  colorClass = "text-muted-foreground",
-}: {
-  label: string;
-  value: string | number;
-  icon?: React.ComponentType<{ className?: string }>;
-  colorClass?: string;
-}) {
-  return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm text-muted-foreground font-medium">{label}</div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-foreground">{value}</div>
-          </div>
-          <div className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted", colorClass)}>
-            <Icon className="h-4 w-4" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 
 
 // Fallback status tone resolver
@@ -113,7 +85,7 @@ function getStatusTone(statusName?: string): StatusTone {
 export function LeadsPage() {
   const {
     leads,
-    stats,
+    overview,
     loading,
     refreshing,
     error,
@@ -225,36 +197,31 @@ export function LeadsPage() {
 
 
 
-  // Calculate Metrics from GET /api/leads/stats with fallback to current records
+  // Calculate Metrics from GET /api/leads/overview with fallback to current records
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
     (sourceFilter !== "all" ? 1 : 0) +
     (productFilter !== "all" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
 
-  const totalLeadsCount = stats?.total ?? totalElements;
+  const totalLeadsCount = overview?.totalLeads ?? totalElements;
 
   const quotationCount = useMemo(() => {
-    if (stats?.byStatus && Array.isArray(stats.byStatus)) {
-      const match = stats.byStatus.find(
-        (s) =>
-          s.name?.toLowerCase().includes("quotation") ||
-          s.name?.toLowerCase().includes("quote")
-      );
-      if (match) return match.count;
+    if (overview && typeof overview.quotationShared === "number") {
+      return overview.quotationShared;
     }
     return leads.filter(
       (l) =>
         l.status?.name?.toLowerCase().includes("quotation") ||
         l.status?.name?.toLowerCase().includes("quote")
     ).length;
-  }, [stats, leads]);
+  }, [overview, leads]);
 
   const todayMidnight = new Date().setHours(0, 0, 0, 0);
 
   const missedFollowUpCount = useMemo(() => {
-    if (stats && typeof stats.missedFollowUps === "number") {
-      return stats.missedFollowUps;
+    if (overview && typeof overview.missedFollowUps === "number") {
+      return overview.missedFollowUps;
     }
     return leads.filter((l) => {
       if (!l.nextFollowUpAt) return false;
@@ -262,7 +229,7 @@ export function LeadsPage() {
       if (statusName.includes("convert") || statusName.includes("not") || statusName.includes("lost")) return false;
       return l.nextFollowUpAt < todayMidnight;
     }).length;
-  }, [stats, leads, todayMidnight]);
+  }, [overview, leads, todayMidnight]);
 
 
 
@@ -437,19 +404,19 @@ export function LeadsPage() {
       }
     >
       {/* Stat KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatBlock label="Total Leads" value={totalLeadsCount} icon={UserPlus} colorClass="text-primary" />
-        <StatBlock
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard label="Total Leads" value={String(totalLeadsCount)} icon={UserPlus} tone="primary" />
+        <StatCard
           label="Quotation Shared"
-          value={quotationCount}
+          value={String(quotationCount)}
           icon={CheckCircle2}
-          colorClass="text-amber-600 dark:text-amber-400"
+          tone="warning"
         />
-        <StatBlock
+        <StatCard
           label="Missed Follow-ups"
-          value={missedFollowUpCount}
+          value={String(missedFollowUpCount)}
           icon={Clock}
-          colorClass="text-rose-600 dark:text-rose-400"
+          tone="destructive"
         />
       </div>
 

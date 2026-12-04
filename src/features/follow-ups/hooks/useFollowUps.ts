@@ -25,9 +25,12 @@ export function useFollowUps() {
     setLoading(true);
     setError(null);
     try {
-      const res = await followUpService.list();
+      const [res, overview] = await Promise.all([
+        followUpService.list(),
+        followUpService.getOverview().catch(() => null),
+      ]);
       setRecords(res.records);
-      setStats(res.stats);
+      setStats(overview ?? res.stats);
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Failed to load follow-ups";

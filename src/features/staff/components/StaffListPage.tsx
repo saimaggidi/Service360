@@ -55,7 +55,12 @@ export function StaffListPage() {
 
   // Live Staff State from GET /api/staff
   const [staffList, setStaffList] = useState<StaffDto[]>([]);
-  const [stats, setStats] = useState<StaffStatsDto | null>(null);
+  const [overview, setOverview] = useState<{
+    total: number;
+    fieldAgents: number;
+    officeSalesStaff: number;
+    active: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [totalElements, setTotalElements] = useState(0);
@@ -70,14 +75,14 @@ export function StaffListPage() {
     (staffTypeFilter !== "all" ? 1 : 0) +
     (roleFilter !== "all" ? 1 : 0);
 
-  // Fetch live staff data and stats from GET /api/staff and GET /api/staff/stats
+  // Fetch live staff data and overview from GET /api/staff and GET /api/staff/overview
   const fetchStaffData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [listResult, statsResult] = await Promise.allSettled([
+      const [listResult, overviewResult] = await Promise.allSettled([
         staffService.getStaffList(),
-        staffService.getStaffStats(),
+        staffService.getOverview(),
       ]);
 
       if (listResult.status === "fulfilled") {
@@ -89,8 +94,8 @@ export function StaffListPage() {
         throw listResult.reason;
       }
 
-      if (statsResult.status === "fulfilled") {
-        setStats(statsResult.value);
+      if (overviewResult.status === "fulfilled") {
+        setOverview(overviewResult.value);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -214,45 +219,34 @@ export function StaffListPage() {
       }
     >
       {/* 1. Stat Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Total Staff Members"
-          value={String(stats?.total ?? totalCount)}
-          hint={
-            stats?.newThisMonth !== undefined && stats.newThisMonth > 0
-              ? `+${stats.newThisMonth} joined this month`
-              : "Registered in organization"
-          }
+          value={String(overview?.total ?? totalCount)}
+          hint="Registered in organization"
           icon={Users}
           tone="primary"
         />
         <StatCard
           label="Field Agents"
-          value={String(
-            stats?.byStaffType?.find((s) => s.staffType === "Field Agent")?.count ??
-              fieldAgentsCount
-          )}
+          value={String(overview?.fieldAgents ?? fieldAgentsCount)}
           hint="On-site service technicians"
           icon={Wrench}
           tone="info"
         />
         <StatCard
           label="Office & Sales Staff"
-          value={String(
-            stats?.byStaffType?.find(
-              (s) => s.staffType === "Office / Sales Staff"
-            )?.count ?? officeSalesCount
-          )}
+          value={String(overview?.officeSalesStaff ?? officeSalesCount)}
           hint="Support & Operations"
           icon={Briefcase}
           tone="warning"
         />
         <StatCard
           label="Active Roster"
-          value={String(stats?.active ?? activeCount)}
+          value={String(overview?.active ?? activeCount)}
           hint={
-            stats?.inactive !== undefined && stats.total > 0
-              ? `${Math.round((stats.active / stats.total) * 100)}% Active rate (${stats.inactive} inactive)`
+            overview && overview.total > 0
+              ? `${Math.round((overview.active / overview.total) * 100)}% Active rate`
               : `${totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 0}% Active rate`
           }
           icon={CheckCircle2}

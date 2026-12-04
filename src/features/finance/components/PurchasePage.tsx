@@ -1,7 +1,7 @@
 import { useRouter, Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -29,40 +29,6 @@ import { checkAccess } from "@/lib/permissions";
 import { purchaseService } from "@/features/finance/services/purchase.service";
 import type { PurchaseOrderDto } from "@/types/purchase.types";
 import { formatDisplayDate } from "@/lib/date-utils";
-
-interface StatBlockProps {
-  label: string;
-  value: string;
-  hint: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tone: "primary" | "success" | "info" | "warning" | "destructive";
-}
-
-function StatBlock({ label, value, hint, icon: Icon, tone }: StatBlockProps) {
-  const iconTones = {
-    primary: "bg-primary/10 text-primary",
-    success: "bg-success/10 text-success",
-    info: "bg-info/10 text-info",
-    warning: "bg-warning/10 text-warning-foreground",
-    destructive: "bg-destructive/10 text-destructive",
-  };
-  return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="mt-2 text-3xl font-bold tracking-tight">{value}</div>
-            <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>
-          </div>
-          <div className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full", iconTones[tone])}>
-            <Icon className="h-4.5 w-4.5" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
 
 // Delivery and payment status tone maps
 const deliveryToneMap: Record<string, StatusTone> = {
@@ -106,6 +72,12 @@ export function PurchasePage() {
 
   // State
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderDto[]>([]);
+  const [overview, setOverview] = useState<{
+    pendingDelivery: number;
+    totalSpent: number;
+    totalCount: number;
+    unpaidAmount: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -148,19 +120,25 @@ export function PurchasePage() {
     else setIsLoading(true);
 
     try {
-      const poRes = await purchaseService.list({
-        page: poPage,
-        limit: poPageSize,
-        search: searchQuery.trim() || undefined,
-        status: statusFilter !== "all" ? statusFilter : undefined,
-        supplierId: supplierFilter !== "all" ? supplierFilter : undefined,
-      });
+      const [poRes, overviewRes] = await Promise.allSettled([
+        purchaseService.list({
+          page: poPage,
+          limit: poPageSize,
+          search: searchQuery.trim() || undefined,
+          status: statusFilter !== "all" ? statusFilter : undefined,
+          supplierId: supplierFilter !== "all" ? supplierFilter : undefined,
+        }),
+        purchaseService.getOverview(),
+      ]);
 
-      if (poRes && Array.isArray(poRes.data)) {
-        setPurchaseOrders(poRes.data);
-        if (poRes.totalElements !== undefined) {
-          setServerTotal(poRes.totalElements);
+      if (poRes.status === "fulfilled" && poRes.value && Array.isArray(poRes.value.data)) {
+        setPurchaseOrders(poRes.value.data);
+        if (poRes.value.totalElements !== undefined) {
+          setServerTotal(poRes.value.totalElements);
         }
+      }
+      if (overviewRes.status === "fulfilled") {
+        setOverview(overviewRes.value);
       }
     } catch (err) {
       console.warn("[PurchasePage] Failed to fetch purchase orders:", err);
@@ -200,8 +178,9 @@ export function PurchasePage() {
         return sum;
       }, 0);
 
+    if (overview) return overview;
     return { totalCount, pendingDelivery, totalSpent, unpaidAmount };
-  }, [purchaseOrders]);
+  }, [overview, purchaseOrders]);
 
   // Client-side filtering
   const filteredPOs = useMemo(() => {
@@ -265,29 +244,29 @@ export function PurchasePage() {
       }
     >
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatBlock
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
           label="Active Orders"
           value={String(kpis.pendingDelivery)}
           hint="Purchase orders in transit"
           icon={Truck}
           tone="warning"
         />
-        <StatBlock
+        <StatCard
           label="Procurement Volume"
           value={`₹${(kpis.totalSpent / 100000).toFixed(1)}L`}
           hint="Total value of received stock"
           icon={ShoppingBag}
           tone="success"
         />
-        <StatBlock
+        <StatCard
           label="Total Orders Raised"
           value={String(kpis.totalCount)}
           hint="Cumulative procurement entries"
           icon={TrendingUp}
           tone="primary"
         />
-        <StatBlock
+        <StatCard
           label="Accounts Payable"
           value={`₹${(kpis.unpaidAmount / 100000).toFixed(1)}L`}
           hint="Due supplier invoice balances"
@@ -299,7 +278,7 @@ export function PurchasePage() {
       {/* Listing Section */}
       <div className="space-y-0">
         {/* Filter Section */}
-        <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
+        <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative min-w-[240px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

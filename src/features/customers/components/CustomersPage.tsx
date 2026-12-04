@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatusBadge } from "@/components/data-primitives";
+import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { customerService } from "../services/customer.service";
-import type { CustomerApiItem, CustomerStatsApiResponse } from "@/types/customer.types";
+import type { CustomerApiItem, CustomerStatsApiResponse, GuestOverviewDto } from "@/types/customer.types";
 import type { MasterOptionItem } from "@/types/masters.types";
 import { mastersService } from "@/features/masters";
 import { toast } from "sonner";
@@ -72,7 +72,13 @@ export function CustomersPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<CustomerStatsApiResponse | null>(null);
+  const [overview, setOverview] = useState<{
+    total: number;
+    active: number;
+    inactive: number;
+    newThisMonth: number;
+  } | null>(null);
+  const [guestOverview, setGuestOverview] = useState<GuestOverviewDto | null>(null);
 
   // Master options for filters loaded on-demand when filter panel is toggled
   const [statusOptions, setStatusOptions] = useState<MasterOptionItem[]>([]);
@@ -184,14 +190,14 @@ export function CustomersPage() {
     return fetchCustomers();
   }, [fetchCustomers]);
 
-  // Fetch customer statistics from GET /api/customers/stats
+  // Fetch customer statistics from GET /api/customers/overview
   const fetchStats = useCallback(() => {
     let isCurrent = true;
     customerService
-      .getCustomerStats()
+      .getOverview()
       .then((data) => {
         if (isCurrent) {
-          setStats(data);
+          setOverview(data);
         }
       })
       .catch(() => {});
@@ -203,6 +209,20 @@ export function CustomersPage() {
   useEffect(() => {
     return fetchStats();
   }, [fetchStats]);
+
+  useEffect(() => {
+    if (customerTypeTab !== "guest") return;
+    let isCurrent = true;
+    customerService
+      .getGuestOverview()
+      .then((data) => {
+        if (isCurrent) setGuestOverview(data);
+      })
+      .catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [customerTypeTab]);
 
   const activeFilterCount =
     (zoneFilter !== "All" ? 1 : 0) +
@@ -217,39 +237,40 @@ export function CustomersPage() {
     return customersList.filter((c) => c.status === "Inactive").length;
   }, [customersList]);
 
-  // Compute stats values directly from GET /api/customers/stats with fallback to list
-  const totalCustomerCount = stats?.total ?? totalElements;
-  const activeStatObj = stats?.byStatus?.find((s) => s.status.toLowerCase() === "active");
-  const activeCustomerCount = activeStatObj !== undefined ? activeStatObj.count : (activeCount || (totalElements > 0 ? totalElements : 0));
-  const inactiveStatObj = stats?.byStatus?.find((s) => s.status.toLowerCase() === "inactive");
-  const inactiveCustomerCount = inactiveStatObj !== undefined ? inactiveStatObj.count : inactiveCount;
+  // Compute stats values directly from GET /api/customers/overview with fallback to list
+  const totalCustomerCount = overview?.total ?? totalElements;
+  const activeCustomerCount = overview ? overview.active : (activeCount || (totalElements > 0 ? totalElements : 0));
+  const inactiveCustomerCount = overview ? overview.inactive : inactiveCount;
 
   const statCardsData = useMemo(() => {
     if (customerTypeTab === "guest") {
-      const guestTotal = stats?.guestTotal ?? totalElements;
-      const totalServices = customersList.reduce((sum, c) => sum + (c.productsCount || 0), 0);
-      const totalRevenue = customersList.reduce((sum, c) => sum + (c.totalSpent || 0), 0);
+      const guestTotal = guestOverview?.guestTotal ?? totalElements;
+      const totalServices = guestOverview?.guestServiceCalls ?? 0;
+      const totalRevenue = guestOverview?.guestSpendTotal ?? 0;
       return [
         {
           label: "Total Guest Customers",
           value: guestTotal.toLocaleString("en-IN"),
           icon: UserX,
           subtext: "Temporary / direct walk-in contacts",
-          tone: "text-amber-600 dark:text-amber-400",
+          tone: "warning" as StatusTone,
+          valueClassName: "text-amber-600 dark:text-amber-400",
         },
         {
           label: "Guest Service Calls",
           value: totalServices.toLocaleString("en-IN"),
           icon: UserCheck,
           subtext: "Service requests logged for guests",
-          tone: "text-foreground",
+          tone: "info" as StatusTone,
+          valueClassName: "text-foreground",
         },
         {
           label: "Guest Spend & Dues",
           value: `₹${totalRevenue.toLocaleString("en-IN")}`,
           icon: UserRound,
           subtext: "Revenue collected & outstanding",
-          tone: "text-emerald-600 dark:text-emerald-400",
+          tone: "success" as StatusTone,
+          valueClassName: "text-emerald-600 dark:text-emerald-400",
         },
       ];
     }
@@ -258,25 +279,36 @@ export function CustomersPage() {
         label: "Total Customer",
         value: totalCustomerCount.toLocaleString("en-IN"),
         icon: UserRound,
-        subtext: stats?.newThisMonth ? `+${stats.newThisMonth} this month` : undefined,
-        tone: "text-foreground",
+        subtext: overview?.newThisMonth ? `+${overview.newThisMonth} this month` : undefined,
+        tone: "primary" as StatusTone,
+        valueClassName: "text-foreground",
       },
       {
         label: "Active Customer",
         value: activeCustomerCount.toLocaleString("en-IN"),
         icon: UserCheck,
         subtext: totalCustomerCount > 0 ? `${Math.round((activeCustomerCount / totalCustomerCount) * 100)}% active rate` : undefined,
-        tone: "text-emerald-600 dark:text-emerald-400",
+        tone: "success" as StatusTone,
+        valueClassName: "text-emerald-600 dark:text-emerald-400",
       },
       {
         label: "Inactive Customer",
         value: inactiveCustomerCount.toLocaleString("en-IN"),
         icon: UserX,
         subtext: "Needs re-engagement",
-        tone: "text-muted-foreground",
+        tone: "muted" as StatusTone,
+        valueClassName: "text-muted-foreground",
+      },
+      {
+        label: "New This Month",
+        value: (overview?.newThisMonth ?? 0).toLocaleString("en-IN"),
+        icon: Sparkles,
+        subtext: "Added in the last 30 days",
+        tone: "info" as StatusTone,
+        valueClassName: "text-foreground",
       },
     ];
-  }, [customerTypeTab, stats, totalElements, customersList, totalCustomerCount, activeCustomerCount, inactiveCustomerCount]);
+  }, [customerTypeTab, overview, guestOverview, totalElements, customersList, totalCustomerCount, activeCustomerCount, inactiveCustomerCount]);
 
   const startIndex = (currentPage - 1) * pageSize;
   const endIndex = Math.min(startIndex + customersList.length, totalElements);
@@ -337,7 +369,7 @@ export function CustomersPage() {
             <UserRound className="h-3.5 w-3.5" />
             <span>Registered Customers</span>
             <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-primary/10 text-primary font-bold">
-              {stats?.total ?? 0}
+              {overview?.total ?? 0}
             </span>
           </button>
           <button
@@ -356,7 +388,7 @@ export function CustomersPage() {
             <UserX className="h-3.5 w-3.5" />
             <span>Guest Customers</span>
             <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500/25 text-amber-800 dark:text-amber-300 font-bold">
-              {stats?.guestTotal ?? 0}
+              {guestOverview?.guestTotal ?? 0}
             </span>
           </button>
         </div>
@@ -370,20 +402,22 @@ export function CustomersPage() {
       </div>
 
       {/* Stat cards */}
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div
+        className={cn(
+          "mt-3 grid grid-cols-2 gap-3",
+          customerTypeTab === "guest" ? "md:grid-cols-3" : "md:grid-cols-4"
+        )}
+      >
         {statCardsData.map((s) => (
-          <Card key={s.label} className="border-border/70 shadow-[var(--shadow-elegant)]">
-            <CardContent className="flex items-start justify-between gap-3 p-5">
-              <div>
-                <div className="text-sm text-muted-foreground">{s.label}</div>
-                <div className={cn("mt-2 text-3xl font-bold tracking-tight", s.tone)}>{s.value}</div>
-                {s.subtext && <div className="mt-1 text-xs text-muted-foreground">{s.subtext}</div>}
-              </div>
-              <div className="grid h-9 w-9 place-items-center rounded-md border bg-muted/40 text-muted-foreground">
-                <s.icon className="h-4 w-4" />
-              </div>
-            </CardContent>
-          </Card>
+          <StatCard
+            key={s.label}
+            label={s.label}
+            value={s.value}
+            hint={s.subtext}
+            icon={s.icon}
+            tone={s.tone}
+            valueClassName={s.valueClassName}
+          />
         ))}
       </div>
 

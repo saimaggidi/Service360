@@ -53,6 +53,15 @@ export interface ReferralOptionDto {
   phone: string;
 }
 
+export interface ReferralOverviewDto {
+  total: number;
+  active: number;
+  referredLeads: number;
+  acquiredCustomers: number;
+  businessGenerated: number;
+  pendingCommission: number;
+}
+
 export interface CreateReferralInput {
   name: string;
   companyName?: string | null;
