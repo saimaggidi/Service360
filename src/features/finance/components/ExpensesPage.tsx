@@ -41,52 +41,20 @@ import {
   HardHat,
   Pencil,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard } from "@/components/shared";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { expenseService } from "../services/expense.service";
 import type { ExpenseRecord } from "@/types/expense.types";
 
-function StatBlock({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tone: "primary" | "success" | "info" | "warning";
-}) {
-  const iconTones = {
-    primary: "bg-primary/10 text-primary",
-    success: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    info: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
-    warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  };
-
-  return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-foreground">{value}</div>
-            <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>
-          </div>
-          <div className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full", iconTones[tone])}>
-            <Icon className="h-4.5 w-4.5" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 export function ExpensesPage() {
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [overview, setOverview] = useState<{
+    totalAmount: number;
+    totalCount: number;
+    technicianAmount: number;
+    officeAmount: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -110,8 +78,12 @@ export function ExpensesPage() {
   const fetchExpenses = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await expenseService.list();
+      const [res, ov] = await Promise.all([
+        expenseService.list(),
+        expenseService.getOverview().catch(() => null),
+      ]);
       setExpenses(res.data);
+      if (ov) setOverview(ov);
     } catch (err: unknown) {
       console.error("Failed to load expenses:", err);
       toast.error("Could not fetch expense claims from server.");
@@ -128,8 +100,8 @@ export function ExpensesPage() {
     setCurrentPage(1);
   }, [search, categoryFilter, expenseForFilter]);
 
-  // Operational KPI Calculations (no approval metrics)
-  const stats = expenseService.calculateStats(expenses);
+  // Operational KPI Calculations (authoritative backend overview with local fallback)
+  const stats = overview ?? expenseService.calculateStats(expenses);
 
   // Dynamic categories available in current records
   const availableCategories = useMemo(() => {
@@ -224,29 +196,29 @@ export function ExpensesPage() {
       }
     >
       {/* Operational KPI Blocks */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatBlock
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
           label="Total Logged"
           value={`₹${stats.totalAmount.toLocaleString("en-IN")}`}
           hint={`${stats.totalCount} expense claims`}
           icon={Wallet}
           tone="primary"
         />
-        <StatBlock
+        <StatCard
           label="Total Claims"
           value={String(stats.totalCount)}
           hint="All recorded vouchers"
           icon={Receipt}
           tone="info"
         />
-        <StatBlock
+        <StatCard
           label="Technician Expenses"
           value={`₹${stats.technicianAmount.toLocaleString("en-IN")}`}
           hint="Field agent claims & fuel"
           icon={HardHat}
           tone="success"
         />
-        <StatBlock
+        <StatCard
           label="Office Expenses"
           value={`₹${stats.officeAmount.toLocaleString("en-IN")}`}
           hint="Facility & operational costs"
@@ -256,7 +228,7 @@ export function ExpensesPage() {
       </div>
 
       {/* Search & Expandable Filters */}
-      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
+      <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative min-w-[240px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

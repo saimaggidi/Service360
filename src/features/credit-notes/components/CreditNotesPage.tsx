@@ -158,7 +158,7 @@ export function CreditNotesPage() {
 
   const {
     creditNotes,
-    stats,
+    overview,
     loading,
     error,
     refresh,
@@ -313,28 +313,28 @@ export function CreditNotesPage() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Total Credit Notes"
-          value={String(stats.totalNotes)}
-          hint={`${stats.draftCount} draft · ${stats.cancelledCount} cancelled`}
+          value={String(overview.totalNotes)}
+          hint="All credit notes"
           icon={ReceiptText}
           tone="primary"
         />
         <StatCard
           label="Advance Held"
-          value={inr(stats.totalAdvanceHeld)}
-          hint={`${stats.issuedCount} unadjusted active note${stats.issuedCount === 1 ? "" : "s"}`}
+          value={inr(overview.totalAdvanceHeld)}
+          hint="Unadjusted active balance"
           icon={Wallet}
           tone="info"
         />
         <StatCard
           label="Adjusted to Invoice"
-          value={inr(stats.totalAdjustedToInvoice)}
-          hint={`${stats.invoicedOrAdjustedCount} settled note${stats.invoicedOrAdjustedCount === 1 ? "" : "s"}`}
+          value={inr(overview.totalAdjustedToInvoice)}
+          hint="Settled against invoices"
           icon={CheckCircle2}
           tone="success"
         />
         <StatCard
           label="Pending Conversion"
-          value={String(stats.pendingConversionCount)}
+          value={String(overview.pendingConversion)}
           hint="Awaiting invoice conversion"
           icon={IndianRupee}
           tone="warning"

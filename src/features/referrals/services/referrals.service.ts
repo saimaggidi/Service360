@@ -5,6 +5,7 @@ import type {
   RedeemCommissionInput,
   ReferralDto,
   ReferralOptionDto,
+  ReferralOverviewDto,
   ReferralPayoutDto,
   ReferralPerformanceDto,
   UpdateCommissionStatusInput,
@@ -25,6 +26,13 @@ function unwrap<T>(res: ApiEnvelope<T> | T): T {
 }
 
 class ReferralsService {
+  public async getOverview(): Promise<ReferralOverviewDto> {
+    const res = await apiClient.get<
+      ApiEnvelope<ReferralOverviewDto> | ReferralOverviewDto
+    >("/api/referrals/overview");
+    return unwrap(res);
+  }
+
   public async getOptions(): Promise<ReferralOptionDto[]> {
     const res = await apiClient.get<
       ApiEnvelope<ReferralOptionDto[]> | ReferralOptionDto[]

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   StatusBadge,
+  StatCard,
   type StatusTone,
   EntityCell,
   IdCell,
@@ -134,41 +135,6 @@ function getMapCoords(id: string): { x: number; y: number } {
   return { x, y };
 }
 
-/* ─────────────────── Stat Block ─────────────────── */
-function StatBlock({
-  label,
-  value,
-  icon: Icon,
-  loading = false,
-}: {
-  label: string;
-  value: string | number;
-  icon: React.ComponentType<{ className?: string }>;
-  loading?: boolean;
-}) {
-  return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="mt-2 text-3xl font-bold tracking-tight">
-              {loading ? (
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              ) : (
-                value
-              )}
-            </div>
-          </div>
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-            <Icon className="h-4 w-4" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 type ViewMode = "list" | "card" | "map";
 
 export function ServiceListPage() {
@@ -177,6 +143,12 @@ export function ServiceListPage() {
   // Live Server Data States
   const [services, setServices] = useState<CustomerServiceRequest[]>([]);
   const [stats, setStats] = useState<CustomerServiceRequestStats | null>(null);
+  const [overview, setOverview] = useState<{
+    total: number;
+    scheduled: number;
+    inProgress: number;
+    completed: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isStatsLoading, setIsStatsLoading] = useState<boolean>(true);
 
@@ -211,12 +183,20 @@ export function ServiceListPage() {
 
   const [fieldAgentOptions, setFieldAgentOptions] = useState<StaffOption[]>([]);
 
-  // Fetch KPI Stats
+  // Fetch KPI Stats & Overview
   const fetchStats = useCallback(async () => {
     try {
       setIsStatsLoading(true);
-      const res = await customerServiceRequestService.getStats();
-      setStats(res);
+      const [statsRes, overviewRes] = await Promise.allSettled([
+        customerServiceRequestService.getStats(),
+        customerServiceRequestService.getOverview(),
+      ]);
+      if (statsRes.status === "fulfilled") {
+        setStats(statsRes.value);
+      }
+      if (overviewRes.status === "fulfilled") {
+        setOverview(overviewRes.value);
+      }
     } catch (err: unknown) {
       console.warn("[ServiceListPage] Failed to load service stats:", err);
     } finally {
@@ -348,30 +328,30 @@ export function ServiceListPage() {
       }
     >
       {/* ── Stat Cards ── */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatBlock
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
           label="Total Services"
-          value={stats ? stats.total : 0}
+          value={isStatsLoading ? "…" : String(overview ? overview.total : 0)}
           icon={Wrench}
-          loading={isStatsLoading}
+          tone="primary"
         />
-        <StatBlock
+        <StatCard
           label="Scheduled"
-          value={stats ? stats.scheduled : 0}
+          value={isStatsLoading ? "…" : String(overview ? overview.scheduled : 0)}
           icon={Clock}
-          loading={isStatsLoading}
+          tone="info"
         />
-        <StatBlock
+        <StatCard
           label="In Progress"
-          value={stats ? stats.inProgress : 0}
+          value={isStatsLoading ? "…" : String(overview ? overview.inProgress : 0)}
           icon={Play}
-          loading={isStatsLoading}
+          tone="warning"
         />
-        <StatBlock
+        <StatCard
           label="Completed"
-          value={stats ? stats.completed : 0}
+          value={isStatsLoading ? "…" : String(overview ? overview.completed : 0)}
           icon={CheckCircle2}
-          loading={isStatsLoading}
+          tone="success"
         />
       </div>
 

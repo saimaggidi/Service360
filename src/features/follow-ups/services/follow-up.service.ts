@@ -70,6 +70,13 @@ interface ConvertFollowUpApiResponse {
 }
 
 class FollowUpService {
+  public async getOverview(): Promise<FollowUpStats> {
+    const res = await apiClient.get<{ success: boolean; data: FollowUpStats }>(
+      "/api/follow-ups/overview",
+    );
+    return res.data;
+  }
+
   public async list(params?: {
     search?: string;
     status?: string;

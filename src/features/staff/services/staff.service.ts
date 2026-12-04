@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import type {
   CreateStaffInput,
@@ -115,6 +115,34 @@ class StaffService {
     return {
       ...res,
       data: res.data.filter((s) => s.staffType === "Field Agent"),
+    };
+  }
+
+  /**
+   * GET /api/staff/overview
+   * Lightweight KPIs for Staff List overview cards
+   */
+  public async getOverview(): Promise<{
+    total: number;
+    fieldAgents: number;
+    officeSalesStaff: number;
+    active: number;
+  }> {
+    type StaffOverviewPayload = {
+      total: number;
+      fieldAgents: number;
+      officeSalesStaff: number;
+      active: number;
+    };
+    const res = await apiClient.get<StaffOverviewPayload | { data?: StaffOverviewPayload | null }>(
+      "/api/staff/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      total: Number(data?.total ?? 0),
+      fieldAgents: Number(data?.fieldAgents ?? 0),
+      officeSalesStaff: Number(data?.officeSalesStaff ?? 0),
+      active: Number(data?.active ?? 0),
     };
   }
 

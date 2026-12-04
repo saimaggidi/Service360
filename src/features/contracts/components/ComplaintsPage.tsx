@@ -51,8 +51,23 @@ function sTone(s: string): StatusTone {
         : "primary";
 }
 
+export function formatAvgResolution(
+  overview: { avgResolutionHours: number } | null,
+  isLoading: boolean
+): string {
+  if (isLoading && !overview) return "…";
+  if (!overview) return "—";
+  return `${overview.avgResolutionHours} hrs`;
+}
+
 export function ComplaintsPage() {
   const [complaintsList, setComplaintsList] = useState<ComplaintItem[]>([]);
+  const [overview, setOverview] = useState<{
+    open: number;
+    critical: number;
+    resolvedMtd: number;
+    avgResolutionHours: number;
+  } | null>(null);
   const [isLoadingComplaints, setIsLoadingComplaints] = useState(true);
   const [complaintsError, setComplaintsError] = useState<string | null>(null);
 
@@ -61,8 +76,16 @@ export function ComplaintsPage() {
     setIsLoadingComplaints(true);
     setComplaintsError(null);
     try {
-      const liveItems = await complaintService.list();
+      const [liveItems, ov] = await Promise.all([
+        complaintService.list(),
+        complaintService.getOverview().catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn("[ComplaintsPage] Failed to load complaints overview:", msg);
+          return null;
+        }),
+      ]);
       setComplaintsList(liveItems);
+      if (ov) setOverview(ov);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn("[ComplaintsPage] Failed to load live complaints:", msg);
@@ -494,10 +517,16 @@ export function ComplaintsPage() {
         onSubmitComplaint={handleCreateComplaint}
       />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard label="Open Complaints" value={String(stats.open)} icon={MessageSquareWarning} tone="warning" />
-        <StatCard label="Critical" value={String(stats.critical)} hint="Escalated" icon={AlertOctagon} tone="destructive" />
-        <StatCard label="Resolved (MTD)" value={String(stats.resolved)} icon={CheckCircle} tone="success" />
-        <StatCard label="Avg Resolution" value="4.2 hrs" hint="Target 6 hrs" icon={Timer} tone="info" />
+        <StatCard label="Open Complaints" value={String(overview?.open ?? stats.open)} icon={MessageSquareWarning} tone="warning" />
+        <StatCard label="Critical" value={String(overview?.critical ?? stats.critical)} hint="Escalated" icon={AlertOctagon} tone="destructive" />
+        <StatCard label="Resolved (MTD)" value={String(overview?.resolvedMtd ?? stats.resolved)} icon={CheckCircle} tone="success" />
+        <StatCard
+          label="Avg Resolution"
+          value={formatAvgResolution(overview, isLoadingComplaints)}
+          hint="Target 6 hrs"
+          icon={Timer}
+          tone="info"
+        />
       </div>
 
       {/* Search and Expandable Filter Controls */}

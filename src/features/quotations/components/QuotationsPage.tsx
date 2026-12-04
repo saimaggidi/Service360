@@ -59,7 +59,12 @@ export function QuotationsPage() {
 
   // Quotation table rows loaded from live GET /api/quotations API
   const [quotationsList, setQuotationsList] = useState<QuotationListDto[]>([]);
-  const [stats, setStats] = useState<QuotationStats | null>(null);
+  const [overview, setOverview] = useState<{
+    totalCount: number;
+    totalQuotedValue: number;
+    acceptedValue: number;
+    newThisMonth: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -193,9 +198,9 @@ export function QuotationsPage() {
         sortOrder: "desc",
       };
 
-      const [listResult, statsResult] = await Promise.allSettled([
+      const [listResult, overviewResult] = await Promise.allSettled([
         quotationService.listQuotations(params),
-        quotationService.getStats(),
+        quotationService.getOverview(),
       ]);
 
       if (listResult.status === "fulfilled") {
@@ -215,8 +220,8 @@ export function QuotationsPage() {
         console.warn("[QuotationsPage] listQuotations error:", listResult.reason);
       }
 
-      if (statsResult.status === "fulfilled") {
-        setStats(statsResult.value);
+      if (overviewResult.status === "fulfilled") {
+        setOverview(overviewResult.value);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -230,12 +235,12 @@ export function QuotationsPage() {
     fetchQuotations();
   }, [fetchQuotations]);
 
-  // Aggregate stats values
-  const totalCount = stats?.total ?? totalElements;
+  // Aggregate overview values
+  const totalCount = overview?.totalCount ?? totalElements;
   const totalQuotedValue =
-    stats?.totalQuotedValue ?? quotationsList.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
-  const acceptedValue = stats?.acceptedValue ?? 0;
-  const newThisMonth = stats?.newThisMonth ?? totalElements;
+    overview?.totalQuotedValue ?? quotationsList.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
+  const acceptedValue = overview?.acceptedValue ?? 0;
+  const newThisMonth = overview?.newThisMonth ?? totalElements;
 
   const handleExportCSV = () => {
     if (quotationsList.length === 0) {

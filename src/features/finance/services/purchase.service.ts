@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import { toSafeDate } from "@/lib/date-utils";
 import {
@@ -527,6 +527,34 @@ class PurchaseService {
     } catch (e) {
       console.error("[PurchaseService] Failed to cache PO locally:", e);
     }
+  }
+
+  /**
+   * GET /api/purchase-orders/overview
+   * Lightweight KPIs for Purchase & Procurement overview cards
+   */
+  public async getOverview(): Promise<{
+    pendingDelivery: number;
+    totalSpent: number;
+    totalCount: number;
+    unpaidAmount: number;
+  }> {
+    type PurchaseOverviewPayload = {
+      pendingDelivery: number;
+      totalSpent: number;
+      totalCount: number;
+      unpaidAmount: number;
+    };
+    const res = await apiClient.get<PurchaseOverviewPayload | { data?: PurchaseOverviewPayload | null }>(
+      "/api/purchase-orders/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      pendingDelivery: Number(data?.pendingDelivery ?? 0),
+      totalSpent: Number(data?.totalSpent ?? 0),
+      totalCount: Number(data?.totalCount ?? 0),
+      unpaidAmount: Number(data?.unpaidAmount ?? 0),
+    };
   }
 
   /**

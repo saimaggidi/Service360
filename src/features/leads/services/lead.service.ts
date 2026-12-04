@@ -386,6 +386,25 @@ class LeadService {
   }
 
   /**
+   * GET /api/leads/overview
+   * Lightweight KPIs for Leads overview cards
+   */
+  public async getOverview(options?: {
+    signal?: AbortSignal;
+  }): Promise<{ totalLeads: number; quotationShared: number; missedFollowUps: number }> {
+    try {
+      const response = await apiClient.get<
+        | { totalLeads: number; quotationShared: number; missedFollowUps: number }
+        | { data: { totalLeads: number; quotationShared: number; missedFollowUps: number } }
+      >("/api/leads/overview", undefined, options);
+      return this.unwrap(response);
+    } catch (error) {
+      console.error("[LeadService] Error fetching /api/leads/overview:", error);
+      throw error;
+    }
+  }
+
+  /**
    * GET /api/leads/stats
    * Fetch lead statistics (total, byStatus, missedFollowUps)
    */

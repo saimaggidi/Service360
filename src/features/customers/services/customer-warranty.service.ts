@@ -151,6 +151,35 @@ class CustomerWarrantyServiceClass {
   }
 
   /**
+   * GET /api/customer-warranties/overview
+   * Lightweight KPIs for Warranty Management overview cards.
+   */
+  async getOverview(): Promise<{
+    activeCount: number;
+    expiringCount: number;
+    expiredCount: number;
+    totalRegisteredCount: number;
+  }> {
+    const res = await apiClient.get<
+      | {
+          activeCount: number;
+          expiringCount: number;
+          expiredCount: number;
+          totalRegisteredCount: number;
+        }
+      | {
+          data: {
+            activeCount: number;
+            expiringCount: number;
+            expiredCount: number;
+            totalRegisteredCount: number;
+          };
+        }
+    >("/api/customer-warranties/overview");
+    return unwrapResponse(res);
+  }
+
+  /**
    * Fetches organization-wide warranty records with summary stats, live service ratios,
    * and linked customer details for the Warranty Management dashboard.
    * GET /api/customer-warranties

@@ -37,6 +37,35 @@ class AmcContractServiceClass {
   }
 
   /**
+   * GET /api/amc-contracts/overview
+   * Lightweight KPIs for AMC overview cards.
+   */
+  async getOverview(): Promise<{
+    activeCount: number;
+    expiringCount: number;
+    expiredCount: number;
+    totalRegisteredCount: number;
+  }> {
+    const res = await apiClient.get<
+      | {
+          activeCount: number;
+          expiringCount: number;
+          expiredCount: number;
+          totalRegisteredCount: number;
+        }
+      | {
+          data: {
+            activeCount: number;
+            expiringCount: number;
+            expiredCount: number;
+            totalRegisteredCount: number;
+          };
+        }
+    >("/api/amc-contracts/overview");
+    return unwrapResponse(res);
+  }
+
+  /**
    * Retrieves organization-wide AMC agreements with summary metrics,
    * pagination, status filters, and customer equipment details for the AMC Dashboard.
    * GET /api/amc-contracts

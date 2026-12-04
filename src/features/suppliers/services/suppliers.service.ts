@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import {
   type SupplierRecord,
@@ -14,6 +14,31 @@ export type SuppliersServiceItem = SupplierRecord;
 
 class SuppliersService {
   private repo = new StorageRepository<SupplierRecord>("suppliers", []);
+
+  /**
+   * GET /api/masters/suppliers/overview
+   * Lightweight SQL-aggregated KPIs for Supplier Directory overview cards.
+   */
+  public async getOverview(): Promise<{
+    totalCount: number;
+    activeCount: number;
+    defaultCount: number;
+  }> {
+    type SupplierOverviewPayload = {
+      totalCount: number;
+      activeCount: number;
+      defaultCount: number;
+    };
+    const res = await apiClient.get<SupplierOverviewPayload | { data?: SupplierOverviewPayload | null }>(
+      "/api/masters/suppliers/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      totalCount: Number(data?.totalCount ?? 0),
+      activeCount: Number(data?.activeCount ?? 0),
+      defaultCount: Number(data?.defaultCount ?? 0),
+    };
+  }
 
   /**
    * GET /api/masters/suppliers

@@ -34,7 +34,17 @@ const MAX_AUTO_PAGES = 50;
 
 export function useCreditNotes(initialParams?: CreditNoteListParams) {
   const [creditNotes, setCreditNotes] = useState<CreditNoteRecord[]>([]);
-  const [stats, setStats] = useState<CreditNoteStats>(EMPTY_STATS);
+  const [overview, setOverview] = useState<{
+    totalNotes: number;
+    totalAdvanceHeld: number;
+    totalAdjustedToInvoice: number;
+    pendingConversion: number;
+  }>({
+    totalNotes: 0,
+    totalAdvanceHeld: 0,
+    totalAdjustedToInvoice: 0,
+    pendingConversion: 0,
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,9 +70,9 @@ export function useCreditNotes(initialParams?: CreditNoteListParams) {
         issueDateFrom,
         issueDateTo,
       };
-      const [listRes, statsRes] = await Promise.all([
+      const [listRes, overviewRes] = await Promise.all([
         creditNoteService.list({ ...baseParams, page: page ?? 1 }),
-        creditNoteService.getStats(),
+        creditNoteService.getOverview(),
       ]);
 
       const rows = [...listRes.data];
@@ -87,7 +97,7 @@ export function useCreditNotes(initialParams?: CreditNoteListParams) {
       }
 
       setCreditNotes(rows);
-      setStats(statsRes);
+      setOverview(overviewRes);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load credit notes";
       setError(msg);
@@ -147,7 +157,7 @@ export function useCreditNotes(initialParams?: CreditNoteListParams) {
 
   return {
     creditNotes,
-    stats,
+    overview,
     loading,
     error,
     refresh,

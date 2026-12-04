@@ -247,6 +247,12 @@ export interface CustomerTypeStat {
   count: number;
 }
 
+export interface GuestOverviewDto {
+  guestTotal: number;
+  guestServiceCalls: number;
+  guestSpendTotal: number;
+}
+
 export interface CustomerStatsApiResponse {
   total: number;
   guestTotal?: number;

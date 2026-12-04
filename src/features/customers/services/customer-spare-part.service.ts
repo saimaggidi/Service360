@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import type {
   CustomerSparePart,
   CustomerSparePartsListParams,
@@ -27,6 +27,30 @@ export function getSparePartDisplayAmount(
 }
 
 class CustomerSparePartService {
+  async getOverview(): Promise<{
+    total: number;
+    dueOrUpcoming: number;
+    overdue: number;
+    completed: number;
+  }> {
+    type SpareOverviewPayload = {
+      total: number;
+      dueOrUpcoming: number;
+      overdue: number;
+      completed: number;
+    };
+    const res = await apiClient.get<SpareOverviewPayload | { data?: SpareOverviewPayload | null }>(
+      "/api/customer-spares/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      total: Number(data?.total ?? 0),
+      dueOrUpcoming: Number(data?.dueOrUpcoming ?? 0),
+      overdue: Number(data?.overdue ?? 0),
+      completed: Number(data?.completed ?? 0),
+    };
+  }
+
   private getStorageKey(customerId: string): string {
     return `customer_spares_${customerId}`;
   }

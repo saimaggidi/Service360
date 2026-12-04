@@ -50,6 +50,7 @@ const formatInr = (val?: number | null): string =>
 export function ReferralsPage() {
   const {
     referrals,
+    overview,
     loading,
     error,
     filters,
@@ -67,30 +68,6 @@ export function ReferralsPage() {
   const activeFilterCount =
     (filters.status && filters.status !== "all" ? 1 : 0) +
     (filters.category ? 1 : 0);
-
-  const summary = useMemo(() => {
-    return referrals.reduce(
-      (acc, r) => {
-        acc.total += 1;
-        if (r.status === "Active") acc.active += 1;
-        acc.leads += Number(r.referredLeadsCount || 0);
-        acc.customers += Number(r.acquiredCustomersCount || 0);
-        acc.business += Number(r.totalBusinessGenerated || 0);
-        acc.commissionEarned += Number(r.totalCommissionEarned || 0);
-        acc.pendingCommission += Number(r.pendingCommission || 0);
-        return acc;
-      },
-      {
-        total: 0,
-        active: 0,
-        leads: 0,
-        customers: 0,
-        business: 0,
-        commissionEarned: 0,
-        pendingCommission: 0,
-      },
-    );
-  }, [referrals]);
 
   const handleOpenCreate = () => {
     setEditingReferral(null);
@@ -128,40 +105,40 @@ export function ReferralsPage() {
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <StatCard
             label="Total Referrals"
-            value={String(summary.total)}
+            value={String(overview.total)}
             icon={Gift}
             tone="primary"
           />
           <StatCard
             label="Active Profiles"
-            value={String(summary.active)}
+            value={String(overview.active)}
             icon={CheckCircle2}
             tone="success"
           />
           <StatCard
             label="Referred Leads"
-            value={String(summary.leads)}
+            value={String(overview.referredLeads)}
             icon={Users}
             tone="info"
           />
           <StatCard
             label="Acquired Customers"
-            value={String(summary.customers)}
+            value={String(overview.acquiredCustomers)}
             icon={Award}
             tone="primary"
           />
           <StatCard
             label="Business Generated"
-            value={formatInr(summary.business)}
+            value={formatInr(overview.businessGenerated)}
             icon={IndianRupee}
             tone="success"
           />
           <StatCard
             label="Pending Commission"
-            value={formatInr(summary.pendingCommission)}
+            value={formatInr(overview.pendingCommission)}
             icon={IndianRupee}
             tone="warning"
           />

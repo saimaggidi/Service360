@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import type {
   Quotation,
@@ -28,6 +28,34 @@ class QuotationService {
    */
   public async listQuotations(params?: QuotationQueryParams): Promise<QuotationListResult> {
     return apiClient.get<QuotationListResult>("/api/quotations", params);
+  }
+
+  /**
+   * GET /api/quotations/overview
+   * Lightweight KPIs for Quotations overview cards
+   */
+  public async getOverview(): Promise<{
+    totalCount: number;
+    totalQuotedValue: number;
+    acceptedValue: number;
+    newThisMonth: number;
+  }> {
+    type QuotationOverviewPayload = {
+      totalCount: number;
+      totalQuotedValue: number;
+      acceptedValue: number;
+      newThisMonth: number;
+    };
+    const res = await apiClient.get<QuotationOverviewPayload | { data?: QuotationOverviewPayload | null }>(
+      "/api/quotations/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      totalCount: Number(data?.totalCount ?? 0),
+      totalQuotedValue: Number(data?.totalQuotedValue ?? 0),
+      acceptedValue: Number(data?.acceptedValue ?? 0),
+      newThisMonth: Number(data?.newThisMonth ?? 0),
+    };
   }
 
   /**

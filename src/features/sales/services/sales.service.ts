@@ -356,6 +356,38 @@ class SalesService {
   }
 
   /**
+   * GET /api/sales-orders/overview
+   * Lightweight KPIs for Billing & Invoices overview cards
+   */
+  public async getOverview(options?: { signal?: AbortSignal }): Promise<{
+    totalOrders: number;
+    totalInvoiced: number;
+    totalCollected: number;
+    totalOutstanding: number;
+    completedOrders: number;
+  }> {
+    const res = await apiClient.get<
+      | {
+          totalOrders: number;
+          totalInvoiced: number;
+          totalCollected: number;
+          totalOutstanding: number;
+          completedOrders: number;
+        }
+      | {
+          data: {
+            totalOrders: number;
+            totalInvoiced: number;
+            totalCollected: number;
+            totalOutstanding: number;
+            completedOrders: number;
+          };
+        }
+    >("/api/sales-orders/overview", undefined, options);
+    return unwrapDto(res);
+  }
+
+  /**
    * GET /api/sales-orders/:id/returns
    * Fetches return history for a sales order
    */

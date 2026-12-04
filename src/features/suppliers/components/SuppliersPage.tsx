@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -38,43 +38,6 @@ import {
 } from "@/types/supplier.types";
 
 export type { SupplierRecord };
-
-function StatBlock({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  tone = "primary",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tone?: "primary" | "success" | "warning" | "info";
-}) {
-  const iconTones = {
-    primary: "bg-primary/10 text-primary",
-    success: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-    info: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  };
-  return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="mt-2 text-3xl font-bold tracking-tight">{value}</div>
-            <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>
-          </div>
-          <div className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full", iconTones[tone])}>
-            <Icon className="h-4.5 w-4.5" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
 
 export function SuppliersPage() {
   const router = useRouter();
@@ -113,16 +76,20 @@ export function SuppliersPage() {
         setLoading(true);
       }
 
-      const res = await suppliersService.list({
-        page: currentPage,
-        limit: pageSize,
-        search: searchQuery.trim() || undefined,
-        isActive: statusFilter === "all" ? undefined : statusFilter === "active",
-      });
+      const [res, ov] = await Promise.all([
+        suppliersService.list({
+          page: currentPage,
+          limit: pageSize,
+          search: searchQuery.trim() || undefined,
+          isActive: statusFilter === "all" ? undefined : statusFilter === "active",
+        }),
+        suppliersService.getOverview().catch(() => null),
+      ]);
 
       setSuppliers(res.data);
       setTotalElements(res.totalElements);
       setTotalPages(Math.max(1, res.totalPages));
+      if (ov) setOverview(ov);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load suppliers from server";
       toast.error(msg);
@@ -146,14 +113,21 @@ export function SuppliersPage() {
     );
   }, [suppliers, supplierTypeFilter]);
 
-  // KPIs dynamically computed from live list
+  // KPIs from authoritative backend overview (with local fallback)
+  const [overview, setOverview] = useState<{
+    totalCount: number;
+    activeCount: number;
+    defaultCount: number;
+  } | null>(null);
+
   const kpis = useMemo(() => {
+    if (overview) return overview;
     return {
       totalCount: totalElements || suppliers.length,
       activeCount: suppliers.filter((s) => s.isActive).length,
       defaultCount: suppliers.filter((s) => s.isDefault).length,
     };
-  }, [suppliers, totalElements]);
+  }, [overview, suppliers, totalElements]);
 
   return (
     <AppShell
@@ -188,22 +162,22 @@ export function SuppliersPage() {
       }
     >
       {/* Stat Block Summaries */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatBlock
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StatCard
           label="Registered Suppliers"
           value={String(kpis.totalCount)}
           hint="Vendors in master catalog"
           icon={Building2}
           tone="primary"
         />
-        <StatBlock
+        <StatCard
           label="Active Suppliers"
           value={String(kpis.activeCount)}
           hint="Available for purchase orders"
           icon={Clock}
           tone="warning"
         />
-        <StatBlock
+        <StatCard
           label="Default Vendors"
           value={String(kpis.defaultCount)}
           hint="Primary vendors for materials"
@@ -213,7 +187,7 @@ export function SuppliersPage() {
       </div>
 
       {/* Search & Filter Controls */}
-      <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
+      <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative min-w-[240px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

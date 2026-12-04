@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   StatusBadge,
+  StatCard,
   type StatusTone,
   FilterToggleButton,
   FilterExpandablePanel,
@@ -133,13 +134,23 @@ export function ServicePartsTrackerPage() {
   const [editDueDate, setEditDueDate] = useState<string>("");
   const [editNotes, setEditNotes] = useState<string>("");
   const [savingUpdate, setSavingUpdate] = useState<boolean>(false);
+  const [overview, setOverview] = useState<{
+    total: number;
+    dueOrUpcoming: number;
+    overdue: number;
+    completed: number;
+  } | null>(null);
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const items = await customerSparePartService.listAll({ limit: 500 });
+      const [items, ov] = await Promise.all([
+        customerSparePartService.listAll({ limit: 500 }),
+        customerSparePartService.getOverview().catch(() => null),
+      ]);
       setRecords(items);
+      if (ov) setOverview(ov);
     } catch (err: unknown) {
       setLoadError(err instanceof Error ? err.message : "Failed to load spare parts tracker from server");
     } finally {
@@ -367,11 +378,11 @@ export function ServicePartsTrackerPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatBlock label="Total Tracked Parts" value={String(counts.total)} icon={ShoppingBag} />
-        <StatBlock label="Due / Upcoming Replacement" value={String(counts.due + counts.upcoming)} icon={Clock} />
-        <StatBlock label="Overdue Replacements" value={String(counts.overdue)} icon={AlertTriangle} />
-        <StatBlock label="Replacement Completed" value={String(counts.completed)} icon={CheckCircle2} />
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Total Tracked Parts" value={String(overview?.total ?? counts.total)} icon={ShoppingBag} tone="primary" />
+        <StatCard label="Due / Upcoming Replacement" value={String(overview?.dueOrUpcoming ?? (counts.due + counts.upcoming))} icon={Clock} tone="warning" />
+        <StatCard label="Overdue Replacements" value={String(overview?.overdue ?? counts.overdue)} icon={AlertTriangle} tone="destructive" />
+        <StatCard label="Replacement Completed" value={String(overview?.completed ?? counts.completed)} icon={CheckCircle2} tone="success" />
       </div>
 
       {/* Filter Toolbar */}
@@ -946,23 +957,5 @@ export function ServicePartsTrackerPage() {
         </DialogContent>
       </Dialog>
     </AppShell>
-  );
-}
-
-function StatBlock({ label, value, icon: Icon }: { label: string; value: string; icon: LucideIcon }) {
-  return (
-    <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xs text-muted-foreground truncate">{label}</div>
-            <div className="mt-1 text-2xl font-bold tracking-tight">{value}</div>
-          </div>
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-            <Icon className="h-4 w-4" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
   );
 }

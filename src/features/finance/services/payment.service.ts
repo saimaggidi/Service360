@@ -91,6 +91,25 @@ class PaymentService {
   }
 
   /**
+   * GET /api/invoices/due-payments/overview
+   * Lightweight SQL-aggregated KPIs for Due Payments overview cards.
+   */
+  async getDuePaymentsOverview(): Promise<{
+    totalDueCustomersCount: number;
+    totalDueValue: number;
+    totalOverdueValue: number;
+  }> {
+    const res = await apiClient.get<
+      ApiResponse<{
+        totalDueCustomersCount: number;
+        totalDueValue: number;
+        totalOverdueValue: number;
+      }>
+    >('/api/invoices/due-payments/overview');
+    return res.data;
+  }
+
+  /**
    * Retrieve all active & settled due accounts grouped by customer or walk-in billing buyer.
    */
   async getDueCustomers(): Promise<DueCustomerSummaryRecord[]> {

@@ -45,6 +45,12 @@ export function WarrantyPage() {
     totalRegisteredProducts: 0,
     allCount: 0,
   });
+  const [overview, setOverview] = useState<{
+    activeCount: number;
+    expiringCount: number;
+    expiredCount: number;
+    totalRegisteredCount: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -66,18 +72,28 @@ export function WarrantyPage() {
       try {
         setLoading(true);
         const effStatus = warrantyTab === "expired" ? "Expired" : statusFilter !== "all" ? statusFilter : undefined;
-        const res = await customerWarrantyService.getOrganizationWarranties({
-          status: effStatus,
-          period: periodFilter !== "all" ? periodFilter : undefined,
-          startDate: periodFilter === "custom" && customStart ? customStart : undefined,
-          endDate: periodFilter === "custom" && customEnd ? customEnd : undefined,
-          search: searchTerm.trim() || undefined,
-        });
+        const [resResult, overviewResult] = await Promise.allSettled([
+          customerWarrantyService.getOrganizationWarranties({
+            status: effStatus,
+            period: periodFilter !== "all" ? periodFilter : undefined,
+            startDate: periodFilter === "custom" && customStart ? customStart : undefined,
+            endDate: periodFilter === "custom" && customEnd ? customEnd : undefined,
+            search: searchTerm.trim() || undefined,
+          }),
+          customerWarrantyService.getOverview(),
+        ]);
 
         if (isMounted) {
-          setItems(res.items || []);
-          if (res.summary) {
-            setSummary(res.summary);
+          if (resResult.status === "fulfilled") {
+            setItems(resResult.value.items || []);
+            if (resResult.value.summary) {
+              setSummary(resResult.value.summary);
+            }
+          } else {
+            throw resResult.reason;
+          }
+          if (overviewResult.status === "fulfilled") {
+            setOverview(overviewResult.value);
           }
         }
       } catch (err: unknown) {
@@ -180,27 +196,27 @@ export function WarrantyPage() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 no-print">
         <StatCard
           label="Active Warranties"
-          value={summary.activeCount.toLocaleString()}
+          value={(overview?.activeCount ?? summary.activeCount).toLocaleString()}
           icon={BadgeCheck}
           tone="success"
         />
         <StatCard
           label="Expiring (30d)"
-          value={summary.expiringCount.toLocaleString()}
+          value={(overview?.expiringCount ?? summary.expiringCount).toLocaleString()}
           hint="Reach out for AMC"
           icon={AlertTriangle}
           tone="warning"
         />
         <StatCard
           label="Expired"
-          value={summary.expiredCount.toLocaleString()}
+          value={(overview?.expiredCount ?? summary.expiredCount).toLocaleString()}
           hint="Upsell opportunity"
           icon={ShieldOff}
           tone="destructive"
         />
         <StatCard
           label="Registered Products"
-          value={summary.totalRegisteredProducts.toLocaleString()}
+          value={(overview?.totalRegisteredCount ?? summary.totalRegisteredProducts).toLocaleString()}
           icon={Package}
           tone="primary"
         />

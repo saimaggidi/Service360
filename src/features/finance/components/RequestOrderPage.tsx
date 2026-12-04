@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/data-primitives";
+import { StatCard, StatusBadge } from "@/components/data-primitives";
 import { toast } from "sonner";
 import {
   Select,
@@ -204,7 +204,7 @@ export function RequestOrderPage() {
           limit: pageSize,
           search: q.trim() || undefined,
         }),
-        orderRequestService.getStats(),
+        orderRequestService.getOverview(),
       ]);
 
       if (listRes.status === "fulfilled") {
@@ -827,34 +827,27 @@ export function RequestOrderPage() {
       {viewMode === "list" && (
         <div className="space-y-4">
           {/* Operational KPI Counters */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <Card className="p-3.5 border border-border/70 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Total Requisitions</div>
-                <div className="text-xl font-black text-foreground mt-0.5">{stats.total}</div>
-              </div>
-              <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                <FileText className="h-5 w-5" />
-              </div>
-            </Card>
-            <Card className="p-3.5 border border-border/70 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending Conversion</div>
-                <div className="text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{stats.pending}</div>
-              </div>
-              <div className="h-9 w-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <ClipboardList className="h-5 w-5" />
-              </div>
-            </Card>
-            <Card className="p-3.5 border border-border/70 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Converted to PO</div>
-                <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{stats.convertedToPo}</div>
-              </div>
-              <div className="h-9 w-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
-            </Card>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <StatCard
+              label="Total Requisitions"
+              value={String(stats.total)}
+              icon={FileText}
+              tone="primary"
+            />
+            <StatCard
+              label="Pending Conversion"
+              value={String(stats.pending)}
+              icon={ClipboardList}
+              tone="warning"
+              valueClassName="text-amber-600 dark:text-amber-400"
+            />
+            <StatCard
+              label="Converted to PO"
+              value={String(stats.convertedToPo)}
+              icon={CheckCircle2}
+              tone="success"
+              valueClassName="text-emerald-600 dark:text-emerald-400"
+            />
           </div>
 
           {/* Search bar */}

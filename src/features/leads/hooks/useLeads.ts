@@ -22,7 +22,11 @@ export interface MasterLookupItem {
 
 export function useLeads(initialParams?: LeadQueryParams) {
   const [leads, setLeads] = useState<LeadApiItem[]>([]);
-  const [stats, setStats] = useState<LeadStatsApiResponse | null>(null);
+  const [overview, setOverview] = useState<{
+    totalLeads: number;
+    quotationShared: number;
+    missedFollowUps: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -299,7 +303,7 @@ export function useLeads(initialParams?: LeadQueryParams) {
             },
             { signal: controller.signal }
           ),
-          leadService.getStats({ signal: controller.signal }),
+          leadService.getOverview({ signal: controller.signal }),
         ]);
 
         if (leadsRes.status === "fulfilled") {
@@ -314,9 +318,9 @@ export function useLeads(initialParams?: LeadQueryParams) {
         }
 
         if (statsRes.status === "fulfilled") {
-          setStats(statsRes.value);
+          setOverview(statsRes.value);
         } else if (statsRes.reason?.name !== "AbortError") {
-          console.warn("[useLeads] Error fetching lead stats:", statsRes.reason);
+          console.warn("[useLeads] Error fetching lead overview:", statsRes.reason);
         }
       } catch (err: unknown) {
         const errorObj = err instanceof Error ? err : new Error(String(err));
@@ -462,7 +466,7 @@ export function useLeads(initialParams?: LeadQueryParams) {
   return {
     leads,
     setLeads,
-    stats,
+    overview,
     loading,
     refreshing,
     error,

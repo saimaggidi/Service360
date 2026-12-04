@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { formatDisplayDateTime } from "@/lib/date-utils";
 import type {
   ComplaintDto,
@@ -87,6 +87,34 @@ export function mapDtoToItem(dto: ComplaintDto): ComplaintItem {
 }
 
 class ComplaintService {
+  /**
+   * GET /api/complaints/overview
+   * Lightweight SQL-aggregated KPIs for Complaints overview cards.
+   */
+  async getOverview(): Promise<{
+    open: number;
+    critical: number;
+    resolvedMtd: number;
+    avgResolutionHours: number;
+  }> {
+    type ComplaintOverviewPayload = {
+      open: number;
+      critical: number;
+      resolvedMtd: number;
+      avgResolutionHours: number;
+    };
+    const res = await apiClient.get<ComplaintOverviewPayload | { data?: ComplaintOverviewPayload | null }>(
+      "/api/complaints/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      open: Number(data?.open ?? 0),
+      critical: Number(data?.critical ?? 0),
+      resolvedMtd: Number(data?.resolvedMtd ?? 0),
+      avgResolutionHours: Number(data?.avgResolutionHours ?? 0),
+    };
+  }
+
   /**
    * Retrieves organization-wide complaints from the live PostgreSQL backend.
    * GET /api/complaints

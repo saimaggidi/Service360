@@ -210,6 +210,25 @@ class OrderRequestService {
   }
 
   /**
+   * GET /api/order-requests/overview
+   */
+  public async getOverview(): Promise<OrderRequestStatsResult> {
+    const res = await apiClient.get<
+      OrderRequestBackendResponse<OrderRequestStatsResult> | OrderRequestStatsResult
+    >("/api/order-requests/overview");
+
+    if (res && typeof res === "object" && "data" in res && res.data) {
+      return res.data;
+    }
+
+    if (res && typeof res === "object" && "total" in res) {
+      return res as OrderRequestStatsResult;
+    }
+
+    return { total: 0, pending: 0, convertedToPo: 0 };
+  }
+
+  /**
    * GET /api/order-requests/stats
    */
   public async getStats(): Promise<OrderRequestStatsResult> {
