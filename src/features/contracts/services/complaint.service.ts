@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { formatDisplayDateTime } from "@/lib/date-utils";
 import type {
   ComplaintDto,
@@ -97,16 +97,22 @@ class ComplaintService {
     resolvedMtd: number;
     avgResolutionHours: number;
   }> {
-    const res = await apiClient.get<{
-      success: boolean;
-      data: {
-        open: number;
-        critical: number;
-        resolvedMtd: number;
-        avgResolutionHours: number;
-      };
-    }>("/api/complaints/overview");
-    return res.data;
+    type ComplaintOverviewPayload = {
+      open: number;
+      critical: number;
+      resolvedMtd: number;
+      avgResolutionHours: number;
+    };
+    const res = await apiClient.get<ComplaintOverviewPayload | { data?: ComplaintOverviewPayload | null }>(
+      "/api/complaints/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      open: Number(data?.open ?? 0),
+      critical: Number(data?.critical ?? 0),
+      resolvedMtd: Number(data?.resolvedMtd ?? 0),
+      avgResolutionHours: Number(data?.avgResolutionHours ?? 0),
+    };
   }
 
   /**

@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app-shell";
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import {
   DataTable,
   StatCard,
@@ -892,20 +892,28 @@ export function InventoryPage() {
 
   useEffect(() => {
     let active = true;
+    type InventoryOverviewPayload = {
+      totalSkus: number;
+      inventoryValue: number;
+      lowStockCount: number;
+      inStockCount: number;
+    };
     apiClient
-      .get<{
-        success: boolean;
-        data: {
-          totalSkus: number;
-          inventoryValue: number;
-          lowStockCount: number;
-          inStockCount: number;
-        };
-      }>("/api/inventory/overview")
+      .get<InventoryOverviewPayload | { data?: InventoryOverviewPayload | null }>("/api/inventory/overview")
       .then((res) => {
-        if (active && res?.data) setOverview(res.data);
+        if (!active) return;
+        const data = unwrapApiData(res);
+        setOverview({
+          totalSkus: Number(data?.totalSkus ?? 0),
+          inventoryValue: Number(data?.inventoryValue ?? 0),
+          lowStockCount: Number(data?.lowStockCount ?? 0),
+          inStockCount: Number(data?.inStockCount ?? 0),
+        });
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn("[InventoryPage] Failed to load inventory overview:", msg);
+      });
     return () => {
       active = false;
     };

@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import type {
   CreateStaffInput,
@@ -134,13 +134,10 @@ class StaffService {
       officeSalesStaff: number;
       active: number;
     };
-    const res = await apiClient.get<StaffOverviewPayload | { data: StaffOverviewPayload }>(
+    const res = await apiClient.get<StaffOverviewPayload | { data?: StaffOverviewPayload | null }>(
       "/api/staff/overview"
     );
-    const data =
-      res && typeof res === "object" && "data" in res && res.data
-        ? res.data
-        : (res as StaffOverviewPayload);
+    const data = unwrapApiData(res);
     return {
       total: Number(data?.total ?? 0),
       fieldAgents: Number(data?.fieldAgents ?? 0),

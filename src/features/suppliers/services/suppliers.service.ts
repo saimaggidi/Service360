@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import {
   type SupplierRecord,
@@ -24,15 +24,20 @@ class SuppliersService {
     activeCount: number;
     defaultCount: number;
   }> {
-    const res = await apiClient.get<{
-      success: boolean;
-      data: {
-        totalCount: number;
-        activeCount: number;
-        defaultCount: number;
-      };
-    }>("/api/masters/suppliers/overview");
-    return res.data;
+    type SupplierOverviewPayload = {
+      totalCount: number;
+      activeCount: number;
+      defaultCount: number;
+    };
+    const res = await apiClient.get<SupplierOverviewPayload | { data?: SupplierOverviewPayload | null }>(
+      "/api/masters/suppliers/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      totalCount: Number(data?.totalCount ?? 0),
+      activeCount: Number(data?.activeCount ?? 0),
+      defaultCount: Number(data?.defaultCount ?? 0),
+    };
   }
 
   /**

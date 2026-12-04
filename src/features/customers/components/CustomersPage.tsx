@@ -200,7 +200,10 @@ export function CustomersPage() {
           setOverview(data);
         }
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn("[CustomersPage] Failed to load customer overview:", msg);
+      });
     return () => {
       isCurrent = false;
     };
@@ -218,7 +221,10 @@ export function CustomersPage() {
       .then((data) => {
         if (isCurrent) setGuestOverview(data);
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn("[CustomersPage] Failed to load guest overview:", msg);
+      });
     return () => {
       isCurrent = false;
     };

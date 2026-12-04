@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import type {
   CustomerSparePart,
   CustomerSparePartsListParams,
@@ -33,16 +33,22 @@ class CustomerSparePartService {
     overdue: number;
     completed: number;
   }> {
-    const res = await apiClient.get<{
-      success: boolean;
-      data: {
-        total: number;
-        dueOrUpcoming: number;
-        overdue: number;
-        completed: number;
-      };
-    }>("/api/customer-spares/overview");
-    return res.data;
+    type SpareOverviewPayload = {
+      total: number;
+      dueOrUpcoming: number;
+      overdue: number;
+      completed: number;
+    };
+    const res = await apiClient.get<SpareOverviewPayload | { data?: SpareOverviewPayload | null }>(
+      "/api/customer-spares/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      total: Number(data?.total ?? 0),
+      dueOrUpcoming: Number(data?.dueOrUpcoming ?? 0),
+      overdue: Number(data?.overdue ?? 0),
+      completed: Number(data?.completed ?? 0),
+    };
   }
 
   private getStorageKey(customerId: string): string {

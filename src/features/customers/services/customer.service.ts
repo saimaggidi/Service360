@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import type {
@@ -537,13 +537,10 @@ class CustomerService {
       inactive: number;
       newThisMonth: number;
     };
-    const res = await apiClient.get<CustomerOverviewPayload | { data: CustomerOverviewPayload }>(
+    const res = await apiClient.get<CustomerOverviewPayload | { data?: CustomerOverviewPayload | null }>(
       "/api/customers/overview"
     );
-    const data =
-      res && typeof res === "object" && "data" in res && res.data
-        ? res.data
-        : (res as CustomerOverviewPayload);
+    const data = unwrapApiData(res);
     return {
       total: Number(data?.total ?? 0),
       active: Number(data?.active ?? 0),
@@ -557,13 +554,10 @@ class CustomerService {
    * Fetches lightweight SQL-aggregated KPIs for Guest Customers Directory.
    */
   public async getGuestOverview(): Promise<GuestOverviewDto> {
-    const res = await apiClient.get<GuestOverviewDto | { data: GuestOverviewDto }>(
+    const res = await apiClient.get<GuestOverviewDto | { data?: GuestOverviewDto | null }>(
       "/api/customers/guests/overview"
     );
-    const data =
-      res && typeof res === "object" && "data" in res && res.data
-        ? res.data
-        : (res as GuestOverviewDto);
+    const data = unwrapApiData(res);
     return {
       guestTotal: Number(data?.guestTotal ?? 0),
       guestServiceCalls: Number(data?.guestServiceCalls ?? 0),

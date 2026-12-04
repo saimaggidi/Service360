@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import {
   type ExpenseRecord,
   type ExpenseApiDto,
@@ -37,11 +37,16 @@ class ExpenseService {
    * Lightweight SQL-aggregated KPIs for Expenses & Claims overview cards.
    */
   public async getOverview(): Promise<ExpenseStatsResult> {
-    const res = await apiClient.get<{
-      success: boolean;
-      data: ExpenseStatsResult;
-    }>("/api/expenses/overview");
-    return res.data;
+    const res = await apiClient.get<ExpenseStatsResult | { data?: ExpenseStatsResult | null }>(
+      "/api/expenses/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      totalAmount: Number(data?.totalAmount ?? 0),
+      totalCount: Number(data?.totalCount ?? 0),
+      technicianAmount: Number(data?.technicianAmount ?? 0),
+      officeAmount: Number(data?.officeAmount ?? 0),
+    };
   }
 
   /**

@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import { toSafeDate } from "@/lib/date-utils";
 import {
@@ -539,30 +539,21 @@ class PurchaseService {
     totalCount: number;
     unpaidAmount: number;
   }> {
-    const res = await apiClient.get<
-      | {
-          pendingDelivery: number;
-          totalSpent: number;
-          totalCount: number;
-          unpaidAmount: number;
-        }
-      | {
-          data: {
-            pendingDelivery: number;
-            totalSpent: number;
-            totalCount: number;
-            unpaidAmount: number;
-          };
-        }
-    >("/api/purchase-orders/overview");
-    if (res && typeof res === "object" && "data" in res && res.data) {
-      return res.data;
-    }
-    return res as {
+    type PurchaseOverviewPayload = {
       pendingDelivery: number;
       totalSpent: number;
       totalCount: number;
       unpaidAmount: number;
+    };
+    const res = await apiClient.get<PurchaseOverviewPayload | { data?: PurchaseOverviewPayload | null }>(
+      "/api/purchase-orders/overview"
+    );
+    const data = unwrapApiData(res);
+    return {
+      pendingDelivery: Number(data?.pendingDelivery ?? 0),
+      totalSpent: Number(data?.totalSpent ?? 0),
+      totalCount: Number(data?.totalCount ?? 0),
+      unpaidAmount: Number(data?.unpaidAmount ?? 0),
     };
   }
 

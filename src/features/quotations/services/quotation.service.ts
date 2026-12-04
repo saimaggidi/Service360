@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { StorageRepository } from "@/services/storage/repository.service";
 import type {
   Quotation,
@@ -46,13 +46,10 @@ class QuotationService {
       acceptedValue: number;
       newThisMonth: number;
     };
-    const res = await apiClient.get<QuotationOverviewPayload | { data: QuotationOverviewPayload }>(
+    const res = await apiClient.get<QuotationOverviewPayload | { data?: QuotationOverviewPayload | null }>(
       "/api/quotations/overview"
     );
-    const data =
-      res && typeof res === "object" && "data" in res && res.data
-        ? res.data
-        : (res as QuotationOverviewPayload);
+    const data = unwrapApiData(res);
     return {
       totalCount: Number(data?.totalCount ?? 0),
       totalQuotedValue: Number(data?.totalQuotedValue ?? 0),
