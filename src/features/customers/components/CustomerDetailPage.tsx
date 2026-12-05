@@ -16,7 +16,10 @@ import { Badge } from "@/components/ui/badge";
 import { useState, useMemo, useEffect, useCallback, useRef, Fragment } from "react";
 import { toast } from "sonner";
 import { customerService } from "../services/customer.service";
-import { customerProductService } from "../services/customer-product.service";
+import {
+  customerProductService,
+  type CustomerProductSummaryItem,
+} from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
 import { customerServiceRequestService } from "../services/customer-service-request.service";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
@@ -198,7 +201,7 @@ const toneBg: Record<string, string> = {
 
 export interface CustomerProductViewModel {
   id: string;
-  raw: CustomerProduct;
+  raw: CustomerProductSummaryItem;
   name: string;
   brand: string | null;
   modelName: string | null;
@@ -234,6 +237,10 @@ export interface CustomerProductViewModel {
   offerPrice: string;
   image: string | null;
   productType: string;
+  amcStatus?: string | null;
+  amcPlanName?: string | null;
+  amcPlanCoverage?: string | null;
+  amcContractNumber?: string | null;
   completedServicesCount?: number;
   lastServiceDate?: string;
   nextServiceDate?: string;
@@ -567,14 +574,18 @@ export function CustomerDetailPage() {
   const [productList, setProductList] = useState<CustomerProductViewModel[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productsLoaded, setProductsLoaded] = useState(false);
+  const productsInFlightRef = useRef<string | null>(null);
+  const financeLoadedCustomerRef = useRef<string | null>(null);
 
-  // Load live customer products from PostgreSQL API
-  const loadCustomerProducts = useCallback(async () => {
+  // Load live customer products from lightweight PostgreSQL summary API
+  const loadCustomerProducts = useCallback(async (force = false) => {
     const isSegmentB2B = (customer?.customerSegment || customer?.customer_segment || "").toString().toUpperCase() === "B2B";
     if (!customer?.id || customer.id === "unknown" || isSegmentB2B) return;
+    if (!force && productsInFlightRef.current === customer.id) return;
+    productsInFlightRef.current = customer.id;
     setProductsLoading(true);
     try {
-      const liveProducts = await customerProductService.listByCustomer(customer.id);
+      const liveProducts = await customerProductService.getSummaryByCustomer(customer.id);
       const mapped: CustomerProductViewModel[] = (liveProducts || []).map((cp) => {
         const isNoWarranty =
           cp.warrantyTimeline === "None" ||
@@ -599,31 +610,35 @@ export function CustomerDetailPage() {
           purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
           purchaseDate: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
           warranty: warrantyStatusText,
-          amc: "No",
+          amc: cp.amcStatus === "Active" ? "Yes" : "No",
           serialNo: cp.serialNumber || cp.sku || "—",
           serialNumber: cp.serialNumber || null,
-          status: cp.status || "Pending Setup",
+          status: cp.installationStatus || "Pending Setup",
           installationStatus: cp.installationStatus || "Pending",
           registrationStatus: cp.registrationStatus || (cp.serialNumber ? "Completed" : "Pending"),
           installationRequired: cp.installationRequired ?? true,
-          unitIndex: cp.unitIndex || 1,
-          referenceBy: cp.referenceBy || cp.reference_by || "—",
-          warrantyCode: isNoWarranty ? "—" : (cp.warrantyCode || cp.warranty_code || "—"),
-          warrantyTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—"),
-          serviceTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || cp.warranty_timeline || cp.serviceTimeline || "—"),
+          unitIndex: 1,
+          referenceBy: "—",
+          warrantyCode: isNoWarranty ? "—" : (cp.warrantyCode || "—"),
+          warrantyTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || "—"),
+          serviceTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || "—"),
           warrantyStartDate: isNoWarranty ? "—" : (cp.warrantyStartDate || "—"),
           warrantyEndDate: isNoWarranty ? "—" : (cp.warrantyEndDate || "—"),
-          firstServiceDate: isNoWarranty ? "—" : (cp.firstServiceDate || "—"),
-          additionalRemark: cp.notes || "—",
-          notes: cp.notes || "—",
-          installationDate: cp.installationDate || "—",
-          timeSlot: cp.installationTimeSlot || "—",
-          serviceAgent: cp.installationTechnicianName || "—",
-          serviceNote: cp.installationNote || "—",
+          firstServiceDate: "—",
+          additionalRemark: "—",
+          notes: "—",
+          installationDate: "—",
+          timeSlot: "—",
+          serviceAgent: "—",
+          serviceNote: "—",
           exchangeName: "",
           offerPrice: cp.price ? `₹${Number(cp.price).toLocaleString("en-IN")}` : "",
           image: cp.imageUrl,
           productType: cp.productType,
+          amcStatus: cp.amcStatus,
+          amcPlanName: cp.amcPlanName,
+          amcPlanCoverage: cp.amcPlanCoverage,
+          amcContractNumber: cp.amcContractNumber,
         };
       });
       setProductList(mapped);
@@ -631,9 +646,10 @@ export function CustomerDetailPage() {
     } catch (err: unknown) {
       console.warn("Could not load live customer products:", err);
     } finally {
+      productsInFlightRef.current = null;
       setProductsLoading(false);
     }
-  }, [customer?.id, customer?.customerSegment]);
+  }, [customer?.id, customer?.customerSegment, customer?.customer_segment]);
 
   const [invoiceList, setInvoiceList] = useState<CustomerInvoiceViewModel[]>([]);
   const [dueTrackedInvoiceIds, setDueTrackedInvoiceIds] = useState<string[]>([]);
@@ -1416,8 +1432,79 @@ export function CustomerDetailPage() {
   const [selectedProductDetails, setSelectedProductDetails] = useState<CustomerProductViewModel | null>(null);
   const [isProductDetailsOpen, setIsProductDetailsOpen] = useState(false);
   const [selectedProductIndex, setSelectedProductIndex] = useState<number | null>(null);
-  const [setupProduct, setSetupProduct] = useState<CustomerProduct | null>(null);
+  const [setupProduct, setSetupProduct] = useState<CustomerProduct | CustomerProductSummaryItem | null>(null);
   const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
+
+  const openProductSetupModal = (rawProduct: CustomerProduct | CustomerProductSummaryItem) => {
+    setSetupProduct(rawProduct);
+    setIsSetupModalOpen(true);
+    if (rawProduct.id) {
+      customerProductService
+        .getById(rawProduct.id)
+        .then((full) => {
+          setSetupProduct((curr) => (curr && curr.id === full.id ? full : curr));
+        })
+        .catch(() => {
+          // Keep summary fields if full detail hydration fails
+        });
+    }
+  };
+
+  const openProductDetailsModal = (
+    p: CustomerProductViewModel,
+    index: number,
+    serialNo: string,
+    purchase: string,
+    completedServicesCount: number,
+    lastServiceDate: string,
+    serviceOnType: string | null,
+  ) => {
+    const isNoWarr =
+      p.warranty === "No Warranty" ||
+      p.warrantyTimeline === "No Warranty" ||
+      p.warrantyTimeline === "None" ||
+      !p.warrantyEndDate ||
+      p.warrantyEndDate === "—";
+    setSelectedProductDetails({
+      ...p,
+      serialNo,
+      purchase,
+      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
+      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
+      warrantyStartDate: !isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—" ? p.warrantyStartDate : "—",
+      warrantyEndDate: !isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—" ? p.warrantyEndDate : "—",
+      completedServicesCount,
+      lastServiceDate,
+      serviceOnType: serviceOnType ?? undefined,
+    });
+    setSelectedProductIndex(index);
+    setIsProductDetailsOpen(true);
+
+    if (p.id) {
+      customerProductService
+        .getById(p.id)
+        .then((full) => {
+          setSelectedProductDetails((curr) => {
+            if (!curr || curr.id !== full.id) return curr;
+            return {
+              ...curr,
+              raw: { ...curr.raw, ...full },
+              referenceBy: full.referenceBy || curr.referenceBy || "—",
+              unitIndex: full.unitIndex ?? curr.unitIndex,
+              installationDate: full.installationDate || curr.installationDate || "—",
+              timeSlot: full.installationTimeSlot || curr.timeSlot || "—",
+              serviceAgent: full.installationTechnicianName || curr.serviceAgent || "—",
+              serviceNote: full.installationNote || curr.serviceNote || "—",
+              firstServiceDate: full.firstServiceDate || curr.firstServiceDate || "—",
+              notes: full.notes || curr.notes || "—",
+            };
+          });
+        })
+        .catch(() => {
+          // Keep summary fields if full detail hydration fails
+        });
+    }
+  };
 
   const router = useRouter();
 
@@ -1476,23 +1563,19 @@ export function CustomerDetailPage() {
 
   useEffect(() => {
     if (!customer?.id || customer.id === "unknown") return;
-    void loadCustomerCreditNotes();
-    void loadAdvanceSummary();
-    void loadLedger();
-  }, [customer?.id, loadCustomerCreditNotes, loadAdvanceSummary, loadLedger]);
-
-  useEffect(() => {
     if (
-      activeTab === "ledger" ||
-      activeTab === "payments" ||
-      activeTab === "credit-notes" ||
-      activeTab === "advance-payments"
+      (activeTab === "ledger" ||
+        activeTab === "payments" ||
+        activeTab === "credit-notes" ||
+        activeTab === "advance-payments") &&
+      financeLoadedCustomerRef.current !== customer.id
     ) {
+      financeLoadedCustomerRef.current = customer.id;
       void loadLedger();
       void loadCustomerCreditNotes();
       void loadAdvanceSummary();
     }
-  }, [activeTab, loadLedger, loadCustomerCreditNotes, loadAdvanceSummary]);
+  }, [activeTab, customer?.id, loadLedger, loadCustomerCreditNotes, loadAdvanceSummary]);
 
   // Company branding for standard sales invoice rendering
   const { branding } = useCompanyBranding();
@@ -1814,9 +1897,6 @@ export function CustomerDetailPage() {
     if (activeTab === "products" && !isB2B) {
       if (!productsLoaded && !productsLoading) {
         loadCustomerProducts();
-      }
-      if (!amcContractsLoaded && !amcContractsLoading) {
-        loadCustomerAmcContracts();
       }
     } else if (
       (activeTab === "invoices" || activeTab === "payments" || activeTab === "ledger") &&
@@ -3418,7 +3498,7 @@ export function CustomerDetailPage() {
                     variant="outline"
                     size="sm"
                     className="h-8 w-8 p-0"
-                    onClick={() => loadCustomerProducts()}
+                    onClick={() => loadCustomerProducts(true)}
                     title="Refresh Products"
                     disabled={productsLoading}
                   >
@@ -3462,7 +3542,16 @@ export function CustomerDetailPage() {
                       (s) => s.status === "Completed"
                     )[0]?.scheduled?.split(" ")[0] || "—";
 
-                    const prodAmc = getProductAmcSummary(p.id, customerAmcContracts, pSerialNo);
+                    const prodAmc = p.amcStatus
+                      ? {
+                          hasAmc: true,
+                          status: p.amcStatus,
+                          latest: {
+                            planCoverage: p.amcPlanCoverage || undefined,
+                            planName: p.amcPlanName || undefined,
+                          },
+                        }
+                      : getProductAmcSummary(p.id, customerAmcContracts, pSerialNo);
 
                     const serviceOnType = prodAmc.hasAmc
                       ? (prodAmc.latest?.planCoverage || `AMC • ${prodAmc.latest?.planName || prodAmc.status}`)
@@ -3624,10 +3713,7 @@ export function CustomerDetailPage() {
                                 <Button
                                   size="sm"
                                   className="flex-1 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
-                                  onClick={() => {
-                                    setSetupProduct(p.raw);
-                                    setIsSetupModalOpen(true);
-                                  }}
+                                  onClick={() => openProductSetupModal(p.raw)}
                                 >
                                   <Settings className="h-3.5 w-3.5" />
                                   Complete Setup
@@ -3636,23 +3722,17 @@ export function CustomerDetailPage() {
                                   variant="outline"
                                   size="sm"
                                   className="w-[30%] text-xs font-semibold"
-                                  onClick={() => {
-                                    const isNoWarr = p.warranty === "No Warranty" || p.warrantyTimeline === "No Warranty" || p.warrantyTimeline === "None" || !p.warrantyEndDate || p.warrantyEndDate === "—";
-                                    setSelectedProductDetails({
-                                      ...p,
-                                      serialNo: pSerialNo,
-                                      purchase: pPurchase,
-                                      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
-                                      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
-                                      warrantyStartDate: (!isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
-                                      warrantyEndDate: (!isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
+                                  onClick={() =>
+                                    openProductDetailsModal(
+                                      p,
+                                      i,
+                                      pSerialNo,
+                                      pPurchase,
                                       completedServicesCount,
                                       lastServiceDate,
-                                      serviceOnType
-                                    });
-                                    setSelectedProductIndex(i);
-                                    setIsProductDetailsOpen(true);
-                                  }}
+                                      serviceOnType,
+                                    )
+                                  }
                                 >
                                   View
                                 </Button>
@@ -3663,23 +3743,17 @@ export function CustomerDetailPage() {
                                   variant="outline"
                                   size="sm"
                                   className="w-[30%] text-xs font-semibold"
-                                  onClick={() => {
-                                    const isNoWarr = p.warranty === "No Warranty" || p.warrantyTimeline === "No Warranty" || p.warrantyTimeline === "None" || !p.warrantyEndDate || p.warrantyEndDate === "—";
-                                    setSelectedProductDetails({
-                                      ...p,
-                                      serialNo: pSerialNo,
-                                      purchase: pPurchase,
-                                      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
-                                      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
-                                      warrantyStartDate: (!isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
-                                      warrantyEndDate: (!isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
+                                  onClick={() =>
+                                    openProductDetailsModal(
+                                      p,
+                                      i,
+                                      pSerialNo,
+                                      pPurchase,
                                       completedServicesCount,
                                       lastServiceDate,
-                                      serviceOnType
-                                    });
-                                    setSelectedProductIndex(i);
-                                    setIsProductDetailsOpen(true);
-                                  }}
+                                      serviceOnType,
+                                    )
+                                  }
                                 >
                                   View
                                 </Button>
@@ -7912,7 +7986,7 @@ export function CustomerDetailPage() {
                       <span className="text-sm font-bold text-foreground mt-1 block">
                         {(selectedProductDetails.referenceBy && selectedProductDetails.referenceBy !== "—")
                           ? selectedProductDetails.referenceBy
-                          : (selectedProductDetails.raw?.referenceBy || selectedProductDetails.raw?.reference_by || "—")}
+                          : (selectedProductDetails.raw?.referenceBy || "—")}
                       </span>
                     </div>
                     <div>
@@ -8394,9 +8468,10 @@ export function CustomerDetailPage() {
                 onClick={() => {
                   setIsProductDetailsOpen(false);
                   if (selectedProductDetails?.raw) {
-                    setSetupProduct(selectedProductDetails.raw);
+                    openProductSetupModal(selectedProductDetails.raw);
+                  } else {
+                    setIsSetupModalOpen(true);
                   }
-                  setIsSetupModalOpen(true);
                 }}
               >
                 <Settings className="h-3.5 w-3.5" />

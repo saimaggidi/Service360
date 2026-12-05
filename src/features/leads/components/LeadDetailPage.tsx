@@ -1,5 +1,5 @@
 import { Link, useRouter, useParams } from "@tanstack/react-router";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -130,6 +130,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
     products,
     loadingMasters,
     loadMasters,
+    loadProducts,
   } = useLeadDetail(leadId);
 
   // Workspace Tab selection
@@ -313,9 +314,21 @@ export function LeadDetailPage({ id }: { id?: string }) {
     });
   }, [activeFollowUpTimestamp]);
 
-  // Load logs on switching to history tab or changing filter
+  const logsLoadedKeyRef = useRef<string>("");
+
+  // Lazy-load catalog products only when Interested Products card is expanded
+  useEffect(() => {
+    if (isProductsOpen) {
+      loadProducts();
+    }
+  }, [isProductsOpen, loadProducts]);
+
+  // Load logs on switching to history tab or changing filter (deduped per leadId + logType)
   useEffect(() => {
     if (workspaceTab === "history" && leadId) {
+      const key = `${leadId}:${selectedLogType}`;
+      if (logsLoadedKeyRef.current === key) return;
+      logsLoadedKeyRef.current = key;
       fetchLogs({
         logType: selectedLogType === "all" ? undefined : selectedLogType,
         limit: 50,
@@ -1314,6 +1327,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                       value={selectedCatalogProductId}
                       products={effectiveProducts}
                       excludeIds={attachedProductIdentifiers}
+                      disableTaxFetch
                       placeholder={
                         availableCatalogProducts.length === 0
                           ? "All catalog products added"

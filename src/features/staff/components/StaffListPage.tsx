@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 import { formatDisplayDate, formatShiftRange, formatTime12h } from "@/lib/date-utils";
 import { staffService } from "@/features/staff/services/staff.service";
 import type { StaffDto, StaffStatsDto } from "@/types/staff.types";
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import type { RoleDto } from "@/types/masters.types";
 
 export function StaffListPage() {
@@ -66,7 +66,7 @@ export function StaffListPage() {
   const [totalElements, setTotalElements] = useState(0);
 
   // Available Roles for Filter Dropdown (Lazy-loaded only when filters are opened)
-  const [roles, setRoles] = useState<RoleDto[]>([]);
+  const [roles, setRoles] = useState<Array<{ id: string; name: string }>>([]);
   const [loadingRoles, setLoadingRoles] = useState(false);
   const [hasLoadedRoles, setHasLoadedRoles] = useState(false);
 
@@ -112,7 +112,7 @@ export function StaffListPage() {
     fetchStaffData();
   }, [fetchStaffData]);
 
-  // Fetch available roles from GET /api/roles ONLY when user opens the filter panel
+  // Fetch available roles from GET /api/roles/options ONLY when user opens the filter panel
   useEffect(() => {
     if (!showFilters || hasLoadedRoles) return;
 
@@ -120,9 +120,13 @@ export function StaffListPage() {
     async function loadRoles() {
       setLoadingRoles(true);
       try {
-        const res = await apiClient.get<RoleDto[]>("/api/roles");
-        if (isMounted && Array.isArray(res)) {
-          setRoles(res.filter((r) => r.isActive !== false));
+        type RoleOptionItem = { id: string; name: string; isSystem?: boolean };
+        const res = await apiClient.get<RoleOptionItem[] | { data?: RoleOptionItem[] | null }>(
+          "/api/roles/options"
+        );
+        const data = unwrapApiData(res);
+        if (isMounted && Array.isArray(data)) {
+          setRoles(data);
           setHasLoadedRoles(true);
         }
       } catch (err: unknown) {

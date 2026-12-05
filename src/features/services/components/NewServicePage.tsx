@@ -36,7 +36,7 @@ import type { CustomerOptionItem } from "@/types/customer.types";
 import type { CustomerProduct } from "@/types/customer-product.types";
 import type { ProductWarranty } from "@/types/customer-warranty.types";
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
-import type { StaffDto } from "@/types/staff.types";
+import type { StaffOption } from "@/types/staff.types";
 import type {
   ServiceRequestType,
   ServiceRequestPriority,
@@ -113,7 +113,7 @@ export function NewServicePage() {
   const [warranties, setWarranties] = useState<ProductWarranty[]>([]);
   const [amcContracts, setAmcContracts] = useState<CustomerAmcContractItem[]>([]);
   const [serviceCategories, setServiceCategories] = useState<string[]>([]);
-  const [techniciansList, setTechniciansList] = useState<StaffDto[]>([]);
+  const [techniciansList, setTechniciansList] = useState<StaffOption[]>([]);
 
   const [isLoadingCustomerAssets, setIsLoadingCustomerAssets] = useState<boolean>(false);
   const [isLoadingMasterData, setIsLoadingMasterData] = useState<boolean>(true);
@@ -346,18 +346,20 @@ export function NewServicePage() {
       setIsLoadingMasterData(true);
       try {
         const [loadedPricing, loadedStaff] = await Promise.allSettled([
-          mastersService.list("service-types", { limit: 100 }),
-          staffService.getFieldStaffList({ isActive: true }),
+          mastersService.getOptions("service-types"),
+          staffService.getFieldAgents(),
         ]);
 
         if (!isMounted) return;
 
         // 1. Process Service Categories
         let categories: string[] = [];
-        if (loadedPricing.status === "fulfilled" && loadedPricing.value?.data) {
-          categories = loadedPricing.value.data
+        if (loadedPricing.status === "fulfilled") {
+          const rows = Array.isArray(loadedPricing.value) ? loadedPricing.value : [];
+          categories = rows
             .filter((r) => r.isActive !== false)
-            .map((r) => r.name);
+            .map((r) => String(r.name || ""))
+            .filter(Boolean);
         }
         if (categories.length === 0) {
           categories = [
@@ -374,11 +376,11 @@ export function NewServicePage() {
           setServiceCategory(categories[0]);
         }
 
-        // 2. Process Staff Fleet (Field Agents only)
-        let staffMembers: StaffDto[] = [];
-        if (loadedStaff.status === "fulfilled" && loadedStaff.value?.data) {
-          staffMembers = loadedStaff.value.data.filter((s) => s.isActive && s.staffType === "Field Agent");
-        }
+        // 2. Process Staff Fleet (Field Agents only via /api/staff/options)
+        const staffMembers =
+          loadedStaff.status === "fulfilled" && Array.isArray(loadedStaff.value)
+            ? loadedStaff.value
+            : [];
         setTechniciansList(staffMembers);
       } catch (err: unknown) {
         console.warn("[NewServicePage] Failed to load master data:", err);
@@ -547,9 +549,7 @@ export function NewServicePage() {
   };
 
   // Active technicians list (exclusively Field Agents)
-  const activeTechnicians = useMemo(() => {
-    return techniciansList.filter((s) => s.staffType === "Field Agent" && s.isActive !== false);
-  }, [techniciansList]);
+  const activeTechnicians = techniciansList;
 
   // Selected technician profile details - only when technician is explicitly selected
   const selectedTech = useMemo(() => {

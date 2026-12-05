@@ -101,7 +101,7 @@ export function RefundCreditNoteModal({
     let active = true;
     setLoadingModes(true);
     mastersService
-      .list("payment-modes", { limit: 100 })
+      .getOptions("payment-modes")
       .then((res) => {
         if (!active) return;
         const rows = extractOptionRecords(res);

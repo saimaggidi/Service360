@@ -24,16 +24,14 @@ import {
   AlertOctagon,
 } from "lucide-react";
 import type { ExtendedCustomer } from "@/features/customers/components/CustomerDetailPage";
-import { customerProductService } from "@/features/customers/services/customer-product.service";
-import { customerWarrantyService } from "@/features/customers/services/customer-warranty.service";
-import { amcContractService } from "@/features/contracts/services/amc-contract.service";
+import {
+  customerProductService,
+  type CustomerProductServiceOption,
+} from "@/features/customers/services/customer-product.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { CustomerProduct } from "@/types/customer-product.types";
-import type { ProductWarranty } from "@/types/customer-warranty.types";
-import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
-import type { StaffDto } from "@/types/staff.types";
+import type { StaffOption } from "@/types/staff.types";
 import type {
   ServiceRequestType,
   ServiceRequestPriority,
@@ -101,11 +99,9 @@ export function NewCustomerServicePage() {
   const customer = baseCustomer || fallbackCustomer;
 
   // Asynchronous Domain Data States
-  const [products, setProducts] = useState<CustomerProduct[]>([]);
-  const [warranties, setWarranties] = useState<ProductWarranty[]>([]);
-  const [amcContracts, setAmcContracts] = useState<CustomerAmcContractItem[]>([]);
+  const [products, setProducts] = useState<CustomerProductServiceOption[]>([]);
   const [serviceCategories, setServiceCategories] = useState<string[]>([]);
-  const [techniciansList, setTechniciansList] = useState<StaffDto[]>([]);
+  const [techniciansList, setTechniciansList] = useState<StaffOption[]>([]);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -147,7 +143,7 @@ export function NewCustomerServicePage() {
 
   // Evaluate Coverage & Preselect Service Type based on Warranty & AMC validity
   const evaluateCoverage = useCallback(
-    (prodId: string, currentProducts: CustomerProduct[], currentWarranties: ProductWarranty[], currentAmcs: CustomerAmcContractItem[]) => {
+    (prodId: string, currentProducts: CustomerProductServiceOption[]) => {
       const prod = currentProducts.find((p) => p.id === prodId);
       if (!prod) {
         setAvailableCoverageTypes(["Paid Service"]);
@@ -164,34 +160,36 @@ export function NewCustomerServicePage() {
       const todayStr = new Date().toISOString().slice(0, 10);
 
       // 1. Check Active Warranty
-      const matchingWarranty = currentWarranties.find((w) => w.customerProductId === prod.id);
       const isWarrantyActive =
-        matchingWarranty?.status === "Active" ||
+        prod.warrantyStatus === "Active" ||
         Boolean(prod.warrantyEndDate && prod.warrantyEndDate >= todayStr && (!prod.warrantyStartDate || prod.warrantyStartDate <= todayStr));
 
-      // 2. Check Active AMC Contract
-      const matchingAmc = currentAmcs.find(
-        (c) =>
-          c.customerProductId === prod.id &&
-          (c.status === "Active" || (c.startDate <= todayStr && c.endDate >= todayStr))
-      );
-      const isAmcActive = Boolean(matchingAmc);
+      // 2. Check Active AMC Contract (case-insensitive status, excluding cancelled/expired, bounded by contract dates)
+      const normalizedAmcStatus = (prod.amcStatus || "").trim().toLowerCase();
+      const isWithinAmcDates =
+        (!prod.amcStartDate || prod.amcStartDate <= todayStr) &&
+        (!prod.amcEndDate || prod.amcEndDate >= todayStr);
+      const isAmcActive =
+        Boolean(prod.amcContractNumber) &&
+        normalizedAmcStatus !== "cancelled" &&
+        normalizedAmcStatus !== "expired" &&
+        isWithinAmcDates &&
+        (normalizedAmcStatus === "active" || Boolean(prod.amcStartDate && prod.amcEndDate));
 
       // Scenario A: Product has Active Warranty AND AMC
-      if (isWarrantyActive && isAmcActive && matchingAmc) {
+      if (isWarrantyActive && isAmcActive) {
         setAvailableCoverageTypes(["Warranty", "AMC", "Paid Service"]);
         setServiceType("Warranty");
         setPriority("High");
         setCoverageInfo({
           label: "Covered Under Warranty & AMC",
           tone: "warranty",
-          reason: `Manufacturer warranty active until ${matchingWarranty?.endDate || prod.warrantyEndDate} · AMC Contract #${matchingAmc.contractNumber} active until ${matchingAmc.endDate}.`,
+          reason: `Manufacturer warranty active until ${prod.warrantyEndDate || "valid period"} · AMC Contract #${prod.amcContractNumber} active until ${prod.amcEndDate || "valid period"}.`,
         });
         return;
       }
 
       // Scenario B: Product has Active Warranty (No AMC)
-      // "In case product has warranty: you need two options only. One is warranty preselect. One more option out of warranty."
       if (isWarrantyActive) {
         setAvailableCoverageTypes(["Warranty", "Out-of-Warranty"]);
         setServiceType("Warranty");
@@ -199,21 +197,20 @@ export function NewCustomerServicePage() {
         setCoverageInfo({
           label: "Covered Under Warranty",
           tone: "warranty",
-          reason: `Manufacturer warranty active until ${matchingWarranty?.endDate || prod.warrantyEndDate || "valid period"}.`,
+          reason: `Manufacturer warranty active until ${prod.warrantyEndDate || "valid period"}.`,
         });
         return;
       }
 
       // Scenario C: Product is under AMC (No Warranty)
-      // "In case the product have under AMC: service coverage type AMC, add one more option like paid service. AMC is the preselect AMC."
-      if (isAmcActive && matchingAmc) {
+      if (isAmcActive) {
         setAvailableCoverageTypes(["AMC", "Paid Service"]);
         setServiceType("AMC");
         setPriority("Medium");
         setCoverageInfo({
-          label: `Covered Under AMC (${matchingAmc.planName || "Active Plan"})`,
+          label: `Covered Under AMC (${prod.amcPlanName || "Active Plan"})`,
           tone: "amc",
-          reason: `AMC Contract #${matchingAmc.contractNumber} valid until ${matchingAmc.endDate}.`,
+          reason: `AMC Contract #${prod.amcContractNumber} valid until ${prod.amcEndDate || "valid period"}.`,
         });
         return;
       }
@@ -239,41 +236,29 @@ export function NewCustomerServicePage() {
     async function loadData() {
       setIsLoadingData(true);
       try {
-        const [loadedProducts, loadedWarranties, loadedAmcs, loadedPricing, loadedStaff] =
+        const [loadedProducts, loadedPricing, loadedStaff] =
           await Promise.allSettled([
             customer.id && customer.id !== "unknown"
-              ? customerProductService.listByCustomer(customer.id)
+              ? customerProductService.getOptionsByCustomer(customer.id)
               : Promise.resolve([]),
-            customer.id && customer.id !== "unknown"
-              ? customerWarrantyService.getWarrantiesByCustomer(customer.id)
-              : Promise.resolve([]),
-            customer.id && customer.id !== "unknown"
-              ? amcContractService.getContractsByCustomer(customer.id)
-              : Promise.resolve([]),
-            mastersService.list("service-types", { limit: 100 }),
-            staffService.getFieldStaffList({ isActive: true }),
+            mastersService.getOptions("service-types"),
+            staffService.getFieldAgents(),
           ]);
 
         if (!isMounted) return;
 
-        // Process Products
+        // Process Products + Coverage
         const prods = loadedProducts.status === "fulfilled" ? loadedProducts.value : [];
         setProducts(prods);
 
-        // Process Warranties
-        const warns = loadedWarranties.status === "fulfilled" ? loadedWarranties.value : [];
-        setWarranties(warns);
-
-        // Process AMC
-        const amcs = loadedAmcs.status === "fulfilled" ? loadedAmcs.value : [];
-        setAmcContracts(amcs);
-
         // Process Service Categories from Inventory -> Service & Pricing
         let categories: string[] = [];
-        if (loadedPricing.status === "fulfilled" && loadedPricing.value?.data) {
-          categories = loadedPricing.value.data
+        if (loadedPricing.status === "fulfilled") {
+          const rows = Array.isArray(loadedPricing.value) ? loadedPricing.value : [];
+          categories = rows
             .filter((r) => r.isActive !== false)
-            .map((r) => r.name);
+            .map((r) => String(r.name || ""))
+            .filter(Boolean);
         }
         if (categories.length === 0) {
           categories = [
@@ -290,18 +275,18 @@ export function NewCustomerServicePage() {
           setServiceCategory(categories[0]);
         }
 
-        // Process Staff Fleet (Field Agents only)
-        let staffMembers: StaffDto[] = [];
-        if (loadedStaff.status === "fulfilled" && loadedStaff.value?.data) {
-          staffMembers = loadedStaff.value.data.filter((s) => s.isActive && s.staffType === "Field Agent");
-        }
+        // Process Staff Fleet (Field Agents only via /api/staff/options)
+        const staffMembers =
+          loadedStaff.status === "fulfilled" && Array.isArray(loadedStaff.value)
+            ? loadedStaff.value
+            : [];
         setTechniciansList(staffMembers);
 
         // Initialize Selected Product & Evaluate Coverage
         if (prods.length > 0) {
           const firstProdId = prods[0].id;
           setSelectedProductId(firstProdId);
-          evaluateCoverage(firstProdId, prods, warns, amcs);
+          evaluateCoverage(firstProdId, prods);
         } else {
           setAvailableCoverageTypes(["Paid Service"]);
           setServiceType("Paid Service");
@@ -328,13 +313,11 @@ export function NewCustomerServicePage() {
   // Handle product selection change
   const handleProductChange = (productId: string) => {
     setSelectedProductId(productId);
-    evaluateCoverage(productId, products, warranties, amcContracts);
+    evaluateCoverage(productId, products);
   };
 
   // Active technicians list (exclusively Field Agents)
-  const activeTechnicians = useMemo(() => {
-    return techniciansList.filter((s) => s.staffType === "Field Agent" && s.isActive !== false);
-  }, [techniciansList]);
+  const activeTechnicians = techniciansList;
 
   // Selected technician profile details - only when technician is explicitly selected
   const selectedTech = useMemo(() => {

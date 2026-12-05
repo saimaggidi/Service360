@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import type {
   LeadApiItem,
   LeadDetailApiResponse,
@@ -381,6 +381,29 @@ class LeadService {
       return await apiClient.delete<{ success: boolean }>(`/api/leads/${encodeURIComponent(id)}`);
     } catch (error) {
       console.error(`[LeadService] Error deleting lead ${id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * GET /api/leads/options
+   * Lightweight lead options for autocomplete/dropdowns
+   */
+  public async getOptions(
+    params?: { search?: string; limit?: number },
+    options?: { signal?: AbortSignal }
+  ): Promise<Array<{ id: string; code: string; name: string; phone: string }>> {
+    try {
+      type LeadOption = { id: string; code: string; name: string; phone: string };
+      const response = await apiClient.get<LeadOption[] | { data?: LeadOption[] | null }>(
+        "/api/leads/options",
+        params,
+        options
+      );
+      const data = unwrapApiData(response);
+      return Array.isArray(data) ? data : [];
+    } catch (error) {
+      console.error("[LeadService] Error fetching /api/leads/options:", error);
       throw error;
     }
   }

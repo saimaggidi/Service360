@@ -184,20 +184,25 @@ export function useLeadDetail(leadId?: string) {
   const productsRef = useRef<MasterLookupItem[]>([]);
   const statusesRef = useRef<MasterLookupItem[]>([]);
   const sourcesRef = useRef<MasterLookupItem[]>([]);
+  const productsLoadedRef = useRef(false);
 
-  const loadProducts = useCallback(async () => {
+  const loadProducts = useCallback(async (force = false) => {
+    if (productsLoadedRef.current && !force && productsRef.current.length > 0) {
+      return productsRef.current;
+    }
     try {
       setLoadingMasters(true);
-      const res = await mastersService.list("products", { limit: 100, isActive: true });
-      const mapped: MasterLookupItem[] = extractItems(res)
-        .filter((r) => r && (r.name || r.productName || r.code))
+      const res = await mastersService.getOptions("products");
+      const mapped: MasterLookupItem[] = (Array.isArray(res) ? res : [])
+        .filter((r) => r && (r.name || r.code))
         .map((r) => ({
-          id: String(r.productId || r.id || r._id || r.code || r.name),
-          name: String(r.name || r.productName || r.code),
+          id: String(r.id || r.code || r.name),
+          name: String(r.name || r.code || ""),
           code: r.code ? String(r.code) : r.sku ? String(r.sku) : undefined,
-          mrp: Number(r.mrp ?? r.price ?? r.sellPrice ?? 24000),
-          price: Number(r.sellPrice ?? r.price ?? r.mrp ?? 24000),
+          mrp: Number(r.mrp ?? r.sellPrice ?? 24000),
+          price: Number(r.sellPrice ?? r.mrp ?? 24000),
         }));
+      productsLoadedRef.current = true;
       if (mapped.length > 0) {
         productsRef.current = mapped;
         setProducts(mapped);
@@ -212,36 +217,19 @@ export function useLeadDetail(leadId?: string) {
     }
   }, []);
 
-  // Loaded on initial profile page load AND can be refreshed
+  // Loaded on initial profile page load AND can be refreshed (only statuses needed on mount)
   const loadMasters = useCallback(async (force = false) => {
     if (mastersLoadedRef.current && !force) {
       return { sources: sourcesRef.current, statuses: statusesRef.current };
     }
     try {
       setLoadingMasters(true);
-      const [sourcesRes, statusesRes] = await Promise.allSettled([
-        mastersService.getOptions("lead-sources"),
+      const statusesRes = await Promise.allSettled([
         mastersService.getOptions("lead-statuses"),
-      ]);
+      ]).then((results) => results[0]);
 
-      let newSources: MasterLookupItem[] = [];
+      const newSources: MasterLookupItem[] = sourcesRef.current;
       let newStatuses: MasterLookupItem[] = [];
-
-      if (sourcesRes.status === "fulfilled") {
-        const raw = extractOptionRecords(sourcesRes.value);
-        newSources = raw
-          .filter((r) => r && (r.name || r.code))
-          .map((r) => ({
-            id: String(r.leadSourceId || r.id || r._id || r.code || r.name),
-            name: String(r.name || ("label" in r && typeof r.label === "string" ? r.label : "") || r.code),
-            code: r.code ? String(r.code) : undefined,
-            color: typeof r.color === "string" ? r.color : undefined,
-          }));
-        if (newSources.length > 0) {
-          sourcesRef.current = newSources;
-          setSources(newSources);
-        }
-      }
 
       if (statusesRes.status === "fulfilled") {
         const raw = extractOptionRecords(statusesRes.value);
@@ -286,10 +274,9 @@ export function useLeadDetail(leadId?: string) {
     }
   }, []);
 
-  // Fetch lead details and load products, statuses, sources on mount or leadId change
+  // Fetch lead details and statuses on mount or leadId change (products are lazy-loaded when expanded)
   useEffect(() => {
     let ignore = false;
-    loadProducts();
     loadMasters();
 
     if (!leadId) {
@@ -325,7 +312,7 @@ export function useLeadDetail(leadId?: string) {
     return () => {
       ignore = true;
     };
-  }, [leadId, loadProducts, loadMasters]);
+  }, [leadId, loadMasters]);
 
   const refetch = useCallback(async () => {
     if (!leadId) return;
@@ -334,7 +321,7 @@ export function useLeadDetail(leadId?: string) {
     try {
       const [leadData, prods, masters] = await Promise.all([
         leadService.getLeadById(leadId, { forceFresh: true }),
-        loadProducts(),
+        productsLoadedRef.current ? loadProducts(true) : Promise.resolve(productsRef.current),
         loadMasters(true),
       ]);
       const currentProds = prods && prods.length > 0 ? prods : productsRef.current;
@@ -414,28 +401,23 @@ export function useLeadDetail(leadId?: string) {
     });
 
     try {
-      // 2. Perform API update
-      await leadService.updateLead(leadId, updates);
-
-      // 3. Re-fetch fresh lead in background and sync
-      try {
-        const fresh = await leadService.getLeadById(leadId, { forceFresh: true });
-        if (fresh && typeof fresh === "object" && (fresh.id || fresh.customerName)) {
-          setLead((current) => {
-            if (!current) return normalizeLead(fresh, products, statuses, sources);
-            const merged = {
-              ...current,
-              ...fresh,
-              products: fresh.products && fresh.products.length > 0 ? fresh.products : current.products,
-              status: fresh.status?.name ? fresh.status : current.status,
-              source: fresh.source?.name ? fresh.source : current.source,
-              logs: fresh.logs && fresh.logs.length > 0 ? fresh.logs : current.logs,
-            };
-            return normalizeLead(merged, products, statuses, sources);
-          });
-        }
-      } catch (refetchErr) {
-        // Optimistic state is safely preserved
+      // 2. Perform API update and merge its returned LeadDetailDto directly (avoid duplicate GET)
+      const fresh = await leadService.updateLead(leadId, updates);
+      if (fresh && typeof fresh === "object" && (fresh.id || fresh.customerName)) {
+        setLead((current) => {
+          if (!current) return normalizeLead(fresh, productsRef.current, statusesRef.current, sourcesRef.current);
+          const merged = {
+            ...current,
+            ...fresh,
+            products: fresh.products && fresh.products.length > 0 ? fresh.products : current.products,
+            status: fresh.status?.name ? fresh.status : current.status,
+            source: fresh.source?.name ? fresh.source : current.source,
+            logs: fresh.logs && fresh.logs.length > 0 ? fresh.logs : current.logs,
+          };
+          const norm = normalizeLead(merged, productsRef.current, statusesRef.current, sourcesRef.current);
+          if (norm.logs) setTimelineLogs(norm.logs);
+          return norm;
+        });
       }
 
       toast.success("Lead updated successfully!");

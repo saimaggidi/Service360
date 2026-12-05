@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { toMediaAssets } from "@/features/media/media.types";
 import { StorageRepository } from "@/services/storage/repository.service";
 import { toSafeDate } from "@/lib/date-utils";
@@ -1134,19 +1134,23 @@ class MastersService {
     const promise = (async () => {
       try {
         if (resource === "roles" || resource === "role") {
-          const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
-          const list = Array.isArray(roles) ? roles : [];
-          return list
-            .filter((r) => params?.isActive === undefined || r.isActive === params.isActive)
-            .map((r) => ({
-              id: r.id,
-              name: r.name,
-              code: r.id,
-              isDefault: false,
-              displayOrder: 10,
-              isActive: r.isActive,
-              isSystem: r.isSystem,
-            }));
+          type RoleOptionItem = { id: string; name: string; isSystem?: boolean };
+          const res = await apiClient.get<RoleOptionItem[] | { data?: RoleOptionItem[] | null }>(
+            "/api/roles/options",
+            undefined,
+            options
+          );
+          const data = unwrapApiData(res);
+          const list = Array.isArray(data) ? data : [];
+          return list.map((r) => ({
+            id: r.id,
+            name: r.name,
+            code: r.id,
+            isDefault: false,
+            displayOrder: 10,
+            isActive: true,
+            isSystem: r.isSystem,
+          }));
         }
 
         return await apiClient.get<MasterOptionItem[]>(
