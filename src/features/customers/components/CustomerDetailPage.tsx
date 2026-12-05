@@ -1435,6 +1435,77 @@ export function CustomerDetailPage() {
   const [setupProduct, setSetupProduct] = useState<CustomerProduct | CustomerProductSummaryItem | null>(null);
   const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
 
+  const openProductSetupModal = (rawProduct: CustomerProduct | CustomerProductSummaryItem) => {
+    setSetupProduct(rawProduct);
+    setIsSetupModalOpen(true);
+    if (rawProduct.id) {
+      customerProductService
+        .getById(rawProduct.id)
+        .then((full) => {
+          setSetupProduct((curr) => (curr && curr.id === full.id ? full : curr));
+        })
+        .catch(() => {
+          // Keep summary fields if full detail hydration fails
+        });
+    }
+  };
+
+  const openProductDetailsModal = (
+    p: CustomerProductViewModel,
+    index: number,
+    serialNo: string,
+    purchase: string,
+    completedServicesCount: number,
+    lastServiceDate: string,
+    serviceOnType: string | null,
+  ) => {
+    const isNoWarr =
+      p.warranty === "No Warranty" ||
+      p.warrantyTimeline === "No Warranty" ||
+      p.warrantyTimeline === "None" ||
+      !p.warrantyEndDate ||
+      p.warrantyEndDate === "—";
+    setSelectedProductDetails({
+      ...p,
+      serialNo,
+      purchase,
+      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
+      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
+      warrantyStartDate: !isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—" ? p.warrantyStartDate : "—",
+      warrantyEndDate: !isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—" ? p.warrantyEndDate : "—",
+      completedServicesCount,
+      lastServiceDate,
+      serviceOnType: serviceOnType ?? undefined,
+    });
+    setSelectedProductIndex(index);
+    setIsProductDetailsOpen(true);
+
+    if (p.id) {
+      customerProductService
+        .getById(p.id)
+        .then((full) => {
+          setSelectedProductDetails((curr) => {
+            if (!curr || curr.id !== full.id) return curr;
+            return {
+              ...curr,
+              raw: { ...curr.raw, ...full },
+              referenceBy: full.referenceBy || curr.referenceBy || "—",
+              unitIndex: full.unitIndex ?? curr.unitIndex,
+              installationDate: full.installationDate || curr.installationDate || "—",
+              timeSlot: full.installationTimeSlot || curr.timeSlot || "—",
+              serviceAgent: full.installationTechnicianName || curr.serviceAgent || "—",
+              serviceNote: full.installationNote || curr.serviceNote || "—",
+              firstServiceDate: full.firstServiceDate || curr.firstServiceDate || "—",
+              notes: full.notes || curr.notes || "—",
+            };
+          });
+        })
+        .catch(() => {
+          // Keep summary fields if full detail hydration fails
+        });
+    }
+  };
+
   const router = useRouter();
 
   // Controlled active tab state
@@ -3642,10 +3713,7 @@ export function CustomerDetailPage() {
                                 <Button
                                   size="sm"
                                   className="flex-1 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
-                                  onClick={() => {
-                                    setSetupProduct(p.raw);
-                                    setIsSetupModalOpen(true);
-                                  }}
+                                  onClick={() => openProductSetupModal(p.raw)}
                                 >
                                   <Settings className="h-3.5 w-3.5" />
                                   Complete Setup
@@ -3654,23 +3722,17 @@ export function CustomerDetailPage() {
                                   variant="outline"
                                   size="sm"
                                   className="w-[30%] text-xs font-semibold"
-                                  onClick={() => {
-                                    const isNoWarr = p.warranty === "No Warranty" || p.warrantyTimeline === "No Warranty" || p.warrantyTimeline === "None" || !p.warrantyEndDate || p.warrantyEndDate === "—";
-                                    setSelectedProductDetails({
-                                      ...p,
-                                      serialNo: pSerialNo,
-                                      purchase: pPurchase,
-                                      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
-                                      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
-                                      warrantyStartDate: (!isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
-                                      warrantyEndDate: (!isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
+                                  onClick={() =>
+                                    openProductDetailsModal(
+                                      p,
+                                      i,
+                                      pSerialNo,
+                                      pPurchase,
                                       completedServicesCount,
                                       lastServiceDate,
-                                      serviceOnType
-                                    });
-                                    setSelectedProductIndex(i);
-                                    setIsProductDetailsOpen(true);
-                                  }}
+                                      serviceOnType,
+                                    )
+                                  }
                                 >
                                   View
                                 </Button>
@@ -3681,23 +3743,17 @@ export function CustomerDetailPage() {
                                   variant="outline"
                                   size="sm"
                                   className="w-[30%] text-xs font-semibold"
-                                  onClick={() => {
-                                    const isNoWarr = p.warranty === "No Warranty" || p.warrantyTimeline === "No Warranty" || p.warrantyTimeline === "None" || !p.warrantyEndDate || p.warrantyEndDate === "—";
-                                    setSelectedProductDetails({
-                                      ...p,
-                                      serialNo: pSerialNo,
-                                      purchase: pPurchase,
-                                      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
-                                      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
-                                      warrantyStartDate: (!isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—") ? p.warrantyStartDate : "—",
-                                      warrantyEndDate: (!isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—",
+                                  onClick={() =>
+                                    openProductDetailsModal(
+                                      p,
+                                      i,
+                                      pSerialNo,
+                                      pPurchase,
                                       completedServicesCount,
                                       lastServiceDate,
-                                      serviceOnType
-                                    });
-                                    setSelectedProductIndex(i);
-                                    setIsProductDetailsOpen(true);
-                                  }}
+                                      serviceOnType,
+                                    )
+                                  }
                                 >
                                   View
                                 </Button>
@@ -8412,9 +8468,10 @@ export function CustomerDetailPage() {
                 onClick={() => {
                   setIsProductDetailsOpen(false);
                   if (selectedProductDetails?.raw) {
-                    setSetupProduct(selectedProductDetails.raw);
+                    openProductSetupModal(selectedProductDetails.raw);
+                  } else {
+                    setIsSetupModalOpen(true);
                   }
-                  setIsSetupModalOpen(true);
                 }}
               >
                 <Settings className="h-3.5 w-3.5" />

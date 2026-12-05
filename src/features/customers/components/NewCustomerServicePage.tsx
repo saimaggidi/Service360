@@ -164,10 +164,17 @@ export function NewCustomerServicePage() {
         prod.warrantyStatus === "Active" ||
         Boolean(prod.warrantyEndDate && prod.warrantyEndDate >= todayStr && (!prod.warrantyStartDate || prod.warrantyStartDate <= todayStr));
 
-      // 2. Check Active AMC Contract
+      // 2. Check Active AMC Contract (case-insensitive status, excluding cancelled/expired, bounded by contract dates)
+      const normalizedAmcStatus = (prod.amcStatus || "").trim().toLowerCase();
+      const isWithinAmcDates =
+        (!prod.amcStartDate || prod.amcStartDate <= todayStr) &&
+        (!prod.amcEndDate || prod.amcEndDate >= todayStr);
       const isAmcActive =
         Boolean(prod.amcContractNumber) &&
-        (prod.amcStatus === "Active" || Boolean(prod.amcStartDate && prod.amcEndDate && prod.amcStartDate <= todayStr && prod.amcEndDate >= todayStr));
+        normalizedAmcStatus !== "cancelled" &&
+        normalizedAmcStatus !== "expired" &&
+        isWithinAmcDates &&
+        (normalizedAmcStatus === "active" || Boolean(prod.amcStartDate && prod.amcEndDate));
 
       // Scenario A: Product has Active Warranty AND AMC
       if (isWarrantyActive && isAmcActive) {

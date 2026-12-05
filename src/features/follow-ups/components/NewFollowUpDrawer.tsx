@@ -290,6 +290,9 @@ export function NewFollowUpDrawer({
     try {
       const detail = await leadService.getLeadById(lead.id);
       if (resolveRef.current !== lead.id) return;
+      if (detail.customerName) setCustomerName(detail.customerName);
+      if (detail.phone) setPhone(detail.phone);
+      if (detail.address) setAddress(detail.address);
       const mapped: ProfileProductOption[] = (detail.products ?? []).map(
         (p: LeadProductDetail, idx: number) => ({
           id: p.id || p.productId || `lead-prod-${idx}`,
