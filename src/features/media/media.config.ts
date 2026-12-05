@@ -10,6 +10,7 @@ export interface MediaEntityConfig {
 }
 
 const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+const DOCUMENT_MIME_TYPES = [...IMAGE_MIME_TYPES, "application/pdf"] as const;
 
 /**
  * Client-side mirror of the backend limits, used for instant feedback.
@@ -17,6 +18,13 @@ const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
  */
 export const MEDIA_ENTITY_CONFIG: Record<MediaEntityType, MediaEntityConfig> = {
   product: { maxFiles: 8, maxSizeMb: 10, mimeTypes: IMAGE_MIME_TYPES, label: "Product images" },
+  customer_document: {
+    maxFiles: 10,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Customer documents (JPG, PNG, WEBP, PDF)",
+  },
 };
 
 export const MEDIA_ACCEPT_ATTR = IMAGE_MIME_TYPES.join(",");
+export const CUSTOMER_DOCUMENT_ACCEPT_ATTR = DOCUMENT_MIME_TYPES.join(",");

@@ -34,8 +34,11 @@ import {
   Calendar,
   Sparkles,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import { customerService } from "../services/customer.service";
+import { mediaService } from "@/features/media/media.service";
+import { CUSTOMER_DOCUMENT_ACCEPT_ATTR } from "@/features/media/media.config";
 import { leadService } from "@/features/leads/services/lead.service";
 import { CombinedLeadSourceSelect } from "@/components/shared/CombinedLeadSourceSelect";
 import type { CombinedLeadSourceType } from "@/types/referral.types";
@@ -58,9 +61,12 @@ export interface CustomerNewSearchProps {
 }
 
 interface DocumentAttachment {
+  mediaId?: string;
   name: string;
   type: string;
+  category?: string;
   size: string;
+  url?: string;
   data?: string;
 }
 
@@ -387,6 +393,8 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFileName, setPhotoFileName] = useState("");
   const [documents, setDocuments] = useState<DocumentAttachment[]>([]);
+  const [docCategory, setDocCategory] = useState<string>("PAN Card");
+  const [isUploadingDocs, setIsUploadingDocs] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingCustomer, setIsLoadingCustomer] = useState(false);
 
@@ -579,36 +587,59 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     reader.readAsDataURL(file);
   }, []);
 
-  const handleDocsUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  const handleDocsUpload = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = e.target.files;
+      if (!files || files.length === 0) return;
 
-    const uploadedList: DocumentAttachment[] = [];
-    Array.from(files).forEach((file) => {
-      const sizeStr =
-        file.size > 1024 * 1024
-          ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
-          : `${Math.round(file.size / 1024)} KB`;
+      const selectedFiles = Array.from(files);
+      e.target.value = "";
+      setIsUploadingDocs(true);
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        uploadedList.push({
-          name: file.name,
-          type: file.type || "Document",
-          size: sizeStr,
-          data: reader.result as string,
-        });
-        if (uploadedList.length === files.length) {
-          setDocuments((prev) => [...prev, ...uploadedList]);
+      try {
+        const uploadedList: DocumentAttachment[] = [];
+        for (const file of selectedFiles) {
+          const asset = await mediaService.upload("customer_document", file, {
+            category: docCategory,
+          });
+          const bytes = asset.sizeBytes ?? file.size;
+          const sizeStr =
+            bytes > 1024 * 1024
+              ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+              : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+          uploadedList.push({
+            mediaId: asset.mediaId,
+            name: asset.originalName || file.name,
+            type: asset.contentType || file.type || "Document",
+            category: asset.category || docCategory,
+            size: sizeStr,
+            url: asset.url,
+          });
         }
-      };
-      reader.readAsDataURL(file);
-    });
-  }, []);
+        setDocuments((prev) => [...prev, ...uploadedList]);
+        toast.success(`${uploadedList.length} document${uploadedList.length === 1 ? "" : "s"} uploaded.`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Failed to upload document";
+        toast.error(msg);
+      } finally {
+        setIsUploadingDocs(false);
+      }
+    },
+    [docCategory],
+  );
 
-  const removeDocument = useCallback((index: number) => {
-    setDocuments((prev) => prev.filter((_, i) => i !== index));
-  }, []);
+  const removeDocument = useCallback(
+    (index: number) => {
+      const target = documents[index];
+      setDocuments((prev) => prev.filter((_, i) => i !== index));
+      if (target?.mediaId) {
+        void mediaService.remove(target.mediaId).catch(() => {
+          // Pending orphan cleanup handles any transient delete failure
+        });
+      }
+    },
+    [documents],
+  );
 
   // Form Submit Handler connecting to POST /api/customers
   useEffect(() => {
@@ -808,6 +839,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         });
 
         toast.success(`Customer profile "${updatedCustomer.name}" updated successfully!`);
+        const mediaIds = documents.map((d) => d.mediaId).filter((id): id is string => Boolean(id));
+        if (mediaIds.length > 0) {
+          try {
+            await mediaService.attach("customer_document", editCustomerId, mediaIds);
+          } catch {
+            toast.warning("Customer updated, but some documents could not be linked.");
+          }
+        }
         router.navigate({ to: "/customers/$id", params: { id: editCustomerId } });
         return;
       }
@@ -868,6 +907,15 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           : undefined,
         zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
       });
+
+      const mediaIds = documents.map((d) => d.mediaId).filter((id): id is string => Boolean(id));
+      if (mediaIds.length > 0) {
+        try {
+          await mediaService.attach("customer_document", createdCustomer.id, mediaIds);
+        } catch {
+          toast.warning("Customer created, but some documents could not be linked. You can re-upload them in Documents.");
+        }
+      }
 
       toast.success(`Customer profile "${createdCustomer.name}" created successfully!`);
       router.navigate({ to: "/customers/$id", params: { id: createdCustomer.id } });
@@ -1732,27 +1780,55 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                 )}
               </div>
 
-              <div>
-                <Label className="text-xs font-semibold text-foreground mb-1.5 block">
-                  Upload Identity Documents (Aadhaar, PAN, etc.)
-                </Label>
-                <Input
-                  type="file"
-                  multiple
-                  accept="image/*,application/pdf"
-                  onChange={handleDocsUpload}
-                  className="h-10 text-xs bg-background file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
-                />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold text-foreground block">
+                    Upload Identity Documents (PAN Card, GST, KYC, etc.)
+                  </Label>
+                  <Select value={docCategory} onValueChange={setDocCategory}>
+                    <SelectTrigger className="h-8 w-[180px] text-xs">
+                      <SelectValue placeholder="Document Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PAN Card">PAN Card</SelectItem>
+                      <SelectItem value="GST Certificate">GST Certificate</SelectItem>
+                      <SelectItem value="Business Registration">Business Registration</SelectItem>
+                      <SelectItem value="KYC Document">KYC Document</SelectItem>
+                      <SelectItem value="Other">Other Document</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="relative">
+                  <Input
+                    type="file"
+                    multiple
+                    disabled={isUploadingDocs}
+                    accept={CUSTOMER_DOCUMENT_ACCEPT_ATTR}
+                    onChange={handleDocsUpload}
+                    className="h-10 text-xs bg-background file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer disabled:opacity-60"
+                  />
+                  {isUploadingDocs && (
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-primary font-medium">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Uploading documents...
+                    </div>
+                  )}
+                </div>
                 {documents.length > 0 && (
                   <div className="mt-2.5 space-y-1.5">
                     {documents.map((doc, idx) => (
                       <div
-                        key={idx}
+                        key={doc.mediaId ?? idx}
                         className="flex items-center justify-between p-2 rounded-lg border bg-muted/20 text-xs"
                       >
                         <div className="flex items-center gap-2 truncate">
                           <FileCheck className="h-4 w-4 text-primary shrink-0" />
                           <span className="font-medium truncate">{doc.name}</span>
+                          {doc.category && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold shrink-0">
+                              {doc.category}
+                            </span>
+                          )}
                           <span className="text-[10px] text-muted-foreground">({doc.size})</span>
                         </div>
                         <Button

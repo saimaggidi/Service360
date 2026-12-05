@@ -15,7 +15,10 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { useState, useMemo, useEffect, useCallback, useRef, Fragment } from "react";
 import { toast } from "sonner";
-import { customerService } from "../services/customer.service";
+import { customerService, type CustomerOverviewDto, type CustomerTimelineItemDto, type CustomerNoteDto } from "../services/customer.service";
+import { mediaService } from "@/features/media/media.service";
+import { CUSTOMER_DOCUMENT_ACCEPT_ATTR } from "@/features/media/media.config";
+import type { MediaAsset } from "@/features/media/media.types";
 import {
   customerProductService,
   type CustomerProductSummaryItem,
@@ -149,47 +152,13 @@ import {
   Wallet,
   BadgeIndianRupee,
   Banknote,
+  Download,
+  Trash2,
+  Search,
+  RefreshCw,
 } from "lucide-react";
 
 
-
-const timeline = [
-  {
-    icon: Wrench,
-    tone: "info" as const,
-    title: "Service completed",
-    desc: "SR-10199 · HVAC quarterly maintenance",
-    time: "2 hrs ago",
-  },
-  {
-    icon: Receipt,
-    tone: "success" as const,
-    title: "Payment received ₹2,45,000",
-    desc: "INV-9911 fully paid via bank transfer",
-    time: "Yesterday",
-  },
-  {
-    icon: MessageSquareWarning,
-    tone: "destructive" as const,
-    title: "Complaint raised",
-    desc: "CMP-7701 · Chiller noise reported",
-    time: "2 days ago",
-  },
-  {
-    icon: FileText,
-    tone: "primary" as const,
-    title: "Quotation sent",
-    desc: "QT-5501 · ₹2,45,000 for 4 new AC units",
-    time: "5 days ago",
-  },
-  {
-    icon: ShieldCheck,
-    tone: "warning" as const,
-    title: "AMC renewal reminder",
-    desc: "AMC-3301 expires in 180 days",
-    time: "1 week ago",
-  },
-];
 
 const toneBg: Record<string, string> = {
   info: "bg-info/15 text-info",
@@ -198,6 +167,29 @@ const toneBg: Record<string, string> = {
   primary: "bg-primary/10 text-primary",
   warning: "bg-warning/25 text-warning-foreground",
 };
+
+function getTimelineVisual(category: string): { icon: typeof Wrench; tone: "info" | "success" | "destructive" | "primary" | "warning" } {
+  switch (category) {
+    case "payment":
+      return { icon: Receipt, tone: "success" };
+    case "invoice":
+      return { icon: FileText, tone: "primary" };
+    case "product":
+      return { icon: Package, tone: "info" };
+    case "service":
+      return { icon: Wrench, tone: "info" };
+    case "follow_up":
+      return { icon: Calendar, tone: "warning" };
+    case "document":
+      return { icon: FileText, tone: "primary" };
+    case "note":
+      return { icon: MessageSquareWarning, tone: "warning" };
+    case "status":
+      return { icon: ShieldCheck, tone: "destructive" };
+    default:
+      return { icon: User, tone: "primary" };
+  }
+}
 
 export interface CustomerProductViewModel {
   id: string;
@@ -552,24 +544,58 @@ export function CustomerDetailPage() {
     }
   }, [baseCustomer?.id]);
 
-  // Local states
-  const [timelineList, setTimelineList] = useState(() => {
-    if (typeof window === "undefined") return timeline;
-    const saved = localStorage.getItem(`timeline_${customer.id}`);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed.map((item: { iconName?: string; tone: "info" | "success" | "destructive" | "primary" | "warning"; title: string; desc: string; time: string }) => {
-        let icon = Wrench;
-        if (item.iconName === "Receipt") icon = Receipt;
-        else if (item.iconName === "MessageSquareWarning") icon = MessageSquareWarning;
-        else if (item.iconName === "FileText") icon = FileText;
-        else if (item.iconName === "ShieldCheck") icon = ShieldCheck;
-        else if (item.iconName === "Package") icon = Package;
-        return { ...item, icon };
-      });
+  // Live Customer Overview, Timeline, Documents, and Notes state
+  const [overviewData, setOverviewData] = useState<CustomerOverviewDto | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+
+  const [timelineItems, setTimelineItems] = useState<CustomerTimelineItemDto[]>([]);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
+  const [timelinePage, setTimelinePage] = useState(1);
+  const [timelineHasMore, setTimelineHasMore] = useState(false);
+  const timelineLoadedCustomerRef = useRef<string | null>(null);
+
+  const loadCustomerOverview = useCallback(async () => {
+    if (!customer?.id || customer.id === "unknown") return;
+    setOverviewLoading(true);
+    try {
+      const data = await customerService.getProfileOverview(customer.id);
+      setOverviewData(data);
+    } catch {
+      // Keep fallback computed values if overview endpoint fails transiently
+    } finally {
+      setOverviewLoading(false);
     }
-    return timeline;
-  });
+  }, [customer?.id]);
+
+  const loadCustomerTimeline = useCallback(
+    async (pageToLoad = 1, append = false) => {
+      if (!customer?.id || customer.id === "unknown") return;
+      setTimelineLoading(true);
+      setTimelineError(null);
+      try {
+        const res = await customerService.getTimeline(customer.id, { page: pageToLoad, limit: 20 });
+        setTimelineItems((prev) => (append ? [...prev, ...res.data] : res.data));
+        setTimelinePage(res.page);
+        setTimelineHasMore(res.hasMore);
+        timelineLoadedCustomerRef.current = customer.id;
+      } catch (err: unknown) {
+        setTimelineError(err instanceof Error ? err.message : "Failed to load customer timeline");
+      } finally {
+        setTimelineLoading(false);
+      }
+    },
+    [customer?.id],
+  );
+
+  useEffect(() => {
+    setOverviewData(null);
+    setTimelineItems([]);
+    setTimelinePage(1);
+    setTimelineHasMore(false);
+    timelineLoadedCustomerRef.current = null;
+    loadCustomerOverview();
+  }, [customer?.id, loadCustomerOverview]);
 
   const [productList, setProductList] = useState<CustomerProductViewModel[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
@@ -890,7 +916,7 @@ export function CustomerDetailPage() {
   const totalAvailableAdvanceCredit =
     Math.round((unallocatedAdvanceAmount + creditNoteAvailableAmount) * 100) / 100;
 
-  // Documents & Notes States
+  // Live Documents & Notes States
   interface DocumentRecord {
     id: string;
     name: string;
@@ -898,70 +924,196 @@ export function CustomerDetailPage() {
     uploadDate: string;
     fileSize: string;
     fileUrl: string;
+    contentType: string;
+    uploadedBy: string;
   }
 
-  const [documentsList, setDocumentsList] = useState<DocumentRecord[]>(() => {
-    const defaultDocs: DocumentRecord[] = [
-      { id: "DOC-9901", name: "Warranty_Certificate.pdf", type: "Warranty Certificate", uploadDate: "2026-08-01", fileSize: "1.2 MB", fileUrl: "#" },
-      { id: "DOC-9902", name: "Installation_Receipt.pdf", type: "Purchase Invoice", uploadDate: "2026-08-01", fileSize: "450 KB", fileUrl: "#" }
-    ];
-    if (typeof window === "undefined") return defaultDocs;
-    const saved = localStorage.getItem(`documents_${customer.id}`);
-    return saved ? JSON.parse(saved) : defaultDocs;
-  });
-
-  const [isUploadDocOpen, setIsUploadDocOpen] = useState(false);
-  const [uploadDocName, setUploadDocName] = useState("");
-  const [uploadDocType, setUploadDocType] = useState("Warranty Certificate");
-  const [selectedViewDoc, setSelectedViewDoc] = useState<DocumentRecord | null>(null);
-
-  const [notesList, setNotesList] = useState<string[]>(() => {
-    const initialNotes = customer.note ? [customer.note] : [];
-    if (typeof window === "undefined") return initialNotes;
-    const saved = localStorage.getItem(`notes_${customer.id}`);
-    return saved ? JSON.parse(saved) : initialNotes;
-  });
-  const [newNoteText, setNewNoteText] = useState("");
-
-  const handleUploadDocument = () => {
-    if (!uploadDocName.trim()) {
-      toast.error("Please enter a document name");
-      return;
-    }
-    const cleanName = uploadDocName.trim().endsWith(".pdf") ? uploadDocName.trim() : `${uploadDocName.trim()}.pdf`;
-    const newDoc: DocumentRecord = {
-      id: `DOC-${Math.floor(1000 + Math.random() * 9000)}`,
-      name: cleanName,
-      type: uploadDocType,
-      uploadDate: formatDateISO(new Date()),
-      fileSize: "750 KB",
-      fileUrl: "#"
+  const mapMediaAssetToDocumentRecord = (asset: MediaAsset): DocumentRecord => {
+    const bytes = Number(asset.sizeBytes || 0);
+    const fileSize =
+      bytes > 1024 * 1024
+        ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return {
+      id: asset.mediaId,
+      name: asset.originalName || "Customer_Document",
+      type: asset.category || (asset.contentType === "application/pdf" ? "PDF Document" : "Image Document"),
+      uploadDate: asset.createdDate ? formatDisplayDateTime(asset.createdDate) : "—",
+      fileSize,
+      fileUrl: asset.url,
+      contentType: asset.contentType || "application/octet-stream",
+      uploadedBy: asset.createdByName || "Staff",
     };
-
-    const updated = [newDoc, ...documentsList];
-    setDocumentsList(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`documents_${customer.id}`, JSON.stringify(updated));
-    }
-    toast.success(`Document "${cleanName}" uploaded successfully!`);
-    setUploadDocName("");
-    setIsUploadDocOpen(false);
   };
 
-  const handleAddNote = () => {
+  const [documentsList, setDocumentsList] = useState<DocumentRecord[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
+  const documentsLoadedCustomerRef = useRef<string | null>(null);
+
+  const [isUploadDocOpen, setIsUploadDocOpen] = useState(false);
+  const [uploadDocFile, setUploadDocFile] = useState<File | null>(null);
+  const [uploadDocType, setUploadDocType] = useState("PAN Card");
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false);
+  const [selectedViewDoc, setSelectedViewDoc] = useState<DocumentRecord | null>(null);
+  const [isViewAllDocsOpen, setIsViewAllDocsOpen] = useState(false);
+
+  const [notesList, setNotesList] = useState<CustomerNoteDto[]>([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  const [noteSearch, setNoteSearch] = useState("");
+  const notesLoadedCustomerRef = useRef<string | null>(null);
+  const [newNoteTitle, setNewNoteTitle] = useState("");
+  const [newNoteText, setNewNoteText] = useState("");
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const [editingNote, setEditingNote] = useState<CustomerNoteDto | null>(null);
+  const [editNoteTitle, setEditNoteTitle] = useState("");
+  const [editNoteText, setEditNoteText] = useState("");
+
+  const loadCustomerDocuments = useCallback(
+    async (force = false) => {
+      if (!customer?.id || customer.id === "unknown") return;
+      if (!force && documentsLoadedCustomerRef.current === customer.id) return;
+      setDocumentsLoading(true);
+      setDocumentsError(null);
+      try {
+        const assets = await mediaService.list("customer_document", customer.id);
+        setDocumentsList(assets.map(mapMediaAssetToDocumentRecord));
+        documentsLoadedCustomerRef.current = customer.id;
+      } catch (err: unknown) {
+        setDocumentsError(err instanceof Error ? err.message : "Failed to load customer documents");
+      } finally {
+        setDocumentsLoading(false);
+      }
+    },
+    [customer?.id],
+  );
+
+  const loadCustomerNotes = useCallback(
+    async (searchQuery?: string, force = false) => {
+      if (!customer?.id || customer.id === "unknown") return;
+      const trimmed = (searchQuery ?? noteSearch).trim();
+      if (!force && !trimmed && notesLoadedCustomerRef.current === customer.id) return;
+      setNotesLoading(true);
+      setNotesError(null);
+      try {
+        const rows = await customerService.getNotes(customer.id, trimmed || undefined);
+        setNotesList(rows);
+        if (!trimmed) {
+          notesLoadedCustomerRef.current = customer.id;
+        }
+      } catch (err: unknown) {
+        setNotesError(err instanceof Error ? err.message : "Failed to load customer notes");
+      } finally {
+        setNotesLoading(false);
+      }
+    },
+    [customer?.id, noteSearch],
+  );
+
+  useEffect(() => {
+    setDocumentsList([]);
+    setNotesList([]);
+    documentsLoadedCustomerRef.current = null;
+    notesLoadedCustomerRef.current = null;
+  }, [customer?.id]);
+
+  const handleUploadDocument = async () => {
+    if (!customer?.id || customer.id === "unknown") return;
+    if (!uploadDocFile) {
+      toast.error("Please select a document file (JPG, PNG, WEBP, or PDF)");
+      return;
+    }
+    setIsUploadingDoc(true);
+    try {
+      await mediaService.upload("customer_document", uploadDocFile, {
+        entityId: customer.id,
+        category: uploadDocType,
+      });
+      toast.success(`Document "${uploadDocFile.name}" uploaded successfully!`);
+      setUploadDocFile(null);
+      setIsUploadDocOpen(false);
+      await loadCustomerDocuments(true);
+      if (timelineLoadedCustomerRef.current === customer.id) {
+        loadCustomerTimeline(1, false);
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload document");
+    } finally {
+      setIsUploadingDoc(false);
+    }
+  };
+
+  const handleDeleteDocument = async (doc: DocumentRecord) => {
+    try {
+      await mediaService.remove(doc.id);
+      setDocumentsList((prev) => prev.filter((item) => item.id !== doc.id));
+      if (selectedViewDoc?.id === doc.id) {
+        setSelectedViewDoc(null);
+      }
+      toast.success(`Document "${doc.name}" deleted.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete document");
+    }
+  };
+
+  const handleAddNote = async () => {
+    if (!customer?.id || customer.id === "unknown") return;
     if (!newNoteText.trim()) {
       toast.error("Please write some note content first");
       return;
     }
-    const timestamp = formatDisplayDateTime(new Date());
-    const formattedNote = `${newNoteText.trim()} \n— Added on ${timestamp}`;
-    const updated = [formattedNote, ...notesList];
-    setNotesList(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`notes_${customer.id}`, JSON.stringify(updated));
+    setIsSavingNote(true);
+    try {
+      const created = await customerService.createNote(customer.id, {
+        title: newNoteTitle.trim() || null,
+        description: newNoteText.trim(),
+      });
+      setNotesList((prev) => [created, ...prev]);
+      setNewNoteTitle("");
+      setNewNoteText("");
+      toast.success("Note saved successfully!");
+      if (timelineLoadedCustomerRef.current === customer.id) {
+        loadCustomerTimeline(1, false);
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to save note");
+    } finally {
+      setIsSavingNote(false);
     }
-    setNewNoteText("");
-    toast.success("Note logged successfully!");
+  };
+
+  const handleSaveEditedNote = async () => {
+    if (!customer?.id || !editingNote) return;
+    if (!editNoteText.trim()) {
+      toast.error("Note description cannot be empty");
+      return;
+    }
+    setIsSavingNote(true);
+    try {
+      const updated = await customerService.updateNote(customer.id, editingNote.id, {
+        title: editNoteTitle.trim() || null,
+        description: editNoteText.trim(),
+      });
+      setNotesList((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+      setEditingNote(null);
+      toast.success("Note updated successfully!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update note");
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    if (!customer?.id) return;
+    try {
+      await customerService.deleteNote(customer.id, noteId);
+      setNotesList((prev) => prev.filter((n) => n.id !== noteId));
+      toast.success("Note deleted.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete note");
+    }
   };
 
   // Complaints states
@@ -1914,6 +2066,12 @@ export function CustomerDetailPage() {
       loadCustomerServiceRequests();
     } else if (activeTab === "complaints" && !complaintsLoaded && !complaintsLoading && !isB2B) {
       loadCustomerComplaints();
+    } else if (activeTab === "timeline" && timelineLoadedCustomerRef.current !== customer.id && !timelineLoading) {
+      loadCustomerTimeline(1, false);
+    } else if (activeTab === "documents" && documentsLoadedCustomerRef.current !== customer.id && !documentsLoading) {
+      loadCustomerDocuments();
+    } else if (activeTab === "notes" && notesLoadedCustomerRef.current !== customer.id && !notesLoading) {
+      loadCustomerNotes();
     }
   }, [
     activeTab,
@@ -2547,17 +2705,10 @@ export function CustomerDetailPage() {
     setServiceList(updatedServices);
     localStorage.setItem(`services_${customer.id}`, JSON.stringify(updatedServices));
 
-    // Append to timeline
-    const newTimelineItem = {
-      iconName: "Wrench",
-      tone: (servicePriority === "Critical" ? "destructive" : servicePriority === "High" ? "warning" : "info") as "info" | "warning" | "destructive",
-      title: `Service scheduled (${serviceType})`,
-      desc: `${newId} · Assigned to ${serviceTech} · ${serviceNotes || "No notes"}`,
-      time: "Just now",
-    };
-    const updatedTimeline = [newTimelineItem, ...timelineList];
-    setTimelineList(updatedTimeline.map(item => ({ ...item, icon: item.iconName === "Receipt" ? Receipt : item.iconName === "MessageSquareWarning" ? MessageSquareWarning : item.iconName === "FileText" ? FileText : item.iconName === "ShieldCheck" ? ShieldCheck : item.iconName === "Package" ? Package : Wrench })));
-    localStorage.setItem(`timeline_${customer.id}`, JSON.stringify(updatedTimeline));
+    if (timelineLoadedCustomerRef.current === customer.id) {
+      loadCustomerTimeline(1, false);
+    }
+    loadCustomerOverview();
 
     toast.success(`Service call ${newId} scheduled successfully!`);
     setIsNewServiceOpen(false);
@@ -2825,8 +2976,12 @@ export function CustomerDetailPage() {
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Lifetime Value"
-          value={`₹${Number(totalLifetimeValue || customer.totalSpent || customer.value || 0).toLocaleString("en-IN")}`}
-          hint="Total Revenue"
+          value={
+            overviewLoading && !overviewData
+              ? "Loading..."
+              : `₹${Number(overviewData?.lifetimeValue ?? totalLifetimeValue ?? 0).toLocaleString("en-IN")}`
+          }
+          hint="Net Sales (After Returns & Credit Notes)"
           icon={Coins}
           tone="primary"
         />
@@ -2837,14 +2992,18 @@ export function CustomerDetailPage() {
         >
           <StatCard
             label="Due Payments"
-            value={`₹${totalPendingDue.toLocaleString("en-IN")}`}
+            value={
+              overviewLoading && !overviewData
+                ? "Loading..."
+                : `₹${Number(overviewData?.duePayments ?? totalPendingDue).toLocaleString("en-IN")}`
+            }
             hint={
-              totalPendingDue > 0
-                ? `${pendingInvoicesCount} ${pendingInvoicesCount === 1 ? "Pending Invoice" : "Pending Invoices"}`
+              Number(overviewData?.duePayments ?? totalPendingDue) > 0
+                ? `${overviewData?.pendingInvoicesCount ?? pendingInvoicesCount} ${(overviewData?.pendingInvoicesCount ?? pendingInvoicesCount) === 1 ? "Pending Invoice" : "Pending Invoices"}`
                 : "All Invoices Cleared"
             }
             icon={Receipt}
-            tone={totalPendingDue > 0 ? "warning" : "success"}
+            tone={Number(overviewData?.duePayments ?? totalPendingDue) > 0 ? "warning" : "success"}
           />
         </div>
         {isGuest ? (
@@ -2855,7 +3014,7 @@ export function CustomerDetailPage() {
           >
             <StatCard
               label="Service Calls"
-              value={`${displayServiceList.length} ${displayServiceList.length === 1 ? "Service Visit" : "Service Visits"}`}
+              value={`${overviewData?.serviceCallsCount ?? displayServiceList.length} ${(overviewData?.serviceCallsCount ?? displayServiceList.length) === 1 ? "Service Visit" : "Service Visits"}`}
               hint="Guest Service Calls"
               icon={Wrench}
               tone="primary"
@@ -2869,7 +3028,7 @@ export function CustomerDetailPage() {
           >
             <StatCard
               label="Total Invoices"
-              value={`${invoiceList.length} ${invoiceList.length === 1 ? "Invoice" : "Invoices"}`}
+              value={`${overviewData?.totalInvoicesCount ?? invoiceList.length} ${(overviewData?.totalInvoicesCount ?? invoiceList.length) === 1 ? "Invoice" : "Invoices"}`}
               hint="B2B Commercial Invoices"
               icon={Receipt}
               tone="primary"
@@ -2878,7 +3037,7 @@ export function CustomerDetailPage() {
         ) : (
           <StatCard
             label="Registered Products"
-            value={`${customer.productsCount ?? productList.length ?? 0} ${Number(customer.productsCount ?? productList.length ?? 0) === 1 ? "Product" : "Products"}`}
+            value={`${overviewData?.registeredProductsCount ?? customer.productsCount ?? productList.length ?? 0} ${Number(overviewData?.registeredProductsCount ?? customer.productsCount ?? productList.length ?? 0) === 1 ? "Product" : "Products"}`}
             hint="Active Equipment Assets"
             icon={Package}
             tone="success"
@@ -2886,8 +3045,8 @@ export function CustomerDetailPage() {
         )}
         <StatCard
           label="Operational Zone"
-          value={customer.operationalDetails?.zone || customer.zone || "South Zone"}
-          hint={customer.addressDetails?.mainArea || customer.city || "Operational Area"}
+          value={overviewData?.operationalZone || customer.operationalDetails?.zone || customer.zone || "Not Assigned"}
+          hint={overviewData?.operationalArea || customer.addressDetails?.mainArea || customer.city || "Operational Area"}
           icon={Building2}
           tone="warning"
         />
@@ -2932,30 +3091,92 @@ export function CustomerDetailPage() {
               <Card className="lg:col-span-2 border-border/70 shadow-[var(--shadow-elegant)]">
                 <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
                   <CardTitle>Activity Timeline</CardTitle>
-                  <Button size="sm" variant="outline">
-                    <Plus className="h-4 w-4" />
-                    Log Activity
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => loadCustomerTimeline(1, false)}
+                    disabled={timelineLoading}
+                    className="gap-1.5 text-xs"
+                  >
+                    <RefreshCw className={cn("h-3.5 w-3.5", timelineLoading && "animate-spin")} />
+                    Refresh
                   </Button>
                 </CardHeader>
                 <CardContent>
-                  <div className="relative ml-3 space-y-4 border-l pl-6">
-                    {timelineList.map((t: TimelineItem, i: number) => (
-                      <div key={i} className="relative">
-                        <div
-                          className={`absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background ${toneBg[t.tone]}`}
-                        >
-                          <t.icon className="h-3.5 w-3.5" />
-                        </div>
-                        <div className="rounded-lg border bg-card p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="font-medium text-sm">{t.title}</div>
-                            <span className="text-xs text-muted-foreground">{t.time}</span>
-                          </div>
-                          <p className="mt-0.5 text-sm text-muted-foreground">{t.desc}</p>
-                        </div>
+                  {timelineLoading && timelineItems.length === 0 ? (
+                    <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                      <span>Loading customer activity timeline...</span>
+                    </div>
+                  ) : timelineError ? (
+                    <div className="py-8 text-center text-xs text-destructive space-y-2">
+                      <p>{timelineError}</p>
+                      <Button size="sm" variant="outline" onClick={() => loadCustomerTimeline(1, false)}>
+                        Retry
+                      </Button>
+                    </div>
+                  ) : timelineItems.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-muted-foreground border border-dashed rounded-lg">
+                      No activity recorded for this customer yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="relative ml-3 space-y-4 border-l pl-6">
+                        {timelineItems.map((item) => {
+                          const visual = getTimelineVisual(item.category);
+                          const IconComp = visual.icon;
+                          return (
+                            <div key={item.id} className="relative">
+                              <div
+                                className={`absolute -left-[33px] grid h-7 w-7 place-items-center rounded-full ring-4 ring-background ${toneBg[visual.tone]}`}
+                              >
+                                <IconComp className="h-3.5 w-3.5" />
+                              </div>
+                              <div className="rounded-lg border bg-card p-3 space-y-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold text-sm text-foreground">{item.title}</span>
+                                    <Badge variant="outline" className="text-[10px] capitalize px-1.5 py-0">
+                                      {item.category.replace("_", " ")}
+                                    </Badge>
+                                    {item.referenceId && (
+                                      <span className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
+                                        {item.referenceId}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-xs text-muted-foreground">
+                                    {item.createdDate ? formatDisplayDateTime(item.createdDate) : "—"}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-muted-foreground leading-relaxed">{item.description}</p>
+                                {item.performedByName && (
+                                  <div className="text-[11px] text-muted-foreground flex items-center gap-1 pt-0.5">
+                                    <User className="h-3 w-3" />
+                                    <span>By {item.performedByName}</span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
+                      {timelineHasMore && (
+                        <div className="flex justify-center pt-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={timelineLoading}
+                            onClick={() => loadCustomerTimeline(timelinePage + 1, true)}
+                            className="text-xs gap-1.5"
+                          >
+                            {timelineLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            Load More Activities
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
@@ -4348,6 +4569,8 @@ export function CustomerDetailPage() {
                         loadInvoices();
                         loadLedger();
                         loadCustomerCreditNotes();
+                        loadCustomerOverview();
+                        if (timelineLoadedCustomerRef.current === customer.id) loadCustomerTimeline(1, false);
                         setActiveReceiptNumber(receiptNumber);
                       }}
                     />
@@ -7346,22 +7569,49 @@ export function CustomerDetailPage() {
           <TabsContent value="documents" className="mt-4">
             <div className="space-y-6">
               <Card className="border-border/70 shadow-xs">
-                <div className="p-4 border-b flex justify-between items-center bg-muted/10">
+                <div className="p-4 border-b flex flex-wrap justify-between items-center gap-2 bg-muted/10">
                   <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
                     <FileText className="h-4.5 w-4.5 text-primary" />
                     Customer Administrative Documents
                   </h3>
-                  <Button
-                    size="sm"
-                    onClick={() => setIsUploadDocOpen(true)}
-                    className="cursor-pointer gap-1.5 text-xs font-bold bg-primary text-white"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Upload Document
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setIsViewAllDocsOpen(true)}
+                      disabled={documentsList.length === 0}
+                      className="cursor-pointer gap-1.5 text-xs font-semibold"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      View Uploaded Documents ({documentsList.length})
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setUploadDocFile(null);
+                        setIsUploadDocOpen(true);
+                      }}
+                      className="cursor-pointer gap-1.5 text-xs font-bold bg-primary text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Upload Document
+                    </Button>
+                  </div>
                 </div>
                 <CardContent className="p-0">
-                  {documentsList.length === 0 ? (
+                  {documentsLoading ? (
+                    <div className="p-10 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                      <span>Loading customer documents...</span>
+                    </div>
+                  ) : documentsError ? (
+                    <div className="p-10 text-center text-xs text-destructive space-y-2">
+                      <p>{documentsError}</p>
+                      <Button size="sm" variant="outline" onClick={() => loadCustomerDocuments(true)}>
+                        Retry
+                      </Button>
+                    </div>
+                  ) : documentsList.length === 0 ? (
                     <div className="p-10 text-center text-xs text-muted-foreground">
                       No documents uploaded for this customer.
                     </div>
@@ -7370,31 +7620,56 @@ export function CustomerDetailPage() {
                       <table className="w-full text-xs text-left border-collapse">
                         <thead>
                           <tr className="border-b bg-muted/30 text-muted-foreground font-semibold uppercase tracking-wider text-[10px]">
-                            <th className="p-3">Doc ID</th>
                             <th className="p-3">Document Name</th>
-                            <th className="p-3">Type</th>
+                            <th className="p-3">Category / Type</th>
+                            <th className="p-3">Uploaded By</th>
                             <th className="p-3">Upload Date</th>
                             <th className="p-3">File Size</th>
-                            <th className="p-3 text-center">Action</th>
+                            <th className="p-3 text-center">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y">
                           {documentsList.map((doc) => (
                             <tr key={doc.id} className="hover:bg-muted/10 transition-colors">
-                              <td className="p-3 font-mono font-bold text-primary">{doc.id}</td>
                               <td className="p-3 font-medium text-foreground">{doc.name}</td>
-                              <td className="p-3 text-foreground">{doc.type}</td>
+                              <td className="p-3">
+                                <Badge variant="outline" className="text-[10px]">
+                                  {doc.type}
+                                </Badge>
+                              </td>
+                              <td className="p-3 text-muted-foreground">{doc.uploadedBy}</td>
                               <td className="p-3 text-muted-foreground">{doc.uploadDate}</td>
                               <td className="p-3 text-muted-foreground font-mono">{doc.fileSize}</td>
                               <td className="p-3 text-center">
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => setSelectedViewDoc(doc)}
-                                  className="h-7 text-[10px] font-bold cursor-pointer hover:bg-primary hover:text-white"
-                                >
-                                  <Eye className="h-3 w-3 mr-1" /> View / Open
-                                </Button>
+                                <div className="inline-flex items-center gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setSelectedViewDoc(doc)}
+                                    className="h-7 text-[10px] font-bold cursor-pointer hover:bg-primary hover:text-white"
+                                  >
+                                    <Eye className="h-3 w-3 mr-1" /> Preview
+                                  </Button>
+                                  <a
+                                    href={doc.fileUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={doc.name}
+                                    className="inline-flex items-center justify-center h-7 px-2 rounded-md border border-input bg-background text-[10px] font-semibold hover:bg-muted"
+                                    title="Download Document"
+                                  >
+                                    <Download className="h-3 w-3" />
+                                  </a>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handleDeleteDocument(doc)}
+                                    className="h-7 px-2 text-destructive hover:bg-destructive/10"
+                                    title="Delete Document"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -7410,23 +7685,13 @@ export function CustomerDetailPage() {
             <Dialog open={isUploadDocOpen} onOpenChange={setIsUploadDocOpen}>
               <DialogContent className="sm:max-w-md p-5 bg-card border-border">
                 <DialogHeader>
-                  <DialogTitle className="text-base font-bold text-foreground">Upload New Document</DialogTitle>
+                  <DialogTitle className="text-base font-bold text-foreground">Upload Customer Document</DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                    Select a document type and enter name to simulate document storage.
+                    Upload PAN Card, GST Certificate, KYC, or supporting documents (JPG, PNG, WEBP, PDF up to 10 MB).
                   </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-4 py-2">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground/70">Document File Name</label>
-                    <Input
-                      placeholder="e.g. RO_Annual_Maintenance_Agreement"
-                      value={uploadDocName}
-                      onChange={(e) => setUploadDocName(e.target.value)}
-                      className="h-9 text-xs"
-                    />
-                  </div>
-
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground/70">Document Category / Type</label>
                     <Select value={uploadDocType} onValueChange={setUploadDocType}>
@@ -7434,13 +7699,32 @@ export function CustomerDetailPage() {
                         <SelectValue placeholder="Select Category" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="PAN Card">PAN Card</SelectItem>
+                        <SelectItem value="GST Certificate">GST Certificate</SelectItem>
+                        <SelectItem value="Business Registration">Business Registration</SelectItem>
+                        <SelectItem value="KYC Document">KYC Document</SelectItem>
                         <SelectItem value="Warranty Certificate">Warranty Certificate</SelectItem>
                         <SelectItem value="Purchase Invoice">Purchase Invoice</SelectItem>
                         <SelectItem value="AMC Contract Agreement">AMC Contract Agreement</SelectItem>
                         <SelectItem value="Service Report">Service Report</SelectItem>
-                        <SelectItem value="Other">Other Category</SelectItem>
+                        <SelectItem value="Other">Other Supporting Document</SelectItem>
                       </SelectContent>
                     </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70">Select File</label>
+                    <Input
+                      type="file"
+                      accept={CUSTOMER_DOCUMENT_ACCEPT_ATTR}
+                      onChange={(e) => setUploadDocFile(e.target.files?.[0] ?? null)}
+                      className="h-10 text-xs bg-background file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary cursor-pointer"
+                    />
+                    {uploadDocFile && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Selected: <span className="font-medium text-foreground">{uploadDocFile.name}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -7449,6 +7733,7 @@ export function CustomerDetailPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => setIsUploadDocOpen(false)}
+                    disabled={isUploadingDoc}
                     className="text-xs font-semibold hover:bg-muted cursor-pointer"
                   >
                     Cancel
@@ -7456,26 +7741,81 @@ export function CustomerDetailPage() {
                   <Button
                     size="sm"
                     onClick={handleUploadDocument}
-                    className="bg-primary text-white hover:bg-primary/90 text-xs font-bold cursor-pointer"
+                    disabled={isUploadingDoc || !uploadDocFile}
+                    className="bg-primary text-white hover:bg-primary/90 text-xs font-bold cursor-pointer gap-1.5"
                   >
+                    {isUploadingDoc && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     Upload Document
                   </Button>
                 </div>
               </DialogContent>
             </Dialog>
 
+            {/* View Uploaded Documents Gallery Modal */}
+            <Dialog open={isViewAllDocsOpen} onOpenChange={setIsViewAllDocsOpen}>
+              <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col p-0 overflow-hidden bg-card border-border">
+                <div className="p-4 border-b bg-muted/20">
+                  <DialogTitle className="text-base font-bold text-foreground">
+                    Uploaded Documents — {customer.name}
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                    All documents attached during customer registration and profile updates.
+                  </DialogDescription>
+                </div>
+                <div className="flex-1 overflow-y-auto p-4 grid gap-3 sm:grid-cols-2">
+                  {documentsList.map((doc) => (
+                    <div key={doc.id} className="rounded-lg border p-3 bg-background space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-foreground truncate">{doc.name}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {doc.type} · {doc.fileSize} · {doc.uploadDate}
+                          </p>
+                        </div>
+                        <Badge variant="outline" className="text-[10px] shrink-0">
+                          {doc.contentType === "application/pdf" ? "PDF" : "Image"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-[11px] flex-1"
+                          onClick={() => {
+                            setIsViewAllDocsOpen(false);
+                            setSelectedViewDoc(doc);
+                          }}
+                        >
+                          <Eye className="h-3 w-3 mr-1" /> Preview
+                        </Button>
+                        <a
+                          href={doc.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={doc.name}
+                          className="inline-flex items-center justify-center h-7 px-2.5 rounded-md border border-input bg-background text-[11px] font-semibold hover:bg-muted gap-1"
+                        >
+                          <Download className="h-3 w-3" /> Download
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </DialogContent>
+            </Dialog>
+
             {/* Document Viewer Modal */}
             <Dialog open={!!selectedViewDoc} onOpenChange={(open) => !open && setSelectedViewDoc(null)}>
-              <DialogContent className="sm:max-w-2xl p-0 overflow-hidden bg-card border-border">
+              <DialogContent className="sm:max-w-3xl p-0 overflow-hidden bg-card border-border">
                 {selectedViewDoc && (
-                  <div className="flex flex-col h-[75vh]">
+                  <div className="flex flex-col h-[80vh]">
                     <div className="p-4 border-b shrink-0 flex justify-between items-center bg-muted/20">
                       <div>
                         <DialogTitle className="text-sm font-bold text-foreground">
                           Document Viewer — {selectedViewDoc.name}
                         </DialogTitle>
                         <span className="text-[10px] text-muted-foreground font-mono">
-                          ID: {selectedViewDoc.id} | Size: {selectedViewDoc.fileSize}
+                          Uploaded by {selectedViewDoc.uploadedBy} · {selectedViewDoc.uploadDate} · {selectedViewDoc.fileSize}
                         </span>
                       </div>
                       <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-0 text-[10px]">
@@ -7483,80 +7823,50 @@ export function CustomerDetailPage() {
                       </Badge>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-8 bg-muted/30 flex justify-center items-center">
-                      {/* Simulated Document Sheet */}
-                      <div className="w-full max-w-md bg-white border border-border shadow-md rounded-lg p-6 font-serif text-slate-800 space-y-6 relative overflow-hidden select-none">
-                        {/* Decorative watermark / stamp */}
-                        <div className="absolute right-4 top-4 border-4 border-emerald-500/20 text-emerald-500/20 rounded-full font-sans uppercase font-black text-xs p-2 transform rotate-12 tracking-widest text-center select-none leading-none">
-                          SERVICE 360<br />VERIFIED
-                        </div>
-
-                        <div className="text-center border-b pb-4">
-                          <h2 className="text-xl font-bold uppercase tracking-wider text-slate-900">SERVICE360 OFFICIAL ARCHIVE</h2>
-                          <p className="text-[9px] font-sans text-slate-500 uppercase tracking-widest mt-1">Digital Document Repository Statement</p>
-                        </div>
-
-                        <div className="space-y-3 font-sans text-[11px] leading-relaxed">
-                          <div className="grid grid-cols-2 gap-2 border-b pb-2">
-                            <div>
-                              <span className="text-slate-400 font-medium block">CUSTOMER NAME</span>
-                              <span className="font-bold text-slate-900 uppercase">{customer.name}</span>
-                            </div>
-                            <div>
-                              <span className="text-slate-400 font-medium block">REGISTRATION ID</span>
-                              <span className="font-mono font-bold text-slate-900">{customer.id}</span>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 border-b pb-2">
-                            <div>
-                              <span className="text-slate-400 font-medium block">DOCUMENT CLASSIFICATION</span>
-                              <span className="font-bold text-slate-800">{selectedViewDoc.type}</span>
-                            </div>
-                            <div>
-                              <span className="text-slate-400 font-medium block">UPLOADED TIMESTAMP</span>
-                              <span className="font-semibold text-slate-800">{selectedViewDoc.uploadDate}</span>
-                            </div>
-                          </div>
-
-                          <div className="py-2">
-                            <span className="text-slate-400 font-medium block mb-1">SYSTEM STATEMENT & VERIFICATION NOTES</span>
-                            <p className="text-slate-600 bg-slate-50 p-2.5 rounded border leading-relaxed italic text-[10px]">
-                              "This digital record validates the associated service parameters, hardware contracts, and warranty covenants registered on our platform. Handled and verified securely by the service agent console under transaction hash 360-TXT-{selectedViewDoc.id.split("-")[1]}."
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex justify-between items-end border-t pt-4 text-[10px] font-sans text-slate-500">
-                          <div>
-                            <span>Generated: {formatDateISO(new Date())}</span>
-                          </div>
-                          <div className="text-right">
-                            <span className="block border-b pb-1 font-semibold text-slate-900 italic font-serif">Secure Platform Console</span>
-                            <span className="text-[8px] uppercase tracking-wider">AUTHORIZED E-SIGNATURE</span>
-                          </div>
-                        </div>
-                      </div>
+                    <div className="flex-1 overflow-y-auto p-4 bg-muted/30 flex justify-center items-center">
+                      {selectedViewDoc.contentType === "application/pdf" ? (
+                        <iframe
+                          src={selectedViewDoc.fileUrl}
+                          title={selectedViewDoc.name}
+                          className="w-full h-full min-h-[55vh] rounded border bg-white"
+                        />
+                      ) : (
+                        <img
+                          src={selectedViewDoc.fileUrl}
+                          alt={selectedViewDoc.name}
+                          className="max-w-full max-h-full object-contain rounded shadow-sm"
+                        />
+                      )}
                     </div>
 
-                    <div className="p-3 border-t shrink-0 flex justify-end gap-2 bg-muted/10">
+                    <div className="p-3 border-t shrink-0 flex justify-between items-center gap-2 bg-muted/10">
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
-                        onClick={() => setSelectedViewDoc(null)}
-                        className="text-xs font-bold cursor-pointer"
+                        onClick={() => handleDeleteDocument(selectedViewDoc)}
+                        className="text-xs font-semibold text-destructive hover:bg-destructive/10 gap-1"
                       >
-                        Close Preview
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
                       </Button>
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          toast.success(`Started downloading ${selectedViewDoc.name}...`);
-                        }}
-                        className="bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold cursor-pointer gap-1"
-                      >
-                        Download PDF
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSelectedViewDoc(null)}
+                          className="text-xs font-bold cursor-pointer"
+                        >
+                          Close Preview
+                        </Button>
+                        <a
+                          href={selectedViewDoc.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={selectedViewDoc.name}
+                          className="inline-flex items-center justify-center h-8 px-3 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold gap-1.5"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Download
+                        </a>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -7878,43 +8188,121 @@ export function CustomerDetailPage() {
                 </CardHeader>
                 <CardContent className="p-4 space-y-4 text-xs">
                   <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70">Note Title (Optional)</label>
+                    <Input
+                      placeholder="e.g. Preferred Service Timing"
+                      value={newNoteTitle}
+                      onChange={(e) => setNewNoteTitle(e.target.value)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground/70">Note Description / Content</label>
                     <Textarea
                       placeholder="Write administrative details, client preference remarks, or internal logs..."
                       value={newNoteText}
                       onChange={(e) => setNewNoteText(e.target.value)}
-                      rows={6}
+                      rows={5}
                       className="text-xs resize-none"
                     />
                   </div>
                   <Button
                     size="sm"
+                    disabled={isSavingNote || !newNoteText.trim()}
                     className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-sm"
                     onClick={handleAddNote}
                   >
-                    <Plus className="h-4 w-4" /> Save Customer Note
+                    {isSavingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                    Save Customer Note
                   </Button>
                 </CardContent>
               </Card>
 
               {/* Note Feed Card (2/3 width) */}
               <Card className="border-border/70 shadow-sm md:col-span-2">
-                <CardHeader className="pb-3 border-b bg-muted/20">
+                <CardHeader className="pb-3 border-b bg-muted/20 flex flex-row flex-wrap items-center justify-between gap-2">
                   <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
                     <FileText className="h-4 w-4 text-muted-foreground" />
-                    Customer Administrative Logs
+                    Customer Notes ({notesList.length})
                   </CardTitle>
+                  <div className="relative w-full sm:w-56">
+                    <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <Input
+                      placeholder="Search notes..."
+                      value={noteSearch}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNoteSearch(val);
+                        void loadCustomerNotes(val, true);
+                      }}
+                      className="h-8 pl-8 text-xs"
+                    />
+                  </div>
                 </CardHeader>
                 <CardContent className="p-5">
-                  {notesList.length === 0 ? (
+                  {notesLoading ? (
+                    <div className="p-10 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                      <span>Loading customer notes...</span>
+                    </div>
+                  ) : notesError ? (
+                    <div className="p-8 text-center text-xs text-destructive space-y-2">
+                      <p>{notesError}</p>
+                      <Button size="sm" variant="outline" onClick={() => loadCustomerNotes(noteSearch, true)}>
+                        Retry
+                      </Button>
+                    </div>
+                  ) : notesList.length === 0 ? (
                     <div className="p-10 text-center text-xs text-muted-foreground">
-                      No administrative notes logged for this customer.
+                      No notes logged for this customer.
                     </div>
                   ) : (
-                    <div className="space-y-4">
-                      {notesList.map((noteText, index) => (
-                        <div key={index} className="rounded-lg border bg-card p-4 shadow-xs leading-relaxed text-xs">
-                          <p className="text-foreground whitespace-pre-wrap">{noteText}</p>
+                    <div className="space-y-3">
+                      {notesList.map((note) => (
+                        <div key={note.id} className="rounded-lg border bg-card p-4 shadow-xs text-xs space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-0.5">
+                              {note.title && (
+                                <h4 className="font-bold text-sm text-foreground">{note.title}</h4>
+                              )}
+                              <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2">
+                                <span>By {note.createdByName || "Staff"}</span>
+                                <span>·</span>
+                                <span>Created {formatDisplayDateTime(note.createdDate)}</span>
+                                {note.updatedDate && note.updatedDate !== note.createdDate && (
+                                  <>
+                                    <span>·</span>
+                                    <span>Updated {formatDisplayDateTime(note.updatedDate)}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-muted-foreground hover:text-foreground"
+                                onClick={() => {
+                                  setEditingNote(note);
+                                  setEditNoteTitle(note.title || "");
+                                  setEditNoteText(note.description);
+                                }}
+                                title="Edit Note"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-destructive hover:bg-destructive/10"
+                                onClick={() => handleDeleteNote(note.id)}
+                                title="Delete Note"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                          <p className="text-foreground whitespace-pre-wrap leading-relaxed">{note.description}</p>
                         </div>
                       ))}
                     </div>
@@ -7922,6 +8310,43 @@ export function CustomerDetailPage() {
                 </CardContent>
               </Card>
             </div>
+
+            {/* Edit Note Modal */}
+            <Dialog open={!!editingNote} onOpenChange={(open) => !open && setEditingNote(null)}>
+              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                <DialogHeader>
+                  <DialogTitle className="text-base font-bold text-foreground">Edit Customer Note</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-3 py-2">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70">Title (Optional)</label>
+                    <Input
+                      value={editNoteTitle}
+                      onChange={(e) => setEditNoteTitle(e.target.value)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/70">Description</label>
+                    <Textarea
+                      value={editNoteText}
+                      onChange={(e) => setEditNoteText(e.target.value)}
+                      rows={5}
+                      className="text-xs resize-none"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-3 border-t">
+                  <Button variant="ghost" size="sm" onClick={() => setEditingNote(null)} disabled={isSavingNote}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={handleSaveEditedNote} disabled={isSavingNote || !editNoteText.trim()}>
+                    {isSavingNote && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+                    Save Changes
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
           </TabsContent>
         </Tabs>
       </div>
@@ -8489,6 +8914,8 @@ export function CustomerDetailPage() {
         product={setupProduct}
         onSuccess={() => {
           loadCustomerProducts();
+          loadCustomerOverview();
+          if (timelineLoadedCustomerRef.current === customer.id) loadCustomerTimeline(1, false);
         }}
       />
 

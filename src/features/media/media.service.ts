@@ -15,6 +15,7 @@ export const mediaService = {
     file: File,
     options: {
       entityId?: string;
+      category?: string;
       onProgress?: (percent: number) => void;
       signal?: AbortSignal;
     } = {},
@@ -22,6 +23,7 @@ export const mediaService = {
     const form = new FormData();
     form.append("entityType", entityType);
     if (options.entityId) form.append("entityId", options.entityId);
+    if (options.category?.trim()) form.append("category", options.category.trim());
     form.append("files", file, file.name);
     const res = await apiClient.upload<MediaListResponse>(BASE, form, {
       onProgress: options.onProgress,
