@@ -27,7 +27,14 @@ import { formatDateISO } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import type { CustomerProduct } from "@/types/customer-product.types";
 import type { CustomerOptionItem } from "@/types/customer.types";
-import type { LeadApiItem, LeadProductDetail } from "@/types/lead.types";
+import type { LeadProductDetail } from "@/types/lead.types";
+
+interface LeadOptionSuggestion {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+}
 import {
   Building2,
   Calendar,
@@ -129,7 +136,7 @@ export function NewFollowUpDrawer({
   const [activeField, setActiveField] = useState<"phone" | "name" | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [leadSuggestions, setLeadSuggestions] = useState<LeadApiItem[]>([]);
+  const [leadSuggestions, setLeadSuggestions] = useState<LeadOptionSuggestion[]>([]);
   const [customerSuggestions, setCustomerSuggestions] = useState<
     CustomerOptionItem[]
   >([]);
@@ -213,11 +220,11 @@ export function NewFollowUpDrawer({
 
         const [leadsRes, customersRes] = await Promise.all([
           shouldFetchLeads
-            ? leadService.getLeads(
-                { search: trimmed || undefined, limit: 8 },
+            ? leadService.getOptions(
+                { search: trimmed || undefined, limit: 20 },
                 { signal: controller.signal },
               )
-            : Promise.resolve(null),
+            : Promise.resolve([]),
           shouldFetchCustomers
             ? customerService.getOptions(
                 { search: trimmed || undefined, isActive: true, limit: 8 },
@@ -228,7 +235,7 @@ export function NewFollowUpDrawer({
 
         if (controller.signal.aborted) return;
 
-        const nextLeads = leadsRes?.data ?? [];
+        const nextLeads = leadsRes ?? [];
         const nextCustomers = customersRes ?? [];
         setLeadSuggestions(nextLeads);
         setCustomerSuggestions(nextCustomers);
@@ -262,22 +269,19 @@ export function NewFollowUpDrawer({
     }
   };
 
-  const handleSelectLead = async (lead: LeadApiItem) => {
+  const handleSelectLead = async (lead: LeadOptionSuggestion) => {
     resolveRef.current = lead.id;
     setLinkedEntity({
       kind: "lead",
       id: lead.id,
       code: lead.code,
-      label: lead.customerName,
+      label: lead.name,
     });
-    setCustomerName(lead.customerName || "");
+    setCustomerName(lead.name || "");
     setPhone(lead.phone || "");
-    const fallbackSummary =
-      lead.productsSummary && lead.productsSummary !== "—"
-        ? lead.productsSummary
-        : "";
-    setProductInterest(fallbackSummary);
-    setAddress(lead.address || "");
+    const fallbackSummary = "";
+    setProductInterest("");
+    setAddress("");
     setShowSuggestions(false);
     setProfileProducts([]);
     setIsCustomProductMode(false);
@@ -939,9 +943,9 @@ export function NewFollowUpDrawer({
 }
 
 interface ContactSuggestionsDropdownProps {
-  leads: LeadApiItem[];
+  leads: LeadOptionSuggestion[];
   customers: CustomerOptionItem[];
-  onSelectLead: (lead: LeadApiItem) => void;
+  onSelectLead: (lead: LeadOptionSuggestion) => void;
   onSelectCustomer: (customer: CustomerOptionItem) => void;
   onClose: () => void;
 }
@@ -984,7 +988,7 @@ function ContactSuggestionsDropdown({
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate font-semibold text-foreground">
-                    {lead.customerName}
+                    {lead.name}
                   </span>
                   <Badge
                     variant="secondary"
@@ -995,7 +999,6 @@ function ContactSuggestionsDropdown({
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
                   {lead.phone}
-                  {lead.productsSummary ? ` • ${lead.productsSummary}` : ""}
                 </div>
               </div>
               {lead.code && (

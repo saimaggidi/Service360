@@ -32,11 +32,11 @@ import {
   FileText,
   Loader2,
 } from "lucide-react";
-import { customerProductService } from "../services/customer-product.service";
+import { customerProductService, type CustomerProductSummaryItem } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import { mastersService } from "@/features/masters/services/masters.service";
-import type { StaffDto } from "@/types/staff.types";
+import type { StaffOption } from "@/types/staff.types";
 import type { MasterOptionItem } from "@/types/masters.types";
 import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import {
@@ -51,7 +51,7 @@ import { formatDateISO } from "@/lib/date-utils";
 interface CompleteProductSetupModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  product: CustomerProduct | null;
+  product: CustomerProduct | CustomerProductSummaryItem | null;
   onSuccess: (updated: CustomerProduct) => void;
 }
 
@@ -77,7 +77,7 @@ export function CompleteProductSetupModal({
   onSuccess,
 }: CompleteProductSetupModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [staffList, setStaffList] = useState<StaffDto[]>([]);
+  const [staffList, setStaffList] = useState<StaffOption[]>([]);
   const [productSpares, setProductSpares] = useState<CustomerSparePart[]>([]);
   const [verifiedSpares, setVerifiedSpares] = useState<Set<string>>(new Set());
   const [loadingSpares, setLoadingSpares] = useState(false);
@@ -110,12 +110,12 @@ export function CompleteProductSetupModal({
     async function fetchMasters() {
       try {
         const [staffRes, warrantiesRes] = await Promise.allSettled([
-          staffService.getFieldStaffList({ isActive: true }),
+          staffService.getFieldAgents(),
           mastersService.getOptions("warranties"),
         ]);
         if (!isMounted) return;
-        if (staffRes.status === "fulfilled" && staffRes.value?.data) {
-          setStaffList(staffRes.value.data.filter((s) => s.staffType === "Field Agent" && s.isActive !== false));
+        if (staffRes.status === "fulfilled" && Array.isArray(staffRes.value)) {
+          setStaffList(staffRes.value);
         }
         if (warrantiesRes.status === "fulfilled" && Array.isArray(warrantiesRes.value)) {
           setWarrantyOptions(warrantiesRes.value);

@@ -335,10 +335,11 @@ export function NewAMCPage() {
     let active = true;
     setIsLoadingPlans(true);
     mastersService
-      .list("amc-plans")
+      .getOptions("amc-plans")
       .then((res) => {
         if (!active) return;
-        const plans: AmcPlanOption[] = (res.data || []).map((r: MasterRecord) => ({
+        const rows = Array.isArray(res) ? res : [];
+        const plans: AmcPlanOption[] = rows.map((r: MasterOptionItem) => ({
           id: String(r.amcPlanId || r.id || r.code || r.name),
           name: String(r.name || "Standard Plan"),
           code: String(r.code || ""),

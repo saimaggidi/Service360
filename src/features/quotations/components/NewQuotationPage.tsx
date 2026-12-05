@@ -529,8 +529,8 @@ export function NewQuotationPage() {
       try {
         setLoadingMasters(true);
         const [sourcesRes, productsRes, taxesRes, statusesRes] = await Promise.allSettled([
-          mastersService.getOptions("lead-sources").catch(() => mastersService.list("lead-sources", { limit: 100, isActive: true })),
-          mastersService.list("products", { limit: 100, isActive: true }),
+          mastersService.getOptions("lead-sources"),
+          mastersService.getOptions("products"),
           mastersService.getOptions("taxes"),
           mastersService.getOptions("quotation-statuses").catch(() => []),
         ]);
@@ -650,7 +650,7 @@ export function NewQuotationPage() {
                 gstRateVal = Number(r.taxRate);
               } else if (typeof r.tax === "object" && r.tax !== null && "rate" in r.tax) {
                 gstRateVal = Number((r.tax as { rate?: number }).rate);
-              } else if (r.taxId && taxRateMap[r.taxId] !== undefined) {
+              } else if (typeof r.taxId === "string" && taxRateMap[r.taxId] !== undefined) {
                 gstRateVal = taxRateMap[r.taxId];
               } else if (typeof r.tax === "string" && taxRateMap[r.tax.toLowerCase()] !== undefined) {
                 gstRateVal = taxRateMap[r.tax.toLowerCase()];

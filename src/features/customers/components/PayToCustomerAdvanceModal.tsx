@@ -86,7 +86,7 @@ export function PayToCustomerAdvanceModal({
     let active = true;
     setLoadingModes(true);
     mastersService
-      .list("payment-modes", { limit: 100 })
+      .getOptions("payment-modes")
       .then((res) => {
         if (!active) return;
         setPaymentModes(buildPaymentModeOptions(extractOptionRecords(res)));

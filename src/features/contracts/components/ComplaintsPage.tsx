@@ -212,22 +212,8 @@ export function ComplaintsPage() {
     async function loadAgents() {
       try {
         const fieldAgents = await staffService.getFieldAgents();
-        if (isMounted && Array.isArray(fieldAgents) && fieldAgents.length > 0) {
+        if (isMounted && Array.isArray(fieldAgents)) {
           setAgents(fieldAgents);
-        } else {
-          const res = await staffService.getFieldStaffList({ isActive: true });
-          if (isMounted && res.data) {
-            setAgents(
-              res.data
-                .filter((s) => s.isActive)
-                .map((s) => ({
-                  id: s.id,
-                  name: s.name,
-                  code: s.code,
-                  staffType: s.staffType,
-                }))
-            );
-          }
         }
       } catch (err) {
         console.warn("Failed to load field agents list for complaints:", err);

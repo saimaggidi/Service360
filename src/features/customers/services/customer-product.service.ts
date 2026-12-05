@@ -1,4 +1,4 @@
-import { apiClient } from "@/services/api/api-client";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import type {
   CustomerProduct,
   CreateCustomerProductInput,
@@ -18,6 +18,59 @@ function unwrapResponse<T>(res: T | { data: T }): T {
     return (res as { data: T }).data;
   }
   return res as T;
+}
+
+export interface CustomerProductServiceOption {
+  id: string;
+  productId: string | null;
+  productName: string;
+  serialNumber: string | null;
+  warrantyStartDate: string | null;
+  warrantyEndDate: string | null;
+  warrantyStatus: string | null;
+  amcContractNumber: string | null;
+  amcPlanName: string | null;
+  amcStatus: string | null;
+  amcStartDate: string | null;
+  amcEndDate: string | null;
+}
+
+export interface CustomerProductSummaryItem {
+  id: string;
+  customerId: string;
+  productId: string | null;
+  productType: string;
+  productName: string;
+  brand: string | null;
+  modelName: string | null;
+  sku: string | null;
+  serialNumber: string | null;
+  quantity: number;
+  price: number;
+  invoiceNumber: string | null;
+  purchaseDate: string | null;
+  purchaseYear: string | null;
+  imageUrl: string | null;
+  installationRequired: boolean;
+  installationStatus: string | null;
+  registrationStatus: string | null;
+  warrantyCode: string | null;
+  warrantyTimeline: string | null;
+  warrantyStartDate: string | null;
+  warrantyEndDate: string | null;
+  amcStatus: string | null;
+  amcPlanName: string | null;
+  amcPlanCoverage: string | null;
+  amcContractNumber: string | null;
+  referenceBy?: string | null;
+  unitIndex?: number | null;
+  installationDate?: string | null;
+  installationTimeSlot?: string | null;
+  installationTechnicianId?: string | null;
+  installationTechnicianName?: string | null;
+  installationNote?: string | null;
+  firstServiceDate?: string | null;
+  notes?: string | null;
 }
 
 class CustomerProductService {
@@ -62,6 +115,42 @@ class CustomerProductService {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(`[CustomerProductService] Failed to load products for customer ${customerId}:`, msg);
+      return [];
+    }
+  }
+
+  /**
+   * Retrieves lightweight product cards + AMC badge summary for Customer Profile Products tab
+   * GET /api/customer-products/customer/:customerId/summary
+   */
+  async getSummaryByCustomer(customerId: string): Promise<CustomerProductSummaryItem[]> {
+    try {
+      const res = await apiClient.get<
+        CustomerProductSummaryItem[] | { data?: CustomerProductSummaryItem[] | null }
+      >(`/api/customer-products/customer/${encodeURIComponent(customerId)}/summary`);
+      const data = unwrapApiData(res);
+      return Array.isArray(data) ? data : [];
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[CustomerProductService] Failed to load product summary for customer ${customerId}:`, msg);
+      return [];
+    }
+  }
+
+  /**
+   * Retrieves lightweight customer products + active warranty/AMC coverage for service dropdowns
+   * GET /api/customer-products/customer/:customerId/options
+   */
+  async getOptionsByCustomer(customerId: string): Promise<CustomerProductServiceOption[]> {
+    try {
+      const res = await apiClient.get<
+        CustomerProductServiceOption[] | { data?: CustomerProductServiceOption[] | null }
+      >(`/api/customer-products/customer/${encodeURIComponent(customerId)}/options`);
+      const data = unwrapApiData(res);
+      return Array.isArray(data) ? data : [];
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[CustomerProductService] Failed to load product options for customer ${customerId}:`, msg);
       return [];
     }
   }

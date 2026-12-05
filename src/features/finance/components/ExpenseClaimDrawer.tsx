@@ -183,21 +183,6 @@ export function ExpenseClaimDrawer({
         if (!techs || techs.length === 0) {
           techs = await staffService.getOptions().catch(() => []);
         }
-        if (!techs || techs.length === 0) {
-          const listRes = await staffService.getStaffList().catch(() => null);
-          if (listRes && Array.isArray(listRes.data)) {
-            techs = listRes.data
-              .filter((s) => s.isActive !== false)
-              .map((s) => ({
-                id: s.id,
-                code: s.code || "",
-                name: s.name,
-                phone: s.phone,
-                staffType: s.staffType,
-                role: s.role || null,
-              }));
-          }
-        }
         if (isMounted) {
           setTechnicians(techs);
         }
