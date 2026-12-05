@@ -317,6 +317,18 @@ export function AmcPage() {
     return upcomingVisits.slice(start, start + visitsPageSize);
   }, [upcomingVisits, visitsPage, visitsPageSize]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filteredRows.length, searchTerm, statusFilter, periodFilter]);
+
+  useEffect(() => {
+    setRenewalsPage(1);
+  }, [renewalRows.length]);
+
+  useEffect(() => {
+    setVisitsPage(1);
+  }, [upcomingVisits.length]);
+
   // Dynamic renewal analytics calculations from live data
   const analyticsData = useMemo(() => {
     const total = contracts.length;

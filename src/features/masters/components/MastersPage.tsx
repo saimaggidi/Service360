@@ -4173,7 +4173,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
   const [showName, setShowName] = useState(true);
   const [showSku, setShowSku] = useState(true);
   const [showBarcode, setShowBarcode] = useState(true);
-  const [barcodeType, setBarcodeType] = useState<"code128" | "ean13" | "qr">("code128");
+  const [barcodeType, setBarcodeType] = useState<"code128">("code128");
   const [showPrice, setShowPrice] = useState(true);
   const [showBatch, setShowBatch] = useState(false);
   const [showSerial, setShowSerial] = useState(false);
@@ -4223,7 +4223,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
       setShowName(true);
       setShowSku(true);
       setShowBarcode(true);
-      setBarcodeType("qr");
+      setBarcodeType("code128");
       setShowPrice(false);
       setShowBatch(true);
       setShowSerial(true);
@@ -4308,10 +4308,10 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Label Dimensions & Styles</div>
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Width (mm)">
-                  <Input type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-9" />
+                  <Input type="number" min={30} max={150} value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-9" />
                 </Field>
                 <Field label="Height (mm)">
-                  <Input type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-9" />
+                  <Input type="number" min={15} max={150} value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-9" />
                 </Field>
                 <Field label="Font Size">
                   <Select value={fontSize} onValueChange={(val: any) => setFontSize(val)}>
@@ -4337,12 +4337,12 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
                   </Select>
                 </Field>
                 <Field label="Barcode Type">
-                  <Select value={barcodeType} onValueChange={(val: any) => setBarcodeType(val)}>
+                  <Select value={barcodeType} onValueChange={() => setBarcodeType("code128")}>
                     <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="code128">Code 128 (1D Barcode)</SelectItem>
-                      <SelectItem value="ean13">EAN-13 (Retail Standard)</SelectItem>
-                      <SelectItem value="qr">QR Code (2D DataMatrix)</SelectItem>
+                      <SelectItem value="ean13" disabled>EAN-13 (Coming Soon)</SelectItem>
+                      <SelectItem value="qr" disabled>QR Code (Coming Soon)</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -4464,26 +4464,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
 
                   {showBarcode && (
                     <div className="py-1">
-                      {barcodeType === "qr" ? (
-                        <div className="flex justify-center py-1">
-                          <div className="h-16 w-16 bg-slate-900 p-1.5 rounded flex flex-col justify-between relative">
-                            <div className="flex justify-between h-4 w-full">
-                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
-                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
-                            </div>
-                            <div className="absolute inset-0 m-auto h-8 w-8 bg-slate-900 flex flex-wrap gap-[2px] p-0.5 justify-center items-center opacity-85">
-                              {Array.from({ length: 16 }).map((_, i) => (
-                                <div key={i} className={cn("h-1 w-1 rounded-[0.5px]", i % 3 === 0 ? "bg-white" : "bg-slate-900")} />
-                              ))}
-                            </div>
-                            <div className="flex justify-between h-4 w-full items-end">
-                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
-                              <div className="h-1.5 w-1.5 bg-white rounded-[0.5px]" />
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-0.5">
+                      <div className="space-y-0.5">
                           <div className={cn("flex h-9 w-full bg-white overflow-hidden", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
                             {encodedBarcode.segments.map((seg, i) => (
                               <div
@@ -4497,7 +4478,6 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
                             {rowBarcode}
                           </div>
                         </div>
-                      )}
                     </div>
                   )}
 
@@ -4576,7 +4556,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
   const [showName, setShowName] = useState(true);
   const [showSku, setShowSku] = useState(true);
   const [showBarcode, setShowBarcode] = useState(true);
-  const [barcodeType, setBarcodeType] = useState<"code128" | "ean13" | "qr">("code128");
+  const [barcodeType, setBarcodeType] = useState<"code128">("code128");
   const [showPrice, setShowPrice] = useState(true);
   const [showBatch, setShowBatch] = useState(false);
   const [showSerial, setShowOpenSerial] = useState(false);
@@ -4620,7 +4600,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
       setShowName(true);
       setShowSku(true);
       setShowBarcode(true);
-      setBarcodeType("qr");
+      setBarcodeType("code128");
       setShowPrice(false);
       setShowBatch(true);
       setShowOpenSerial(true);
@@ -4901,10 +4881,10 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
 
               <div className="grid grid-cols-3 gap-2">
                 <Field label="Width (mm)">
-                  <Input type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-8 text-xs" />
+                  <Input type="number" min={30} max={150} value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-8 text-xs" />
                 </Field>
                 <Field label="Height (mm)">
-                  <Input type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-8 text-xs" />
+                  <Input type="number" min={15} max={150} value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-8 text-xs" />
                 </Field>
                 <Field label="Font Size">
                   <Select value={fontSize} onValueChange={(val: any) => setFontSize(val)}>
@@ -4930,12 +4910,12 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
                   </Select>
                 </Field>
                 <Field label="Barcode Type">
-                  <Select value={barcodeType} onValueChange={(val: any) => setBarcodeType(val)}>
+                  <Select value={barcodeType} onValueChange={() => setBarcodeType("code128")}>
                     <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="code128">Code 128 (1D)</SelectItem>
-                      <SelectItem value="ean13">EAN-13 (Retail)</SelectItem>
-                      <SelectItem value="qr">QR Code (2D)</SelectItem>
+                      <SelectItem value="ean13" disabled>EAN-13 (Coming Soon)</SelectItem>
+                      <SelectItem value="qr" disabled>QR Code (Coming Soon)</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -5067,26 +5047,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
 
                       {showBarcode && (
                         <div className="py-1">
-                          {barcodeType === "qr" ? (
-                            <div className="flex justify-center py-1">
-                              <div className="h-12 w-12 bg-slate-900 p-1 rounded flex flex-col justify-between relative">
-                                <div className="flex justify-between h-3.5 w-full">
-                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
-                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
-                                </div>
-                                <div className="absolute inset-0 m-auto h-6 w-6 bg-slate-900 flex flex-wrap gap-[1px] p-0.5 justify-center items-center opacity-85">
-                                  {Array.from({ length: 9 }).map((_, i) => (
-                                    <div key={i} className={cn("h-1 w-1 rounded-[0.5px]", i % 2 === 0 ? "bg-white" : "bg-slate-900")} />
-                                  ))}
-                                </div>
-                                <div className="flex justify-between h-3.5 w-full items-end">
-                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
-                                  <div className="h-1 w-1 bg-white rounded-[0.5px]" />
-                                </div>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="space-y-0.5">
+                          <div className="space-y-0.5">
                               <div className={cn("flex h-7 w-full bg-white overflow-hidden", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
                                 {previewEncodedBarcode.segments.map((seg, i) => (
                                   <div
@@ -5100,7 +5061,6 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
                                 {previewBarcode}
                               </div>
                             </div>
-                          )}
                         </div>
                       )}
 

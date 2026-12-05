@@ -69,7 +69,7 @@ export interface BarcodeLabelConfig {
   heightMm: number;
   alignment: "left" | "center" | "right";
   fontSize: "sm" | "md" | "lg";
-  barcodeType: "code128" | "ean13" | "qr";
+  barcodeType: "code128";
   showLogo: boolean;
   showName: boolean;
   showSku: boolean;
@@ -80,6 +80,29 @@ export interface BarcodeLabelConfig {
   showDates?: boolean;
   showWarranty?: boolean;
   customText?: string;
+}
+
+export function clampLabelDimensions(
+  widthMm: number,
+  heightMm: number,
+): { widthMm: number; heightMm: number } {
+  const safeW = Number.isFinite(widthMm) && widthMm > 0 ? Math.min(150, Math.max(30, widthMm)) : 50;
+  const safeH = Number.isFinite(heightMm) && heightMm > 0 ? Math.min(150, Math.max(15, heightMm)) : 30;
+  return { widthMm: Math.round(safeW), heightMm: Math.round(safeH) };
+}
+
+function truncateCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string {
+  if (!text || ctx.measureText(text).width <= maxWidth) return text;
+  const ellipsis = "…";
+  let trimmed = text;
+  while (trimmed.length > 1 && ctx.measureText(trimmed + ellipsis).width > maxWidth) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  return trimmed + ellipsis;
 }
 
 function sanitizeFileName(name: string): string {
@@ -124,7 +147,7 @@ function drawLabelOnContext(
   if (cfg.showLogo) {
     ctx.fillStyle = "#0f172a";
     ctx.font = `700 ${Math.round(12 * scale)}px Inter, system-ui, sans-serif`;
-    ctx.fillText(cfg.companyName || "SERVICE360", alignX, cursorY, innerW);
+    ctx.fillText(truncateCanvasText(ctx, cfg.companyName || "SERVICE360", innerW), alignX, cursorY, innerW);
     cursorY += Math.round(16 * scale);
     ctx.strokeStyle = "#e2e8f0";
     ctx.beginPath();
@@ -138,7 +161,7 @@ function drawLabelOnContext(
     ctx.fillStyle = "#0f172a";
     const nameFont = Math.round(15 * scale * fontScale);
     ctx.font = `800 ${nameFont}px Inter, system-ui, sans-serif`;
-    ctx.fillText(cfg.productName.toUpperCase(), alignX, cursorY, innerW);
+    ctx.fillText(truncateCanvasText(ctx, cfg.productName.toUpperCase(), innerW), alignX, cursorY, innerW);
     cursorY += Math.round(nameFont * 1.3);
   }
 
@@ -146,7 +169,7 @@ function drawLabelOnContext(
     ctx.fillStyle = "#475569";
     const skuFont = Math.round(11 * scale * fontScale);
     ctx.font = `600 ${skuFont}px monospace`;
-    ctx.fillText(`SKU: ${cfg.sku || "—"}`, alignX, cursorY, innerW);
+    ctx.fillText(truncateCanvasText(ctx, `SKU: ${cfg.sku || "—"}`, innerW), alignX, cursorY, innerW);
     cursorY += Math.round(skuFont * 1.4);
   }
 
@@ -154,7 +177,7 @@ function drawLabelOnContext(
     ctx.fillStyle = "#0f172a";
     const priceFont = Math.round(14 * scale * fontScale);
     ctx.font = `800 ${priceFont}px Inter, system-ui, sans-serif`;
-    ctx.fillText(`MRP: ₹${cfg.mrp} (Incl. of taxes)`, alignX, cursorY, innerW);
+    ctx.fillText(truncateCanvasText(ctx, `MRP: ₹${cfg.mrp} (Incl. of taxes)`, innerW), alignX, cursorY, innerW);
     cursorY += Math.round(priceFont * 1.45);
   }
 
@@ -168,7 +191,7 @@ function drawLabelOnContext(
     const barcodeW = totalModules * moduleW;
 
     const remainingH = originY + pxHeight - pad - cursorY - (cfg.customText ? Math.round(20 * scale) : 0);
-    const barH = Math.max(Math.round(28 * scale), Math.min(Math.round(58 * scale), remainingH - Math.round(18 * scale)));
+    const barH = Math.max(Math.round(24 * scale), Math.min(Math.round(58 * scale), Math.max(0, remainingH - Math.round(18 * scale))));
 
     let barX =
       cfg.alignment === "center"
@@ -189,14 +212,19 @@ function drawLabelOnContext(
     cursorY += barH + Math.round(4 * scale);
     ctx.fillStyle = "#0f172a";
     ctx.font = `600 ${Math.round(11 * scale)}px monospace`;
-    ctx.fillText(code, alignX, cursorY, innerW);
+    ctx.fillText(truncateCanvasText(ctx, code, innerW), alignX, cursorY, innerW);
     cursorY += Math.round(15 * scale);
   }
 
   if (cfg.customText) {
     ctx.fillStyle = "#64748b";
     ctx.font = `italic ${Math.round(10 * scale)}px Inter, system-ui, sans-serif`;
-    ctx.fillText(cfg.customText, alignX, Math.min(cursorY, originY + pxHeight - pad - Math.round(12 * scale)), innerW);
+    ctx.fillText(
+      truncateCanvasText(ctx, cfg.customText, innerW),
+      alignX,
+      Math.min(cursorY, originY + pxHeight - pad - Math.round(12 * scale)),
+      innerW,
+    );
   }
 }
 
@@ -204,10 +232,10 @@ function drawLabelOnContext(
  * Generates a high-resolution PNG of a single barcode label and triggers a browser download.
  */
 export function downloadBarcodeLabelPng(cfg: BarcodeLabelConfig): void {
-  // ~11.81 px/mm = 300 DPI; clamp to sensible canvas dimensions
+  const { widthMm, heightMm } = clampLabelDimensions(cfg.widthMm, cfg.heightMm);
   const pxPerMm = 10;
-  const pxWidth = Math.max(240, Math.round((cfg.widthMm || 50) * pxPerMm));
-  const pxHeight = Math.max(140, Math.round((cfg.heightMm || 25) * pxPerMm));
+  const pxWidth = Math.max(240, Math.round(widthMm * pxPerMm));
+  const pxHeight = Math.max(140, Math.round(heightMm * pxPerMm));
 
   const canvas = document.createElement("canvas");
   canvas.width = pxWidth;
@@ -242,8 +270,18 @@ export function downloadBulkBarcodeSheetPng(configs: BarcodeLabelConfig[]): void
   const gap = 24;
   const margin = 32;
 
-  const labelW = Math.max(220, Math.round((configs[0].widthMm || 50) * pxPerMm));
-  const labelH = Math.max(130, Math.round((configs[0].heightMm || 25) * pxPerMm));
+  const maxDims = configs.reduce(
+    (acc, c) => {
+      const clamped = clampLabelDimensions(c.widthMm, c.heightMm);
+      return {
+        widthMm: Math.max(acc.widthMm, clamped.widthMm),
+        heightMm: Math.max(acc.heightMm, clamped.heightMm),
+      };
+    },
+    { widthMm: 30, heightMm: 15 },
+  );
+  const labelW = Math.max(220, Math.round(maxDims.widthMm * pxPerMm));
+  const labelH = Math.max(130, Math.round(maxDims.heightMm * pxPerMm));
 
   const canvas = document.createElement("canvas");
   canvas.width = margin * 2 + cols * labelW + (cols - 1) * gap;
