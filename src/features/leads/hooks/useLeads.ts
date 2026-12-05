@@ -251,40 +251,46 @@ export function useLeads(initialParams?: LeadQueryParams) {
       }
       setError(null);
 
-      // Convert date filters to timestamps
-      let fromFollowUpDate: number | undefined;
-      let toFollowUpDate: number | undefined;
+      // Convert date filters to Unix seconds (backend expects followUpFrom <= ts < followUpTo)
+      let followUpFrom: number | undefined;
+      let followUpTo: number | undefined;
 
       if (datePreset === "today") {
         const start = new Date();
         start.setHours(0, 0, 0, 0);
-        const end = new Date();
-        end.setHours(23, 59, 59, 999);
-        fromFollowUpDate = start.getTime();
-        toFollowUpDate = end.getTime();
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        followUpFrom = Math.floor(start.getTime() / 1000);
+        followUpTo = Math.floor(end.getTime() / 1000);
       } else if (datePreset === "yesterday") {
         const start = new Date();
         start.setDate(start.getDate() - 1);
         start.setHours(0, 0, 0, 0);
-        const end = new Date();
-        end.setDate(end.getDate() - 1);
-        end.setHours(23, 59, 59, 999);
-        fromFollowUpDate = start.getTime();
-        toFollowUpDate = end.getTime();
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        followUpFrom = Math.floor(start.getTime() / 1000);
+        followUpTo = Math.floor(end.getTime() / 1000);
       } else if (datePreset === "last_7") {
         const start = new Date();
         start.setDate(start.getDate() - 7);
         start.setHours(0, 0, 0, 0);
         const end = new Date();
-        end.setHours(23, 59, 59, 999);
-        fromFollowUpDate = start.getTime();
-        toFollowUpDate = end.getTime();
+        end.setHours(0, 0, 0, 0);
+        end.setDate(end.getDate() + 1);
+        followUpFrom = Math.floor(start.getTime() / 1000);
+        followUpTo = Math.floor(end.getTime() / 1000);
       } else if (datePreset === "custom") {
+        const parseLocalDateStart = (dateStr: string): Date => {
+          const [y, m, d] = dateStr.split("-").map(Number);
+          return new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
+        };
         if (startDate) {
-          fromFollowUpDate = new Date(startDate).setHours(0, 0, 0, 0);
+          followUpFrom = Math.floor(parseLocalDateStart(startDate).getTime() / 1000);
         }
         if (endDate) {
-          toFollowUpDate = new Date(endDate).setHours(23, 59, 59, 999);
+          const e = parseLocalDateStart(endDate);
+          e.setDate(e.getDate() + 1);
+          followUpTo = Math.floor(e.getTime() / 1000);
         }
       }
 
@@ -298,8 +304,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
               statusId: statusFilter !== "all" ? statusFilter : undefined,
               sourceId: sourceFilter !== "all" ? sourceFilter : undefined,
               productId: productFilter !== "all" ? productFilter : undefined,
-              fromFollowUpDate,
-              toFollowUpDate,
+              followUpFrom,
+              followUpTo,
             },
             { signal: controller.signal }
           ),
