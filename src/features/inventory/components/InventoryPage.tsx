@@ -188,6 +188,20 @@ export function InventoryPage() {
     });
   }, [exchangeItems, exchangeStatusFilter, exchangeSearchQuery]);
 
+  const [exchangePage, setExchangePage] = useState(1);
+  const [exchangePageSize, setExchangePageSize] = useState(25);
+
+  useEffect(() => {
+    setExchangePage(1);
+  }, [filteredExchangeItems.length, exchangeSearchQuery, exchangeStatusFilter]);
+
+  const paginatedExchangeItems = useMemo(() => {
+    const totalPages = Math.ceil(filteredExchangeItems.length / exchangePageSize) || 1;
+    const activePage = Math.min(exchangePage, totalPages);
+    const start = (activePage - 1) * exchangePageSize;
+    return filteredExchangeItems.slice(start, start + exchangePageSize);
+  }, [filteredExchangeItems, exchangePage, exchangePageSize]);
+
   const handleOpenStatusDialog = (item: ExchangeTransaction) => {
     setSelectedExchangeItem(item);
     setEditStatus((item.status as ExchangeStatus) || "Received");
@@ -1736,7 +1750,7 @@ export function InventoryPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
-                      {filteredExchangeItems.map((ex) => {
+                      {paginatedExchangeItems.map((ex) => {
                         const displayDate = ex.createdDate
                           ? formatDisplayDate(new Date(ex.createdDate * 1000).toISOString())
                           : "—";
@@ -1826,6 +1840,13 @@ export function InventoryPage() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationBar
+                  currentPage={exchangePage}
+                  pageSize={exchangePageSize}
+                  totalItems={filteredExchangeItems.length}
+                  onPageChange={setExchangePage}
+                  onPageSizeChange={setExchangePageSize}
+                />
               </div>
             )}
           </TabsContent>

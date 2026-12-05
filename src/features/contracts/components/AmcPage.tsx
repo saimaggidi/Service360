@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import {
+  PaginationBar,
   StatCard,
   StatusBadge,
   type StatusTone,
@@ -91,6 +92,10 @@ export function AmcPage() {
   const [viewAMC, setViewAMC] = useState<CustomerAmcContractItem | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [renewalsPage, setRenewalsPage] = useState(1);
+  const [renewalsPageSize, setRenewalsPageSize] = useState(25);
+  const [visitsPage, setVisitsPage] = useState(1);
+  const [visitsPageSize, setVisitsPageSize] = useState(25);
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
 
@@ -297,6 +302,20 @@ export function AmcPage() {
   const renewalRows = useMemo(() => {
     return contracts.filter((c) => c.status === "Expiring" || c.status === "Expired");
   }, [contracts]);
+
+  const paginatedRenewals = useMemo(() => {
+    const total = Math.ceil(renewalRows.length / renewalsPageSize) || 1;
+    const active = Math.min(renewalsPage, total);
+    const start = (active - 1) * renewalsPageSize;
+    return renewalRows.slice(start, start + renewalsPageSize);
+  }, [renewalRows, renewalsPage, renewalsPageSize]);
+
+  const paginatedVisits = useMemo(() => {
+    const total = Math.ceil(upcomingVisits.length / visitsPageSize) || 1;
+    const active = Math.min(visitsPage, total);
+    const start = (active - 1) * visitsPageSize;
+    return upcomingVisits.slice(start, start + visitsPageSize);
+  }, [upcomingVisits, visitsPage, visitsPageSize]);
 
   // Dynamic renewal analytics calculations from live data
   const analyticsData = useMemo(() => {
@@ -680,65 +699,13 @@ export function AmcPage() {
             </div>
 
             {/* Pagination Controls Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2">
-                <span>Show</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="h-7 w-[70px] bg-background border rounded px-1.5 focus:outline-none"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                </select>
-                <span>entries</span>
-              </div>
-
-              <span>
-                Showing {filteredRows.length === 0 ? 0 : startIndex + 1} to {endIndex} of {filteredRows.length} entries
-              </span>
-
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="h-8 px-2 cursor-pointer"
-                >
-                  Prev
-                </Button>
-
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                  <Button
-                    key={p}
-                    variant={p === currentPage ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => setCurrentPage(p)}
-                    className={`h-8 w-8 p-0 cursor-pointer ${
-                      p === currentPage ? "bg-primary text-primary-foreground font-bold" : ""
-                    }`}
-                  >
-                    {p}
-                  </Button>
-                ))}
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="h-8 px-2 cursor-pointer"
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            <PaginationBar
+              currentPage={currentPage}
+              pageSize={pageSize}
+              totalItems={filteredRows.length}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
           </div>
         </TabsContent>
 
@@ -761,10 +728,10 @@ export function AmcPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {renewalRows.length > 0 ? (
-                    renewalRows.map((r, idx) => (
+                  {paginatedRenewals.length > 0 ? (
+                    paginatedRenewals.map((r, idx) => (
                       <tr key={r.amcContractId || r.contractNumber} className="hover:bg-muted/15 transition-colors">
-                        <td className="p-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                        <td className="p-4 text-center text-slate-400 font-medium">{(Math.min(renewalsPage, Math.ceil(renewalRows.length / renewalsPageSize) || 1) - 1) * renewalsPageSize + idx + 1}</td>
                         <td className="p-4 font-mono font-bold text-slate-700">{r.contractNumber}</td>
                         <td className="p-4 font-bold text-foreground">{r.customerName}</td>
                         <td className="p-4 text-slate-700 font-medium">{r.productName}</td>
@@ -801,6 +768,13 @@ export function AmcPage() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              currentPage={renewalsPage}
+              pageSize={renewalsPageSize}
+              totalItems={renewalRows.length}
+              onPageChange={setRenewalsPage}
+              onPageSizeChange={setRenewalsPageSize}
+            />
           </div>
         </TabsContent>
 
@@ -823,10 +797,10 @@ export function AmcPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {upcomingVisits.length > 0 ? (
-                    upcomingVisits.map((v, idx) => (
+                  {paginatedVisits.length > 0 ? (
+                    paginatedVisits.map((v, idx) => (
                       <tr key={v.visitId || `${v.contractNumber}-${v.sequenceNumber}`} className="hover:bg-muted/15 transition-colors">
-                        <td className="p-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                        <td className="p-4 text-center text-slate-400 font-medium">{(Math.min(visitsPage, Math.ceil(upcomingVisits.length / visitsPageSize) || 1) - 1) * visitsPageSize + idx + 1}</td>
                         <td className="p-4 font-bold text-slate-800 flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5 text-primary" />
                           {v.scheduledDate}
@@ -854,6 +828,13 @@ export function AmcPage() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              currentPage={visitsPage}
+              pageSize={visitsPageSize}
+              totalItems={upcomingVisits.length}
+              onPageChange={setVisitsPage}
+              onPageSizeChange={setVisitsPageSize}
+            />
           </div>
         </TabsContent>
 

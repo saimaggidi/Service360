@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { customerService } from "../services/customer.service";
 import type { CustomerApiItem, CustomerStatsApiResponse, GuestOverviewDto } from "@/types/customer.types";
 import type { MasterOptionItem } from "@/types/masters.types";
@@ -735,6 +735,13 @@ export function CustomersPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={totalElements}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
         </Card>
       )}
 
@@ -813,79 +820,18 @@ export function CustomersPage() {
         </Card>
       )}
 
-      {/* Pagination */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-lg">
-        <div className="flex items-center gap-2">
-          <span>Show</span>
-          <Select
-            value={String(pageSize)}
-            onValueChange={(val) => {
-              setPageSize(Number(val));
-              setCurrentPage(1);
-            }}
-          >
-            <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-              <SelectValue placeholder={String(pageSize)} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="5">5</SelectItem>
-              <SelectItem value="10">10</SelectItem>
-              <SelectItem value="25">25</SelectItem>
-              <SelectItem value="50">50</SelectItem>
-            </SelectContent>
-          </Select>
-          <span>entries</span>
-        </div>
-
-        <span>
-          Showing {totalElements === 0 ? 0 : startIndex + 1} to {endIndex} of {totalElements} entries
-        </span>
-
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="h-8 px-2"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Prev
-          </Button>
-
-          {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
-            let pageNum = idx + 1;
-            if (totalPages > 5 && currentPage > 3) {
-              pageNum = Math.min(currentPage - 2 + idx, totalPages - (4 - idx));
-            }
-            return (
-              <Button
-                key={pageNum}
-                variant={pageNum === currentPage ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setCurrentPage(pageNum)}
-                className={cn(
-                  "h-8 w-8 p-0",
-                  pageNum === currentPage && "bg-primary text-primary-foreground",
-                )}
-              >
-                {pageNum}
-              </Button>
-            );
-          })}
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage >= totalPages || totalPages === 0}
-            className="h-8 px-2"
-          >
-            Next
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
+      {/* Pagination for Grid / Map Views */}
+      {view !== "table" && (
+        <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+          <PaginationBar
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={totalElements}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
+        </Card>
+      )}
 
       {/* Convert Guest Customer Confirmation Dialog */}
       <AlertDialog open={Boolean(convertingGuest)} onOpenChange={(open) => !open && setConvertingGuest(null)}>

@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { PaginationBar } from "@/components/data-primitives";
 import {
   StatusBadge,
   StatCard,
@@ -750,70 +751,13 @@ export function ServiceListPage() {
           </div>
 
           {/* Pagination */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg">
-            <div className="flex items-center gap-2">
-              <span>Show</span>
-              <Select
-                value={String(pageSize)}
-                onValueChange={(val) => {
-                  setPageSize(Number(val));
-                  setCurrentPage(1);
-                }}
-              >
-                <SelectTrigger className="h-7 w-[70px] bg-background border-border">
-                  <SelectValue placeholder={String(pageSize)} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="25">25</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                </SelectContent>
-              </Select>
-              <span>entries</span>
-            </div>
-            <span>
-              Showing {totalItems === 0 ? 0 : startIndex + 1} to {endIndex} of{" "}
-              {totalItems} entries
-            </span>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={activePage === 1}
-                className="h-8 px-2 cursor-pointer"
-              >
-                <ChevronLeft className="h-4 w-4" /> Prev
-              </Button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                <Button
-                  key={p}
-                  variant={p === activePage ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => setCurrentPage(p)}
-                  className={cn(
-                    "h-8 w-8 p-0 cursor-pointer",
-                    p === activePage &&
-                      "bg-primary text-primary-foreground font-bold",
-                  )}
-                >
-                  {p}
-                </Button>
-              ))}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  setCurrentPage((p) => Math.min(totalPages, p + 1))
-                }
-                disabled={activePage === totalPages}
-                className="h-8 px-2 cursor-pointer"
-              >
-                Next <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
+          <PaginationBar
+            currentPage={activePage}
+            pageSize={pageSize}
+            totalItems={totalItems}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
         </Card>
       )}
 
@@ -918,6 +862,18 @@ export function ServiceListPage() {
             })
           )}
         </div>
+      )}
+
+      {viewMode === "card" && (
+        <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+          <PaginationBar
+            currentPage={activePage}
+            pageSize={pageSize}
+            totalItems={totalItems}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
+        </Card>
       )}
 
       {/* ── MAP VIEW ── */}

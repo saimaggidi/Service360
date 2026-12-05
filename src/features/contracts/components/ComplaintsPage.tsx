@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
 import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -255,6 +255,20 @@ export function ComplaintsPage() {
       );
     });
   }, [complaintsList, q, statusSelectFilter]);
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [rows.length, q, statusSelectFilter]);
+
+  const paginatedRows = useMemo(() => {
+    const totalPages = Math.ceil(rows.length / pageSize) || 1;
+    const activePage = Math.min(currentPage, totalPages);
+    const start = (activePage - 1) * pageSize;
+    return rows.slice(start, start + pageSize);
+  }, [rows, currentPage, pageSize]);
 
   // Dynamic status counters
   const stats = useMemo(() => {
@@ -561,7 +575,7 @@ export function ComplaintsPage() {
       </div>
 
       <div className="mt-4 space-y-2.5 font-sans">
-        {rows.map((c) => (
+        {paginatedRows.map((c) => (
           <Card
             key={c.id}
             className="group border-border/70 shadow-[var(--shadow-elegant)] transition-all hover:border-primary/30"
@@ -659,6 +673,16 @@ export function ComplaintsPage() {
           </div>
         )}
       </div>
+
+      <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
+        <PaginationBar
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={rows.length}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+        />
+      </Card>
 
       {/* Assign Agent Dialog Modal */}
       <Dialog
