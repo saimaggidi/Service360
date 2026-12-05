@@ -1300,7 +1300,7 @@ class MastersService {
       const barcodeOption: "auto" | "manual" = input.barcodeOption === "manual" ? "manual" : "auto";
       const updated = await this.updateBarcode(itemType, id, {
         barcodeOption,
-        barcode: typeof input.barcode === "string" ? input.barcode : null,
+        ...(input.barcode !== undefined ? { barcode: input.barcode } : {}),
       });
       return {
         organizationId: "",
