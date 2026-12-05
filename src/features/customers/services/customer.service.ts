@@ -1,4 +1,47 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
+
+export interface CustomerOverviewDto {
+  customerId: string;
+  lifetimeValue: number;
+  duePayments: number;
+  pendingInvoicesCount: number;
+  registeredProductsCount: number;
+  serviceCallsCount: number;
+  totalInvoicesCount: number;
+  operationalZone: string | null;
+  operationalArea: string | null;
+}
+
+export interface CustomerTimelineItemDto {
+  id: string;
+  category: string;
+  title: string;
+  description: string;
+  referenceId: string | null;
+  performedBy: string | null;
+  performedByName: string | null;
+  createdDate: number;
+}
+
+export interface CustomerTimelineResult {
+  data: CustomerTimelineItemDto[];
+  page: number;
+  limit: number;
+  totalElements: number;
+  hasMore: boolean;
+}
+
+export interface CustomerNoteDto {
+  id: string;
+  customerId: string;
+  title: string | null;
+  description: string;
+  createdBy: string | null;
+  createdByName: string | null;
+  updatedBy: string | null;
+  createdDate: number;
+  updatedDate: number;
+}
 import { StorageRepository } from "@/services/storage/repository.service";
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import type {
@@ -874,6 +917,74 @@ class CustomerService {
 
   public subscribe(callback: (customers: Customer[]) => void) {
     return this.repo.subscribe(callback);
+  }
+
+  public async getProfileOverview(customerId: string): Promise<CustomerOverviewDto> {
+    const res = await apiClient.get<CustomerOverviewDto | { data: CustomerOverviewDto }>(
+      `/api/customers/${encodeURIComponent(customerId)}/overview`,
+    );
+    return unwrapApiData(res);
+  }
+
+  public async getTimeline(
+    customerId: string,
+    params?: { page?: number; limit?: number },
+  ): Promise<CustomerTimelineResult> {
+    const res = await apiClient.get<CustomerTimelineResult>(
+      `/api/customers/${encodeURIComponent(customerId)}/timeline`,
+      params,
+    );
+    return {
+      data: Array.isArray(res?.data) ? res.data : [],
+      page: Number(res?.page ?? 1),
+      limit: Number(res?.limit ?? 20),
+      totalElements: Number(res?.totalElements ?? 0),
+      hasMore: Boolean(res?.hasMore),
+    };
+  }
+
+  public async getNotes(
+    customerId: string,
+    search?: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<CustomerNoteDto[]> {
+    const res = await apiClient.get<CustomerNoteDto[] | { data?: CustomerNoteDto[] | null }>(
+      `/api/customers/${encodeURIComponent(customerId)}/notes`,
+      search?.trim() ? { search: search.trim() } : undefined,
+      options,
+    );
+    const data = unwrapApiData(res);
+    return Array.isArray(data) ? data : [];
+  }
+
+  public async createNote(
+    customerId: string,
+    input: { title?: string | null; description: string },
+  ): Promise<CustomerNoteDto> {
+    const res = await apiClient.post<CustomerNoteDto | { data: CustomerNoteDto }>(
+      `/api/customers/${encodeURIComponent(customerId)}/notes`,
+      input,
+    );
+    return unwrapApiData(res);
+  }
+
+  public async updateNote(
+    customerId: string,
+    noteId: string,
+    input: { title?: string | null; description?: string },
+  ): Promise<CustomerNoteDto> {
+    const res = await apiClient.put<CustomerNoteDto | { data: CustomerNoteDto }>(
+      `/api/customers/${encodeURIComponent(customerId)}/notes/${encodeURIComponent(noteId)}`,
+      input,
+    );
+    return unwrapApiData(res);
+  }
+
+  public async deleteNote(customerId: string, noteId: string): Promise<{ deleted: boolean; id: string }> {
+    const res = await apiClient.delete<{ deleted: boolean; id: string } | { data: { deleted: boolean; id: string } }>(
+      `/api/customers/${encodeURIComponent(customerId)}/notes/${encodeURIComponent(noteId)}`,
+    );
+    return unwrapApiData(res);
   }
 }
 
