@@ -3086,7 +3086,7 @@ export function CustomerDetailPage() {
 
       <div className="mt-4">
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+          <TabsList className="w-full justify-start overflow-x-auto h-auto py-1.5 flex-nowrap shrink-0 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border hover:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/40">
             {isGuest ? (
               <>
                 <TabsTrigger value="services">Service History</TabsTrigger>
