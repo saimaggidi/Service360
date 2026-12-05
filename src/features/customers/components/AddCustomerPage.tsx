@@ -395,6 +395,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   const [documents, setDocuments] = useState<DocumentAttachment[]>([]);
   const [docCategory, setDocCategory] = useState<string>("PAN Card");
   const [isUploadingDocs, setIsUploadingDocs] = useState(false);
+  const [removingDocId, setRemovingDocId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingCustomer, setIsLoadingCustomer] = useState(false);
 
@@ -411,6 +412,31 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           (await customerService.fetchCustomerById(targetId, true)) ||
           (await customerService.resolveCustomer(targetId));
         if (!active || !c) return;
+
+        try {
+          const existingDocs = await mediaService.list("customer_document", targetId);
+          if (active && existingDocs.length > 0) {
+            setDocuments(
+              existingDocs.map((asset) => {
+                const bytes = Number(asset.sizeBytes || 0);
+                const sizeStr =
+                  bytes > 1024 * 1024
+                    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+                    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+                return {
+                  mediaId: asset.mediaId,
+                  name: asset.originalName || "Customer Document",
+                  type: asset.contentType || "Document",
+                  category: asset.category || undefined,
+                  size: sizeStr,
+                  url: asset.url,
+                };
+              }),
+            );
+          }
+        } catch {
+          // Keep empty documents list if media fetch fails transiently
+        }
 
         let parsedSpecialDay = "none";
         let customOccasion = "";
@@ -629,17 +655,39 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
   );
 
   const removeDocument = useCallback(
-    (index: number) => {
+    async (index: number) => {
       const target = documents[index];
-      setDocuments((prev) => prev.filter((_, i) => i !== index));
-      if (target?.mediaId) {
-        void mediaService.remove(target.mediaId).catch(() => {
-          // Pending orphan cleanup handles any transient delete failure
-        });
+      if (!target) return;
+      if (target.mediaId) {
+        setRemovingDocId(target.mediaId);
+        try {
+          await mediaService.remove(target.mediaId);
+        } catch (err: unknown) {
+          toast.error(err instanceof Error ? err.message : "Failed to remove document");
+          setRemovingDocId(null);
+          return;
+        }
+        setRemovingDocId(null);
       }
+      setDocuments((prev) => prev.filter((_, i) => i !== index));
     },
     [documents],
   );
+
+  const attachCustomerDocuments = async (customerId: string, mediaIds: string[]): Promise<boolean> => {
+    if (mediaIds.length === 0) return true;
+    try {
+      await mediaService.attach("customer_document", customerId, mediaIds);
+      return true;
+    } catch {
+      try {
+        await mediaService.attach("customer_document", customerId, mediaIds);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  };
 
   // Form Submit Handler connecting to POST /api/customers
   useEffect(() => {
@@ -838,15 +886,14 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           zone: !isB2B ? (zone || zoneOptionsList.find((z) => z.id === resolvedZoneId)?.name) : undefined,
         });
 
-        toast.success(`Customer profile "${updatedCustomer.name}" updated successfully!`);
         const mediaIds = documents.map((d) => d.mediaId).filter((id): id is string => Boolean(id));
-        if (mediaIds.length > 0) {
-          try {
-            await mediaService.attach("customer_document", editCustomerId, mediaIds);
-          } catch {
+        if (mediaIds.length > 0 || isEditMode) {
+          const attached = await attachCustomerDocuments(editCustomerId, mediaIds);
+          if (!attached) {
             toast.warning("Customer updated, but some documents could not be linked.");
           }
         }
+        toast.success(`Customer profile "${updatedCustomer.name}" updated successfully!`);
         router.navigate({ to: "/customers/$id", params: { id: editCustomerId } });
         return;
       }
@@ -910,9 +957,8 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
       const mediaIds = documents.map((d) => d.mediaId).filter((id): id is string => Boolean(id));
       if (mediaIds.length > 0) {
-        try {
-          await mediaService.attach("customer_document", createdCustomer.id, mediaIds);
-        } catch {
+        const attached = await attachCustomerDocuments(createdCustomer.id, mediaIds);
+        if (!attached) {
           toast.warning("Customer created, but some documents could not be linked. You can re-upload them in Documents.");
         }
       }
@@ -1835,11 +1881,16 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                          onClick={() => removeDocument(idx)}
+                          disabled={Boolean(doc.mediaId && removingDocId === doc.mediaId)}
+                          className="h-6 w-6 text-muted-foreground hover:text-destructive disabled:opacity-50"
+                          onClick={() => void removeDocument(idx)}
                           aria-label={`Remove ${doc.name}`}
                         >
-                          <X className="h-3 w-3" />
+                          {doc.mediaId && removingDocId === doc.mediaId ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <X className="h-3 w-3" />
+                          )}
                         </Button>
                       </div>
                     ))}

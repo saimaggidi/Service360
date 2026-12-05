@@ -963,6 +963,8 @@ export function CustomerDetailPage() {
   const [notesError, setNotesError] = useState<string | null>(null);
   const [noteSearch, setNoteSearch] = useState("");
   const notesLoadedCustomerRef = useRef<string | null>(null);
+  const notesAbortRef = useRef<AbortController | null>(null);
+  const notesRequestIdRef = useRef(0);
   const [newNoteTitle, setNewNoteTitle] = useState("");
   const [newNoteText, setNewNoteText] = useState("");
   const [isSavingNote, setIsSavingNote] = useState(false);
@@ -994,18 +996,39 @@ export function CustomerDetailPage() {
       if (!customer?.id || customer.id === "unknown") return;
       const trimmed = (searchQuery ?? noteSearch).trim();
       if (!force && !trimmed && notesLoadedCustomerRef.current === customer.id) return;
+
+      notesAbortRef.current?.abort();
+      const controller = new AbortController();
+      notesAbortRef.current = controller;
+      const requestId = ++notesRequestIdRef.current;
+
       setNotesLoading(true);
       setNotesError(null);
       try {
-        const rows = await customerService.getNotes(customer.id, trimmed || undefined);
+        const rows = await customerService.getNotes(customer.id, trimmed || undefined, {
+          signal: controller.signal,
+        });
+        if (notesRequestIdRef.current !== requestId) return;
         setNotesList(rows);
         if (!trimmed) {
           notesLoadedCustomerRef.current = customer.id;
         }
       } catch (err: unknown) {
-        setNotesError(err instanceof Error ? err.message : "Failed to load customer notes");
+        const errName = err instanceof Error ? err.name : "";
+        const errMsg = err instanceof Error ? err.message : String(err);
+        if (
+          controller.signal.aborted ||
+          errName === "AbortError" ||
+          /aborted/i.test(errMsg) ||
+          notesRequestIdRef.current !== requestId
+        ) {
+          return;
+        }
+        setNotesError(errMsg || "Failed to load customer notes");
       } finally {
-        setNotesLoading(false);
+        if (notesRequestIdRef.current === requestId) {
+          setNotesLoading(false);
+        }
       }
     },
     [customer?.id, noteSearch],
@@ -1663,6 +1686,17 @@ export function CustomerDetailPage() {
   // Controlled active tab state
   const [activeTab, setActiveTab] = useState("timeline");
 
+  useEffect(() => {
+    if (activeTab !== "notes" || !customer?.id || customer.id === "unknown") return;
+    const trimmed = noteSearch.trim();
+    if (!trimmed && notesLoadedCustomerRef.current === customer.id) return;
+    const delay = trimmed ? 250 : 0;
+    const timer = window.setTimeout(() => {
+      void loadCustomerNotes(noteSearch, true);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, customer?.id, noteSearch, loadCustomerNotes]);
+
   // Check if current customer is a guest customer
   const isGuest = useMemo(() => {
     return Boolean(customer?.isGuest);
@@ -2070,8 +2104,6 @@ export function CustomerDetailPage() {
       loadCustomerTimeline(1, false);
     } else if (activeTab === "documents" && documentsLoadedCustomerRef.current !== customer.id && !documentsLoading) {
       loadCustomerDocuments();
-    } else if (activeTab === "notes" && notesLoadedCustomerRef.current !== customer.id && !notesLoading) {
-      loadCustomerNotes();
     }
   }, [
     activeTab,
@@ -8230,11 +8262,7 @@ export function CustomerDetailPage() {
                     <Input
                       placeholder="Search notes..."
                       value={noteSearch}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setNoteSearch(val);
-                        void loadCustomerNotes(val, true);
-                      }}
+                      onChange={(e) => setNoteSearch(e.target.value)}
                       className="h-8 pl-8 text-xs"
                     />
                   </div>

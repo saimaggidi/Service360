@@ -943,10 +943,15 @@ class CustomerService {
     };
   }
 
-  public async getNotes(customerId: string, search?: string): Promise<CustomerNoteDto[]> {
+  public async getNotes(
+    customerId: string,
+    search?: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<CustomerNoteDto[]> {
     const res = await apiClient.get<CustomerNoteDto[] | { data?: CustomerNoteDto[] | null }>(
       `/api/customers/${encodeURIComponent(customerId)}/notes`,
       search?.trim() ? { search: search.trim() } : undefined,
+      options,
     );
     const data = unwrapApiData(res);
     return Array.isArray(data) ? data : [];
