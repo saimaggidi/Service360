@@ -1,8 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { PaginationBar, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -61,6 +61,19 @@ export function WarrantyPage() {
   const [customEnd, setCustomEnd] = useState("");
   const [viewWarranty, setViewWarranty] = useState<OrganizationWarrantyItem | null>(null);
   const [warrantyTab, setWarrantyTab] = useState<"all" | "expired">("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [items.length, searchTerm, statusFilter, warrantyTab, periodFilter]);
+
+  const paginatedItems = useMemo(() => {
+    const totalPages = Math.ceil(items.length / pageSize) || 1;
+    const activePage = Math.min(currentPage, totalPages);
+    const start = (activePage - 1) * pageSize;
+    return items.slice(start, start + pageSize);
+  }, [items, currentPage, pageSize]);
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
 
@@ -374,10 +387,10 @@ export function WarrantyPage() {
                     </div>
                   </td>
                 </tr>
-              ) : items.length > 0 ? (
-                items.map((row, idx) => (
+              ) : paginatedItems.length > 0 ? (
+                paginatedItems.map((row, idx) => (
                   <tr key={row.customerProductId} className="hover:bg-muted/15 transition-colors">
-                    <td className="p-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                    <td className="p-4 text-center text-slate-400 font-medium">{(Math.min(currentPage, Math.ceil(items.length / pageSize) || 1) - 1) * pageSize + idx + 1}</td>
                     <td className="p-4 font-mono font-bold text-slate-700">{row.warrantyReference}</td>
                     <td className="p-4">
                       <div className="font-bold text-foreground">{row.customerName}</div>
@@ -450,6 +463,13 @@ export function WarrantyPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={items.length}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {/* Printable Report View (Visible only during print) */}

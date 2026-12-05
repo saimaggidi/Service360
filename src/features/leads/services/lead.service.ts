@@ -70,8 +70,9 @@ class LeadService {
       if (params.statusId && params.statusId !== "all") queryParams.statusId = params.statusId;
       if (params.sourceId && params.sourceId !== "all") queryParams.sourceId = params.sourceId;
       if (params.productId && params.productId !== "all") queryParams.productId = params.productId;
-      if (params.fromFollowUpDate) queryParams.fromFollowUpDate = params.fromFollowUpDate;
-      if (params.toFollowUpDate) queryParams.toFollowUpDate = params.toFollowUpDate;
+      if (params.followUpFrom !== undefined) queryParams.followUpFrom = params.followUpFrom;
+      if (params.followUpTo !== undefined) queryParams.followUpTo = params.followUpTo;
+      if (params.followUpPreset) queryParams.followUpPreset = params.followUpPreset;
       if (params.assignedTo) queryParams.assignedTo = params.assignedTo;
       if (params.sortBy) queryParams.sortBy = params.sortBy;
       if (params.sortOrder) queryParams.sortOrder = params.sortOrder;

@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
@@ -17,7 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { StatusBadge } from "@/components/data-primitives";
+import { PaginationBar, StatusBadge } from "@/components/data-primitives";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import type {
@@ -48,8 +48,21 @@ export function PaymentsDayWiseLedgerTab({
   onOpenReceipt,
 }: PaymentsDayWiseLedgerTabProps) {
   const [expandedDateKey, setExpandedDateKey] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const days = ledger?.days ?? [];
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [days.length]);
+
+  const paginatedDays = useMemo(() => {
+    const totalPages = Math.ceil(days.length / pageSize) || 1;
+    const activePage = Math.min(currentPage, totalPages);
+    const start = (activePage - 1) * pageSize;
+    return days.slice(start, start + pageSize);
+  }, [days, currentPage, pageSize]);
 
   return (
     <Card className="border-border/70 shadow-sm overflow-hidden">
@@ -205,7 +218,7 @@ export function PaymentsDayWiseLedgerTab({
                 </td>
               </tr>
             ) : (
-              days.map((day) => {
+              paginatedDays.map((day) => {
                 const isExpanded = expandedDateKey === day.dateKey;
                 return (
                   <Fragment key={day.dateKey}>
@@ -347,6 +360,13 @@ export function PaymentsDayWiseLedgerTab({
           </tbody>
         </table>
       </CardContent>
+      <PaginationBar
+        currentPage={currentPage}
+        pageSize={pageSize}
+        totalItems={days.length}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={setPageSize}
+      />
     </Card>
   );
 }

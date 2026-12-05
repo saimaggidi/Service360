@@ -263,8 +263,9 @@ export interface LeadQueryParams {
   statusId?: string;
   sourceId?: string;
   productId?: string;
-  fromFollowUpDate?: number;
-  toFollowUpDate?: number;
+  followUpFrom?: number;
+  followUpTo?: number;
+  followUpPreset?: "today" | "yesterday" | "last_7" | "missed";
   assignedTo?: string;
   sortBy?: string;
   sortOrder?: "asc" | "desc";

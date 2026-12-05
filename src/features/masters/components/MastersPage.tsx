@@ -24,6 +24,11 @@ import { formatDisplayDateTime } from "@/lib/date-utils";
 import { LeadFormMasterPanel } from "./LeadFormMasterPanel";
 import { useCompanyBranding } from "@/features/settings";
 import {
+  encodeCode128B,
+  downloadBarcodeLabelPng,
+  downloadBulkBarcodeSheetPng,
+} from "@/lib/barcode-label";
+import {
   InvoiceTemplateRenderer,
   getSampleTemplateData,
   getTemplatesForKind,
@@ -38,7 +43,7 @@ import {
   MapPin, UserCog, Users, Tag, Tags, Filter as FilterIcon,
   PhoneCall, MessageSquare, AlertOctagon, XCircle, Layers, Ruler,
   Wrench, MessageSquareWarning, Activity, HardHat, Truck, ShieldCheck, BadgeCheck, Umbrella,
-  Warehouse, RefreshCcw, FileText, TrendingUp, Percent, Receipt,
+  RefreshCcw, FileText, TrendingUp, Percent, Receipt,
   Wallet, PiggyBank, Mail, Send, FileCode2, Hash,
   Search, Plus, Download, Pencil, Trash2, History, ChevronRight, ChevronLeft, Palette,
   LayoutGrid, List, Eye, Copy, Upload, X, Info, Star, ArrowLeft, Check,
@@ -53,7 +58,7 @@ import {
 
 type MasterKind =
   | "generic" | "productCategory"
-  | "tax" | "discount" | "paymentMode" | "warehouse" | "amcPlan" | "template" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
+  | "tax" | "discount" | "paymentMode" | "amcPlan" | "template" | "warranty" | "designation" | "customerCategory" | "customerType" | "customerTag" | "leadSource" | "leadStatus" | "brand" | "uom" | "employeeRole" | "skill" | "warrantyType" | "stockAdjustmentReason" | "expenseCategory" | "color" | "barcode";
 
 type MasterDef = {
   key: string;
@@ -306,14 +311,6 @@ const groups: MasterGroup[] = [
   {
     label: "Inventory", items: [
       {
-        key: "warehouse", name: "Warehouse Master", description: "Physical storage locations", icon: Warehouse, kind: "warehouse", rows: mk("WHS", [
-          ["BLR-Main", "Bengaluru main godown", "#3B82F6", true, { address: "Peenya Industrial, Bengaluru 560058", incharge: "Ravi K.", capacity: "12,000 sqft" }],
-          ["HYD-Regional", "Hyderabad regional", "#8B5CF6", false, { address: "Balanagar, Hyderabad 500037", incharge: "Sita R.", capacity: "5,400 sqft" }],
-          ["CHN-Regional", "Chennai regional", "#EC4899", false, { address: "Ambattur, Chennai 600058", incharge: "Muthu S.", capacity: "4,800 sqft" }],
-          ["Van-01", "Field service van 01", "#F59E0B", false, { address: "Mobile — BLR South", incharge: "Rahul S.", capacity: "80 sqft" }],
-        ])
-      },
-      {
         key: "barcode", name: "Barcode Management Master", description: "Product & spare part barcode generation list", icon: Barcode, kind: "barcode", rows: mk("BCM", [
           ["RO Membrane 100 GPD", "Water purifier spare", "#3B82F6", false, { productSku: "RM100", barcode: "890123456789", type: "Auto Generated" }],
           ["Sediment Filter 20in", "Pre-filtration filter", "#10B981", false, { productSku: "SF20I", barcode: "890123456790", type: "Auto Generated" }],
@@ -505,6 +502,7 @@ export function MastersPage() {
     page,
     setPage,
     pageSize,
+    setPageSize,
     searchQuery: rowQuery,
     setSearchQuery: setRowQuery,
     refresh,
@@ -808,6 +806,7 @@ export function MastersPage() {
               totalElements={totalElements}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
               onView={(r) => setMode({ kind: "view", row: r })}
               onEdit={(r) => setMode({ kind: "edit", row: r })}
               onDelete={(r) => setDeleteRow(r)}
@@ -933,6 +932,7 @@ export function MastersPage() {
         open={bulkDesignerOpen}
         onClose={() => setBulkDesignerOpen(false)}
         master={active}
+        rows={rows}
       />
 
       {/* Delete confirm */}
@@ -1147,7 +1147,9 @@ function MasterTable({
   page = 1,
   totalPages = 1,
   totalElements,
+  pageSize = 10,
   onPageChange,
+  onPageSizeChange,
   onView,
   onEdit,
   onDelete,
@@ -1161,6 +1163,7 @@ function MasterTable({
   totalElements?: number;
   pageSize?: number;
   onPageChange?: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
   onView: (r: MasterRow) => void;
   onEdit: (r: MasterRow) => void;
   onDelete: (r: MasterRow) => void;
@@ -1259,11 +1262,20 @@ function MasterTable({
                 </td>
                 {master.kind === "barcode" && (
                   <>
-                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">{renderSafe(r.meta?.productSku)}</td>
+                    <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-800">
+                      <div className="flex flex-col gap-0.5">
+                        <span>{renderSafe(r.meta?.productSku)}</span>
+                        {r.meta?.itemType && (
+                          <span className="text-[10px] font-sans font-medium text-muted-foreground">
+                            {r.meta.itemType === "spare_part" ? "Spare Part" : "Product"}
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="px-3 py-3 text-sm font-semibold font-mono text-slate-700">{renderSafe(r.meta?.barcode)}</td>
                     <td className="px-3 py-3 text-sm">
                       <Badge variant={r.meta?.type === "Auto Generated" ? "secondary" : "outline"} className="font-semibold text-[10px]">
-                        {renderSafe(r.meta?.type, "Standard")}
+                        {renderSafe(r.meta?.type, "Auto Generated")}
                       </Badge>
                     </td>
                   </>
@@ -1350,8 +1362,31 @@ function MasterTable({
           </tbody>
         </table>
       </div>
-      <div className="flex items-center justify-between border-t bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-        <span>Showing {rows.length} of {totalElements ?? rows.length}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-3">
+          <span>Showing {rows.length} of {totalElements ?? rows.length}</span>
+          {onPageSizeChange && (
+            <div className="flex items-center gap-1.5">
+              <span>Show</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(val) => onPageSizeChange(Number(val))}
+                disabled={loading}
+              >
+                <SelectTrigger className="h-7 w-[72px] bg-background text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[5, 10, 25, 50, 100].map((size) => (
+                    <SelectItem key={size} value={String(size)} className="text-xs">
+                      {size}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
@@ -1797,9 +1832,12 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       case "barcode":
         return [
           ...base,
+          ["Item Type", m.itemType === "spare_part" ? "Spare Part" : "Product"],
           ["Product SKU", m.productSku || "—"],
           ["Barcode", m.barcode || "—"],
-          ["Barcode Type", m.type || "—"],
+          ["Barcode Type", m.type || "Auto Generated"],
+          ["MRP", m.mrp !== undefined ? `₹${Number(m.mrp).toLocaleString("en-IN")}` : "—"],
+          ["Sell Price", m.sellPrice !== undefined ? `₹${Number(m.sellPrice).toLocaleString("en-IN")}` : "—"],
         ];
       case "productCategory":
         return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "—"]];
@@ -1857,8 +1895,6 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
           ];
         }
         return baseDetail;
-      case "warehouse":
-        return [...base, ["Address", m.address || "—"], ["In-charge", m.incharge || "—"], ["Capacity", m.capacity || "—"]];
       case "amcPlan":
         return [
           ...base,
@@ -2249,8 +2285,6 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
               <BarcodeForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
             ) : master.kind === "discount" ? (
               <DiscountForm row={row} formData={formData} updateMeta={updateMeta} />
-            ) : master.kind === "warehouse" ? (
-              <WarehouseForm row={row} formData={formData} updateMeta={updateMeta} />
             ) : master.kind === "amcPlan" ? (
               <AmcPlanForm row={row} master={master} formData={formData} updateField={updateField} updateMeta={updateMeta} />
             ) : master.kind === "template" ? (
@@ -3131,47 +3165,6 @@ function PaymentModeFormLayout({
   );
 }
 
-function WarehouseForm({
-  row,
-  formData,
-  updateMeta,
-}: {
-  row?: MasterRow;
-  formData: MasterFormData;
-  updateMeta: (key: string, value: any) => void;
-}) {
-  return (
-    <Section title="Warehouse details">
-      <Field label="Address">
-        <Textarea
-          rows={2}
-          value={formData.meta?.address || ""}
-          onChange={(e) => updateMeta("address", e.target.value)}
-        />
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="In-charge">
-          <Input
-            value={formData.meta?.incharge || ""}
-            onChange={(e) => updateMeta("incharge", e.target.value)}
-          />
-        </Field>
-        <Field label="Capacity">
-          <Input
-            value={formData.meta?.capacity || ""}
-            onChange={(e) => updateMeta("capacity", e.target.value)}
-          />
-        </Field>
-      </div>
-      <ToggleRow
-        label="Allow negative stock"
-        checked={formData.meta?.allowNegativeStock}
-        onCheckedChange={(checked) => updateMeta("allowNegativeStock", checked)}
-      />
-    </Section>
-  );
-}
-
 function AmcPlanForm({
   row,
   master,
@@ -3827,15 +3820,14 @@ function BarcodeForm({
             <Input
               placeholder="e.g. RO Membrane 100 GPD"
               value={formData.name}
+              disabled={Boolean(row?.id)}
               onChange={(e) => updateField("name", e.target.value)}
             />
           </Field>
-          <Field label="Display Order">
+          <Field label="Item Type">
             <Input
-              type="number"
-              placeholder="10"
-              value={formData.order ?? 10}
-              onChange={(e) => updateField("order", Number(e.target.value))}
+              value={formData.meta?.itemType === "spare_part" ? "Spare Part" : "Product"}
+              disabled
             />
           </Field>
         </div>
@@ -3845,6 +3837,7 @@ function BarcodeForm({
             <Input
               placeholder="e.g. RM100"
               value={formData.meta?.productSku || ""}
+              disabled={Boolean(row?.id)}
               onChange={(e) => updateMeta("productSku", e.target.value)}
             />
           </Field>
@@ -3852,6 +3845,7 @@ function BarcodeForm({
             <Select
               value={barcodeOption}
               onValueChange={(val: "auto" | "manual") => {
+                updateMeta("barcodeOption", val);
                 updateMeta("type", val === "auto" ? "Auto Generated" : "Enter Manually");
                 if (val === "auto") {
                   updateMeta("barcode", generatedBarcode);
@@ -4179,7 +4173,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
   const [showName, setShowName] = useState(true);
   const [showSku, setShowSku] = useState(true);
   const [showBarcode, setShowBarcode] = useState(true);
-  const [barcodeType, setBarcodeType] = useState<"code128" | "ean13" | "qr">("code128");
+  const [barcodeType, setBarcodeType] = useState<"code128">("code128");
   const [showPrice, setShowPrice] = useState(true);
   const [showBatch, setShowBatch] = useState(false);
   const [showSerial, setShowSerial] = useState(false);
@@ -4229,7 +4223,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
       setShowName(true);
       setShowSku(true);
       setShowBarcode(true);
-      setBarcodeType("qr");
+      setBarcodeType("code128");
       setShowPrice(false);
       setShowBatch(true);
       setShowSerial(true);
@@ -4259,9 +4253,10 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
   if (!row) return null;
 
   const rowName = row.name;
-  const rowSku = row.meta?.productSku || row.meta?.sku || "RM100";
-  const rowBarcode = row.meta?.barcode || "890123456789";
-  const rowPrice = row.meta?.price || row.meta?.sell || 850;
+  const rowSku = String(row.meta?.productSku || row.meta?.sku || row.code || "SKU");
+  const rowBarcode = String(row.meta?.barcode || rowSku || "000000000000");
+  const rowPrice = Number(row.meta?.mrp ?? row.meta?.sellPrice ?? row.meta?.price ?? row.meta?.sell ?? 0);
+  const encodedBarcode = encodeCode128B(rowBarcode);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -4313,10 +4308,10 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Label Dimensions & Styles</div>
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Width (mm)">
-                  <Input type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-9" />
+                  <Input type="number" min={30} max={150} value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-9" />
                 </Field>
                 <Field label="Height (mm)">
-                  <Input type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-9" />
+                  <Input type="number" min={15} max={150} value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-9" />
                 </Field>
                 <Field label="Font Size">
                   <Select value={fontSize} onValueChange={(val: any) => setFontSize(val)}>
@@ -4342,12 +4337,12 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
                   </Select>
                 </Field>
                 <Field label="Barcode Type">
-                  <Select value={barcodeType} onValueChange={(val: any) => setBarcodeType(val)}>
+                  <Select value={barcodeType} onValueChange={() => setBarcodeType("code128")}>
                     <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="code128">Code 128 (1D Barcode)</SelectItem>
-                      <SelectItem value="ean13">EAN-13 (Retail Standard)</SelectItem>
-                      <SelectItem value="qr">QR Code (2D DataMatrix)</SelectItem>
+                      <SelectItem value="ean13" disabled>EAN-13 (Coming Soon)</SelectItem>
+                      <SelectItem value="qr" disabled>QR Code (Coming Soon)</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -4469,51 +4464,20 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
 
                   {showBarcode && (
                     <div className="py-1">
-                      {barcodeType === "qr" ? (
-                        <div className="flex justify-center py-1">
-                          <div className="h-16 w-16 bg-slate-900 p-1.5 rounded flex flex-col justify-between relative">
-                            <div className="flex justify-between h-4 w-full">
-                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
-                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
-                            </div>
-                            <div className="absolute inset-0 m-auto h-8 w-8 bg-slate-900 flex flex-wrap gap-[2px] p-0.5 justify-center items-center opacity-85">
-                              {Array.from({ length: 16 }).map((_, i) => (
-                                <div key={i} className={cn("h-1 w-1 rounded-[0.5px]", i % 3 === 0 ? "bg-white" : "bg-slate-900")} />
-                              ))}
-                            </div>
-                            <div className="flex justify-between h-4 w-full items-end">
-                              <div className="h-3 w-3 border-[2px] border-white bg-slate-900 rounded-[1px]" />
-                              <div className="h-1.5 w-1.5 bg-white rounded-[0.5px]" />
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-0.5">
-                          <div className={cn("flex gap-[1px] h-9 w-full bg-white", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
-                            {Array.from({ length: 42 }).map((_, i) => {
-                              const widths = [1, 2, 1, 3, 1, 2, 4, 1, 2, 1];
-                              const isBar = i % 2 === 0;
-                              const w = widths[i % widths.length];
-                              return isBar ? (
-                                <div
-                                  key={i}
-                                  className="bg-slate-950 h-full shrink-0"
-                                  style={{ width: `${w}px` }}
-                                />
-                              ) : (
-                                <div
-                                  key={i}
-                                  className="bg-white h-full shrink-0"
-                                  style={{ width: `${w}px` }}
-                                />
-                              );
-                            })}
+                      <div className="space-y-0.5">
+                          <div className={cn("flex h-9 w-full bg-white overflow-hidden", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                            {encodedBarcode.segments.map((seg, i) => (
+                              <div
+                                key={i}
+                                className={seg.isBar ? "bg-slate-950 h-full shrink-0" : "bg-white h-full shrink-0"}
+                                style={{ width: `${seg.width * 1.4}px` }}
+                              />
+                            ))}
                           </div>
                           <div className="text-[9px] font-mono font-medium tracking-widest text-slate-800">
                             {rowBarcode}
                           </div>
                         </div>
-                      )}
                     </div>
                   )}
 
@@ -4529,8 +4493,8 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
             <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row gap-2">
               <Button
                 onClick={() => {
-                  toast.success(`Printing barcode label to standard POS label printer...`);
-                  onClose();
+                  window.print();
+                  toast.success(`Sent barcode label for ${rowName} to printer`);
                 }}
                 className="flex-1 text-xs gap-1.5 h-10 font-bold bg-slate-900 hover:bg-slate-800 text-white"
               >
@@ -4538,8 +4502,29 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
               </Button>
               <Button
                 onClick={() => {
-                  toast.success(`Exporting high-resolution PNG template standard-label.png...`);
-                  onClose();
+                  downloadBarcodeLabelPng({
+                    companyName: "NEXUS ENTERPRISES",
+                    productName: rowName,
+                    sku: rowSku,
+                    barcodeValue: rowBarcode,
+                    mrp: rowPrice,
+                    widthMm: width,
+                    heightMm: height,
+                    alignment,
+                    fontSize,
+                    barcodeType,
+                    showLogo,
+                    showName,
+                    showSku,
+                    showBarcode,
+                    showPrice,
+                    showBatch,
+                    showSerial,
+                    showDates,
+                    showWarranty,
+                    customText,
+                  });
+                  toast.success(`Downloaded ${rowSku}-label.png`);
                 }}
                 variant="outline"
                 className="flex-1 text-xs gap-1.5 h-10 border-slate-300 hover:bg-slate-50 font-bold"
@@ -4560,7 +4545,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
   );
 }
 
-function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; onClose: () => void; master: MasterDef }) {
+function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: boolean; onClose: () => void; master: MasterDef; rows: MasterRow[] }) {
   const [templateName, setTemplateName] = useState("Standard Product Tag");
   const [width, setWidth] = useState(50);
   const [height, setHeight] = useState(30);
@@ -4571,7 +4556,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
   const [showName, setShowName] = useState(true);
   const [showSku, setShowSku] = useState(true);
   const [showBarcode, setShowBarcode] = useState(true);
-  const [barcodeType, setBarcodeType] = useState<"code128" | "ean13" | "qr">("code128");
+  const [barcodeType, setBarcodeType] = useState<"code128">("code128");
   const [showPrice, setShowPrice] = useState(true);
   const [showBatch, setShowBatch] = useState(false);
   const [showSerial, setShowOpenSerial] = useState(false);
@@ -4615,7 +4600,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
       setShowName(true);
       setShowSku(true);
       setShowBarcode(true);
-      setBarcodeType("qr");
+      setBarcodeType("code128");
       setShowPrice(false);
       setShowBatch(true);
       setShowOpenSerial(true);
@@ -4655,8 +4640,9 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
 
   const barcodeRows = useMemo(() => {
     if (master.kind !== "barcode") return [];
+    if (rows && rows.length > 0) return rows;
     return master.rows;
-  }, [master]);
+  }, [rows, master]);
 
   useEffect(() => {
     if (open && barcodeRows.length) {
@@ -4716,9 +4702,10 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
   const previewRow = selectedRows[previewIndex] || selectedRows[0];
 
   const previewName = previewRow?.name || "No Products Selected";
-  const previewSku = String(previewRow?.meta?.productSku || previewRow?.meta?.sku || "N/A");
-  const previewBarcode = String(previewRow?.meta?.barcode || "000000000000");
-  const previewPrice = Number(previewRow?.meta?.price || previewRow?.meta?.sell || 0);
+  const previewSku = String(previewRow?.meta?.productSku || previewRow?.meta?.sku || previewRow?.code || "N/A");
+  const previewBarcode = String(previewRow?.meta?.barcode || previewSku || "000000000000");
+  const previewPrice = Number(previewRow?.meta?.mrp ?? previewRow?.meta?.sellPrice ?? previewRow?.meta?.price ?? previewRow?.meta?.sell ?? 0);
+  const previewEncodedBarcode = encodeCode128B(previewBarcode);
 
   const handleNextPreview = () => {
     if (selectedRows.length === 0) return;
@@ -4894,10 +4881,10 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
 
               <div className="grid grid-cols-3 gap-2">
                 <Field label="Width (mm)">
-                  <Input type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-8 text-xs" />
+                  <Input type="number" min={30} max={150} value={width} onChange={(e) => setWidth(Number(e.target.value))} className="h-8 text-xs" />
                 </Field>
                 <Field label="Height (mm)">
-                  <Input type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-8 text-xs" />
+                  <Input type="number" min={15} max={150} value={height} onChange={(e) => setHeight(Number(e.target.value))} className="h-8 text-xs" />
                 </Field>
                 <Field label="Font Size">
                   <Select value={fontSize} onValueChange={(val: any) => setFontSize(val)}>
@@ -4923,12 +4910,12 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
                   </Select>
                 </Field>
                 <Field label="Barcode Type">
-                  <Select value={barcodeType} onValueChange={(val: any) => setBarcodeType(val)}>
+                  <Select value={barcodeType} onValueChange={() => setBarcodeType("code128")}>
                     <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="code128">Code 128 (1D)</SelectItem>
-                      <SelectItem value="ean13">EAN-13 (Retail)</SelectItem>
-                      <SelectItem value="qr">QR Code (2D)</SelectItem>
+                      <SelectItem value="ean13" disabled>EAN-13 (Coming Soon)</SelectItem>
+                      <SelectItem value="qr" disabled>QR Code (Coming Soon)</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -5060,51 +5047,20 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
 
                       {showBarcode && (
                         <div className="py-1">
-                          {barcodeType === "qr" ? (
-                            <div className="flex justify-center py-1">
-                              <div className="h-12 w-12 bg-slate-900 p-1 rounded flex flex-col justify-between relative">
-                                <div className="flex justify-between h-3.5 w-full">
-                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
-                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
-                                </div>
-                                <div className="absolute inset-0 m-auto h-6 w-6 bg-slate-900 flex flex-wrap gap-[1px] p-0.5 justify-center items-center opacity-85">
-                                  {Array.from({ length: 9 }).map((_, i) => (
-                                    <div key={i} className={cn("h-1 w-1 rounded-[0.5px]", i % 2 === 0 ? "bg-white" : "bg-slate-900")} />
-                                  ))}
-                                </div>
-                                <div className="flex justify-between h-3.5 w-full items-end">
-                                  <div className="h-2 w-2 border-[1.5px] border-white bg-slate-900 rounded-[0.5px]" />
-                                  <div className="h-1 w-1 bg-white rounded-[0.5px]" />
-                                </div>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="space-y-0.5">
-                              <div className={cn("flex gap-[1px] h-7 w-full bg-white", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
-                                {Array.from({ length: 32 }).map((_, i) => {
-                                  const widths = [1, 2, 1, 3, 1, 2];
-                                  const isBar = i % 2 === 0;
-                                  const w = widths[i % widths.length];
-                                  return isBar ? (
-                                    <div
-                                      key={i}
-                                      className="bg-slate-950 h-full shrink-0"
-                                      style={{ width: `${w}px` }}
-                                    />
-                                  ) : (
-                                    <div
-                                      key={i}
-                                      className="bg-white h-full shrink-0"
-                                      style={{ width: `${w}px` }}
-                                    />
-                                  );
-                                })}
+                          <div className="space-y-0.5">
+                              <div className={cn("flex h-7 w-full bg-white overflow-hidden", alignment === "center" ? "justify-center" : alignment === "right" ? "justify-end" : "justify-start")}>
+                                {previewEncodedBarcode.segments.map((seg, i) => (
+                                  <div
+                                    key={i}
+                                    className={seg.isBar ? "bg-slate-950 h-full shrink-0" : "bg-white h-full shrink-0"}
+                                    style={{ width: `${seg.width * 1.1}px` }}
+                                  />
+                                ))}
                               </div>
                               <div className="text-[8px] font-mono font-medium tracking-widest text-slate-800">
                                 {previewBarcode}
                               </div>
                             </div>
-                          )}
                         </div>
                       )}
 
@@ -5136,8 +5092,8 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
               <Button
                 disabled={selectedRows.length === 0}
                 onClick={() => {
-                  toast.success(`Sent bulk job to standard POS printer for ${selectedRows.length} labels...`);
-                  onClose();
+                  window.print();
+                  toast.success(`Sent bulk job to printer for ${selectedRows.length} labels`);
                 }}
                 className="flex-1 text-xs gap-1.5 h-10 font-bold bg-slate-900 hover:bg-slate-800 text-white"
               >
@@ -5146,8 +5102,31 @@ function BulkBarcodeDesignerDialog({ open, onClose, master }: { open: boolean; o
               <Button
                 disabled={selectedRows.length === 0}
                 onClick={() => {
-                  toast.success(`Generating bulk package nexus-labels-package.zip containing ${selectedRows.length} PNGs...`);
-                  onClose();
+                  downloadBulkBarcodeSheetPng(
+                    selectedRows.map((r) => ({
+                      companyName: "NEXUS ENTERPRISES",
+                      productName: r.name,
+                      sku: String(r.meta?.productSku || r.meta?.sku || r.code || "SKU"),
+                      barcodeValue: String(r.meta?.barcode || r.meta?.productSku || r.code || "000000000000"),
+                      mrp: Number(r.meta?.mrp ?? r.meta?.sellPrice ?? r.meta?.price ?? r.meta?.sell ?? 0),
+                      widthMm: width,
+                      heightMm: height,
+                      alignment,
+                      fontSize,
+                      barcodeType,
+                      showLogo,
+                      showName,
+                      showSku,
+                      showBarcode,
+                      showPrice,
+                      showBatch,
+                      showSerial,
+                      showDates,
+                      showWarranty,
+                      customText,
+                    }))
+                  );
+                  toast.success(`Downloaded PNG sheet with ${selectedRows.length} barcode labels`);
                 }}
                 variant="outline"
                 className="flex-1 text-xs gap-1.5 h-10 border-slate-300 hover:bg-slate-50 font-bold"
