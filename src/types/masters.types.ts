@@ -31,7 +31,8 @@ export type MasterResourceKey =
   | "quotation-statuses"
   | "sales-statuses"
   | "expense-categories"
-  | "roles";
+  | "roles"
+  | "barcodes";
 
 export type MasterPrimitive = string | number | boolean | null | undefined;
 
@@ -245,6 +246,7 @@ export interface MasterRecord {
   warrantyTypeName?: string | null;
   barcodeOption?: "auto" | "manual" | string | null;
   barcode?: string | null;
+  itemType?: BarcodeItemType;
   referralRewardType?: "Fixed Amount" | "Percentage" | string | null;
   referralRewardValue?: number | null;
   renewalMonths?: number | null;
@@ -354,6 +356,7 @@ export interface CreateMasterInput {
   warrantyTypeId?: string | null;
   barcodeOption?: "auto" | "manual" | string | null;
   barcode?: string | null;
+  itemType?: BarcodeItemType;
   referralRewardType?: string | null;
   referralRewardValue?: number | null;
   renewalMonths?: number | null;
@@ -425,6 +428,7 @@ export interface UpdateMasterInput {
   warrantyTypeId?: string | null;
   barcodeOption?: "auto" | "manual" | string | null;
   barcode?: string | null;
+  itemType?: BarcodeItemType;
   referralRewardType?: string | null;
   referralRewardValue?: number | null;
   renewalMonths?: number | null;
@@ -583,4 +587,40 @@ export interface UpdateRoleInput {
   name?: string;
   description?: string | null;
   isActive?: boolean;
+}
+
+export type BarcodeItemType = "product" | "spare_part";
+
+export interface BarcodeMasterItem {
+  id: string;
+  itemType: BarcodeItemType;
+  code: string;
+  name: string;
+  sku: string;
+  description: string | null;
+  barcode: string | null;
+  barcodeOption: "auto" | "manual";
+  mrp: number;
+  sellPrice: number;
+  isActive: boolean;
+  createdDate: number;
+  updatedDate: number;
+}
+
+export interface BarcodeMasterListResult {
+  totalPages: number;
+  totalElements: number;
+  pageOffset: number;
+  pageSize: number;
+  data: BarcodeMasterItem[];
+}
+
+export interface BarcodeQueryParams extends MasterQueryParams {
+  itemType?: "all" | BarcodeItemType;
+  barcodeOption?: "all" | "auto" | "manual";
+}
+
+export interface UpdateBarcodeInput {
+  barcodeOption?: "auto" | "manual";
+  barcode?: string | null;
 }

@@ -23,6 +23,11 @@ import type {
   MasterSpareTuple,
   ItemSearchResultItem,
   ItemSearchParams,
+  BarcodeItemType,
+  BarcodeMasterItem,
+  BarcodeMasterListResult,
+  BarcodeQueryParams,
+  UpdateBarcodeInput,
 } from "@/types/masters.types";
 
 export interface MasterRow {
@@ -121,6 +126,8 @@ export const MASTER_KEY_TO_RESOURCE: Record<string, MasterResourceKey> = {
   "roles": "roles",
   "employeeRole": "roles",
   "employee-role": "roles",
+  "barcode": "barcodes",
+  "barcodes": "barcodes",
 };
 
 /**
@@ -313,6 +320,15 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
 
   // Products & Spare Parts
   if (record.sku) meta.sku = extractStringValue(record.sku) || record.sku;
+  if (resourceOrKey === "barcodes" || resourceOrKey === "barcode") {
+    meta.itemType = record.itemType;
+    meta.productSku = record.sku || "";
+    meta.barcode = record.barcode || "";
+    meta.barcodeOption = record.barcodeOption || "auto";
+    meta.type = record.barcodeOption === "manual" ? "Enter Manually" : "Auto Generated";
+    meta.mrp = Number(record.mrp ?? 0);
+    meta.sellPrice = Number(record.sellPrice ?? 0);
+  }
   if (record.brandId) meta.brandId = record.brandId;
   if (record.categoryId) meta.categoryId = record.categoryId;
   if (record.colorId) meta.colorId = record.colorId;
@@ -998,6 +1014,18 @@ export function masterRowToApiInput(
       break;
     }
 
+    case "barcodes": {
+      const barcodeOption: "auto" | "manual" =
+        meta.barcodeOption === "manual" || meta.type === "Enter Manually" ? "manual" : "auto";
+      payload = {
+        ...basePayload,
+        itemType: meta.itemType === "spare_part" ? "spare_part" : "product",
+        barcodeOption,
+        barcode: typeof meta.barcode === "string" ? meta.barcode : null,
+      };
+      break;
+    }
+
     default: {
       // All Simple Masters: ONLY basePayload (name, description, displayOrder, color, isDefault, isActive)
       payload = {
@@ -1043,6 +1071,35 @@ class MastersService {
     params?: MasterQueryParams,
     options?: { signal?: AbortSignal }
   ): Promise<MasterListResult> {
+    if (resource === "barcodes") {
+      const barcodeRes = await this.listBarcodes(params, options);
+      const mappedData: MasterRecord[] = (barcodeRes.data || []).map((item) => ({
+        organizationId: "",
+        id: item.id,
+        code: item.code,
+        name: item.name,
+        description: item.description || "",
+        displayOrder: 10,
+        isDefault: false,
+        isActive: Boolean(item.isActive),
+        createdDate: item.createdDate,
+        updatedDate: item.updatedDate,
+        itemType: item.itemType,
+        sku: item.sku,
+        barcode: item.barcode,
+        barcodeOption: item.barcodeOption,
+        mrp: item.mrp,
+        sellPrice: item.sellPrice,
+      }));
+      return {
+        totalPages: barcodeRes.totalPages,
+        totalElements: barcodeRes.totalElements,
+        pageOffset: barcodeRes.pageOffset,
+        pageSize: barcodeRes.pageSize,
+        data: mappedData,
+      };
+    }
+
     if (resource === "roles") {
       const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
       const list = Array.isArray(roles) ? roles : [];
@@ -1238,6 +1295,33 @@ class MastersService {
     id: string,
     input: UpdateMasterInput
   ): Promise<MasterRecord> {
+    if (resource === "barcodes") {
+      const itemType: BarcodeItemType = input.itemType === "spare_part" ? "spare_part" : "product";
+      const barcodeOption: "auto" | "manual" = input.barcodeOption === "manual" ? "manual" : "auto";
+      const updated = await this.updateBarcode(itemType, id, {
+        barcodeOption,
+        barcode: typeof input.barcode === "string" ? input.barcode : null,
+      });
+      return {
+        organizationId: "",
+        id: updated.id,
+        code: updated.code,
+        name: updated.name,
+        description: updated.description || "",
+        displayOrder: 10,
+        isDefault: false,
+        isActive: Boolean(updated.isActive),
+        createdDate: updated.createdDate,
+        updatedDate: updated.updatedDate,
+        itemType: updated.itemType,
+        sku: updated.sku,
+        barcode: updated.barcode,
+        barcodeOption: updated.barcodeOption,
+        mrp: updated.mrp,
+        sellPrice: updated.sellPrice,
+      };
+    }
+
     if (resource === "roles") {
       const rawInput = input as Record<string, unknown>;
       const roleInput: UpdateRoleInput = {
@@ -1322,6 +1406,19 @@ class MastersService {
             list.push(roleCountItem);
           }
         }
+        const productsCount = list.find((c) => c.resource === "products")?.count || 0;
+        const sparePartsCount = list.find((c) => c.resource === "spare-parts")?.count || 0;
+        const barcodeCountItem: MasterTableCount = {
+          resource: "barcodes",
+          tableName: "barcodes",
+          count: productsCount + sparePartsCount,
+        };
+        const existingBarcodeIdx = list.findIndex((c) => c.resource === "barcodes");
+        if (existingBarcodeIdx >= 0) {
+          list[existingBarcodeIdx] = barcodeCountItem;
+        } else {
+          list.push(barcodeCountItem);
+        }
         this.allCountsCache = { data: list, timestamp: Date.now() };
         return list;
       })
@@ -1340,6 +1437,19 @@ class MastersService {
     resource: MasterResourceKey,
     options?: { signal?: AbortSignal; forceRefresh?: boolean }
   ): Promise<MasterCounts> {
+    if (resource === "barcodes") {
+      const [prodCounts, spareCounts] = await Promise.all([
+        this.getCounts("products", options).catch(() => ({ total: 0, active: 0, inactive: 0, default: 0 })),
+        this.getCounts("spare-parts", options).catch(() => ({ total: 0, active: 0, inactive: 0, default: 0 })),
+      ]);
+      return {
+        total: (prodCounts.total || 0) + (spareCounts.total || 0),
+        active: (prodCounts.active || 0) + (spareCounts.active || 0),
+        inactive: (prodCounts.inactive || 0) + (spareCounts.inactive || 0),
+        default: 0,
+      };
+    }
+
     if (resource === "roles") {
       const roles = await apiClient.get<RoleDto[]>("/api/roles", undefined, options);
       const list = Array.isArray(roles) ? roles : [];
@@ -1372,6 +1482,9 @@ class MastersService {
     id: string,
     options?: { signal?: AbortSignal }
   ): Promise<MasterAuditRecord[]> {
+    if (resource === "barcodes") {
+      return [];
+    }
     return apiClient.get<MasterAuditRecord[]>(`/api/masters/${resource}/${encodeURIComponent(id)}/audit`, undefined, options);
   }
 
@@ -1527,6 +1640,33 @@ class MastersService {
 
   public deleteLocal(id: string): boolean {
     return this.repo.delete(id);
+  }
+
+  public async listBarcodes(
+    params?: BarcodeQueryParams,
+    options?: { signal?: AbortSignal }
+  ): Promise<BarcodeMasterListResult> {
+    const query: Record<string, string | number | boolean> = {
+      page: params?.page || 1,
+      limit: params?.limit || 25,
+    };
+    if (params?.search?.trim()) query.search = params.search.trim();
+    if (params?.itemType && params.itemType !== "all") query.itemType = params.itemType;
+    if (params?.barcodeOption && params.barcodeOption !== "all") query.barcodeOption = params.barcodeOption;
+    if (params?.isActive !== undefined) query.isActive = params.isActive;
+
+    return apiClient.get<BarcodeMasterListResult>("/api/masters/barcodes", query, options);
+  }
+
+  public async updateBarcode(
+    itemType: "product" | "spare_part",
+    id: string,
+    input: UpdateBarcodeInput
+  ): Promise<BarcodeMasterItem> {
+    return apiClient.patch<BarcodeMasterItem>(
+      `/api/masters/barcodes/${encodeURIComponent(itemType)}/${encodeURIComponent(id)}`,
+      input
+    );
   }
 
   public subscribe(callback: (data: MasterRow[]) => void) {
