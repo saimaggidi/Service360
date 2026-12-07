@@ -30,15 +30,24 @@ import { toast } from "sonner";
 import { useCompanyBranding } from "@/features/settings";
 import { salesService } from "@/features/sales/services/sales.service";
 import { unifiedInvoiceService } from "../services/unified-invoice.service";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
 import { amcContractService } from "@/features/contracts/services/amc-contract.service";
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
+import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
+import type { UnifiedInvoice } from "@/types/invoice.types";
 import type { SalesOrderDetailDto, SalesReturnDto, SalesOrderStatus } from "@/types/sales.types";
 import { SalesInvoiceDocumentCard } from "./SalesInvoiceDocumentCard";
 import {
+  InvoiceTemplateRenderer,
   ShareDocumentDialog,
   downloadDocumentPdf,
   mapSalesOrderToTemplateData,
+  mapServiceRequestToTemplateData,
+  parseGstRate,
   printDocumentA4,
+  resolveTemplateForKind,
+  type ServiceReplacedSpare,
 } from "@/features/invoice-templates";
 
 const toneMap: Record<string, StatusTone> = {
@@ -118,6 +127,11 @@ export function InvoiceDetailPage() {
   const { branding } = useCompanyBranding();
 
   const [order, setOrder] = useState<SalesOrderDetailDto | null>(null);
+  const [serviceInvoiceCtx, setServiceInvoiceCtx] = useState<{
+    serviceRequest: CustomerServiceRequest;
+    linkedInvoice: UnifiedInvoice;
+    spareParts: ServiceReplacedSpare[];
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>("invoice");
 
@@ -137,6 +151,26 @@ export function InvoiceDetailPage() {
       try {
         let found = await salesService.getOrderById(invoiceId);
 
+        if (found && !(found as SalesOrderDetailDto & { dueDate?: string | number | null }).dueDate) {
+          try {
+            const linkedInvoices = await unifiedInvoiceService.getInvoices({
+              search: found.code || invoiceId,
+            });
+            const matchedLinked = linkedInvoices.find(
+              (i) =>
+                i.sourceId === found?.id ||
+                i.invoiceNumber === found?.code ||
+                i.invoiceNumber === invoiceId
+            );
+            if (matchedLinked?.dueDate) {
+              (found as SalesOrderDetailDto & { dueDate?: string | number | null }).dueDate =
+                matchedLinked.dueDate;
+            }
+          } catch {
+            // Non-blocking enrichment for dueDate
+          }
+        }
+
         // Fallback 1: Resolve unified invoice if not in sales_orders
         if (!found) {
           try {
@@ -145,6 +179,45 @@ export function InvoiceDetailPage() {
               (i) => i.invoiceNumber === invoiceId || i.id === invoiceId || (i as { invoiceId?: string }).invoiceId === invoiceId
             );
             if (matchedInv) {
+              if (
+                matchedInv.sourceType === "service_booking" &&
+                matchedInv.sourceId
+              ) {
+                try {
+                  const sr = await customerServiceRequestService.getById(matchedInv.sourceId);
+                  if (sr && isMounted) {
+                    const defaultGst = parseGstRate(branding.defaultGstRate, 18);
+                    const spareList = sr.customerId
+                      ? await customerSparePartService.listByCustomer(sr.customerId).catch(() => [])
+                      : [];
+                    const mappedSpares: ServiceReplacedSpare[] = spareList
+                      .filter((sp) => sp.serviceRequestId === sr.serviceRequestId)
+                      .map((sp, idx) => {
+                        const qty = Math.max(1, Number(sp.quantity || 1));
+                        const price = Number(sp.unitPrice ?? sp.salePrice ?? 0);
+                        return {
+                          id: String(sp.customerSparePartId || sp.id || `sp-${idx}`),
+                          name: String(sp.partName || "Spare Part"),
+                          quantity: qty,
+                          unitPrice: price,
+                          gstRate: defaultGst,
+                          lineTotal:
+                            sp.totalPrice !== undefined && sp.totalPrice !== null
+                              ? Number(sp.totalPrice)
+                              : price * qty,
+                        };
+                      });
+                    setServiceInvoiceCtx({
+                      serviceRequest: sr,
+                      linkedInvoice: matchedInv,
+                      spareParts: mappedSpares,
+                    });
+                  }
+                } catch {
+                  // Non-blocking fallback to SalesInvoiceDocumentCard
+                }
+              }
+
               const effTotal = Number(matchedInv.grandTotal || 0);
               const effPaid = Number(matchedInv.amountPaid || 0);
               const balanceDue = Number(matchedInv.balanceDue ?? Math.max(0, effTotal - effPaid));
@@ -175,7 +248,7 @@ export function InvoiceDetailPage() {
                 discountAmount,
                 cgstAmount: Math.round(taxAmount / 2),
                 sgstAmount: Math.round(taxAmount / 2),
-                status: (balanceDue <= 0 && effTotal > 0 ? "Completed" : "Draft") as SalesOrderStatus,
+                status: "Completed" as SalesOrderStatus,
                 completedAt: balanceDue <= 0 ? orderDateSec : null,
                 itemsCount: 1,
                 createdAt: orderDateSec,
@@ -248,7 +321,7 @@ export function InvoiceDetailPage() {
                 discountAmount,
                 cgstAmount: Math.round(taxAmount / 2),
                 sgstAmount: Math.round(taxAmount / 2),
-                status: (balanceDue <= 0 && effTotal > 0 ? "Completed" : "Draft") as SalesOrderStatus,
+                status: "Completed" as SalesOrderStatus,
                 completedAt: balanceDue <= 0 ? orderDateSec : null,
                 itemsCount: 1,
                 createdAt: matchedAmc.createdDate ? Math.floor(matchedAmc.createdDate / 1000) : orderDateSec,
@@ -351,11 +424,14 @@ export function InvoiceDetailPage() {
     }
     setIsDownloadingPdf(true);
     try {
+      const isSvcInv = Boolean(serviceInvoiceCtx);
       await downloadDocumentPdf({
         documentType: "sales_invoice",
         documentId: order.id,
         documentNumber: order.code || order.id,
-        templateName: branding.salesTemplateName || branding.selectedTemplateName,
+        templateName: isSvcInv
+          ? resolveTemplateForKind(branding, "service_maintenance")
+          : branding.salesTemplateName || branding.selectedTemplateName,
         templateVersion: branding.selectedTemplateVersion,
         posWidth: branding.posPaperWidth || "80mm",
       });
@@ -539,7 +615,22 @@ export function InvoiceDetailPage() {
 
             {/* TAB 1: Tax Invoice Document */}
             <TabsContent value="invoice" className="mt-0 focus-visible:outline-none">
-              <SalesInvoiceDocumentCard order={order} branding={branding} />
+              {serviceInvoiceCtx ? (
+                <div className="bg-background rounded-xl border p-4 shadow-xs">
+                  <InvoiceTemplateRenderer
+                    templateName={resolveTemplateForKind(branding, "service_maintenance")}
+                    branding={branding}
+                    data={mapServiceRequestToTemplateData(
+                      serviceInvoiceCtx.serviceRequest,
+                      branding,
+                      serviceInvoiceCtx.linkedInvoice,
+                      serviceInvoiceCtx.spareParts
+                    )}
+                  />
+                </div>
+              ) : (
+                <SalesInvoiceDocumentCard order={order} branding={branding} />
+              )}
             </TabsContent>
 
             {/* TAB 2: Product Return History */}
@@ -783,7 +874,22 @@ export function InvoiceDetailPage() {
         ) : (
           /* Normal Single Document View when no returns exist yet */
           <>
-            <SalesInvoiceDocumentCard order={order} branding={branding} />
+            {serviceInvoiceCtx ? (
+              <div className="bg-background rounded-xl border p-4 shadow-xs">
+                <InvoiceTemplateRenderer
+                  templateName={resolveTemplateForKind(branding, "service_maintenance")}
+                  branding={branding}
+                  data={mapServiceRequestToTemplateData(
+                    serviceInvoiceCtx.serviceRequest,
+                    branding,
+                    serviceInvoiceCtx.linkedInvoice,
+                    serviceInvoiceCtx.spareParts
+                  )}
+                />
+              </div>
+            ) : (
+              <SalesInvoiceDocumentCard order={order} branding={branding} />
+            )}
 
             {order.status === "Completed" && (
               <div className="border border-dashed rounded-xl p-4 text-center space-y-1 text-muted-foreground no-print bg-muted/10">
@@ -806,7 +912,16 @@ export function InvoiceDetailPage() {
         recipientName={order.customerName}
         recipientPhone={order.customerPhone || undefined}
         branding={branding}
-        documentData={mapSalesOrderToTemplateData(order, branding)}
+        documentData={
+          serviceInvoiceCtx
+            ? mapServiceRequestToTemplateData(
+                serviceInvoiceCtx.serviceRequest,
+                branding,
+                serviceInvoiceCtx.linkedInvoice,
+                serviceInvoiceCtx.spareParts
+              )
+            : mapSalesOrderToTemplateData(order, branding)
+        }
       />
     </AppShell>
   );

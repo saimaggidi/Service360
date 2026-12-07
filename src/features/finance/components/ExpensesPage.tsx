@@ -1,3 +1,4 @@
+import { useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { formatDisplayDate } from "@/lib/date-utils";
 import {
   Plus,
@@ -69,10 +70,13 @@ export function ExpensesPage() {
   // Form & modal states
   const { user } = useAuth();
   const currentUserName = user?.name || getActiveUser()?.name || "Administrator";
+  const searchParams = (useSearch({ strict: false }) || {}) as { editId?: string };
+  const routeEditId = searchParams.editId || "";
   const [isNewOpen, setIsNewOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [selectedExpense, setSelectedExpense] = useState<ExpenseRecord | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const handledEditIdRef = useRef<string | null>(null);
 
   // Fetch expenses from API
   const fetchExpenses = useCallback(async () => {
@@ -95,6 +99,16 @@ export function ExpensesPage() {
   useEffect(() => {
     fetchExpenses();
   }, [fetchExpenses]);
+
+  useEffect(() => {
+    if (!routeEditId || loading || handledEditIdRef.current === routeEditId) return;
+    const match = expenses.find((e) => e.id === routeEditId || e.code === routeEditId);
+    if (match) {
+      handledEditIdRef.current = routeEditId;
+      setEditingExpense(match);
+      setIsNewOpen(true);
+    }
+  }, [routeEditId, loading, expenses]);
 
   useEffect(() => {
     setCurrentPage(1);

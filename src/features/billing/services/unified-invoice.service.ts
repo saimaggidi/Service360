@@ -279,6 +279,34 @@ class UnifiedInvoiceService {
       throw new Error(`Failed to record invoice payment: ${msg}`);
     }
   }
+
+  /**
+   * Update a standalone unified invoice
+   * PUT /api/invoices/:id
+   */
+  async updateInvoice(
+    invoiceId: string,
+    input: Partial<CreateUnifiedInvoiceInput>
+  ): Promise<UnifiedInvoice> {
+    const res = await apiClient.put<{
+      success: boolean;
+      data: UnifiedInvoice;
+    }>(`/api/invoices/${encodeURIComponent(invoiceId)}`, input);
+
+    const invoice = res.data;
+    const normalized: UnifiedInvoice = {
+      ...invoice,
+      id: invoice.id || (invoice as { invoiceId?: string }).invoiceId || invoice.invoiceNumber,
+    };
+
+    if (normalized.customerId) {
+      const existing = this.getLocalCustomerInvoices(normalized.customerId);
+      const updated = existing.map((i) => (i.id === normalized.id ? normalized : i));
+      this.saveLocalCustomerInvoices(normalized.customerId, updated);
+    }
+
+    return normalized;
+  }
 }
 
 export const unifiedInvoiceService = new UnifiedInvoiceService();

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { DataTable, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import {
@@ -138,6 +138,9 @@ function matchesCreditNoteDate(
 }
 
 export function CreditNotesPage() {
+  const searchParams = (useSearch({ strict: false }) || {}) as { editId?: string };
+  const routeEditId = searchParams.editId || "";
+  const handledEditIdRef = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<CreditNoteRecord | null>(null);
   const [convertTarget, setConvertTarget] = useState<CreditNoteRecord | null>(null);
@@ -163,6 +166,21 @@ export function CreditNotesPage() {
     error,
     refresh,
   } = useCreditNotes({ limit: 100 });
+
+  useEffect(() => {
+    if (!routeEditId || loading || handledEditIdRef.current === routeEditId) return;
+    const match = creditNotes.find(
+      (n) =>
+        n.creditNoteId === routeEditId ||
+        n.id === routeEditId ||
+        n.code === routeEditId,
+    );
+    if (match) {
+      handledEditIdRef.current = routeEditId;
+      setEditingNote(match);
+      setOpen(true);
+    }
+  }, [routeEditId, loading, creditNotes]);
 
   // Id of the credit note the detail sheet is currently showing (null when closed).
   // Used to drop getById responses that arrive after the sheet was closed or

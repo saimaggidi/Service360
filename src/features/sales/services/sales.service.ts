@@ -143,9 +143,16 @@ export function cleanCreateSalesOrderInput(input: CreateSalesOrderInput): Record
 
 export function cleanUpdateSalesOrderInput(input: UpdateSalesOrderInput): Record<string, unknown> {
   const { payments: _payments, returns: _returns, ...updatePayload } = cleanCreateSalesOrderInput(input as CreateSalesOrderInput);
+  const cleanPayments =
+    input.payments !== undefined
+      ? input.payments
+          .filter((p) => p.amount > 0 && Boolean(p.paymentModeId))
+          .map(cleanSalesOrderPayment)
+      : undefined;
   return {
     ...updatePayload,
     status: input.status === "Completed" ? "Completed" : "Draft",
+    ...(cleanPayments !== undefined ? { payments: cleanPayments } : {}),
   };
 }
 

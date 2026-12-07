@@ -957,11 +957,6 @@ export function NewPurchasePage() {
           (found as { status?: string }).status?.toLowerCase() === "completed";
         if (isComp) {
           setIsOrderCompleted(true);
-          toast.error("This purchase order is Completed and permanently locked. Only draft purchase orders can be edited.", {
-            description: "Redirecting to purchase order details view..."
-          });
-          router.navigate({ to: "/purchase/$id", params: { id: found.code || found.orderNo || found.id || editId } });
-          return;
         }
 
         if (found.supplierId) {
@@ -1143,11 +1138,6 @@ export function NewPurchasePage() {
 
   /* ── Submit Purchase Order via POST /api/purchase-orders ── */
   const submitPurchaseOrder = async (status: "Draft" | "Completed") => {
-    if (isEditMode && isOrderCompleted) {
-      toast.error("Completed purchase orders cannot be edited in the backend.");
-      return;
-    }
-
     if (!supplierId) {
       toast.error("Please select a Supplier / Vendor or choose 'As a Guest'.");
       return;
@@ -1210,57 +1200,39 @@ export function NewPurchasePage() {
           lineTotal: i.total,
         };
       }),
-      payments: appliedPayments.length > 0
+      payments: isEditMode
         ? appliedPayments.map((p) => ({
-          paymentModeId: p.paymentModeId,
-          paymentDate: poDateTimestamp,
-          amount: p.amount,
-        }))
-        : undefined,
+            paymentModeId: p.paymentModeId,
+            paymentDate: poDateTimestamp,
+            amount: p.amount,
+          }))
+        : appliedPayments.length > 0
+          ? appliedPayments.map((p) => ({
+              paymentModeId: p.paymentModeId,
+              paymentDate: poDateTimestamp,
+              amount: p.amount,
+            }))
+          : undefined,
     };
 
     setSubmittingAction(status === "Completed" ? "complete" : "draft");
     try {
       if (isEditMode && editId) {
-        // 1. Update purchase order header & items via PUT /api/purchase-orders/:id
+        // 1. Update purchase order header, items & payments atomically via PUT /api/purchase-orders/:id
         const updatedPo = await purchaseService.update(editId, inputPayload);
         let poIdentifier = updatedPo.code || updatedPo.orderNo || updatedPo.id || editId;
 
-        // 2. Sync payment delta if payments were added/increased in edit mode
-        const existingPaid = Number(
-          existingPo?.amountPaid ??
-            existingPo?.totalPaid ??
-            (existingPo?.payments || []).reduce(
-              (acc: number, p: PurchaseOrderPaymentInput) => acc + Number(p.amount || 0),
-              0
-            )
-        );
-        if (appliedPayments.length > 0 && totalPaid > existingPaid) {
-          const diffAmount = totalPaid - existingPaid;
-          const primaryModeId = appliedPayments[0]?.paymentModeId;
-          if (primaryModeId) {
-            try {
-              await purchaseService.addPayment(editId, {
-                paymentModeId: primaryModeId,
-                amount: diffAmount,
-                paymentDate: poDateTimestamp,
-              });
-            } catch (payErr: unknown) {
-              const payMsg = payErr instanceof Error ? payErr.message : String(payErr);
-              console.warn("Could not add payment delta:", payMsg);
-            }
-          }
-        }
-
-        // 3. Status transition: If "Completed", move Draft -> Completed via PATCH /api/purchase-orders/:id/complete
+        // 2. Status transition: If "Completed" and still Draft, move Draft -> Completed via PATCH /api/purchase-orders/:id/complete
         if (status === "Completed") {
-          try {
-            const completedPo = await purchaseService.complete(editId);
-            poIdentifier = completedPo?.code || completedPo?.orderNo || completedPo?.id || poIdentifier;
-          } catch (compErr: unknown) {
-            const compMsg = compErr instanceof Error ? compErr.message : String(compErr);
-            console.error("Complete purchase order failed:", compMsg);
-            throw new Error(`Order updated, but completing it failed: ${compMsg}`);
+          if (!isOrderCompleted && updatedPo.deliveryStatus?.toLowerCase() !== "completed") {
+            try {
+              const completedPo = await purchaseService.complete(editId);
+              poIdentifier = completedPo?.code || completedPo?.orderNo || completedPo?.id || poIdentifier;
+            } catch (compErr: unknown) {
+              const compMsg = compErr instanceof Error ? compErr.message : String(compErr);
+              console.error("Complete purchase order failed:", compMsg);
+              throw new Error(`Order updated, but completing it failed: ${compMsg}`);
+            }
           }
 
           toast.success(`Purchase Order "${poIdentifier}" placed and completed successfully!`, {
@@ -1327,12 +1299,12 @@ export function NewPurchasePage() {
       <div className="space-y-5 pb-12">
         {/* Completed Order Notice */}
         {isEditMode && isOrderCompleted && (
-          <div className="flex items-center gap-3 p-4 bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 rounded-xl text-xs font-medium shadow-sm">
-            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div className="flex items-center gap-3 p-4 bg-blue-500/10 border border-blue-500/30 text-blue-900 dark:text-blue-200 rounded-xl text-xs font-medium shadow-sm">
+            <Info className="h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
             <div>
-              <p className="font-semibold text-sm">Completed Order Locked</p>
+              <p className="font-semibold text-sm">Editing Completed Purchase Order</p>
               <p className="text-muted-foreground mt-0.5">
-                This purchase order has already been finalized with status <strong>Completed</strong>. The backend API prohibits modifications to completed procurement orders.
+                Inventory stock and supplier payables will be reconciled automatically on save (allowed within 30 days of completion).
               </p>
             </div>
           </div>
@@ -2126,7 +2098,7 @@ export function NewPurchasePage() {
                 {/* Actions */}
                 <div className="grid grid-cols-1 gap-2 pt-2">
                   <Button
-                    disabled={isSubmitting || isOrderCompleted}
+                    disabled={isSubmitting}
                     onClick={handlePlaceOrder}
                     className="w-full bg-[#1a2744] hover:bg-[#1a2744]/90 text-white font-bold h-10 cursor-pointer shadow-md gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
@@ -2135,19 +2107,21 @@ export function NewPurchasePage() {
                     ) : (
                       <Save className="h-4 w-4" />
                     )}
-                    {isEditMode ? (isOrderCompleted ? "Order Locked (Completed)" : "Save Changes & Place Purchase Order") : "Save & Place Purchase Order"}
+                    {isEditMode ? (isOrderCompleted ? "Save Changes & Reconcile Stock" : "Save Changes & Place Purchase Order") : "Save & Place Purchase Order"}
                   </Button>
-                  <Button
-                    variant="outline"
-                    disabled={isSubmitting || isOrderCompleted}
-                    onClick={handleSaveAsDraft}
-                    className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {submittingAction === "draft" && (
-                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-                    )}
-                    {isEditMode ? "Update as Draft" : "Save as Draft"}
-                  </Button>
+                  {!(isEditMode && isOrderCompleted) && (
+                    <Button
+                      variant="outline"
+                      disabled={isSubmitting}
+                      onClick={handleSaveAsDraft}
+                      className="w-full border-border/70 hover:bg-muted font-bold h-9 cursor-pointer gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {submittingAction === "draft" && (
+                        <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                      )}
+                      {isEditMode ? "Update as Draft" : "Save as Draft"}
+                    </Button>
+                  )}
                 </div>
 
               </CardContent>

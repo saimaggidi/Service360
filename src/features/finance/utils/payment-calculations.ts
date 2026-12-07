@@ -171,7 +171,13 @@ export function computeInvoiceBalanceAndStatus(
 }
 
 export type PaymentsDatePreset =
-  "all" | "today" | "this_week" | "this_month" | "last_month" | "custom";
+  | "all"
+  | "financial_year"
+  | "today"
+  | "this_week"
+  | "this_month"
+  | "last_month"
+  | "custom";
 
 function formatLocalIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -191,6 +197,11 @@ export function resolveDatePresetBounds(
 ): { fromDate?: string; toDate?: string } {
   const todayStr = formatLocalIsoDate(now);
   if (preset === "all") return {};
+  if (preset === "financial_year") {
+    const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    const start = new Date(fyStartYear, 3, 1);
+    return { fromDate: formatLocalIsoDate(start), toDate: todayStr };
+  }
   if (preset === "today") return { fromDate: todayStr, toDate: todayStr };
   if (preset === "this_week") {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());

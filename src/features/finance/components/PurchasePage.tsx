@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Eye,
+  Pencil,
   Coins,
   ChevronLeft,
   ChevronRight,
@@ -510,21 +511,39 @@ export function PurchasePage() {
                             </StatusBadge>
                           </td>
                           <td className="px-4 py-4 text-right">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              asChild
-                              className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
-                            >
-                              <Link
-                                to="/purchase/$id"
-                                params={{ id: o.orderNo || o.code || o.id }}
-                                onClick={() => purchaseService.saveToLocalCache(o)}
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                asChild
+                                className="h-8 text-xs font-semibold gap-1 cursor-pointer hover:bg-primary hover:text-primary-foreground"
                               >
-                                <Eye className="h-3.5 w-3.5" />
-                                View
-                              </Link>
-                            </Button>
+                                <Link
+                                  to="/purchase/$id"
+                                  params={{ id: o.orderNo || o.code || o.id }}
+                                  onClick={() => purchaseService.saveToLocalCache(o)}
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  View
+                                </Link>
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  purchaseService.saveToLocalCache(o);
+                                  router.navigate({
+                                    to: "/purchase/new",
+                                    search: { editId: o.id || o.orderNo || o.code },
+                                  });
+                                }}
+                                className="h-8 text-xs font-semibold gap-1 cursor-pointer"
+                                title="Edit Purchase Order"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );

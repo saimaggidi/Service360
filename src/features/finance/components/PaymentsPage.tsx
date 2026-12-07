@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { getTransactionEditRoute } from "@/lib/invoice-edit-route";
 import { getActiveUser } from "@/lib/permissions";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -36,11 +51,15 @@ import {
   CreditCard,
   Eye,
   FileCheck2,
+  FileText,
   IndianRupee,
+  Info,
   Landmark,
   LayoutGrid,
   List,
   Loader2,
+  MoreVertical,
+  Pencil,
   Plus,
   Receipt,
   RefreshCw,
@@ -54,6 +73,11 @@ import { cn } from "@/lib/utils";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
 import { paymentsLedgerService } from "../services/payments-ledger.service";
 import { expenseService } from "../services/expense.service";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
+import { CompletedServiceDetailsModal } from "@/features/services/components/CompletedServiceDetailsModal";
+import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import {
   buildCollectModalTarget,
   formatInrAmount,
@@ -108,13 +132,15 @@ function getChannelIcon(channel: NormalizedPaymentChannel) {
 }
 
 export function PaymentsPage() {
+  const router = useRouter();
   const currentUser = getActiveUser();
   const [activeTab, setActiveTab] = useState<ActiveTab>("transactions");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [showFilters, setShowFilters] = useState(false);
+  const [todayBreakdownOpen, setTodayBreakdownOpen] = useState(false);
 
   // Date bounds
-  const [datePreset, setDatePreset] = useState<PaymentsDatePreset>("all");
+  const [datePreset, setDatePreset] = useState<PaymentsDatePreset>("today");
   const [customFromDate, setCustomFromDate] = useState("");
   const [customToDate, setCustomToDate] = useState("");
   const resolvedDates = useMemo(
@@ -184,6 +210,10 @@ export function PaymentsPage() {
   const [collectDueItem, setCollectDueItem] =
     useState<OrgPendingDueItem | null>(null);
   const [expenseDrawerOpen, setExpenseDrawerOpen] = useState(false);
+  const [editingServiceRequest, setEditingServiceRequest] =
+    useState<CustomerServiceRequest | null>(null);
+  const [viewingServiceInvoiceRequest, setViewingServiceInvoiceRequest] =
+    useState<CustomerServiceRequest | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -435,13 +465,66 @@ export function PaymentsPage() {
     [collectDueItem],
   );
 
+  const resolveServiceRequestFromTx = useCallback(
+    async (tx: OrgUnifiedTransaction): Promise<CustomerServiceRequest | null> => {
+      let targetServiceRequestId = tx.serviceRequestId || null;
+      if (!targetServiceRequestId && tx.documentId) {
+        const inv = await unifiedInvoiceService
+          .getInvoiceById(tx.documentId)
+          .catch(() => null);
+        if (inv?.sourceId) {
+          targetServiceRequestId = inv.sourceId;
+        }
+      }
+      if (!targetServiceRequestId) {
+        toast.error("Could not locate the linked Service Request for this payment.");
+        return null;
+      }
+      const sr = await customerServiceRequestService.getById(targetServiceRequestId);
+      if (!sr) {
+        toast.error("Linked Service Request not found.");
+        return null;
+      }
+      return sr;
+    },
+    [],
+  );
+
+  const handleEditServicePayment = useCallback(
+    async (tx: OrgUnifiedTransaction) => {
+      try {
+        const sr = await resolveServiceRequestFromTx(tx);
+        if (sr) setEditingServiceRequest(sr);
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load service closure for editing",
+        );
+      }
+    },
+    [resolveServiceRequestFromTx],
+  );
+
+  const handleOpenServiceInvoice = useCallback(
+    async (tx: OrgUnifiedTransaction) => {
+      try {
+        const sr = await resolveServiceRequestFromTx(tx);
+        if (sr) setViewingServiceInvoiceRequest(sr);
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load service invoice",
+        );
+      }
+    },
+    [resolveServiceRequestFromTx],
+  );
+
   const isAnyRefreshing =
     overviewLoading || txLoading || ledgerLoading || duesLoading;
 
   return (
     <AppShell
-      title="Payments & Unified Ledger"
-      subtitle="Live organization cashbook across Sales, Customer Products, Services, AMC, Due Collections, Purchases & Expenses"
+      title="Payments & Collections"
+      subtitle="Track your sales, collections and outstanding amounts at a glance."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Select
@@ -451,16 +534,17 @@ export function PaymentsPage() {
               setPage(1);
             }}
           >
-            <SelectTrigger className="h-9 w-[145px] bg-background border-border text-xs font-medium">
+            <SelectTrigger className="h-9 w-[175px] bg-background border-border text-xs font-medium">
               <CalendarDays className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
               <SelectValue placeholder="Period" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Time</SelectItem>
-              <SelectItem value="today">Today</SelectItem>
-              <SelectItem value="this_week">This Week</SelectItem>
+              <SelectItem value="financial_year">This Financial Year</SelectItem>
               <SelectItem value="this_month">This Month</SelectItem>
+              <SelectItem value="this_week">This Week</SelectItem>
+              <SelectItem value="today">Today</SelectItem>
               <SelectItem value="last_month">Last Month</SelectItem>
+              <SelectItem value="all">All Time</SelectItem>
               <SelectItem value="custom">Custom Range</SelectItem>
             </SelectContent>
           </Select>
@@ -477,34 +561,10 @@ export function PaymentsPage() {
             />
             Refresh
           </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setExpenseDrawerOpen(true)}
-            className="h-9 gap-1.5 text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Record Expense
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => setActiveTab("dues")}
-            className="h-9 gap-1.5 text-xs font-semibold cursor-pointer"
-          >
-            <IndianRupee className="h-3.5 w-3.5" />
-            Collect Due
-            {overview && overview.pendingCustomerDueCount > 0 && (
-              <Badge className="ml-0.5 bg-primary-foreground/20 text-primary-foreground border-0 px-1.5 py-0 text-[10px] font-bold">
-                {overview.pendingCustomerDueCount}
-              </Badge>
-            )}
-          </Button>
         </div>
       }
     >
-      {/* Top KPI Cards */}
+      {/* Top 4 KPI Cards */}
       {overviewError ? (
         <Card className="border-destructive/30 bg-destructive/5">
           <CardContent className="p-4 flex items-center justify-between gap-3">
@@ -525,40 +585,33 @@ export function PaymentsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            label="Total Collected (Credits)"
+            label="Total Sales"
+            value={
+              overview
+                ? formatInrAmount(overview.periodSales ?? overview.totalCredit, true)
+                : "—"
+            }
+            hint={
+              overview
+                ? `Products ${formatInrAmount(overview.productCollectedAmount)} · Services ${formatInrAmount(overview.serviceCollectedAmount)}`
+                : "Loading period sales..."
+            }
+            icon={Receipt}
+            tone="primary"
+          />
+          <StatCard
+            label="Total Collected"
             value={overview ? formatInrAmount(overview.totalCredit, true) : "—"}
             hint={
               overview
-                ? `${overview.realizedCreditCount} inflows · This month ${formatInrAmount(overview.monthCollected)}`
-                : "Loading realized credits..."
+                ? `${overview.realizedCreditCount} inflows · Due cleared ${formatInrAmount(overview.dueClearedAmount)}`
+                : "Loading realized collections..."
             }
-            icon={ArrowDownLeft}
+            icon={CheckCircle2}
             tone="success"
           />
           <StatCard
-            label="Total Paid Out (Debits)"
-            value={overview ? formatInrAmount(overview.totalDebit, true) : "—"}
-            hint={
-              overview
-                ? `${overview.realizedDebitCount} outflows · This month ${formatInrAmount(overview.monthOutflow)}`
-                : "Loading realized outflows..."
-            }
-            icon={ArrowUpRight}
-            tone="destructive"
-          />
-          <StatCard
-            label="Net Cashflow (Book)"
-            value={overview ? formatInrAmount(overview.netCashflow, true) : "—"}
-            hint={
-              overview
-                ? `This month net ${formatInrAmount(overview.monthNetCashflow)} · ${overview.reversedCount} reversed`
-                : "Calculating closing balance..."
-            }
-            icon={Wallet}
-            tone={overview && overview.netCashflow < 0 ? "warning" : "primary"}
-          />
-          <StatCard
-            label="Pending Dues & Cleared"
+            label="Total Due"
             value={
               overview
                 ? formatInrAmount(overview.pendingCustomerDueAmount, true)
@@ -566,236 +619,130 @@ export function PaymentsPage() {
             }
             hint={
               overview
-                ? `${overview.pendingCustomerDueCount} open · ${overview.overdueCustomerDueCount} overdue · ${overview.dueClearedCount} cleared`
+                ? `${overview.pendingCustomerDueCount} open · ${overview.overdueCustomerDueCount} overdue · PO payables ${formatInrAmount(overview.pendingSupplierPayableAmount)}`
                 : "Checking open dues..."
             }
             icon={Clock}
             tone={
-              overview && overview.overdueCustomerDueCount > 0
+              overview && overview.pendingCustomerDueAmount > 0
                 ? "destructive"
                 : "warning"
             }
           />
+          <StatCard
+            label="Total Expenses"
+            value={
+              overview
+                ? formatInrAmount(overview.expensePaidAmount, true)
+                : "—"
+            }
+            hint={
+              overview
+                ? `Stock POs ${formatInrAmount(overview.purchasePaidAmount)} · Total outflows ${formatInrAmount(overview.totalDebit)}`
+                : "Loading outflows..."
+            }
+            icon={Wallet}
+            tone="warning"
+          />
         </div>
       )}
 
-      {/* Quick Module Breakdown Strip */}
-      {overview && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter((prev) =>
-                prev === "service" ? "all" : "service",
-              );
-              setActiveTab("transactions");
-              setPage(1);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              categoryFilter === "service"
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
-            )}
-          >
-            <Wrench className="h-3.5 w-3.5" />
-            <span>Service & AMC:</span>
-            <span className="font-mono font-bold">
-              {formatInrAmount(overview.serviceCollectedAmount)}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter((prev) =>
-                prev === "product" ? "all" : "product",
-              );
-              setActiveTab("transactions");
-              setPage(1);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              categoryFilter === "product"
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
-            )}
-          >
-            <Receipt className="h-3.5 w-3.5" />
-            <span>Products & Sales:</span>
-            <span className="font-mono font-bold">
-              {formatInrAmount(overview.productCollectedAmount)}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter((prev) =>
-                prev === "due_cleared" ? "all" : "due_cleared",
-              );
-              setActiveTab("transactions");
-              setPage(1);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              categoryFilter === "due_cleared"
-                ? "bg-emerald-600 text-white border-emerald-600"
-                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
-            )}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Due Cleared ({overview.dueClearedCount}):</span>
-            <span className="font-mono font-bold">
-              {formatInrAmount(overview.dueClearedAmount)}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter((prev) =>
-                prev === "purchase" ? "all" : "purchase",
-              );
-              setActiveTab("transactions");
-              setPage(1);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              categoryFilter === "purchase"
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
-            )}
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            <span>Stock Purchases:</span>
-            <span className="font-mono font-bold">
-              {formatInrAmount(overview.purchasePaidAmount)}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter((prev) =>
-                prev === "expenses" ? "all" : "expenses",
-              );
-              setActiveTab("transactions");
-              setPage(1);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              categoryFilter === "expenses"
-                ? "bg-destructive text-destructive-foreground border-destructive"
-                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
-            )}
-          >
-            <Wallet className="h-3.5 w-3.5" />
-            <span>Expenses:</span>
-            <span className="font-mono font-bold">
-              {formatInrAmount(overview.expensePaidAmount)}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter((prev) =>
-                prev === "referral" ? "all" : "referral",
-              );
-              setActiveTab("transactions");
-              setPage(1);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              categoryFilter === "referral"
-                ? "bg-amber-600 text-white border-amber-600"
-                : "bg-card border-border/70 text-foreground hover:bg-muted/50",
-            )}
-          >
-            <span>Referral Payouts:</span>
-            <span className="font-mono font-bold">
-              {formatInrAmount(overview.referralPayoutAmount ?? 0)}
-            </span>
-          </button>
-
-          {overview.pendingSupplierPayableCount > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setDuesTypeFilter("supplier_payable");
-                setDuesStatusFilter("active");
-                setActiveTab("dues");
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-500/20 cursor-pointer"
-            >
-              <span>
-                Supplier PO Payables ({overview.pendingSupplierPayableCount}):
-              </span>
-              <span className="font-mono font-bold">
-                {formatInrAmount(overview.pendingSupplierPayableAmount)}
-              </span>
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Payment Channels Row */}
-      {visibleChannels.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {visibleChannels.map((ch) => {
-            const Icon = getChannelIcon(ch.channel);
-            const isSelected =
-              paymentModeFilter.toLowerCase() === ch.channel.toLowerCase();
-            return (
-              <Card
-                key={ch.channel}
-                onClick={() => {
-                  setPaymentModeFilter((prev) =>
-                    prev.toLowerCase() === ch.channel.toLowerCase()
-                      ? "all"
-                      : ch.channel,
-                  );
-                  setActiveTab("transactions");
-                  setPage(1);
-                }}
-                className={cn(
-                  "cursor-pointer border transition-all hover:shadow-md",
-                  isSelected
-                    ? "border-primary ring-2 ring-primary/20 bg-primary/5"
-                    : "border-border/70 bg-card",
-                )}
+      {/* Today's Sales Summary Bar (Starting with Opening Cash) */}
+      {overview?.todaySummary && (
+        <Card className="mt-4 border-border/70 bg-card shadow-xs">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-primary" />
+                <h2 className="text-xs font-bold uppercase tracking-wide text-foreground">
+                  Today&apos;s Sales Summary
+                </h2>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setTodayBreakdownOpen(true)}
+                className="h-7 px-2.5 text-[11px] font-semibold gap-1 cursor-pointer"
+                title="View today's payment mode breakdown (Cash, UPI, Card, Bank Transfer, Cheque)"
               >
-                <CardContent className="p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-foreground truncate">
-                      {ch.channel}
-                    </span>
-                    <div
-                      className={cn(
-                        "grid h-7 w-7 shrink-0 place-items-center rounded-md border",
-                        CHANNEL_COLOR_MAP[ch.channel],
-                      )}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                    </div>
-                  </div>
-                  <div className="mt-2 font-mono text-base font-extrabold text-foreground">
-                    {formatInrAmount(ch.netAmount, true)}
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>
-                      {ch.count} {ch.count === 1 ? "txn" : "txns"}
-                    </span>
-                    <span className="font-mono text-success">
-                      +{formatInrAmount(ch.creditAmount)}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                <Info className="h-3.5 w-3.5 text-primary" />
+                <span>Mode Breakdown</span>
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <Wallet className="h-3.5 w-3.5 text-primary" />
+                  <span>Opening Cash</span>
+                </div>
+                <div className="font-mono text-base font-extrabold text-foreground">
+                  {formatInrAmount(overview.todaySummary.openingCash, true)}
+                </div>
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <Receipt className="h-3.5 w-3.5 text-primary" />
+                  <span>Total Sales Today</span>
+                </div>
+                <div className="font-mono text-base font-extrabold text-foreground">
+                  {formatInrAmount(overview.todaySummary.salesToday, true)}
+                </div>
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Collected (Cash + Others)</span>
+                </div>
+                <div className="font-mono text-base font-extrabold text-emerald-600">
+                  {formatInrAmount(overview.todaySummary.collectedToday, true)}
+                </div>
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5 text-destructive" />
+                  <span>Due Today</span>
+                </div>
+                <div className="font-mono text-base font-extrabold text-destructive">
+                  {formatInrAmount(overview.todaySummary.dueToday, true)}
+                </div>
+              </div>
+
+              <div
+                className="space-y-0.5"
+                title="All realized outflows today: Operating Expenses, Supplier Purchase Order payments, Refunds, and Payouts"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <ArrowUpRight className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Outgoing Today</span>
+                </div>
+                <div className="font-mono text-base font-extrabold text-amber-600">
+                  {formatInrAmount(
+                    overview.todaySummary.outgoingToday ??
+                      overview.todaySummary.expensesToday,
+                    true,
+                  )}
+                </div>
+              </div>
+
+              <div
+                className="space-y-0.5"
+                title="Opening Cash + Today's Collected - Today's Outflows"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <Banknote className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Closing Cash</span>
+                </div>
+                <div className="font-mono text-base font-extrabold text-emerald-600">
+                  {formatInrAmount(overview.todaySummary.closingCash, true)}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Main Ledger Tabs */}
@@ -817,18 +764,6 @@ export function PaymentsPage() {
             >
               {txPage.total}
             </Badge>
-          </TabsTrigger>
-          <TabsTrigger
-            value="dues"
-            className="text-xs font-semibold gap-1.5 cursor-pointer"
-          >
-            <Clock className="h-3.5 w-3.5" />
-            Due & Pending
-            {overview && overview.pendingCustomerDueCount > 0 && (
-              <Badge className="ml-1 px-1.5 py-0 text-[10px] font-mono bg-amber-500/20 text-amber-700 border-0">
-                {overview.pendingCustomerDueCount}
-              </Badge>
-            )}
           </TabsTrigger>
           <TabsTrigger
             value="ledger"
@@ -1142,42 +1077,67 @@ export function PaymentsPage() {
               <>
                 {viewMode === "table" ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm min-w-[920px]">
+                    <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                          <th className="px-4 py-3">Date & Time</th>
-                          <th className="px-4 py-3">Code / Receipt</th>
-                          <th className="px-4 py-3">Party</th>
-                          <th className="px-4 py-3">Category / Workflow</th>
-                          <th className="px-4 py-3">Document #</th>
-                          <th className="px-4 py-3">Mode</th>
-                          <th className="px-4 py-3 text-right">Amount</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3 text-center">Actions</th>
+                        <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                          <th className="px-4 py-3 font-semibold">Date &amp; Time</th>
+                          <th className="px-4 py-3 font-semibold">Ref. / Invoice No.</th>
+                          <th className="px-4 py-3 font-semibold">Customer / Supplier</th>
+                          <th className="px-4 py-3 font-semibold">Transaction Type</th>
+                          <th className="px-4 py-3 text-right font-semibold">Total Amount</th>
+                          <th className="px-4 py-3 text-right font-semibold">Received / Paid</th>
+                          <th className="px-4 py-3 text-right font-semibold">Remaining Due</th>
+                          <th className="px-4 py-3 font-semibold">Status</th>
+                          <th className="px-4 py-3 text-center font-semibold">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/50">
                         {txPage.data.map((tx) => {
                           const isCredit = tx.direction === "Credit";
+                          const displayStatus = tx.documentStatus ?? tx.status;
+                          const docStatusTone =
+                            displayStatus === "Paid" || displayStatus === "Completed"
+                              ? "success"
+                              : displayStatus === "Partially Paid"
+                                ? "warning"
+                                : displayStatus === "Due" || displayStatus === "Reversed"
+                                  ? "destructive"
+                                  : getTxStatusTone(tx.status);
+                          const hasRemainingDue =
+                            tx.remainingDue !== undefined &&
+                            tx.remainingDue !== null &&
+                            tx.remainingDue > 0;
+                          const datePart = formatDisplayDate(tx.transactionDate);
+                          const fullDateTime = formatDisplayDateTime(tx.transactionDate);
+                          const timePart = fullDateTime.includes(",")
+                            ? fullDateTime.split(",").slice(1).join(",").trim()
+                            : "";
                           return (
                             <tr
                               key={tx.id}
                               onClick={() => setSelectedTx(tx)}
                               className="cursor-pointer hover:bg-muted/20 transition-colors"
                             >
-                              <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                                {formatDisplayDateTime(tx.transactionDate)}
+                              <td className="px-3 py-2.5 whitespace-nowrap">
+                                <div className="text-xs font-medium text-foreground">
+                                  {datePart}
+                                </div>
+                                {timePart && (
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {timePart}
+                                  </div>
+                                )}
                               </td>
-                              <td className="px-4 py-3">
-                                <div className="font-mono text-xs font-bold text-primary">
+                              <td className="px-3 py-2.5">
+                                <div className="font-mono text-xs font-bold text-primary max-w-[140px] truncate">
+                                  {tx.documentNumber}
+                                </div>
+                                <div className="font-mono text-[10px] text-muted-foreground">
                                   {tx.code}
                                 </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                  {getSourceLabel(tx.sourceModule)}
-                                </div>
                               </td>
-                              <td className="px-4 py-3">
-                                <div className="text-xs font-semibold text-foreground max-w-[180px] truncate">
+                              <td className="px-3 py-2.5">
+                                <div className="text-xs font-semibold text-foreground max-w-[160px] truncate">
                                   {tx.partyName}
                                 </div>
                                 {tx.partyPhone && (
@@ -1186,36 +1146,17 @@ export function PaymentsPage() {
                                   </div>
                                 )}
                               </td>
-                              <td className="px-4 py-3">
-                                <div className="flex flex-wrap items-center gap-1">
-                                  <StatusBadge
-                                    tone={getCategoryTone(tx.category)}
-                                  >
-                                    {tx.category}
-                                  </StatusBadge>
-                                  {tx.isDueCleared && (
-                                    <Badge
-                                      variant="outline"
-                                      className="bg-emerald-500/10 text-emerald-700 border-emerald-500/25 text-[10px] font-semibold"
-                                    >
-                                      <CheckCircle2 className="h-3 w-3 mr-0.5" />
-                                      Cleared
-                                    </Badge>
-                                  )}
-                                </div>
+                              <td className="px-3 py-2.5">
+                                <StatusBadge tone={getCategoryTone(tx.category)}>
+                                  {tx.category}
+                                </StatusBadge>
                               </td>
-                              <td className="px-4 py-3 font-mono text-xs text-foreground max-w-[150px] truncate">
-                                {tx.documentNumber}
+                              <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-foreground whitespace-nowrap">
+                                {tx.documentTotal !== undefined && tx.documentTotal !== null
+                                  ? formatInrAmount(tx.documentTotal, true)
+                                  : formatInrAmount(tx.amount, true)}
                               </td>
-                              <td className="px-4 py-3 text-xs text-muted-foreground">
-                                <div>{tx.paymentMode}</div>
-                                {tx.referenceNo && (
-                                  <div className="text-[10px] font-mono text-muted-foreground/80 truncate max-w-[110px]">
-                                    {tx.referenceNo}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                              <td className="px-3 py-2.5 text-right whitespace-nowrap">
                                 <span
                                   className={cn(
                                     "font-mono text-xs font-extrabold",
@@ -1230,13 +1171,29 @@ export function PaymentsPage() {
                                   {formatInrAmount(tx.amount, true)}
                                 </span>
                               </td>
+                              <td className="px-3 py-2.5 text-right font-mono text-xs whitespace-nowrap">
+                                {tx.remainingDue !== undefined && tx.remainingDue !== null ? (
+                                  <span
+                                    className={cn(
+                                      "font-bold",
+                                      hasRemainingDue
+                                        ? "text-destructive"
+                                        : "text-muted-foreground",
+                                    )}
+                                  >
+                                    {formatInrAmount(tx.remainingDue, true)}
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </td>
                               <td className="px-4 py-3">
-                                <StatusBadge tone={getTxStatusTone(tx.status)}>
-                                  {tx.status}
+                                <StatusBadge tone={docStatusTone}>
+                                  {displayStatus}
                                 </StatusBadge>
                               </td>
                               <td
-                                className="px-4 py-3"
+                                className="px-3 py-2.5"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="flex items-center justify-center gap-1">
@@ -1249,23 +1206,79 @@ export function PaymentsPage() {
                                   >
                                     <Eye className="h-3.5 w-3.5" />
                                   </Button>
-                                  {tx.receiptNumber &&
-                                    tx.sourceModule ===
-                                      "payment_transaction" && (
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() =>
-                                          setActiveReceiptNumber(
-                                            tx.receiptNumber,
-                                          )
-                                        }
-                                        className="h-7 px-2 text-xs cursor-pointer"
-                                        title="View Official Receipt"
-                                      >
-                                        <Receipt className="h-3.5 w-3.5 text-primary" />
-                                      </Button>
-                                    )}
+                                  {(() => {
+                                    const canReceipt = Boolean(
+                                      tx.receiptNumber &&
+                                        tx.sourceModule === "payment_transaction",
+                                    );
+                                    const isServicePaymentEdit =
+                                      tx.category === "Service Payment" &&
+                                      Boolean(tx.serviceRequestId || tx.documentId);
+                                    const editTarget = !isServicePaymentEdit
+                                      ? getTransactionEditRoute(tx)
+                                      : null;
+                                    if (!canReceipt && !editTarget && !isServicePaymentEdit)
+                                      return null;
+                                    return (
+                                      <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                          <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-7 w-7 p-0 text-xs cursor-pointer"
+                                            title="More actions"
+                                          >
+                                            <MoreVertical className="h-3.5 w-3.5" />
+                                          </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-44">
+                                          {canReceipt && (
+                                            <DropdownMenuItem
+                                              onClick={() =>
+                                                setActiveReceiptNumber(tx.receiptNumber)
+                                              }
+                                              className="text-xs gap-2 cursor-pointer"
+                                            >
+                                              <Receipt className="h-3.5 w-3.5 text-primary" />
+                                              <span>View Receipt</span>
+                                            </DropdownMenuItem>
+                                          )}
+                                          {isServicePaymentEdit && (
+                                            <>
+                                              <DropdownMenuItem
+                                                onClick={() => void handleOpenServiceInvoice(tx)}
+                                                className="text-xs gap-2 cursor-pointer"
+                                              >
+                                                <FileText className="h-3.5 w-3.5 text-primary" />
+                                                <span>View Service Invoice</span>
+                                              </DropdownMenuItem>
+                                              <DropdownMenuItem
+                                                onClick={() => void handleEditServicePayment(tx)}
+                                                className="text-xs gap-2 cursor-pointer"
+                                              >
+                                                <Pencil className="h-3.5 w-3.5 text-primary" />
+                                                <span>Edit Service Payment</span>
+                                              </DropdownMenuItem>
+                                            </>
+                                          )}
+                                          {editTarget && (
+                                            <DropdownMenuItem
+                                              onClick={() =>
+                                                router.navigate({
+                                                  to: editTarget.to,
+                                                  search: editTarget.search,
+                                                })
+                                              }
+                                              className="text-xs gap-2 cursor-pointer"
+                                            >
+                                              <Pencil className="h-3.5 w-3.5" />
+                                              <span>{editTarget.label || "Edit"}</span>
+                                            </DropdownMenuItem>
+                                          )}
+                                        </DropdownMenuContent>
+                                      </DropdownMenu>
+                                    );
+                                  })()}
                                 </div>
                               </td>
                             </tr>
@@ -1359,40 +1372,7 @@ export function PaymentsPage() {
           </Card>
         </TabsContent>
 
-        {/* Tab 2: Due & Pending */}
-        <TabsContent value="dues" className="mt-0 space-y-3">
-          {duesError && (
-            <Card className="border-destructive/40 bg-destructive/5">
-              <CardContent className="p-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs font-medium text-destructive">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>{duesError}</span>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void loadDues()}
-                  className="h-7 text-xs cursor-pointer"
-                >
-                  Retry
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-          <PaymentsDuePendingTab
-            dues={dues}
-            loading={duesLoading}
-            dueTypeFilter={duesTypeFilter}
-            dueStatusFilter={duesStatusFilter}
-            dueSearch={duesSearch}
-            onDueTypeChange={setDuesTypeFilter}
-            onDueStatusChange={setDuesStatusFilter}
-            onDueSearchChange={setDuesSearch}
-            onCollectCustomerDue={(item) => setCollectDueItem(item)}
-          />
-        </TabsContent>
-
-        {/* Tab 3: Day-Wise Cashbook */}
+        {/* Tab 2: Day-Wise Cashbook */}
         <TabsContent value="ledger" className="mt-0 space-y-3">
           {ledgerError && (
             <Card className="border-destructive/40 bg-destructive/5">
@@ -1419,6 +1399,17 @@ export function PaymentsPage() {
             onExportCsv={() => void handleDownloadLedgerCsv()}
             onInspectTransaction={(tx) => setSelectedTx(tx)}
             onOpenReceipt={(recNo) => setActiveReceiptNumber(recNo)}
+            onOpenServiceInvoice={(tx) => void handleOpenServiceInvoice(tx)}
+            onEditTransaction={(tx) => {
+              if (tx.category === "Service Payment") {
+                void handleEditServicePayment(tx);
+                return;
+              }
+              const target = getTransactionEditRoute(tx);
+              if (target) {
+                router.navigate({ to: target.to, search: target.search });
+              }
+            }}
           />
         </TabsContent>
       </Tabs>
@@ -1428,6 +1419,7 @@ export function PaymentsPage() {
         transaction={selectedTx}
         onClose={() => setSelectedTx(null)}
         onOpenReceipt={(recNo) => setActiveReceiptNumber(recNo)}
+        onOpenServiceInvoice={(tx) => void handleOpenServiceInvoice(tx)}
       />
 
       {/* Official Receipt Voucher Modal */}
@@ -1458,6 +1450,106 @@ export function PaymentsPage() {
           }}
         />
       )}
+
+      {/* Edit Service Payment / Closure Modal */}
+      <ServiceCompletionClosureModal
+        open={!!editingServiceRequest}
+        onOpenChange={(open) => {
+          if (!open) setEditingServiceRequest(null);
+        }}
+        serviceRequest={editingServiceRequest}
+        mode="edit"
+        onSuccess={() => {
+          setEditingServiceRequest(null);
+          refreshAll();
+        }}
+      />
+
+      {/* Dedicated Service & Maintenance Invoice Modal */}
+      <CompletedServiceDetailsModal
+        open={!!viewingServiceInvoiceRequest}
+        onOpenChange={(open) => {
+          if (!open) setViewingServiceInvoiceRequest(null);
+        }}
+        serviceRequest={viewingServiceInvoiceRequest}
+        initialMode="invoice"
+      />
+
+      {/* Today's Payment Mode Breakdown Dialog */}
+      <Dialog open={todayBreakdownOpen} onOpenChange={setTodayBreakdownOpen}>
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Info className="h-4 w-4 text-primary" />
+              <span>Today&apos;s Payment Mode Breakdown</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Realized collections and outflows today across Cash, UPI, Card, Bank Transfer, and Cheque.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="overflow-x-auto border rounded-lg">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b bg-muted/40 text-left text-[11px] uppercase text-muted-foreground font-semibold">
+                  <th className="px-3 py-2">Payment Mode</th>
+                  <th className="px-3 py-2 text-right">Received (+)</th>
+                  <th className="px-3 py-2 text-right">Paid Out (-)</th>
+                  <th className="px-3 py-2 text-right">Net</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {(overview?.todayChannels ?? []).map((ch) => (
+                  <tr key={ch.channel}>
+                    <td className="px-3 py-2 font-semibold text-foreground">
+                      {ch.channel}
+                      <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+                        ({ch.count})
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono text-emerald-600 font-semibold">
+                      +{formatInrAmount(ch.creditAmount, true)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono text-destructive font-semibold">
+                      -{formatInrAmount(ch.debitAmount, true)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono font-bold text-foreground">
+                      {formatInrAmount(ch.netAmount, true)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {(() => {
+                const list = overview?.todayChannels ?? [];
+                const totCount = list.reduce((s, c) => s + Number(c.count || 0), 0);
+                const totCredit = list.reduce((s, c) => s + Number(c.creditAmount || 0), 0);
+                const totDebit = list.reduce((s, c) => s + Number(c.debitAmount || 0), 0);
+                const totNet = list.reduce((s, c) => s + Number(c.netAmount || 0), 0);
+                return (
+                  <tfoot>
+                    <tr className="border-t-2 bg-muted/40 font-bold text-foreground">
+                      <td className="px-3 py-2.5">
+                        Total
+                        <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+                          ({totCount})
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-emerald-600">
+                        +{formatInrAmount(totCredit, true)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-destructive">
+                        -{formatInrAmount(totDebit, true)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono">
+                        {formatInrAmount(totNet, true)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                );
+              })()}
+            </table>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Expense Claim Drawer */}
       <ExpenseClaimDrawer

@@ -84,11 +84,15 @@ export function mapSalesOrderToTemplateData(
   const sgstAmount = isInterState ? 0 : (order.sgstAmount ?? intraSplit.sgstAmount);
   const igstAmount = isInterState ? (order.igstAmount ?? taxTotal) : (order.igstAmount ?? 0);
 
+  const rawDueDate = (order as SalesOrderDetailDto & { dueDate?: string | number | null }).dueDate;
+  const dueDate = rawDueDate ? formatUnixOrDate(rawDueDate, "") || undefined : undefined;
+
   return {
     kind: "sales",
     documentTitle: "TAX INVOICE",
     documentNumber: order.code || order.id,
     issueDate: formatUnixOrDate(order.orderDate, formatDisplayDate(new Date())),
+    dueDate,
     status: order.status,
     placeOfSupply: getPlaceOfSupply(branding),
     isInterState,

@@ -365,6 +365,10 @@ export interface OrgUnifiedTransaction {
   allocatedInvoiceNumbers: string[];
   remarks: string | null;
   attachmentUrl: string | null;
+  documentTotal?: number | null;
+  remainingDue?: number | null;
+  documentStatus?: "Paid" | "Partially Paid" | "Due" | "Completed" | "Reversed" | "Pending";
+  serviceRequestId?: string | null;
 }
 
 export interface OrgChannelSummary {
@@ -398,6 +402,17 @@ export interface OrgPaymentsOverview {
   purchasePaidAmount: number;
   expensePaidAmount: number;
   referralPayoutAmount?: number;
+  periodSales?: number;
+  todaySummary?: {
+    openingCash: number;
+    salesToday: number;
+    collectedToday: number;
+    dueToday: number;
+    expensesToday: number;
+    outgoingToday?: number;
+    closingCash: number;
+  };
+  todayChannels?: OrgChannelSummary[];
   channels: OrgChannelSummary[];
 }
 

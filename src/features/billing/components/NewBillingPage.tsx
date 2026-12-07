@@ -52,7 +52,7 @@ import { customerService } from "@/features/customers/services/customer.service"
 import { customerProductService } from "@/features/customers/services/customer-product.service";
 import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
-import type { InvoiceCategory } from "@/types/invoice.types";
+import type { InvoiceCategory, UnifiedInvoice } from "@/types/invoice.types";
 import { salesService } from "@/features/sales/services/sales.service";
 import type { CustomerOptionItem } from "@/types/customer.types";
 import type { CreateSalesOrderInput, SalesOrderItemInput, SalesOrderPaymentInput, SalesOrderDetailDto } from "@/types/sales.types";
@@ -154,6 +154,7 @@ export function NewBillingPage() {
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const taxRateMapRef = useRef<Record<string, number>>({});
   const [existingOrder, setExistingOrder] = useState<SalesOrderDetailDto | null>(null);
+  const [standaloneInvoice, setStandaloneInvoice] = useState<UnifiedInvoice | null>(null);
 
   // Section 1: Customer Details
   const [customerId, setCustomerId] = useState("");
@@ -662,17 +663,90 @@ export function NewBillingPage() {
 
     async function loadExistingInvoice() {
       try {
-        const found = await salesService.getOrderById(editId);
+        let found = await salesService.getOrderById(editId).catch(() => null);
+        if (!found) {
+          const inv = await unifiedInvoiceService.getInvoiceById(editId).catch(() => null);
+          if (inv && isMounted) {
+            if (inv.sourceType === "sales_order" && inv.sourceId) {
+              found = await salesService.getOrderById(inv.sourceId).catch(() => null);
+            }
+            if (!found) {
+              setStandaloneInvoice(inv);
+              const effTotal = Number(inv.grandTotal || 0);
+              const effPaid = Number(inv.amountPaid || 0);
+              const sub = Number(inv.subtotal || effTotal);
+              const taxAmt = Number(inv.taxAmount || 0);
+              const discAmt = Number(inv.discountAmount || 0);
+              const orderSec =
+                typeof inv.invoiceDate === "number"
+                  ? inv.invoiceDate
+                  : Math.floor(new Date(inv.invoiceDate).getTime() / 1000) ||
+                    Math.floor(Date.now() / 1000);
+              const defaultModeId = paymentModes[0]?.id || "";
+              let parsedStandaloneNotes = inv.notes || null;
+              let parsedStandaloneItemLabel = `${inv.invoiceCategory || "Invoice"} (${inv.invoiceNumber})`;
+              if (inv.notes && (inv.notes.startsWith("{") || inv.notes.startsWith("["))) {
+                try {
+                  const parsed = JSON.parse(inv.notes) as { remark?: string; items?: string };
+                  if (parsed && typeof parsed === "object") {
+                    if (parsed.items) parsedStandaloneItemLabel = parsed.items;
+                    parsedStandaloneNotes = parsed.remark || null;
+                  }
+                } catch {
+                  // keep raw notes
+                }
+              }
+              found = {
+                id: inv.id,
+                code: inv.invoiceNumber || inv.id,
+                customerId: inv.customerId || null,
+                customerName: inv.customerName || "Customer",
+                customerPhone: inv.customerPhone || null,
+                customerEmail: inv.customerEmail || null,
+                customerAddress: inv.customerAddress || null,
+                customerGstin: null,
+                orderDate: orderSec,
+                taxableAmount: sub,
+                taxAmount: taxAmt,
+                otherCharges: 0,
+                grandTotal: effTotal,
+                amountPaid: effPaid,
+                balanceDue: Math.max(0, effTotal - effPaid),
+                grossAmount: sub + discAmt,
+                discountAmount: discAmt,
+                cgstAmount: Math.round((taxAmt / 2) * 100) / 100,
+                sgstAmount: Math.round((taxAmt / 2) * 100) / 100,
+                status: "Completed",
+                completedAt: orderSec,
+                itemsCount: 1,
+                createdAt: orderSec,
+                notes: parsedStandaloneNotes,
+                items: [
+                  {
+                    itemType: "product",
+                    itemName: parsedStandaloneItemLabel,
+                    sku: inv.invoiceNumber || "",
+                    hsn: "8421",
+                    quantity: 1,
+                    unitPrice: sub,
+                    unitMrp: sub + discAmt,
+                    discountAmount: discAmt,
+                    gstRate: sub > 0 && taxAmt > 0 ? Math.round((taxAmt / sub) * 100) : 0,
+                    taxableAmount: sub,
+                    taxAmount: taxAmt,
+                    lineTotal: effTotal,
+                  },
+                ],
+                payments:
+                  effPaid > 0 && defaultModeId
+                    ? [{ paymentModeId: defaultModeId, amount: effPaid, paymentDate: orderSec }]
+                    : [],
+              };
+            }
+          }
+        }
         if (!found || !isMounted) return;
         setExistingOrder(found);
-
-        if (found.status === "Completed") {
-          toast.error("This sales invoice is Completed and permanently locked. Only draft invoices can be edited.", {
-            description: "Redirecting to invoice details view..."
-          });
-          router.navigate({ to: "/billing/$id", params: { id: found.code || found.id || editId } });
-          return;
-        }
 
         if (found.customerId) setCustomerId(found.customerId);
         if (found.customerName) setCustomerName(found.customerName);
@@ -696,6 +770,7 @@ export function NewBillingPage() {
             const total = Number(it.lineTotal || subtotal + taxAmount);
             return {
               id: `item-${Date.now()}-${idx}`,
+              salesOrderItemId: it.id || it.salesOrderItemId || undefined,
               productId: it.productId || undefined,
               sparePartId: it.sparePartId || undefined,
               serviceTypeId: it.serviceTypeId || undefined,
@@ -789,6 +864,28 @@ export function NewBillingPage() {
       let finalCustomerName = customerName.trim();
       const finalCustomerPhone = customerPhone.trim();
 
+      // Auto-link existing registered customer by phone if user entered phone without clicking dropdown
+      if (!finalCustomerId && finalCustomerPhone && customerId !== "__walkin__") {
+        const targetDigits = finalCustomerPhone.replace(/\D/g, "").slice(-10);
+        if (targetDigits.length === 10) {
+          const matchByPhone = (list: CustomerOptionItem[]) =>
+            list.find((c) => (c.phone || "").replace(/\D/g, "").slice(-10) === targetDigits);
+          let matched = matchByPhone(customers);
+          if (!matched) {
+            try {
+              const apiMatches = await customerService.getOptions({ search: targetDigits });
+              matched = matchByPhone(apiMatches);
+            } catch {
+              // Non-blocking phone lookup
+            }
+          }
+          if (matched?.id) {
+            finalCustomerId = matched.id;
+            setCustomerId(matched.id);
+          }
+        }
+      }
+
       // Phase 3 Orchestration: Auto-create Customer Profile if New & Applicable
       const shouldCreateProfile =
         !finalCustomerId && (
@@ -875,6 +972,9 @@ export function NewBillingPage() {
           const validId = rawId && isUuid(rawId) ? rawId.trim() : null;
 
           return {
+            ...(i.salesOrderItemId && isUuid(i.salesOrderItemId)
+              ? { salesOrderItemId: i.salesOrderItemId }
+              : {}),
             itemType,
             productId: itemType === "product" ? validId : null,
             sparePartId: itemType === "spare_part" ? validId : null,
@@ -918,6 +1018,7 @@ export function NewBillingPage() {
         customerId: customerObj.id,
         customerName: customerObj.name,
         customerPhone: customerObj.phone,
+        ...(customerGstin.trim() ? { customerGstin: customerGstin.trim() } : {}),
         orderDate: Math.floor((toSafeDate(orderDate)?.getTime() ?? Date.now()) / 1000),
         grossAmount: discountBase,
         discountAmount: discountAmt,
@@ -932,7 +1033,11 @@ export function NewBillingPage() {
         status,
         notes: (notes + (dueDetails?.dueNotes ? `\n[Due: ₹${duePayment.toLocaleString("en-IN")} on ${dueDetails.dueDate || "—"} - ${dueDetails.dueNotes}]` : "")).trim() || undefined,
         items: mappedItems,
-        payments: mappedPayments.length > 0 ? mappedPayments : undefined,
+        payments: isEditMode
+          ? mappedPayments
+          : mappedPayments.length > 0
+            ? mappedPayments
+            : undefined,
       };
 
       const recordCustomerPurchasesAndInvoice = async (
@@ -1062,39 +1167,42 @@ export function NewBillingPage() {
       };
 
       if (isEditMode && editId) {
-        // 1. Update order contents with PUT /api/sales-orders/:id (with status: "Completed" or "Draft")
-        const updated = await salesService.updateOrder(editId, payload);
-        let invoiceIdentifier = updated.code || updated.id || editId;
-
-        // 2. If new payments were added in edit mode, sync payment delta
-        const existingPaid = Number(
-          existingOrder?.amountPaid ??
-            (existingOrder?.payments || []).reduce(
-              (acc: number, p: SalesOrderPaymentInput) => acc + Number(p.amount || 0),
-              0
-            )
-        );
-        if (mappedPayments.length > 0 && totalPaid > existingPaid) {
-          const diffAmount = totalPaid - existingPaid;
-          const primaryModeId = mappedPayments[0]?.paymentModeId;
-          if (primaryModeId) {
-            try {
-              await salesService.addPayment(editId, {
-                paymentModeId: primaryModeId,
-                amount: diffAmount,
-                paymentDate: Math.floor(Date.now() / 1000),
-              });
-            } catch (payErr: unknown) {
-              console.warn("Could not add payment delta:", payErr);
-            }
-          }
+        if (standaloneInvoice) {
+          const selectedModeName = mappedPayments[0]?.paymentModeId
+            ? paymentModes.find((m) => m.id === mappedPayments[0].paymentModeId)?.name || "Cash"
+            : "Cash";
+          const updatedInv = await unifiedInvoiceService.updateInvoice(standaloneInvoice.id, {
+            customerId: finalCustomerId,
+            customerName: finalCustomerName || standaloneInvoice.customerName || "Customer",
+            customerPhone: finalCustomerPhone || null,
+            customerEmail: customerEmail.trim() || null,
+            customerAddress: customerCity.trim() || null,
+            dueDate: dueDetails?.dueDate || null,
+            dueNote: dueDetails?.dueNotes?.trim() || null,
+            subtotal: taxableAmt,
+            taxAmount: gstAmt,
+            discountAmount: discountAmt,
+            grandTotal,
+            amountPaid: totalPaid,
+            paymentMode: selectedModeName,
+            notes: notes.trim() || null,
+          });
+          const invoiceIdentifier = updatedInv.invoiceNumber || updatedInv.id || editId;
+          toast.success(`Invoice "${invoiceIdentifier}" updated successfully!`);
+          router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
+          return;
         }
 
-        // 3. If user clicked "Save Changes & Generate Invoice" (send to sell / Completed):
+        const targetOrderId = existingOrder?.id || editId;
+        // 1. Update order contents & payments atomically with PUT /api/sales-orders/:id
+        const updated = await salesService.updateOrder(targetOrderId, payload);
+        let invoiceIdentifier = updated.code || updated.id || targetOrderId;
+
+        // 2. If user clicked "Save Changes & Generate Invoice" (send to sell / Completed):
         if (status === "Completed") {
           if (updated.status !== "Completed") {
             try {
-              const completed = await salesService.completeOrder(editId);
+              const completed = await salesService.completeOrder(targetOrderId);
               invoiceIdentifier = completed?.code || completed?.id || invoiceIdentifier;
             } catch (compErr: unknown) {
               const compMsg = compErr instanceof Error ? compErr.message : String(compErr);
@@ -1102,7 +1210,7 @@ export function NewBillingPage() {
               throw new Error(`Invoice updated, but completing it failed: ${compMsg}`);
             }
           }
-          await recordCustomerPurchasesAndInvoice(invoiceIdentifier, editId, finalCustomerId, dueDetails);
+          await recordCustomerPurchasesAndInvoice(invoiceIdentifier, targetOrderId, finalCustomerId, dueDetails);
           toast.success(`Sales Invoice "${invoiceIdentifier}" generated and sent to sales!`, {
             description: "Status is now Completed and inventory stock has been deducted.",
           });

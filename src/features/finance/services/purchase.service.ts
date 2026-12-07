@@ -338,7 +338,7 @@ class PurchaseService {
       ...(input.otherCharges !== undefined ? { otherCharges: Number(input.otherCharges) } : {}),
       ...(input.grandTotal !== undefined ? { grandTotal: Number(input.grandTotal) } : {}),
       ...(input.items ? { items: input.items.map(cleanPurchaseItem) } : {}),
-      ...(cleanPayments.length > 0 ? { payments: cleanPayments } : {}),
+      ...(input.payments !== undefined ? { payments: cleanPayments } : {}),
     };
 
     const isUuid = isValidUuid(id);
