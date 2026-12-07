@@ -29,6 +29,7 @@ interface PaymentsTransactionDetailModalProps {
   transaction: OrgUnifiedTransaction | null;
   onClose: () => void;
   onOpenReceipt: (receiptNumberOrId: string) => void;
+  onOpenServiceInvoice?: (tx: OrgUnifiedTransaction) => void;
 }
 
 const CATEGORY_TONE_MAP: Record<string, StatusTone> = {
@@ -92,10 +93,19 @@ export function PaymentsTransactionDetailModal({
   transaction,
   onClose,
   onOpenReceipt,
+  onOpenServiceInvoice,
 }: PaymentsTransactionDetailModalProps) {
   if (!transaction) return null;
 
   const isCredit = transaction.direction === "Credit";
+  const isServicePayment =
+    transaction.category === "Service Payment" ||
+    Boolean(transaction.serviceRequestId);
+  const canOpenServiceInvoice = Boolean(
+    isServicePayment &&
+      onOpenServiceInvoice &&
+      (transaction.serviceRequestId || transaction.documentId),
+  );
   const statusTone: StatusTone =
     transaction.status === "Completed"
       ? "success"
@@ -193,6 +203,47 @@ export function PaymentsTransactionDetailModal({
             </div>
           </div>
 
+          {/* Invoice & Payment Breakdown */}
+          {(transaction.documentTotal !== undefined && transaction.documentTotal !== null) ||
+          (transaction.remainingDue !== undefined && transaction.remainingDue !== null) ? (
+            <div className="grid grid-cols-3 gap-3 rounded-lg border border-border/70 bg-background p-3 text-xs">
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                  Invoice / Bill Total
+                </div>
+                <div className="mt-0.5 font-mono font-bold text-foreground">
+                  {formatInrAmount(
+                    transaction.documentTotal ?? transaction.amount,
+                    true,
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                  Paid ({transaction.paymentMode})
+                </div>
+                <div className="mt-0.5 font-mono font-bold text-emerald-600">
+                  {formatInrAmount(transaction.amount, true)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                  Pending / Due
+                </div>
+                <div
+                  className={cn(
+                    "mt-0.5 font-mono font-bold",
+                    (transaction.remainingDue ?? 0) > 0
+                      ? "text-destructive"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {formatInrAmount(transaction.remainingDue ?? 0, true)}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {/* Core Audit Grid */}
           <div className="grid grid-cols-2 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3.5">
             <div>
@@ -262,17 +313,32 @@ export function PaymentsTransactionDetailModal({
                 {transaction.allocatedInvoiceNumbers.length})
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {transaction.allocatedInvoiceNumbers.map((invNo) => (
-                  <Link
-                    key={invNo}
-                    to="/billing/$id"
-                    params={{ id: invNo }}
-                    className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-mono font-semibold text-primary hover:bg-primary/10 transition-colors"
-                  >
-                    <FileText className="h-3 w-3" />
-                    {invNo}
-                  </Link>
-                ))}
+                {transaction.allocatedInvoiceNumbers.map((invNo) =>
+                  canOpenServiceInvoice ? (
+                    <button
+                      key={invNo}
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenServiceInvoice?.(transaction);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-mono font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                    >
+                      <FileText className="h-3 w-3" />
+                      {invNo}
+                    </button>
+                  ) : (
+                    <Link
+                      key={invNo}
+                      to="/billing/$id"
+                      params={{ id: invNo }}
+                      className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-mono font-semibold text-primary hover:bg-primary/10 transition-colors"
+                    >
+                      <FileText className="h-3 w-3" />
+                      {invNo}
+                    </Link>
+                  ),
+                )}
               </div>
             </div>
           )}
@@ -328,19 +394,35 @@ export function PaymentsTransactionDetailModal({
                 Official Receipt
               </Button>
             )}
-            {docRoute && (
+            {canOpenServiceInvoice ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                asChild
+                onClick={() => {
+                  onClose();
+                  onOpenServiceInvoice?.(transaction);
+                }}
                 className="gap-1.5 text-xs font-semibold cursor-pointer"
               >
-                <a href={docRoute.href}>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  {docRoute.label}
-                </a>
+                <FileText className="h-3.5 w-3.5 text-primary" />
+                Open Service Invoice
               </Button>
+            ) : (
+              docRoute && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className="gap-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  <a href={docRoute.href}>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {docRoute.label}
+                  </a>
+                </Button>
+              )
             )}
           </div>
           <Button

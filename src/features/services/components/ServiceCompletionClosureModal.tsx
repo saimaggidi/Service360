@@ -19,6 +19,8 @@ import { amcContractService } from "@/features/contracts/services/amc-contract.s
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import { apiClient } from "@/services/api/api-client";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
+import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import type {
   CustomerServiceRequest,
   CompleteAndCloseServiceRequestPayload,
@@ -45,6 +47,7 @@ export interface ServiceCompletionClosureModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   serviceRequest: CustomerServiceRequest | null;
+  mode?: "create" | "edit";
   onSuccess: () => void;
 }
 
@@ -55,8 +58,10 @@ export function ServiceCompletionClosureModal({
   open,
   onOpenChange,
   serviceRequest,
+  mode,
   onSuccess,
 }: ServiceCompletionClosureModalProps) {
+  const isEditMode = mode === "edit" || serviceRequest?.status === "Completed";
   // Wizard Navigation: Step 1 -> 2 -> 3 -> 4
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
 
@@ -117,6 +122,7 @@ export function ServiceCompletionClosureModal({
   const [officeStaffName, setOfficeStaffName] = useState<string>("Office Admin");
   const [finalOfficeNotes, setFinalOfficeNotes] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [loadingEditData, setLoadingEditData] = useState<boolean>(false);
 
   const isGuestCustomer = Boolean(
     serviceRequest?.customerType === "Guest" ||
@@ -126,6 +132,7 @@ export function ServiceCompletionClosureModal({
 
   // Reset / initialize state when modal opens
   useEffect(() => {
+    let cancelled = false;
     if (open && serviceRequest) {
       setCurrentStep(1);
       setWorkVerified(true);
@@ -135,27 +142,134 @@ export function ServiceCompletionClosureModal({
       setUsedParts([]);
       setSelectedComboboxPart(null);
       setPartQuantity(1);
-      setIsCustomPaidAmount(false);
-      setIsCustomCashHandedOver(false);
-      setIsCustomOfficeVerifiedCash(false);
-      setCustomerPaidAmount(0);
-      setCashHandedOver(0);
-      setOfficeVerifiedCash(0);
-      setManualBillNo("");
-      setManualBillDate(serviceRequest.scheduledDate || new Date().toISOString().split("T")[0]);
+      setIsCustomPaidAmount(isEditMode);
+      setIsCustomCashHandedOver(isEditMode);
+      setIsCustomOfficeVerifiedCash(isEditMode);
+      setCustomerPaidAmount(isEditMode ? Number(serviceRequest.customerPaidAmount ?? 0) : 0);
+      setCashHandedOver(
+        isEditMode
+          ? Number(serviceRequest.cashHandedOver ?? serviceRequest.customerPaidAmount ?? 0)
+          : 0
+      );
+      setOfficeVerifiedCash(
+        isEditMode
+          ? Number(
+              serviceRequest.officeVerifiedCash ??
+                serviceRequest.cashHandedOver ??
+                serviceRequest.customerPaidAmount ??
+                0
+            )
+          : 0
+      );
+      setManualBillNo(isEditMode ? serviceRequest.manualBillNumber || "" : "");
+      setManualBillDate(
+        (isEditMode ? serviceRequest.billDate || serviceRequest.completedDate : null) ||
+          serviceRequest.scheduledDate ||
+          new Date().toISOString().split("T")[0]
+      );
       setBillFile(null);
-      setBillFilePreview(null);
+      setBillFilePreview(isEditMode ? serviceRequest.billScanUrl || null : null);
       setTaxMode("included");
       setDiagnosticFee(0);
       setConveyanceFee(0);
       setDiscountAmount(0);
-      setCustomerPaymentMode("Cash");
-      setTransactionRef("");
-      setSettlementRemarks("");
+      setCustomerPaymentMode(
+        isEditMode && serviceRequest.paymentMode
+          ? (serviceRequest.paymentMode as
+              | "Cash"
+              | "Direct Company UPI / QR"
+              | "Card / POS"
+              | "Bank Transfer")
+          : "Cash"
+      );
+      setTransactionRef(isEditMode ? serviceRequest.paymentReference || "" : "");
+      setShortfallReason(
+        isEditMode && serviceRequest.shortfallReason
+          ? serviceRequest.shortfallReason
+          : "Emergency Fuel & Travel Advance"
+      );
+      setSettlementRemarks(isEditMode ? serviceRequest.shortfallSettlementNotes || "" : "");
+      setOfficeStaffName(
+        isEditMode && (serviceRequest.closedBy || serviceRequest.completedBy)
+          ? serviceRequest.closedBy || serviceRequest.completedBy || "Office Admin"
+          : "Office Admin"
+      );
       setFinalOfficeNotes("");
 
       const isAmcOrWarrantyType =
         serviceRequest.serviceType === "AMC" || serviceRequest.serviceType === "Warranty";
+
+      if (isEditMode) {
+        setLoadingEditData(true);
+        Promise.allSettled([
+          unifiedInvoiceService.findByServiceRequest(
+            serviceRequest.serviceRequestId,
+            serviceRequest.customerId,
+            serviceRequest.invoiceId
+          ),
+          serviceRequest.customerId
+            ? customerSparePartService.listByCustomer(serviceRequest.customerId)
+            : Promise.resolve([]),
+        ])
+          .then(([invRes, sparesRes]) => {
+            if (cancelled) return;
+            const linkedInv = invRes.status === "fulfilled" ? invRes.value : null;
+            if (linkedInv) {
+              if (!serviceRequest.manualBillNumber && linkedInv.invoiceNumber) {
+                setManualBillNo(linkedInv.invoiceNumber);
+              }
+              if (serviceRequest.customerPaidAmount === null || serviceRequest.customerPaidAmount === undefined) {
+                setCustomerPaidAmount(Number(linkedInv.amountPaid || 0));
+              }
+            }
+
+            const rawSpares = sparesRes.status === "fulfilled" ? sparesRes.value : [];
+
+            const closureSpares = rawSpares
+              .filter((sp) => {
+                const matchesReq = sp.serviceRequestId === serviceRequest.serviceRequestId;
+                const matchesSrc = !sp.sourceType || sp.sourceType === "service_closure";
+                return matchesReq && matchesSrc;
+              })
+              .map((sp, idx): ClosureUsedPartItem => {
+                const qty = Math.max(1, Number(sp.quantity || 1));
+                const unitPrice = Number(sp.unitPrice ?? sp.salePrice ?? 0);
+                const partId = String(sp.sparePartId || sp.customerSparePartId || sp.id || `sp-${idx}`);
+                return {
+                  id: String(sp.customerSparePartId || sp.id || `edit-${partId}-${idx}`),
+                  partId,
+                  name: String(sp.partName || "Spare Part"),
+                  sku: String(sp.sku || ""),
+                  source: "store",
+                  installedQty: qty,
+                  unitPrice,
+                  availableStock: qty,
+                  isCovered: unitPrice === 0,
+                };
+              });
+
+            setUsedParts(closureSpares);
+            const partsTotal = closureSpares.reduce(
+              (sum, p) => sum + (p.isCovered ? 0 : p.installedQty * p.unitPrice),
+              0
+            );
+            const savedDiscount = Number(linkedInv?.discountAmount ?? 0);
+            const savedTotal = Number(linkedInv?.grandTotal ?? serviceRequest.totalCharges ?? 0);
+            setDiscountAmount(savedDiscount);
+            if (savedTotal === 0 && isAmcOrWarrantyType) {
+              setIsFullCoverage(true);
+              setLabourFee(0);
+            } else {
+              setIsFullCoverage(false);
+              setLabourFee(Math.max(0, savedTotal + savedDiscount - partsTotal));
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setLoadingEditData(false);
+          });
+      } else {
+        setLoadingEditData(false);
+      }
 
       if (!isGuestCustomer && serviceRequest.customerId) {
         setLoadingProducts(true);
@@ -184,18 +298,22 @@ export function ServiceCompletionClosureModal({
             const hasCoverage = isAmcOrWarrantyType || hasActiveAmc;
 
             setHasActiveAmcOrWarranty(hasCoverage);
-            setIsFullCoverage(hasCoverage);
-            setPartIsCovered(hasCoverage);
-            setLabourFee(hasCoverage ? 0 : 350);
+            if (!isEditMode) {
+              setIsFullCoverage(hasCoverage);
+              setPartIsCovered(hasCoverage);
+              setLabourFee(hasCoverage ? 0 : 350);
+            }
           })
           .catch((err) => {
             console.warn("[ClosureModal] Error checking customer products and AMC:", err);
             setRegisteredProducts([]);
             setActiveAmcContract(null);
             setHasActiveAmcOrWarranty(isAmcOrWarrantyType);
-            setIsFullCoverage(isAmcOrWarrantyType);
-            setPartIsCovered(isAmcOrWarrantyType);
-            setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+            if (!isEditMode) {
+              setIsFullCoverage(isAmcOrWarrantyType);
+              setPartIsCovered(isAmcOrWarrantyType);
+              setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+            }
           })
           .finally(() => {
             setLoadingProducts(false);
@@ -205,9 +323,11 @@ export function ServiceCompletionClosureModal({
         setRegisteredProducts([]);
         setActiveAmcContract(null);
         setHasActiveAmcOrWarranty(isAmcOrWarrantyType);
-        setIsFullCoverage(isAmcOrWarrantyType);
-        setPartIsCovered(isAmcOrWarrantyType);
-        setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+        if (!isEditMode) {
+          setIsFullCoverage(isAmcOrWarrantyType);
+          setPartIsCovered(isAmcOrWarrantyType);
+          setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+        }
       }
 
       if (serviceRequest.technicianId) {
@@ -224,7 +344,10 @@ export function ServiceCompletionClosureModal({
         setTechnicianTrunk([]);
       }
     }
-  }, [open, serviceRequest, isGuestCustomer]);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, serviceRequest, isGuestCustomer, isEditMode]);
 
   // Handle bill scan attachment
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -492,8 +615,8 @@ export function ServiceCompletionClosureModal({
 
     setIsSubmitting(true);
     try {
-      let uploadedBillScanUrl: string | null = null;
-      if (billFilePreview) {
+      let uploadedBillScanUrl: string | null = isEditMode ? serviceRequest.billScanUrl || null : null;
+      if (billFile && billFilePreview) {
         try {
           const uploadRes = await apiClient.post<{ success: boolean; url: string }>("/api/uploads", {
             file: billFilePreview,
@@ -552,14 +675,23 @@ export function ServiceCompletionClosureModal({
             .join(" • ") || null,
       };
 
-      await customerServiceRequestService.completeAndClose(
-        serviceRequest.serviceRequestId,
-        closurePayload
-      );
-
-      toast.success(
-        `Service ${serviceRequest.requestNumber} successfully closed and reconciled!`
-      );
+      if (isEditMode) {
+        await customerServiceRequestService.updateClosure(
+          serviceRequest.serviceRequestId,
+          closurePayload
+        );
+        toast.success(
+          `Service ${serviceRequest.requestNumber} closure & payment updated successfully!`
+        );
+      } else {
+        await customerServiceRequestService.completeAndClose(
+          serviceRequest.serviceRequestId,
+          closurePayload
+        );
+        toast.success(
+          `Service ${serviceRequest.requestNumber} successfully closed and reconciled!`
+        );
+      }
       onOpenChange(false);
       onSuccess();
     } catch (err: unknown) {
@@ -589,7 +721,9 @@ export function ServiceCompletionClosureModal({
                 </Badge>
               </div>
               <DialogTitle className="text-base font-bold text-foreground mt-1">
-                Service Completion & Office Closure
+                {isEditMode
+                  ? "Edit Service Closure & Payment"
+                  : "Service Completion & Office Closure"}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
                 Reconcile manual bill, spare parts inventory, customer payment and technician cash handover.
@@ -630,6 +764,12 @@ export function ServiceCompletionClosureModal({
 
         {/* Scrollable Wizard Body */}
         <div className="p-6 overflow-y-auto flex-1 space-y-6 text-xs">
+          {loadingEditData && (
+            <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary">
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+              <span>Loading saved invoice, spare parts, and payment details…</span>
+            </div>
+          )}
           {currentStep === 1 && (
             <ClosureStep1Verification
               serviceRequest={serviceRequest}
@@ -791,6 +931,7 @@ export function ServiceCompletionClosureModal({
               <Button
                 size="sm"
                 onClick={handleNextStep}
+                disabled={loadingEditData}
                 className="text-xs font-bold cursor-pointer"
               >
                 Next Step
@@ -800,18 +941,18 @@ export function ServiceCompletionClosureModal({
               <Button
                 size="sm"
                 onClick={() => void handleFinalClosure()}
-                disabled={isSubmitting}
+                disabled={isSubmitting || loadingEditData}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    Closing Service…
+                    {isEditMode ? "Saving Changes…" : "Closing Service…"}
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
-                    Confirm Office Closure
+                    {isEditMode ? "Save Closure Changes" : "Confirm Office Closure"}
                   </>
                 )}
               </Button>

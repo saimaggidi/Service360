@@ -50,6 +50,7 @@ export function buildPaymentModeOptions(
 
 export interface LineItem {
   id: string;
+  salesOrderItemId?: string;
   productId?: string;
   sparePartId?: string;
   serviceTypeId?: string;

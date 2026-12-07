@@ -27,6 +27,7 @@ import { customerSparePartService } from "../services/customer-spare-part.servic
 import { customerServiceRequestService } from "../services/customer-service-request.service";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import { ServiceCompletionClosureModal } from "@/features/services/components/ServiceCompletionClosureModal";
+import { CompletedServiceDetailsModal } from "@/features/services/components/CompletedServiceDetailsModal";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -252,6 +253,8 @@ export interface CustomerInvoiceViewModel {
   paymentMode: string;
   itemsCount: number;
   rawInvoiceId?: string;
+  sourceType?: string | null;
+  sourceId?: string | null;
   notes?: string | null;
   dueNote?: string | null;
   subtotal: number;
@@ -729,6 +732,8 @@ export function CustomerDetailPage() {
           paymentMode: "Cash",
           itemsCount: 1,
           rawInvoiceId: inv.id || inv.invoiceId,
+          sourceType: inv.sourceType || null,
+          sourceId: inv.sourceId || null,
           notes: parsedNote?.remark || inv.notes,
           dueNote: inv.dueNote || null,
           subtotal: Number(inv.subtotal) || grandTotal,
@@ -1772,6 +1777,8 @@ export function CustomerDetailPage() {
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
   const [isInvoiceLoading, setIsInvoiceLoading] = useState(false);
   const [selectedServiceDetailsPopup, setSelectedServiceDetailsPopup] = useState<ServiceCallItem | null>(null);
+  const [viewingServiceInvoiceRequest, setViewingServiceInvoiceRequest] =
+    useState<CustomerServiceRequest | null>(null);
 
   // Customer AMC agreements loaded dynamically via amcContractService
   const [customerAmcContracts, setCustomerAmcContracts] = useState<CustomerAmcContractItem[]>([]);
@@ -2639,6 +2646,79 @@ export function CustomerDetailPage() {
       };
     },
     [customer]
+  );
+
+  const isServiceBookingInvoice = useCallback((inv: CustomerInvoiceViewModel): boolean => {
+    const cat = (inv.category || "").toLowerCase();
+    const src = (inv.sourceType || "").toLowerCase();
+    return (
+      cat === "service booking" ||
+      src === "service_booking" ||
+      src === "service_request" ||
+      src === "service_closure"
+    );
+  }, []);
+
+  const resolveServiceRequestFromInvoice = useCallback(
+    async (inv: CustomerInvoiceViewModel): Promise<CustomerServiceRequest | null> => {
+      if (inv.sourceId) {
+        const sr = await customerServiceRequestService.getById(inv.sourceId).catch(() => null);
+        if (sr) return sr;
+      }
+      if (inv.rawInvoiceId) {
+        const fullInv = await unifiedInvoiceService.getInvoiceById(inv.rawInvoiceId).catch(() => null);
+        if (fullInv?.sourceId) {
+          const sr = await customerServiceRequestService.getById(fullInv.sourceId).catch(() => null);
+          if (sr) return sr;
+        }
+      }
+      if (customer?.id && customer.id !== "unknown") {
+        const list = await customerServiceRequestService.listByCustomer(customer.id).catch(() => []);
+        const match = list.find(
+          (r) =>
+            (inv.rawInvoiceId && r.invoiceId === inv.rawInvoiceId) ||
+            (inv.id && r.manualBillNumber === inv.id)
+        );
+        if (match) return match;
+      }
+      return null;
+    },
+    [customer?.id]
+  );
+
+  const handleViewServiceBookingInvoice = useCallback(
+    async (inv: CustomerInvoiceViewModel) => {
+      try {
+        const sr = await resolveServiceRequestFromInvoice(inv);
+        if (!sr) {
+          toast.error("Could not locate the linked Service Request for this invoice.");
+          return;
+        }
+        setViewingServiceInvoiceRequest(sr);
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : "Failed to load service invoice");
+      }
+    },
+    [resolveServiceRequestFromInvoice]
+  );
+
+  const handleEditServiceBookingInvoice = useCallback(
+    async (inv: CustomerInvoiceViewModel) => {
+      try {
+        const sr = await resolveServiceRequestFromInvoice(inv);
+        if (!sr) {
+          toast.error("Could not locate the linked Service Request for this invoice.");
+          return;
+        }
+        setClosureModalRequest(sr);
+        setIsClosureModalOpen(true);
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load service closure for editing"
+        );
+      }
+    },
+    [resolveServiceRequestFromInvoice]
   );
 
   // Centralized invoice viewer reusing standard SalesInvoiceDocumentCard from Billing Page
@@ -4160,15 +4240,49 @@ export function CustomerDetailPage() {
                               </StatusBadge>
                             </td>
                             <td className="px-4 py-3 text-center">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleViewSalesInvoice(inv, "invoice")}
-                                className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
-                                title="View Sales Invoice"
-                              >
-                                <Receipt className="h-4 w-4 text-emerald-600" />
-                              </Button>
+                              <div className="inline-flex items-center justify-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    if (isServiceBookingInvoice(inv)) {
+                                      void handleViewServiceBookingInvoice(inv);
+                                    } else {
+                                      handleViewSalesInvoice(inv, "invoice");
+                                    }
+                                  }}
+                                  className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                                  title={
+                                    isServiceBookingInvoice(inv)
+                                      ? "View Service Invoice"
+                                      : "View Sales Invoice"
+                                  }
+                                >
+                                  <Receipt className="h-4 w-4 text-emerald-600" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    if (isServiceBookingInvoice(inv)) {
+                                      void handleEditServiceBookingInvoice(inv);
+                                    } else {
+                                      router.navigate({
+                                        to: "/billing/new",
+                                        search: { editId: inv.rawInvoiceId || inv.id },
+                                      });
+                                    }
+                                  }}
+                                  className="h-8 w-8 p-0 hover:bg-muted rounded-full cursor-pointer"
+                                  title={
+                                    isServiceBookingInvoice(inv)
+                                      ? "Edit Service Closure & Payment"
+                                      : "Edit Invoice"
+                                  }
+                                >
+                                  <Pencil className="h-3.5 w-3.5 text-primary" />
+                                </Button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -4516,9 +4630,19 @@ export function CustomerDetailPage() {
                                       <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => handleViewSalesInvoice(inv, "due")}
+                                        onClick={() => {
+                                          if (isServiceBookingInvoice(inv)) {
+                                            void handleViewServiceBookingInvoice(inv);
+                                          } else {
+                                            handleViewSalesInvoice(inv, "due");
+                                          }
+                                        }}
                                         className="h-7 w-7 p-0 hover:bg-muted rounded-full cursor-pointer shrink-0"
-                                        title="View Sales Invoice"
+                                        title={
+                                          isServiceBookingInvoice(inv)
+                                            ? "View Service Invoice"
+                                            : "View Sales Invoice"
+                                        }
                                       >
                                         <Receipt className="h-3.5 w-3.5 text-blue-600" />
                                       </Button>
@@ -9251,8 +9375,8 @@ export function CustomerDetailPage() {
             if (!open) setClosureModalRequest(null);
           }}
           serviceRequest={closureModalRequest}
+          mode={closureModalRequest.status === "Completed" ? "edit" : "create"}
           onSuccess={() => {
-            toast.success("Service call completed and office closure finalized!");
             setIsClosureModalOpen(false);
             setClosureModalRequest(null);
             void loadCustomerServiceRequests();
@@ -9261,6 +9385,16 @@ export function CustomerDetailPage() {
           }}
         />
       )}
+
+      {/* Dedicated Service & Maintenance Invoice Modal */}
+      <CompletedServiceDetailsModal
+        open={!!viewingServiceInvoiceRequest}
+        onOpenChange={(open) => {
+          if (!open) setViewingServiceInvoiceRequest(null);
+        }}
+        serviceRequest={viewingServiceInvoiceRequest}
+        initialMode="invoice"
+      />
 
       {/* Convert Guest Confirmation Dialog */}
       <AlertDialog open={isConvertDialogOpen} onOpenChange={setIsConvertDialogOpen}>

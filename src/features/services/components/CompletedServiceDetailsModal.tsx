@@ -84,6 +84,7 @@ function paymentStatusTone(status: string): "success" | "warning" | "destructive
 interface RawCustomerSpareRecord {
   customerSpareId?: string;
   id?: string;
+  partName?: string;
   sparePartName?: string;
   name?: string;
   quantity?: number;
@@ -161,7 +162,7 @@ export function CompletedServiceDetailsModal({
                 const price = Number(sp.unitPrice ?? sp.sellingPrice ?? sp.price ?? 0);
                 return {
                   id: sp.customerSpareId || sp.id || `sp-${idx}`,
-                  name: sp.sparePartName || sp.name || "Spare Part",
+                  name: sp.partName || sp.sparePartName || sp.name || "Spare Part",
                   quantity: qty,
                   unitPrice: price,
                   gstRate:

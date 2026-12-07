@@ -240,6 +240,23 @@ class CustomerServiceRequestServiceClass {
   }
 
   /**
+   * Updates an already-completed service call closure, reconciling spare parts, invoice, payment, due balance, and cash handover.
+   * PUT /api/customer-service-requests/:id/closure
+   */
+  async updateClosure(
+    id: string,
+    payload: CompleteAndCloseServiceRequestPayload
+  ): Promise<CustomerServiceRequest> {
+    if (!id || !UUID_REGEX.test(id)) {
+      throw new Error("Invalid service request ID format");
+    }
+    const res = await apiClient.put<
+      CustomerServiceRequest | { data: CustomerServiceRequest }
+    >(`/api/customer-service-requests/${id}/closure`, payload);
+    return unwrapResponse(res);
+  }
+
+  /**
    * Soft-deletes a service request.
    * DELETE /api/customer-service-requests/:id
    */

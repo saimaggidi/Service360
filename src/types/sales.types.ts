@@ -9,6 +9,7 @@ export type SalesOrderStatus = "Draft" | "Completed";
 export type SalesOrderItemType = "product" | "spare_part" | "service";
 
 export interface SalesOrderItemInput {
+  salesOrderItemId?: string | null;
   itemType: SalesOrderItemType;
   productId?: string | null;
   sparePartId?: string | null;

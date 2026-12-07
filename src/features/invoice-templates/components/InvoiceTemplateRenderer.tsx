@@ -624,6 +624,18 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
             <span>Invoice Total</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>
           </div>
+          {data.paidAmount !== undefined && data.paidAmount > 0 && (
+            <div className="flex justify-between text-emerald-700 font-semibold pt-0.5">
+              <span>Amount Paid</span>
+              <span className="font-mono">{formatInr(data.paidAmount)}</span>
+            </div>
+          )}
+          {data.balanceDue !== undefined && (
+            <div className={`flex justify-between font-bold ${data.balanceDue > 0 ? "text-amber-700" : "text-slate-600"}`}>
+              <span>Balance Due</span>
+              <span className="font-mono">{formatInr(data.balanceDue)}</span>
+            </div>
+          )}
         </div>
       </div>
 
