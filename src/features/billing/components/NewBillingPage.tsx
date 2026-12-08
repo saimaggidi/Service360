@@ -3,6 +3,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { mediaService } from "@/features/media/media.service";
 import {
+  attachMediaIdsSafe,
   isMediaUuid,
   removeMediaAttachmentSafe,
   uploadSingleMediaDocument,
@@ -1233,13 +1234,12 @@ export function NewBillingPage() {
         const updated = await salesService.updateOrder(targetOrderId, payload);
         const attachTargetId = isMediaUuid(updated.id) ? updated.id : targetOrderId;
         if (isMediaUuid(attachTargetId)) {
-          await mediaService
-            .attach(
-              "sales_invoice_attachment",
-              attachTargetId,
-              invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
-            )
-            .catch(() => {});
+          await attachMediaIdsSafe(
+            "sales_invoice_attachment",
+            attachTargetId,
+            invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
+            "dispatch attachment",
+          );
         }
         let invoiceIdentifier = updated.code || updated.id || targetOrderId;
 
@@ -1267,9 +1267,12 @@ export function NewBillingPage() {
       } else {
         const created = await salesService.createOrder(payload);
         if (invoiceFile?.mediaId && isMediaUuid(created.id)) {
-          await mediaService
-            .attach("sales_invoice_attachment", created.id, [invoiceFile.mediaId])
-            .catch(() => {});
+          await attachMediaIdsSafe(
+            "sales_invoice_attachment",
+            created.id,
+            [invoiceFile.mediaId],
+            "dispatch attachment",
+          );
         }
         const invoiceIdentifier = created.code || created.id;
 

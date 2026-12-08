@@ -3,6 +3,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { mediaService } from "@/features/media/media.service";
 import {
+  attachMediaIdsSafe,
   isMediaUuid,
   removeMediaAttachmentSafe,
   uploadSingleMediaDocument,
@@ -1260,13 +1261,12 @@ export function NewPurchasePage() {
         const updatedPo = await purchaseService.update(editId, inputPayload);
         const attachTargetId = isMediaUuid(updatedPo.id) ? updatedPo.id : editId;
         if (isMediaUuid(attachTargetId)) {
-          await mediaService
-            .attach(
-              "purchase_invoice_attachment",
-              attachTargetId,
-              invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
-            )
-            .catch(() => {});
+          await attachMediaIdsSafe(
+            "purchase_invoice_attachment",
+            attachTargetId,
+            invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
+            "dispatch attachment",
+          );
         }
         let poIdentifier = updatedPo.code || updatedPo.orderNo || updatedPo.id || editId;
 
@@ -1299,9 +1299,12 @@ export function NewPurchasePage() {
       } else {
         const createdPo = await purchaseService.create(inputPayload);
         if (invoiceFile?.mediaId && isMediaUuid(createdPo.id)) {
-          await mediaService
-            .attach("purchase_invoice_attachment", createdPo.id, [invoiceFile.mediaId])
-            .catch(() => {});
+          await attachMediaIdsSafe(
+            "purchase_invoice_attachment",
+            createdPo.id,
+            [invoiceFile.mediaId],
+            "dispatch attachment",
+          );
         }
         const poIdentifier = createdPo.code || createdPo.orderNo || createdPo.id;
         if (status === "Draft") {

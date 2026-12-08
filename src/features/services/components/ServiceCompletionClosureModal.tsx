@@ -20,6 +20,7 @@ import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import { apiClient } from "@/services/api/api-client";
 import { mediaService } from "@/features/media/media.service";
 import {
+  attachMediaIdsSafe,
   isMediaUuid,
   uploadSingleMediaDocument,
 } from "@/features/media/components/DispatchAttachmentCard";
@@ -710,9 +711,12 @@ export function ServiceCompletionClosureModal({
           });
           uploadedBillScanUrl = uploaded.url;
           if (uploaded.mediaId && isMediaUuid(serviceRequest.serviceRequestId)) {
-            await mediaService
-              .attach("service_bill_scan", serviceRequest.serviceRequestId, [uploaded.mediaId])
-              .catch(() => {});
+            await attachMediaIdsSafe(
+              "service_bill_scan",
+              serviceRequest.serviceRequestId,
+              [uploaded.mediaId],
+              "bill scan",
+            );
           }
         } catch (uploadErr: unknown) {
           console.warn("Media upload failed, falling back to legacy /api/uploads:", uploadErr);

@@ -47,7 +47,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { expenseService } from "../services/expense.service";
 import { mediaService } from "@/features/media/media.service";
-import { isMediaUuid } from "@/features/media/components/DispatchAttachmentCard";
+import { attachMediaIdsSafe, isMediaUuid } from "@/features/media/components/DispatchAttachmentCard";
 import type { ExpenseRecord } from "@/types/expense.types";
 
 export function ExpensesPage() {
@@ -158,10 +158,18 @@ export function ExpensesPage() {
     try {
       if (editId) {
         const updated = await expenseService.update(editId, claimInput);
-        if (claimInput.receiptMediaId && isMediaUuid(updated.id || editId)) {
-          await mediaService
-            .attach("expense_receipt", updated.id || editId, [claimInput.receiptMediaId])
-            .catch(() => {});
+        const targetExpenseId = updated.id || editId;
+        if (isMediaUuid(targetExpenseId)) {
+          if (claimInput.receiptMediaId) {
+            await attachMediaIdsSafe(
+              "expense_receipt",
+              targetExpenseId,
+              [claimInput.receiptMediaId],
+              "expense receipt",
+            );
+          } else if (!claimInput.receiptUrl) {
+            await attachMediaIdsSafe("expense_receipt", targetExpenseId, [], "expense receipt");
+          }
         }
         setExpenses((prev) => prev.map((e) => (e.id === editId ? updated : e)));
         setSelectedExpense(updated);
@@ -172,9 +180,12 @@ export function ExpensesPage() {
           notes: "Recorded via expense request portal.",
         });
         if (claimInput.receiptMediaId && isMediaUuid(created.id)) {
-          await mediaService
-            .attach("expense_receipt", created.id, [claimInput.receiptMediaId])
-            .catch(() => {});
+          await attachMediaIdsSafe(
+            "expense_receipt",
+            created.id,
+            [claimInput.receiptMediaId],
+            "expense receipt",
+          );
         }
         setExpenses((prev) => [created, ...prev]);
         toast.success(`Expense claim "${created.code || created.id}" recorded successfully!`);

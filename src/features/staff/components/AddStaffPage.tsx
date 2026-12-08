@@ -47,6 +47,7 @@ import type { MasterOptionItem, RoleDto } from "@/types/masters.types";
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { mediaService } from "@/features/media/media.service";
 import {
+  attachMediaIdsSafe,
   isMediaUuid,
   removeMediaAttachmentSafe,
   uploadSingleMediaDocument,
@@ -482,7 +483,7 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
             const mediaIds = docs
               .map((d) => d.mediaId)
               .filter((id): id is string => Boolean(id));
-            await mediaService.attach("staff_document", effectiveStaffId, mediaIds).catch(() => {});
+            await attachMediaIdsSafe("staff_document", effectiveStaffId, mediaIds, "staff documents");
           }
 
           // Synchronize local cache
@@ -579,7 +580,7 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
             .map((d) => d.mediaId)
             .filter((id): id is string => Boolean(id));
           if (mediaIds.length > 0) {
-            await mediaService.attach("staff_document", createdStaff.id, mediaIds).catch(() => {});
+            await attachMediaIdsSafe("staff_document", createdStaff.id, mediaIds, "staff documents");
           }
         }
 

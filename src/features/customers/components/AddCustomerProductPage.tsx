@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { mediaService } from "@/features/media/media.service";
 import {
+  attachMediaIdsSafe,
   isMediaUuid,
   removeMediaAttachmentSafe,
   uploadSingleMediaDocument,
@@ -1220,9 +1221,12 @@ export function AddCustomerProductPage() {
 
       const createdInvoice = await unifiedInvoiceService.createInvoice(invoicePayload);
       if (invoiceFile?.mediaId && isMediaUuid(createdInvoice.id)) {
-        await mediaService
-          .attach("customer_product_attachment", createdInvoice.id, [invoiceFile.mediaId])
-          .catch(() => {});
+        await attachMediaIdsSafe(
+          "customer_product_attachment",
+          createdInvoice.id,
+          [invoiceFile.mediaId],
+          "dispatch attachment",
+        );
       }
       const actualInvoiceNo = createdInvoice.invoiceNumber || createdInvoice.id || targetInvoiceNo;
       setCreatedInvoiceNumber(actualInvoiceNo);

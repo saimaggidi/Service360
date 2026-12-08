@@ -838,6 +838,7 @@ export function StaffDetailPage() {
   // Live Cash Submissions & Handover Settlement for Field Agent
   const [cashSubmissions, setCashSubmissions] = useState<StaffCashSubmissionsResponse | null>(null);
   const [isLoadingSubmissions, setIsLoadingSubmissions] = useState(false);
+  const [submissionsError, setSubmissionsError] = useState<string | null>(null);
   const [isSettleOpen, setIsSettleOpen] = useState(false);
   const [isSettlingPayout, setIsSettlingPayout] = useState(false);
   const [useSettleCash, setUseSettleCash] = useState(true);
@@ -850,11 +851,13 @@ export function StaffDetailPage() {
   const loadCashSubmissions = useCallback(async () => {
     if (!staffId) return;
     setIsLoadingSubmissions(true);
+    setSubmissionsError(null);
     try {
       const data = await staffService.getCashSubmissions(staffId);
       setCashSubmissions(data);
-    } catch {
+    } catch (err: unknown) {
       setCashSubmissions(null);
+      setSubmissionsError(err instanceof Error ? err.message : "Failed to load cash submissions");
     } finally {
       setIsLoadingSubmissions(false);
     }
@@ -913,11 +916,18 @@ export function StaffDetailPage() {
     }
     setIsSettlingPayout(true);
     try {
+      const explicitAllocations = fifoAllocationPreview
+        .filter((item) => item.appliedAmount > 0)
+        .map((item) => ({
+          serviceRequestId: item.serviceRequestId,
+          amount: item.appliedAmount,
+        }));
       const result = await staffService.settleCashSubmissions(staffId, {
         submittedCash: effectiveSubmitCash,
         submittedUpi: effectiveSubmitUpi,
         shortfallReason: submitRemainingDue > 0 && submitReason.trim() ? submitReason.trim() : null,
         settlementNotes: submitNotes.trim() || null,
+        allocations: explicitAllocations.length > 0 ? explicitAllocations : undefined,
       });
       setIsSettleOpen(false);
       await loadCashSubmissions();
@@ -2091,7 +2101,14 @@ export function StaffDetailPage() {
               </Button>
             </div>
 
-            {isLoadingSubmissions ? (
+            {submissionsError ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
+                <span>{submissionsError}</span>
+                <Button size="sm" variant="outline" onClick={() => void loadCashSubmissions()} className="h-7 text-xs cursor-pointer">
+                  Retry
+                </Button>
+              </div>
+            ) : isLoadingSubmissions ? (
               <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 <span>Loading service cash submissions…</span>

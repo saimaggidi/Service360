@@ -20,7 +20,11 @@ import { useAuth } from "@/features/auth";
 import { getActiveUser } from "@/lib/permissions";
 import type { StaffOption } from "@/types/staff.types";
 import type { ExpenseRecord } from "@/types/expense.types";
-import { uploadSingleMediaDocument } from "@/features/media/components/DispatchAttachmentCard";
+import { mediaService } from "@/features/media/media.service";
+import {
+  isMediaUuid,
+  uploadSingleMediaDocument,
+} from "@/features/media/components/DispatchAttachmentCard";
 import { Download, Check, Loader2, FileText } from "lucide-react";
 
 export interface ExpenseClaimInput {
@@ -133,6 +137,19 @@ export function ExpenseClaimDrawer({
         setExistingReceiptUrl(initialData.receiptUrl || "");
         setReceiptMediaId(null);
         setReceiptAttached(null);
+        if (isMediaUuid(initialData.id)) {
+          mediaService
+            .list("expense_receipt", initialData.id)
+            .then((assets) => {
+              const latest = assets[0];
+              if (latest) {
+                setReceiptMediaId(latest.mediaId);
+                setExistingReceiptUrl(latest.url);
+                setExistingReceiptAttached(latest.originalName || "Attached Receipt");
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         resetForm();
       }

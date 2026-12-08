@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { mediaService } from "../media.service";
 import type { MediaAsset, MediaEntityType } from "../media.types";
+import { toast } from "sonner";
 
 export interface UploadedAttachmentState {
   mediaId?: string;
@@ -59,6 +60,27 @@ export async function removeMediaAttachmentSafe(mediaId?: string | null): Promis
     await mediaService.remove(mediaId);
   } catch {
     // Non-blocking cleanup for already-removed or pending assets
+  }
+}
+
+/**
+ * Attaches uploaded media IDs to a saved entity and warns the user if attachment fails
+ * instead of silently swallowing errors.
+ */
+export async function attachMediaIdsSafe(
+  entityType: MediaEntityType,
+  entityId: string,
+  mediaIds: string[],
+  label = "attachment",
+): Promise<boolean> {
+  if (!isMediaUuid(entityId)) return false;
+  try {
+    await mediaService.attach(entityType, entityId, mediaIds);
+    return true;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    toast.warning(`Saved, but failed to attach ${label}: ${msg}`);
+    return false;
   }
 }
 
