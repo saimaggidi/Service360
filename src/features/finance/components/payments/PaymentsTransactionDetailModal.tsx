@@ -225,6 +225,13 @@ export function PaymentsTransactionDetailModal({
                 <div className="mt-0.5 font-mono font-bold text-emerald-600">
                   {formatInrAmount(transaction.amount, true)}
                 </div>
+                {transaction.channelSplit && transaction.channelSplit.length > 0 && (
+                  <div className="mt-0.5 text-[10px] font-mono text-muted-foreground">
+                    {transaction.channelSplit
+                      .map((part) => `${part.channel}: ${formatInrAmount(part.amount, true)}`)
+                      .join(" · ")}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
@@ -243,6 +250,100 @@ export function PaymentsTransactionDetailModal({
               </div>
             </div>
           ) : null}
+
+          {/* Service Agent Cash Handover & Office Submission */}
+          {transaction.agentHandover && (
+            <div
+              className={cn(
+                "rounded-xl border p-3.5 space-y-2.5 text-xs",
+                transaction.agentHandover.remainingAmount > 0
+                  ? "border-amber-500/40 bg-amber-500/5"
+                  : "border-emerald-500/30 bg-emerald-500/5",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Agent Cash Handover &amp; Office Submission
+                  </div>
+                  <div className="text-xs font-bold text-foreground mt-0.5">
+                    Service Agent: {transaction.agentHandover.technicianName}
+                  </div>
+                </div>
+                <StatusBadge
+                  tone={
+                    transaction.agentHandover.remainingAmount > 0
+                      ? "warning"
+                      : "success"
+                  }
+                >
+                  {transaction.agentHandover.remainingAmount > 0
+                    ? "Pending Submission to Office"
+                    : "Submitted to Office"}
+                </StatusBadge>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-lg border border-border/60 bg-background/80 p-2.5">
+                <div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                    Collected by Agent
+                  </div>
+                  <div className="mt-0.5 font-mono font-bold text-foreground">
+                    {formatInrAmount(transaction.agentHandover.collectedAmount, true)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                    Submitted to Office
+                  </div>
+                  <div className="mt-0.5 font-mono font-bold text-emerald-600">
+                    {formatInrAmount(transaction.agentHandover.submittedAmount, true)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                    Remaining to Submit
+                  </div>
+                  <div
+                    className={cn(
+                      "mt-0.5 font-mono font-bold",
+                      transaction.agentHandover.remainingAmount > 0
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-emerald-600",
+                    )}
+                  >
+                    {formatInrAmount(transaction.agentHandover.remainingAmount, true)}
+                  </div>
+                </div>
+              </div>
+
+              {(transaction.agentHandover.shortfallReason ||
+                transaction.agentHandover.settlementNotes) && (
+                <div className="space-y-1 text-[11px] pt-0.5">
+                  {transaction.agentHandover.shortfallReason && (
+                    <div>
+                      <span className="font-semibold text-muted-foreground">
+                        Pending Reason:{" "}
+                      </span>
+                      <span className="font-medium text-foreground">
+                        {transaction.agentHandover.shortfallReason}
+                      </span>
+                    </div>
+                  )}
+                  {transaction.agentHandover.settlementNotes && (
+                    <div>
+                      <span className="font-semibold text-muted-foreground">
+                        Settlement Remarks:{" "}
+                      </span>
+                      <span className="text-foreground whitespace-pre-wrap">
+                        {transaction.agentHandover.settlementNotes}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Core Audit Grid */}
           <div className="grid grid-cols-2 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3.5">

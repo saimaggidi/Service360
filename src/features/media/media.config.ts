@@ -24,6 +24,48 @@ export const MEDIA_ENTITY_CONFIG: Record<MediaEntityType, MediaEntityConfig> = {
     mimeTypes: DOCUMENT_MIME_TYPES,
     label: "Customer documents (JPG, PNG, WEBP, PDF)",
   },
+  sales_invoice_attachment: {
+    maxFiles: 5,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Sales dispatch / challan attachments (JPG, PNG, WEBP, PDF)",
+  },
+  purchase_invoice_attachment: {
+    maxFiles: 5,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Purchase dispatch / challan attachments (JPG, PNG, WEBP, PDF)",
+  },
+  customer_product_attachment: {
+    maxFiles: 5,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Product invoice dispatch / challan attachments (JPG, PNG, WEBP, PDF)",
+  },
+  staff_document: {
+    maxFiles: 10,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Staff identity documents (JPG, PNG, WEBP, PDF)",
+  },
+  supplier_document: {
+    maxFiles: 10,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Supplier compliance & contract documents (JPG, PNG, WEBP, PDF)",
+  },
+  expense_receipt: {
+    maxFiles: 5,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Expense bill / receipt attachments (JPG, PNG, WEBP, PDF)",
+  },
+  service_bill_scan: {
+    maxFiles: 5,
+    maxSizeMb: 10,
+    mimeTypes: DOCUMENT_MIME_TYPES,
+    label: "Service technician bill scans (JPG, PNG, WEBP, PDF)",
+  },
 };
 
 export const MEDIA_ACCEPT_ATTR = IMAGE_MIME_TYPES.join(",");

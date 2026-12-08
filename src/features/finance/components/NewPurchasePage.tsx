@@ -1,6 +1,13 @@
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
+import { mediaService } from "@/features/media/media.service";
+import {
+  isMediaUuid,
+  removeMediaAttachmentSafe,
+  uploadSingleMediaDocument,
+  type UploadedAttachmentState,
+} from "@/features/media/components/DispatchAttachmentCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -890,7 +897,8 @@ export function NewPurchasePage() {
   const [appliedPayments, setAppliedPayments] = useState<AppliedPayment[]>([]);
 
   /* ── Drag & Drop Invoice / Bill Attachment ── */
-  const [invoiceFile, setInvoiceFile] = useState<{ name: string; url: string; type: string } | null>(null);
+  const [invoiceFile, setInvoiceFile] = useState<UploadedAttachmentState | null>(null);
+  const [uploadingInvoiceFile, setUploadingInvoiceFile] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -911,24 +919,54 @@ export function NewPurchasePage() {
     }
   };
 
-  const handleFileChange = (file: File) => {
-    const allowed = ["image/jpeg", "image/png", "application/pdf"];
-    if (!allowed.includes(file.type)) {
-      toast.error("Unsupported file format. Please upload JPG, PNG, or PDF.");
-      return;
+  const handleFileChange = async (file: File) => {
+    setUploadingInvoiceFile(true);
+    try {
+      const uploaded = await uploadSingleMediaDocument("purchase_invoice_attachment", file, {
+        category: "Dispatch / Challan",
+      });
+      if (invoiceFile?.mediaId) {
+        await removeMediaAttachmentSafe(invoiceFile.mediaId);
+      }
+      setInvoiceFile(uploaded);
+      toast.success(`File "${uploaded.name}" uploaded successfully.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload attachment.");
+    } finally {
+      setUploadingInvoiceFile(false);
     }
-    const url = URL.createObjectURL(file);
-    setInvoiceFile({ name: file.name, url, type: file.type });
-    toast.success(`File "${file.name}" uploaded successfully.`);
   };
 
   const handleRemoveFile = () => {
     if (invoiceFile) {
-      URL.revokeObjectURL(invoiceFile.url);
+      const prevId = invoiceFile.mediaId;
       setInvoiceFile(null);
+      void removeMediaAttachmentSafe(prevId);
       toast.info("Invoice attachment removed.");
     }
   };
+
+  useEffect(() => {
+    if (!isMediaUuid(editId)) return;
+    let cancelled = false;
+    mediaService
+      .list("purchase_invoice_attachment", editId)
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          const first = list[0];
+          setInvoiceFile({
+            mediaId: first.mediaId,
+            name: first.originalName || "Dispatch / Challan",
+            url: first.url,
+            type: first.contentType || "application/pdf",
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editId]);
 
   const handleReplaceFile = () => {
     fileInputRef.current?.click();
@@ -1220,6 +1258,16 @@ export function NewPurchasePage() {
       if (isEditMode && editId) {
         // 1. Update purchase order header, items & payments atomically via PUT /api/purchase-orders/:id
         const updatedPo = await purchaseService.update(editId, inputPayload);
+        const attachTargetId = isMediaUuid(updatedPo.id) ? updatedPo.id : editId;
+        if (isMediaUuid(attachTargetId)) {
+          await mediaService
+            .attach(
+              "purchase_invoice_attachment",
+              attachTargetId,
+              invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
+            )
+            .catch(() => {});
+        }
         let poIdentifier = updatedPo.code || updatedPo.orderNo || updatedPo.id || editId;
 
         // 2. Status transition: If "Completed" and still Draft, move Draft -> Completed via PATCH /api/purchase-orders/:id/complete
@@ -1250,6 +1298,11 @@ export function NewPurchasePage() {
         }
       } else {
         const createdPo = await purchaseService.create(inputPayload);
+        if (invoiceFile?.mediaId && isMediaUuid(createdPo.id)) {
+          await mediaService
+            .attach("purchase_invoice_attachment", createdPo.id, [invoiceFile.mediaId])
+            .catch(() => {});
+        }
         const poIdentifier = createdPo.code || createdPo.orderNo || createdPo.id;
         if (status === "Draft") {
           toast.success(`Draft Purchase Order "${poIdentifier}" saved successfully!`);
@@ -1921,7 +1974,7 @@ export function NewPurchasePage() {
                 {/* Upload Invoice Image */}
                 <div className="pt-4 border-t border-border/40 space-y-3">
                   <span className="text-xs font-semibold text-foreground/70 block">
-                    Upload Dispatch / Challan Attachment
+                    Upload Dispatch / Challan Attachment {uploadingInvoiceFile ? "(Uploading…)" : ""}
                   </span>
 
                   <input

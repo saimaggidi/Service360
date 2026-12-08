@@ -46,6 +46,8 @@ import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard } from
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { expenseService } from "../services/expense.service";
+import { mediaService } from "@/features/media/media.service";
+import { isMediaUuid } from "@/features/media/components/DispatchAttachmentCard";
 import type { ExpenseRecord } from "@/types/expense.types";
 
 export function ExpensesPage() {
@@ -156,6 +158,11 @@ export function ExpensesPage() {
     try {
       if (editId) {
         const updated = await expenseService.update(editId, claimInput);
+        if (claimInput.receiptMediaId && isMediaUuid(updated.id || editId)) {
+          await mediaService
+            .attach("expense_receipt", updated.id || editId, [claimInput.receiptMediaId])
+            .catch(() => {});
+        }
         setExpenses((prev) => prev.map((e) => (e.id === editId ? updated : e)));
         setSelectedExpense(updated);
         toast.success(`Expense claim "${updated.code || editId}" updated successfully!`);
@@ -164,6 +171,11 @@ export function ExpensesPage() {
           ...claimInput,
           notes: "Recorded via expense request portal.",
         });
+        if (claimInput.receiptMediaId && isMediaUuid(created.id)) {
+          await mediaService
+            .attach("expense_receipt", created.id, [claimInput.receiptMediaId])
+            .catch(() => {});
+        }
         setExpenses((prev) => [created, ...prev]);
         toast.success(`Expense claim "${created.code || created.id}" recorded successfully!`);
       }
@@ -764,13 +776,31 @@ export function ExpensesPage() {
                     <span className="font-bold text-muted-foreground block mb-2 text-xs">Bill Receipt Voucher</span>
                     <div className="rounded-xl border border-border/80 bg-muted/30 p-3 flex flex-col items-center justify-center relative overflow-hidden group min-h-[140px]">
                       {selectedExpense.receiptUrl ? (
-                        <div className="w-full text-center relative group">
-                          <img
-                            src={selectedExpense.receiptUrl}
-                            alt="Uploaded Bill Receipt"
-                            className="max-h-56 w-full object-contain rounded-lg shadow-sm border bg-white p-1"
-                          />
-                          <span className="text-[10px] text-muted-foreground font-semibold mt-2 block">{selectedExpense.receiptAttached}</span>
+                        <div className="w-full text-center relative group space-y-2">
+                          {selectedExpense.receiptUrl.toLowerCase().endsWith(".pdf") ? (
+                            <div className="flex flex-col items-center justify-center py-4 gap-2">
+                              <FileText className="h-8 w-8 text-primary" />
+                              <a
+                                href={selectedExpense.receiptUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs font-semibold text-primary hover:underline"
+                              >
+                                Open PDF Receipt ({selectedExpense.receiptAttached})
+                              </a>
+                            </div>
+                          ) : (
+                            <>
+                              <a href={selectedExpense.receiptUrl} target="_blank" rel="noopener noreferrer">
+                                <img
+                                  src={selectedExpense.receiptUrl}
+                                  alt="Uploaded Bill Receipt"
+                                  className="max-h-56 w-full object-contain rounded-lg shadow-sm border bg-white p-1"
+                                />
+                              </a>
+                              <span className="text-[10px] text-muted-foreground font-semibold block">{selectedExpense.receiptAttached}</span>
+                            </>
+                          )}
                         </div>
                       ) : (
                         <div className="w-full flex flex-col items-center justify-center text-center text-muted-foreground">

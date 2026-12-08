@@ -48,6 +48,7 @@ export interface ExpenseQueryParams {
   search?: string;
   category?: string;
   expenseFor?: string;
+  technicianId?: string;
 }
 
 export interface ExpenseListResult {

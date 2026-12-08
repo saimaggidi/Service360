@@ -21,6 +21,46 @@ export interface StaffServiceItem {
   [key: string]: string | number | boolean | null | undefined | object;
 }
 
+export interface StaffCashSubmissionItem {
+  serviceRequestId: string;
+  requestNumber: string;
+  invoiceId: string | null;
+  invoiceNumber: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  serviceDate: string;
+  paymentMode: string;
+  invoiceTotal: number;
+  collectedAmount: number;
+  submittedAmount: number;
+  pendingAmount: number;
+  status: "Settled" | "Partial" | "Pending";
+  shortfallReason: string | null;
+  settlementNotes: string | null;
+  closureTimestamp: number;
+}
+
+export interface StaffCashSubmissionsResponse {
+  staffId: string;
+  items: StaffCashSubmissionItem[];
+  summary: {
+    totalCollected: number;
+    totalSubmitted: number;
+    totalPending: number;
+    pendingCount: number;
+    totalCount: number;
+  };
+}
+
+export interface SettleStaffCashPayload {
+  submittedCash: number;
+  submittedUpi: number;
+  shortfallReason?: string | null;
+  settlementNotes?: string | null;
+  allocations?: Array<{ serviceRequestId: string; amount: number }>;
+}
+
 class StaffService {
   private repo = new StorageRepository<StaffServiceItem>("staff_members", []);
 
@@ -158,6 +198,65 @@ class StaffService {
    * GET /api/staff/{id}
    * Fetches staff member details by ID from the live backend
    */
+  public async getCashSubmissions(staffId: string): Promise<StaffCashSubmissionsResponse> {
+    const res = await apiClient.get<
+      StaffCashSubmissionsResponse | { data?: StaffCashSubmissionsResponse | null }
+    >(`/api/staff/${encodeURIComponent(staffId)}/cash-submissions`);
+    const data = unwrapApiData(res);
+    return (
+      data || {
+        staffId,
+        items: [],
+        summary: {
+          totalCollected: 0,
+          totalSubmitted: 0,
+          totalPending: 0,
+          pendingCount: 0,
+          totalCount: 0,
+        },
+      }
+    );
+  }
+
+  public async settleCashSubmissions(
+    staffId: string,
+    payload: SettleStaffCashPayload,
+  ): Promise<{
+    settledCount: number;
+    settledAmount: number;
+    updatedInvoices: Array<{
+      serviceRequestId: string;
+      requestNumber: string;
+      allocatedAmount: number;
+      remainingPending: number;
+    }>;
+  }> {
+    const res = await apiClient.post<
+      | {
+          settledCount: number;
+          settledAmount: number;
+          updatedInvoices: Array<{
+            serviceRequestId: string;
+            requestNumber: string;
+            allocatedAmount: number;
+            remainingPending: number;
+          }>;
+        }
+      | { data?: unknown }
+    >(`/api/staff/${encodeURIComponent(staffId)}/cash-submissions/settle`, payload);
+    const data = unwrapApiData(res);
+    return data as {
+      settledCount: number;
+      settledAmount: number;
+      updatedInvoices: Array<{
+        serviceRequestId: string;
+        requestNumber: string;
+        allocatedAmount: number;
+        remainingPending: number;
+      }>;
+    };
+  }
+
   public async getStaffById(id: string): Promise<StaffDto> {
     const res = await apiClient.get<StaffDto | { data: StaffDto }>(`/api/staff/${encodeURIComponent(id)}`);
     if (res && typeof res === "object" && "data" in res && (res as { data: StaffDto }).data) {

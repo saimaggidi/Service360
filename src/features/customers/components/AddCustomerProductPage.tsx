@@ -1,6 +1,13 @@
 import { Link, useRouter, notFound, useLoaderData } from "@tanstack/react-router";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
+import { mediaService } from "@/features/media/media.service";
+import {
+  isMediaUuid,
+  removeMediaAttachmentSafe,
+  uploadSingleMediaDocument,
+  type UploadedAttachmentState,
+} from "@/features/media/components/DispatchAttachmentCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -692,7 +699,7 @@ export function AddCustomerProductPage() {
   const [createdInvoiceRecordId, setCreatedInvoiceRecordId] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [invoiceFile, setInvoiceFile] = useState<{ name: string; url: string; type: string } | null>(null);
+  const [invoiceFile, setInvoiceFile] = useState<UploadedAttachmentState | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -729,28 +736,28 @@ export function AddCustomerProductPage() {
     }
   };
 
-  const handleFileChange = (file: File) => {
-    const allowedTypes = ["image/jpeg", "image/png", "application/pdf"];
-    if (!allowedTypes.includes(file.type)) {
-      toast.error("Unsupported file format. Please upload JPG, PNG, or PDF.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const base64 = ev.target?.result as string;
-      setInvoiceFile({
-        name: file.name,
-        url: base64,
-        type: file.type,
+  const handleFileChange = async (file: File) => {
+    try {
+      const uploaded = await uploadSingleMediaDocument("customer_product_attachment", file, {
+        category: "Dispatch / Challan",
       });
-      toast.success(`File "${file.name}" uploaded successfully.`);
-    };
-    reader.readAsDataURL(file);
+      if (invoiceFile?.mediaId) {
+        await removeMediaAttachmentSafe(invoiceFile.mediaId);
+      }
+      setInvoiceFile(uploaded);
+      toast.success(`File "${uploaded.name}" uploaded successfully.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload attachment.");
+    }
   };
 
   const handleRemoveFile = () => {
-    setInvoiceFile(null);
-    toast.info("Invoice attachment file removed.");
+    if (invoiceFile) {
+      const prevId = invoiceFile.mediaId;
+      setInvoiceFile(null);
+      void removeMediaAttachmentSafe(prevId);
+      toast.info("Invoice attachment file removed.");
+    }
   };
 
   const handleReplaceFile = () => {
@@ -1212,6 +1219,11 @@ export function AddCustomerProductPage() {
       };
 
       const createdInvoice = await unifiedInvoiceService.createInvoice(invoicePayload);
+      if (invoiceFile?.mediaId && isMediaUuid(createdInvoice.id)) {
+        await mediaService
+          .attach("customer_product_attachment", createdInvoice.id, [invoiceFile.mediaId])
+          .catch(() => {});
+      }
       const actualInvoiceNo = createdInvoice.invoiceNumber || createdInvoice.id || targetInvoiceNo;
       setCreatedInvoiceNumber(actualInvoiceNo);
       setCreatedInvoiceRecordId(createdInvoice.id || actualInvoiceNo);

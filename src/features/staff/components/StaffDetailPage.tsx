@@ -11,26 +11,41 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { formatDisplayDate, formatShiftRange } from "@/lib/date-utils";
+import { formatDisplayDate, formatShiftRange, toSafeDate } from "@/lib/date-utils";
 import {
   ProductSelectCombobox,
   type CatalogProductItem,
   extractSafeProductString,
   type SafePrimitiveOrRecord,
 } from "@/components/shared/catalog/ProductSelectCombobox";
-import { staffService } from "@/features/staff/services/staff.service";
+import {
+  staffService,
+  type StaffCashSubmissionItem,
+  type StaffCashSubmissionsResponse,
+} from "@/features/staff/services/staff.service";
 import { staffSparesService, type StaffTrunkItem } from "@/features/staff/services/staff-spares.service";
+import { expenseService } from "@/features/finance/services/expense.service";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import { mediaService } from "@/features/media/media.service";
+import {
+  isMediaUuid,
+  removeMediaAttachmentSafe,
+  uploadSingleMediaDocument,
+} from "@/features/media/components/DispatchAttachmentCard";
 import { apiClient } from "@/services/api/api-client";
 import type { StaffDto } from "@/types/staff.types";
+import type { ExpenseRecord } from "@/types/expense.types";
+import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
+import type { MediaAsset } from "@/features/media/media.types";
 import {
-  allowanceHeads, attendanceLog, collectionLog, fieldTargets, findStaff, saveStaff, inr, leaveBalance, leaveLog,
-  officeTargets, payrollLog, servicesFor, staffTargetTrend, type CollectionRow, type PayrollRow,
+  attendanceLog, fieldTargets, findStaff, saveStaff, inr, leaveBalance, leaveLog,
+  officeTargets, staffTargetTrend, type PayrollRow,
   type StaffService, type StaffMember,
 } from "@/lib/staff-data";
 import {
   ChevronLeft, ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, IndianRupee, Mail, AlertCircle,
   MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil, Award, RefreshCw, Loader2,
-  Search, X, Wrench, Package,
+  Search, X, Wrench, Package, ExternalLink, Trash2,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
@@ -40,6 +55,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
@@ -164,7 +180,122 @@ export function StaffDetailPage() {
   }, [fetchStaffMember]);
 
   const isField = member?.type === "field";
-  const services = useMemo(() => member ? servicesFor(member.id) : [], [member]);
+  // Live Staff ID Documents from /api/media?entityType=staff_document&entityId=<staffId>
+  const [staffDocuments, setStaffDocuments] = useState<MediaAsset[]>([]);
+  const [loadingStaffDocs, setLoadingStaffDocs] = useState(false);
+  const [uploadingStaffDoc, setUploadingStaffDoc] = useState(false);
+  const staffDocInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!staffId || !isMediaUuid(staffId)) {
+      setStaffDocuments([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingStaffDocs(true);
+    mediaService
+      .list("staff_document", staffId)
+      .then((list) => {
+        if (!cancelled) setStaffDocuments(list);
+      })
+      .catch(() => {
+        if (!cancelled) setStaffDocuments([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStaffDocs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [staffId]);
+
+  const handleUploadStaffDocument = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !staffId || !isMediaUuid(staffId)) return;
+    setUploadingStaffDoc(true);
+    try {
+      const uploaded = await uploadSingleMediaDocument("staff_document", file, {
+        category: "Identity Document",
+        entityId: staffId,
+      });
+      if (uploaded.mediaId) {
+        const nextIds = [...staffDocuments.map((d) => d.mediaId), uploaded.mediaId];
+        const attached = await mediaService.attach("staff_document", staffId, nextIds);
+        setStaffDocuments(attached);
+      }
+      toast.success(`Document "${uploaded.name}" uploaded.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload document.");
+    } finally {
+      setUploadingStaffDoc(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleDeleteStaffDocument = async (mediaId: string) => {
+    if (!staffId || !isMediaUuid(staffId)) return;
+    try {
+      await removeMediaAttachmentSafe(mediaId);
+      setStaffDocuments((prev) => prev.filter((d) => d.mediaId !== mediaId));
+      toast.info("Document removed.");
+    } catch {
+      toast.error("Failed to remove document.");
+    }
+  };
+
+  // Live assigned service requests from GET /api/customer-service-requests?technicianId=<staffId>
+  const [assignedServiceRequests, setAssignedServiceRequests] = useState<CustomerServiceRequest[]>([]);
+  const [loadingStaffServices, setLoadingStaffServices] = useState(false);
+
+  useEffect(() => {
+    if (!staffId || !isField) {
+      setAssignedServiceRequests([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingStaffServices(true);
+    customerServiceRequestService
+      .list({ technicianId: staffId, limit: 100 })
+      .then((res) => {
+        if (!cancelled) {
+          setAssignedServiceRequests(Array.isArray(res.items) ? res.items : []);
+        }
+      })
+      .catch((err) => {
+        console.warn("[StaffDetailPage] Failed to load assigned services:", err);
+        if (!cancelled) setAssignedServiceRequests([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStaffServices(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [staffId, isField]);
+
+  const services = useMemo<StaffService[]>(() => {
+    return assignedServiceRequests.map((sr) => ({
+      id: sr.requestNumber || sr.serviceRequestId,
+      staffId: sr.technicianId || staffId || "",
+      customer: sr.customerName || "Customer",
+      phone: sr.customerPhone || "—",
+      product: sr.productName || sr.serviceCategory || "Service Call",
+      date: sr.scheduledDate || sr.completedDate || "",
+      slot: sr.timeSlot || "—",
+      type: sr.serviceType as StaffService["type"],
+      status: sr.status as StaffService["status"],
+      duration: sr.completedDate ? "Completed" : undefined,
+      billing: {
+        total: Number(sr.totalCharges || 0),
+        collected: Number(sr.customerPaidAmount || 0),
+        due: Number(sr.customerBalanceDue || 0),
+        mode: (sr.paymentMode === "UPI" || sr.paymentMode === "Card" || sr.paymentMode === "Bank"
+          ? sr.paymentMode
+          : "Cash") as "Cash" | "UPI" | "Card" | "Bank",
+      },
+      notes: sr.completionNotes || sr.complaintRemarks || undefined,
+    }));
+  }, [assignedServiceRequests, staffId]);
 
   // Tab view selector for Salary
   const [salaryViewTab, setSalaryViewTab] = useState<"monthly" | "yearly">("monthly");
@@ -442,7 +573,7 @@ export function StaffDetailPage() {
     return stats;
   }, [services]);
 
-  const [range, setRange] = useState<"day" | "week" | "month">("month");
+  const [range, setRange] = useState<"all" | "day" | "week" | "month">("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [serviceTypeFilter, setServiceTypeFilter] = useState("all");
   const [monthFilter, setMonthFilter] = useState("all");
@@ -451,75 +582,111 @@ export function StaffDetailPage() {
   const [attendanceYear, setAttendanceYear] = useState("2026");
   const [attendancePeriod, setAttendancePeriod] = useState("month");
 
-  // Load custom payroll logs
-  const [payrollList, setPayrollList] = useState<PayrollRow[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(`staff_payroll_${staffId}`);
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch (e) {}
-      }
-    }
-    // Default logs with types
-    return [
-      { id: "PAY-801", month: "July 2026", paidOn: "2026-08-01", gross: 25000, allowances: 5500, incentive: 1200, deductions: 1250, tds: 500, net: 29950, mode: "Bank Transfer", ref: "TXN-901288210", status: "Paid", type: "Salary" },
-      { id: "PAY-802", month: "June 2026", paidOn: "2026-07-01", gross: 25000, allowances: 5500, incentive: 1500, deductions: 1250, tds: 500, net: 30250, mode: "Bank Transfer", ref: "TXN-901277321", status: "Paid", type: "Salary" },
-      { id: "PAY-803", month: "May 2026", paidOn: "2026-06-01", gross: 25000, allowances: 5500, incentive: 800, deductions: 1250, tds: 500, net: 29550, mode: "Bank Transfer", ref: "TXN-901266432", status: "Paid", type: "Salary" }
-    ];
-  });
+  // Live Staff Expenses / Payroll & Allowances from GET /api/expenses?technicianId=<staffId>
+  const [staffExpenses, setStaffExpenses] = useState<ExpenseRecord[]>([]);
+  const [loadingStaffExpenses, setLoadingStaffExpenses] = useState(false);
 
-  const [isPaymentOpen, setIsPaymentOpen] = useState(false);
-  const [paymentType, setPaymentType] = useState<"Salary" | "TA/DA" | "Advance Payment">("Salary");
-  const [paymentMonth, setPaymentMonth] = useState("August 2026");
-  const [paymentAmount, setPaymentAmount] = useState(30000);
-  const [paymentMode, setPaymentMode] = useState("Bank Transfer");
-
-  // Determine unpaid months for Salary selection
-  const unpaidMonths = useMemo(() => {
-    const allMonths = ["August 2026", "September 2026", "October 2026", "November 2026", "December 2026"];
-    const paidMonths = payrollList.filter(p => p.type === "Salary").map(p => p.month);
-    return allMonths.filter(m => !paidMonths.includes(m));
-  }, [payrollList]);
-
-  // Set default unpaid month when list changes
   useEffect(() => {
-    if (unpaidMonths.length > 0) {
-      setPaymentMonth(unpaidMonths[0]);
+    if (!staffId) {
+      setStaffExpenses([]);
+      return;
     }
-  }, [unpaidMonths]);
+    let cancelled = false;
+    setLoadingStaffExpenses(true);
+    expenseService
+      .list({ technicianId: staffId, limit: 100 })
+      .then((res) => {
+        if (!cancelled) {
+          setStaffExpenses(Array.isArray(res.data) ? res.data : []);
+        }
+      })
+      .catch((err) => {
+        console.warn("[StaffDetailPage] Failed to load staff expenses:", err);
+        if (!cancelled) setStaffExpenses([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStaffExpenses(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [staffId]);
 
   const [payrollTypeFilter, setPayrollTypeFilter] = useState("all");
+  const [payrollFromDate, setPayrollFromDate] = useState("");
+  const [payrollToDate, setPayrollToDate] = useState("");
 
-  const filteredPayroll = useMemo(() => {
-    if (payrollTypeFilter === "all") return payrollList;
-    return payrollList.filter(p => (p.type || "Salary").toLowerCase() === payrollTypeFilter.toLowerCase());
-  }, [payrollList, payrollTypeFilter]);
+  const filteredExpenses = useMemo(() => {
+    return staffExpenses.filter((exp) => {
+      if (
+        payrollTypeFilter !== "all" &&
+        (exp.category || "").toLowerCase() !== payrollTypeFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (payrollFromDate || payrollToDate) {
+        const d = toSafeDate(exp.date);
+        if (!d) return false;
+        const yyyyMmDd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        if (payrollFromDate && yyyyMmDd < payrollFromDate) return false;
+        if (payrollToDate && yyyyMmDd > payrollToDate) return false;
+      }
+      return true;
+    });
+  }, [staffExpenses, payrollTypeFilter, payrollFromDate, payrollToDate]);
 
-  const handleSavePayment = () => {
-    const nextId = `PAY-${800 + payrollList.length + 1}`;
-    const newRecord: PayrollRow = {
-      id: nextId,
-      month: paymentType === "Salary" ? paymentMonth : "July 2026", // Use selected month for salary, default otherwise
-      paidOn: new Date().toISOString().split('T')[0], // Today's date
-      gross: paymentType === "Salary" ? paymentAmount : 0,
-      allowances: 0,
-      incentive: 0,
-      deductions: 0,
-      tds: 0,
-      net: Number(paymentAmount) || 0,
-      mode: paymentMode,
-      ref: `TXN-${Math.floor(100000000 + Math.random() * 900000000)}`,
-      status: "Paid",
-      type: paymentType
+  const filteredPayroll = useMemo<PayrollRow[]>(() => {
+    return filteredExpenses.map((exp) => {
+      const parsedDate = toSafeDate(exp.date);
+      const monthLabel = parsedDate
+        ? parsedDate.toLocaleDateString("en-IN", { month: "long", year: "numeric" })
+        : exp.date || "—";
+      const amt = Number(exp.amount || 0);
+      const isSalary = /salar(y|ies)/i.test(exp.category || "");
+      return {
+        id: exp.code || exp.id,
+        month: monthLabel,
+        paidOn: formatDisplayDate(exp.date),
+        gross: isSalary ? amt : 0,
+        allowances: isSalary ? 0 : amt,
+        incentive: 0,
+        deductions: 0,
+        tds: 0,
+        net: amt,
+        mode: exp.paymentMethod || "Cash",
+        ref: exp.description || exp.paidTo || exp.expenseFor || "—",
+        status: "Paid",
+        type: exp.category || "Expense",
+      };
+    });
+  }, [filteredExpenses]);
+
+  const payrollStats = useMemo(() => {
+    let totalPaid = 0;
+    let salaryPaid = 0;
+    const allCategories = new Set<string>();
+
+    for (const exp of staffExpenses) {
+      allCategories.add(exp.category || "General");
+    }
+    for (const exp of filteredExpenses) {
+      const amt = Number(exp.amount || 0);
+      const cat = exp.category || "General";
+      totalPaid += amt;
+      if (/salar(y|ies)/i.test(cat)) {
+        salaryPaid += amt;
+      }
+    }
+
+    const otherPaid = Math.max(0, totalPaid - salaryPaid);
+
+    return {
+      totalPaid,
+      salaryPaid,
+      otherPaid,
+      categories: Array.from(allCategories),
     };
-
-    const updated = [newRecord, ...payrollList];
-    localStorage.setItem(`staff_payroll_${staffId}`, JSON.stringify(updated));
-    setPayrollList(updated);
-    setIsPaymentOpen(false);
-    toast.success(`Payment of ${money(paymentAmount)} recorded successfully!`);
-  };
+  }, [staffExpenses, filteredExpenses]);
 
   const filteredAttendance = useMemo(() => {
     return attendanceLog.filter(a => {
@@ -572,20 +739,42 @@ export function StaffDetailPage() {
     });
   }, [attendanceYear]);
 
+  const serviceMonthOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of services) {
+      if (!s.date || s.date.length < 7) continue;
+      const ym = s.date.slice(0, 7);
+      if (!map.has(ym)) {
+        const d = toSafeDate(s.date);
+        map.set(
+          ym,
+          d ? d.toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : ym,
+        );
+      }
+    }
+    return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [services]);
+
   const filtered = useMemo(() => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const todayMs = new Date(`${todayIso}T00:00:00`).getTime();
+
     return services.filter((s) => {
-      // Range Filter (Day, Week, Month) - only applied if monthFilter is "all"
       let matchesRange = true;
-      if (monthFilter === "all") {
-        const days = Math.abs((new Date("2026-08-09").getTime() - new Date(s.date).getTime()) / 86400000);
-        const rangeDays = range === "day" ? 1 : range === "week" ? 7 : 31;
-        matchesRange = days < rangeDays;
+      if (monthFilter === "all" && range !== "all") {
+        const sMs = new Date(`${(s.date || "").slice(0, 10)}T00:00:00`).getTime();
+        if (Number.isNaN(sMs)) {
+          matchesRange = false;
+        } else {
+          const days = Math.abs((todayMs - sMs) / 86400000);
+          const rangeDays = range === "day" ? 1 : range === "week" ? 7 : 31;
+          matchesRange = days < rangeDays;
+        }
       }
 
-      // Status Filter
       const matchesStatus = statusFilter === "all" || s.status === statusFilter;
 
-      // Service Type Filter (AMC vs Warranty vs Paid Customer)
       let matchesType = true;
       if (serviceTypeFilter !== "all") {
         const typeLower = s.type.toLowerCase();
@@ -598,7 +787,6 @@ export function StaffDetailPage() {
         }
       }
 
-      // Month Filter (e.g. 2026-08)
       let matchesMonth = true;
       if (monthFilter !== "all") {
         matchesMonth = s.date.startsWith(monthFilter);
@@ -609,17 +797,26 @@ export function StaffDetailPage() {
   }, [services, range, statusFilter, serviceTypeFilter, monthFilter]);
 
   const counts = useMemo(() => {
-    const today = services.filter(s => s.date === "2026-08-09" && s.status === "Completed").length;
-    const yesterday = services.filter(s => s.date === "2026-08-08" && s.status === "Completed").length;
-    
-    const week = services.filter(s => {
-      const sTime = new Date(s.date).getTime();
-      const start = new Date("2026-08-03").getTime();
-      const end = new Date("2026-08-09").getTime();
-      return sTime >= start && sTime <= end && s.status === "Completed";
+    const now = new Date();
+    const toYmd = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayStr = toYmd(now);
+    const yest = new Date(now);
+    yest.setDate(yest.getDate() - 1);
+    const yesterdayStr = toYmd(yest);
+    const weekStart = new Date(now);
+    weekStart.setDate(weekStart.getDate() - 6);
+    const weekStartStr = toYmd(weekStart);
+    const monthPrefix = todayStr.slice(0, 7);
+
+    const completedList = services.filter((s) => s.status === "Completed");
+    const today = completedList.filter((s) => s.date.startsWith(todayStr)).length;
+    const yesterday = completedList.filter((s) => s.date.startsWith(yesterdayStr)).length;
+    const week = completedList.filter((s) => {
+      const d = s.date.slice(0, 10);
+      return d >= weekStartStr && d <= todayStr;
     }).length;
-    
-    const month = services.filter(s => s.date.startsWith("2026-08") && s.status === "Completed").length;
+    const month = completedList.filter((s) => s.date.startsWith(monthPrefix)).length;
 
     return { today, yesterday, week, month };
   }, [services]);
@@ -628,7 +825,9 @@ export function StaffDetailPage() {
   const due = useMemo(() => filtered.reduce((a, s) => a + (s.billing?.due ?? 0), 0), [filtered]);
 
   const todayCompleted = useMemo(() => {
-    return services.filter(s => s.date === "2026-08-09" && s.status === "Completed");
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    return services.filter((s) => s.date.startsWith(todayStr) && s.status === "Completed");
   }, [services]);
 
   const todayReceipts = todayCompleted.length;
@@ -636,48 +835,102 @@ export function StaffDetailPage() {
   const todayCollected = todayCompleted.reduce((sum, s) => sum + (s.billing?.collected ?? 0), 0);
   const todayDue = todayCompleted.reduce((sum, s) => sum + (s.billing?.due ?? 0), 0);
 
-  // Load custom collection logs from local storage
-  const [collectionList, setCollectionList] = useState<CollectionRow[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(`staff_collections_${staffId}`);
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch (e) {}
-      }
-    }
-    // Default mock data
-    return [
-      { date: "2026-08-08", receipts: 1, mode: "Cash", collected: 4500, submitted: 4500, due: 0, status: "Settled" },
-      { date: "2026-08-07", receipts: 1, mode: "Cash", collected: 8200, submitted: 0, due: 8200, status: "Unpaid" },
-      { date: "2026-08-05", receipts: 1, mode: "Cash", collected: 2100, submitted: 2100, due: 0, status: "Settled" }
-    ];
-  });
-
+  // Live Cash Submissions & Handover Settlement for Field Agent
+  const [cashSubmissions, setCashSubmissions] = useState<StaffCashSubmissionsResponse | null>(null);
+  const [isLoadingSubmissions, setIsLoadingSubmissions] = useState(false);
   const [isSettleOpen, setIsSettleOpen] = useState(false);
+  const [isSettlingPayout, setIsSettlingPayout] = useState(false);
+  const [useSettleCash, setUseSettleCash] = useState(true);
+  const [useSettleUpi, setUseSettleUpi] = useState(false);
   const [submitCash, setSubmitCash] = useState(0);
   const [submitUpi, setSubmitUpi] = useState(0);
   const [submitReason, setSubmitReason] = useState("");
+  const [submitNotes, setSubmitNotes] = useState("");
 
-  const submitTotal = Number(submitCash) + Number(submitUpi);
-  const submitRemainingDue = Math.max(0, todayCollected - submitTotal);
+  const loadCashSubmissions = useCallback(async () => {
+    if (!staffId) return;
+    setIsLoadingSubmissions(true);
+    try {
+      const data = await staffService.getCashSubmissions(staffId);
+      setCashSubmissions(data);
+    } catch {
+      setCashSubmissions(null);
+    } finally {
+      setIsLoadingSubmissions(false);
+    }
+  }, [staffId]);
 
-  const handleSaveCollection = () => {
-    const newRecord: CollectionRow = {
-      date: "2026-08-09",
-      receipts: todayReceipts,
-      mode: submitCash > 0 && submitUpi > 0 ? "Mixed" : submitCash > 0 ? "Cash" : "UPI",
-      collected: todayCollected,
-      submitted: submitTotal,
-      due: submitRemainingDue,
-      status: submitRemainingDue === 0 ? "Settled" : "Partial"
-    };
+  useEffect(() => {
+    void loadCashSubmissions();
+  }, [loadCashSubmissions]);
 
-    const updated = [newRecord, ...collectionList];
-    localStorage.setItem(`staff_collections_${staffId}`, JSON.stringify(updated));
-    setCollectionList(updated);
-    setIsSettleOpen(false);
-    toast.success(`Today's payout of ${money(submitTotal)} settled successfully!`);
+  const submissionItems = cashSubmissions?.items ?? [];
+  const submissionSummary = cashSubmissions?.summary ?? {
+    totalCollected: 0,
+    totalSubmitted: 0,
+    totalPending: 0,
+    pendingCount: 0,
+    totalCount: 0,
+  };
+
+  const pendingSubmissionItems = useMemo(
+    () =>
+      submissionItems
+        .filter((item) => item.pendingAmount > 0)
+        .sort((a, b) => a.closureTimestamp - b.closureTimestamp),
+    [submissionItems],
+  );
+
+  const effectiveSubmitCash = useSettleCash ? Math.max(0, Number(submitCash || 0)) : 0;
+  const effectiveSubmitUpi = useSettleUpi ? Math.max(0, Number(submitUpi || 0)) : 0;
+  const submitTotal = effectiveSubmitCash + effectiveSubmitUpi;
+  const submitRemainingDue = Math.max(0, submissionSummary.totalPending - submitTotal);
+
+  const fifoAllocationPreview = useMemo(() => {
+    let remaining = submitTotal;
+    return pendingSubmissionItems.map((item) => {
+      const applied = Math.min(item.pendingAmount, Math.max(0, remaining));
+      remaining = Math.max(0, remaining - applied);
+      const afterPending = Math.max(0, item.pendingAmount - applied);
+      return {
+        ...item,
+        appliedAmount: applied,
+        afterPending,
+      };
+    });
+  }, [pendingSubmissionItems, submitTotal]);
+
+  const handleSaveCollection = async () => {
+    if (submitTotal <= 0) {
+      toast.error("Please enter a valid Cash or UPI amount greater than ₹0.");
+      return;
+    }
+    if (submitTotal > submissionSummary.totalPending) {
+      toast.error(
+        `Submitted amount (${money(submitTotal)}) cannot exceed total pending (${money(submissionSummary.totalPending)}).`,
+      );
+      return;
+    }
+    setIsSettlingPayout(true);
+    try {
+      const result = await staffService.settleCashSubmissions(staffId, {
+        submittedCash: effectiveSubmitCash,
+        submittedUpi: effectiveSubmitUpi,
+        shortfallReason: submitRemainingDue > 0 && submitReason.trim() ? submitReason.trim() : null,
+        settlementNotes: submitNotes.trim() || null,
+      });
+      setIsSettleOpen(false);
+      await loadCashSubmissions();
+      toast.success(
+        `Settled ${money(result.settledAmount)} across ${result.settledCount} ${
+          result.settledCount === 1 ? "invoice" : "invoices"
+        }!`,
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to settle staff payout");
+    } finally {
+      setIsSettlingPayout(false);
+    }
   };
 
   // Live Catalog Spare Part selection (matches Billing Page single-field combobox with internal search)
@@ -839,18 +1092,59 @@ export function StaffDetailPage() {
     )},
   ];
 
-  const collectionCols: Column<CollectionRow & { id: string }>[] = [
-    { key: "date", header: "Date", cell: (r) => <span className="font-medium">{r.date}</span> },
-    { key: "receipts", header: "Receipts", align: "center", cell: (r) => r.receipts },
-    { key: "mode", header: "Mode", cell: (r) => r.mode },
-    { key: "collected", header: "Collected", align: "right", cell: (r) => money(r.collected) },
-    { key: "submitted", header: "Submitted to Office", align: "right", cell: (r) => money(r.submitted) },
-    { key: "due", header: "Pending", align: "right", cell: (r) => (
-      <span className={r.due ? "font-medium text-destructive" : ""}>{money(r.due)}</span>
-    )},
-    { key: "status", header: "Status", cell: (r) => (
-      <StatusBadge tone={r.status === "Settled" ? "success" : r.status === "Partial" ? "warning" : "destructive"}>{r.status}</StatusBadge>
-    )},
+  const collectionCols: Column<StaffCashSubmissionItem & { id: string }>[] = [
+    {
+      key: "invoiceNumber",
+      header: "Invoice / Service #",
+      cell: (r) => (
+        <div>
+          <span className="font-mono font-bold text-foreground">{r.invoiceNumber}</span>
+          <span className="block text-[11px] font-mono text-muted-foreground">{r.requestNumber}</span>
+        </div>
+      ),
+    },
+    { key: "serviceDate", header: "Date", cell: (r) => <span className="font-medium whitespace-nowrap">{r.serviceDate}</span> },
+    {
+      key: "customerName",
+      header: "Customer",
+      cell: (r) => (
+        <div>
+          <span className="font-semibold text-foreground">{r.customerName}</span>
+          {r.customerPhone && <span className="block text-[11px] font-mono text-muted-foreground">{r.customerPhone}</span>}
+        </div>
+      ),
+    },
+    { key: "paymentMode", header: "Mode", cell: (r) => r.paymentMode },
+    { key: "collectedAmount", header: "Collected", align: "right", cell: (r) => <span className="font-mono">{money(r.collectedAmount)}</span> },
+    { key: "submittedAmount", header: "Submitted to Office", align: "right", cell: (r) => <span className="font-mono text-emerald-600 font-semibold">{money(r.submittedAmount)}</span> },
+    {
+      key: "pendingAmount",
+      header: "Pending to Submit",
+      align: "right",
+      cell: (r) => (
+        <span className={r.pendingAmount > 0 ? "font-mono font-bold text-destructive" : "font-mono text-muted-foreground"}>
+          {money(r.pendingAmount)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      cell: (r) => (
+        <StatusBadge tone={r.status === "Settled" ? "success" : r.status === "Partial" ? "warning" : "destructive"}>
+          {r.status}
+        </StatusBadge>
+      ),
+    },
+    {
+      key: "shortfallReason",
+      header: "Reason / Remarks",
+      cell: (r) => (
+        <div className="max-w-[200px] text-xs text-muted-foreground truncate" title={[r.shortfallReason, r.settlementNotes].filter(Boolean).join(" — ")}>
+          {r.shortfallReason || r.settlementNotes || "—"}
+        </div>
+      ),
+    },
   ];
 
   const targets = isField ? fieldTargets : officeTargets;
@@ -1126,26 +1420,72 @@ export function StaffDetailPage() {
             <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
               <CardContent className="p-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold">Uploaded Documents</h3>
-                  <Button size="sm" variant="outline" className="cursor-pointer"><Upload className="h-4 w-4" />Upload</Button>
+                  <h3 className="text-sm font-semibold">Uploaded Documents ({staffDocuments.length})</h3>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="cursor-pointer gap-1.5 text-xs"
+                    disabled={uploadingStaffDoc}
+                    onClick={() => staffDocInputRef.current?.click()}
+                  >
+                    {uploadingStaffDoc ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {uploadingStaffDoc ? "Uploading…" : "Upload"}
+                  </Button>
+                  <input
+                    ref={staffDocInputRef}
+                    type="file"
+                    accept="image/*,application/pdf"
+                    className="hidden"
+                    onChange={(e) => void handleUploadStaffDocument(e)}
+                  />
                 </div>
-                <div className="space-y-2">
-                  {member.documents.map((d) => (
-                    <div key={d.name} className="flex items-center gap-3 rounded-md border bg-muted/20 p-2.5">
-                      <div className="grid h-9 w-9 place-items-center rounded-md bg-primary/10 text-primary">
-                        <FileText className="h-4 w-4" />
+                {loadingStaffDocs ? (
+                  <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span>Loading documents…</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {staffDocuments.map((d) => (
+                      <div key={d.mediaId} className="flex items-center gap-3 rounded-md border bg-muted/20 p-2.5">
+                        <div className="grid h-9 w-9 place-items-center rounded-md bg-primary/10 text-primary shrink-0">
+                          <FileText className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium">{d.originalName || "Document"}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {d.category || "Identity Document"}
+                            {d.sizeBytes ? ` · ${Math.round(d.sizeBytes / 1024)} KB` : ""}
+                            {d.createdDate ? ` · ${formatDisplayDate(d.createdDate)}` : ""}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button variant="ghost" size="icon" asChild className="h-7 w-7 text-primary cursor-pointer" title="View Document">
+                            <a href={d.url} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive cursor-pointer"
+                            onClick={() => void handleDeleteStaffDocument(d.mediaId)}
+                            title="Delete Document"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium">{d.name}</div>
-                        <div className="text-xs text-muted-foreground">{d.type} · {d.number} · {d.uploadedOn}</div>
-                      </div>
-                      <StatusBadge tone={d.status === "Verified" ? "success" : "warning"}>{d.status}</StatusBadge>
-                    </div>
-                  ))}
-                  {member.documents.length === 0 && (
-                    <div className="text-xs text-muted-foreground text-center py-4">No documents uploaded</div>
-                  )}
-                </div>
+                    ))}
+                    {staffDocuments.length === 0 && (
+                      <div className="text-xs text-muted-foreground text-center py-4">No documents uploaded</div>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -1168,6 +1508,7 @@ export function StaffDetailPage() {
             <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-[var(--shadow-elegant)]">
               <Tabs value={range} onValueChange={(v) => setRange(v as typeof range)}>
                 <TabsList>
+                  <TabsTrigger value="all" disabled={monthFilter !== "all"} className="cursor-pointer">All</TabsTrigger>
                   <TabsTrigger value="day" disabled={monthFilter !== "all"} className="cursor-pointer">Day</TabsTrigger>
                   <TabsTrigger value="week" disabled={monthFilter !== "all"} className="cursor-pointer">Weekly</TabsTrigger>
                   <TabsTrigger value="month" disabled={monthFilter !== "all"} className="cursor-pointer">Monthly</TabsTrigger>
@@ -1179,6 +1520,7 @@ export function StaffDetailPage() {
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="Scheduled">Scheduled</SelectItem>
+                  <SelectItem value="Assigned">Assigned</SelectItem>
                   <SelectItem value="In Progress">In Progress</SelectItem>
                   <SelectItem value="Completed">Completed</SelectItem>
                   <SelectItem value="Cancelled">Cancelled</SelectItem>
@@ -1199,19 +1541,23 @@ export function StaffDetailPage() {
                 <SelectTrigger className="h-9 w-[150px] cursor-pointer"><SelectValue placeholder="Select Month" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Months</SelectItem>
-                  <SelectItem value="2026-08">August 2026</SelectItem>
-                  <SelectItem value="2026-07">July 2026</SelectItem>
-                  <SelectItem value="2026-06">June 2026</SelectItem>
-                  <SelectItem value="2026-05">May 2026</SelectItem>
-                  <SelectItem value="2026-04">April 2026</SelectItem>
-                  <SelectItem value="2026-03">March 2026</SelectItem>
+                  {serviceMonthOptions.map(([ym, label]) => (
+                    <SelectItem key={ym} value={ym}>{label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
 
               <span className="ml-auto text-xs text-muted-foreground">{filtered.length} service(s)</span>
             </div>
 
-            <DataTable columns={serviceCols} rows={filtered} empty="No services matching the filter criteria" hideCheckbox={true} />
+            {loadingStaffServices ? (
+              <div className="flex items-center justify-center gap-2 rounded-lg border bg-card py-10 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                <span>Loading assigned services…</span>
+              </div>
+            ) : (
+              <DataTable columns={serviceCols} rows={filtered} empty="No services matching the filter criteria" hideCheckbox={true} />
+            )}
           </TabsContent>
         )}
 
@@ -1591,101 +1937,137 @@ export function StaffDetailPage() {
 
         {/* ---------------- payroll ---------------- */}
         <TabsContent value="payroll" className="mt-4 space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Monthly Net (avg)" value={money(52760)} hint="Last 3 months" icon={Wallet} tone="primary" />
-            <StatCard label="YTD Paid" value={money(421400)} hint="Apr 2026 – Aug 2026" icon={IndianRupee} tone="success" />
-            <StatCard label="TDS Deducted (YTD)" value={money(11800)} hint="Form 16 eligible" icon={BadgeCheck} tone="info" />
-            <StatCard label="Pending Payout" value={money(51980)} hint="Aug 2026 processing" icon={Clock} tone="warning" />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <StatCard
+              label="Total Paid"
+              value={money(payrollStats.totalPaid)}
+              hint={`${filteredExpenses.length} ${filteredExpenses.length === 1 ? "transaction" : "transactions"}`}
+              icon={Wallet}
+              tone="primary"
+            />
+            <StatCard
+              label="Salary Paid"
+              value={money(payrollStats.salaryPaid)}
+              hint="Live salary expense claims"
+              icon={IndianRupee}
+              tone="success"
+            />
+            <StatCard
+              label="Other Payouts"
+              value={money(payrollStats.otherPaid)}
+              hint="Allowances, advances & misc claims"
+              icon={Clock}
+              tone="warning"
+            />
           </div>
 
           <div className="flex items-center justify-between border rounded-lg bg-card p-3 shadow-[var(--shadow-elegant)] flex-wrap gap-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-800">Payroll & Payout Logs</h3>
-              <p className="text-xs text-muted-foreground">Historical salary, TA/DA, and advances</p>
+              <p className="text-xs text-muted-foreground">Live salary, allowance, and expense claims linked to {member?.name || "this staff member"}</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-500">Filter Type:</span>
+                <span className="text-xs font-bold text-slate-500">Type:</span>
                 <Select value={payrollTypeFilter} onValueChange={setPayrollTypeFilter}>
-                  <SelectTrigger className="h-8 w-[140px] cursor-pointer text-xs"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-8 w-[150px] cursor-pointer text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Payments</SelectItem>
-                    <SelectItem value="Salary">Salary</SelectItem>
-                    <SelectItem value="TA/DA">TA/DA</SelectItem>
-                    <SelectItem value="Advance Payment">Advance Payment</SelectItem>
+                    {payrollStats.categories.map((cat) => (
+                      <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (unpaidMonths.length > 0) {
-                    setPaymentMonth(unpaidMonths[0]);
-                  }
-                  setIsPaymentOpen(true);
-                }}
-                className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
-              >
-                <Wallet className="h-3.5 w-3.5" />
-                Payment
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-slate-500">From:</span>
+                <Input
+                  type="date"
+                  value={payrollFromDate}
+                  onChange={(e) => setPayrollFromDate(e.target.value)}
+                  className="h-8 w-[135px] text-xs bg-background"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-slate-500">To:</span>
+                <Input
+                  type="date"
+                  value={payrollToDate}
+                  onChange={(e) => setPayrollToDate(e.target.value)}
+                  className="h-8 w-[135px] text-xs bg-background"
+                />
+              </div>
+              {(payrollTypeFilter !== "all" || payrollFromDate || payrollToDate) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setPayrollTypeFilter("all");
+                    setPayrollFromDate("");
+                    setPayrollToDate("");
+                  }}
+                  className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5 mr-1" />
+                  Clear
+                </Button>
+              )}
             </div>
           </div>
 
-          <DataTable columns={payrollCols} rows={filteredPayroll} hideCheckbox={true} />
-
-          <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-            <CardContent className="p-4">
-              <h3 className="mb-3 text-sm font-semibold">Allowance Heads</h3>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {allowanceHeads.map((a) => (
-                  <div key={a.head} className="rounded-md border bg-muted/20 p-3">
-                    <div className="text-xs uppercase tracking-wide text-muted-foreground">{a.head}</div>
-                    <div className="mt-1 text-lg font-bold">{money(a.monthly)}</div>
-                    <div className="text-xs text-muted-foreground">{a.note}</div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          {loadingStaffExpenses ? (
+            <div className="flex items-center justify-center gap-2 rounded-lg border bg-card py-10 text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              <span>Loading staff payroll and expense transactions…</span>
+            </div>
+          ) : (
+            <DataTable columns={payrollCols} rows={filteredPayroll} hideCheckbox={true} />
+          )}
         </TabsContent>
 
         {/* ---------------- collections ---------------- */}
         {isField && (
           <TabsContent value="collections" className="mt-4 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Collected (Total)" value={money(collectionList.reduce((a, c) => a + c.collected, 0))} icon={IndianRupee} tone="primary" />
-              <StatCard label="Submitted to Office" value={money(collectionList.reduce((a, c) => a + c.submitted, 0))} icon={CheckCircle2} tone="success" />
-              <StatCard label="Pending Submission" value={money(collectionList.reduce((a, c) => a + c.due, 0))} icon={Wallet} tone="destructive" />
-              <StatCard label="Receipts Issued" value={String(collectionList.reduce((a, c) => a + c.receipts, 0))} icon={FileText} tone="info" />
+              <StatCard label="Collected (Total)" value={money(submissionSummary.totalCollected)} icon={IndianRupee} tone="primary" />
+              <StatCard label="Submitted to Office" value={money(submissionSummary.totalSubmitted)} icon={CheckCircle2} tone="success" />
+              <StatCard label="Pending Submission" value={money(submissionSummary.totalPending)} icon={Wallet} tone="destructive" />
+              <StatCard label="Pending Invoices" value={`${submissionSummary.pendingCount} / ${submissionSummary.totalCount}`} icon={FileText} tone="info" />
             </div>
 
-            {/* Today's Payout & Submission Alert Card */}
+            {/* Pending Payout & Submission Alert Card */}
             <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-slate-800 shadow-sm relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-destructive font-bold">
                   <AlertCircle className="h-5 w-5" />
-                  <h4 className="font-bold text-sm">Today's Payout & Submission Alert</h4>
+                  <h4 className="font-bold text-sm">
+                    {submissionSummary.totalPending > 0
+                      ? "Pending Cash Submission to Office"
+                      : "All Service Collections Submitted"}
+                  </h4>
                 </div>
                 <p className="text-xs text-slate-600 mt-1">
-                  Collection summaries for today's visits on <span className="font-semibold">{TODAY_STR}</span>:
+                  {submissionSummary.totalPending > 0
+                    ? `${submissionSummary.pendingCount} service ${submissionSummary.pendingCount === 1 ? "invoice has" : "invoices have"} unsubmitted cash ready to settle (FIFO oldest-first).`
+                    : "All completed service collections for this agent have been verified and submitted."}
                 </p>
                 <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1">
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Receipts</span>
-                    <span className="text-sm font-extrabold text-slate-900">{todayReceipts} issued</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Pending Invoices</span>
+                    <span className="text-sm font-extrabold text-slate-900">{submissionSummary.pendingCount} pending</span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Billing Total</span>
-                    <span className="text-sm font-extrabold text-slate-900">{money(todayBillingTotal)}</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Total Collected</span>
+                    <span className="text-sm font-extrabold text-slate-900">{money(submissionSummary.totalCollected)}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Collected Amount</span>
-                    <span className="text-sm font-extrabold text-slate-900 text-success">{money(todayCollected)}</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Submitted to Office</span>
+                    <span className="text-sm font-extrabold text-success">{money(submissionSummary.totalSubmitted)}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Remaining Due</span>
-                    <span className="text-sm font-extrabold text-slate-900 text-destructive">{money(todayDue)}</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Pending to Submit</span>
+                    <span className="text-sm font-extrabold text-destructive">{money(submissionSummary.totalPending)}</span>
                   </div>
                 </div>
               </div>
@@ -1693,20 +2075,34 @@ export function StaffDetailPage() {
                 size="sm"
                 variant="destructive"
                 onClick={() => {
-                  setSubmitCash(todayCollected); // Pre-fill with collected cash
+                  setUseSettleCash(true);
+                  setUseSettleUpi(false);
+                  setSubmitCash(submissionSummary.totalPending);
                   setSubmitUpi(0);
                   setSubmitReason("");
+                  setSubmitNotes("");
                   setIsSettleOpen(true);
                 }}
-                disabled={todayReceipts === 0}
-                className="cursor-pointer font-bold h-9 text-xs font-semibold"
+                disabled={submissionSummary.totalPending <= 0}
+                className="cursor-pointer font-bold h-9 text-xs font-semibold shrink-0"
               >
                 <CheckCircle2 className="h-4 w-4 mr-1.5" />
                 Settle / Submit Payout
               </Button>
             </div>
 
-            <DataTable columns={collectionCols} rows={collectionList.map((c) => ({ ...c, id: c.date }))} hideCheckbox={true} />
+            {isLoadingSubmissions ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                <span>Loading service cash submissions…</span>
+              </div>
+            ) : (
+              <DataTable
+                columns={collectionCols}
+                rows={submissionItems.map((c) => ({ ...c, id: c.serviceRequestId }))}
+                hideCheckbox={true}
+              />
+            )}
           </TabsContent>
         )}
 
@@ -2411,144 +2807,153 @@ export function StaffDetailPage() {
           </div>
         </DialogContent>
       </Dialog>
-      {/* Dialog for Recording a Payment */}
-      <Dialog open={isPaymentOpen} onOpenChange={setIsPaymentOpen}>
-        <DialogContent className="max-w-md bg-background">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-slate-800">Record Payout / Payment</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">Payment Type</Label>
-              <Select value={paymentType} onValueChange={(v: "Salary" | "TA/DA" | "Advance Payment") => setPaymentType(v)}>
-                <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Salary">Salary</SelectItem>
-                  <SelectItem value="TA/DA">TA/DA</SelectItem>
-                  <SelectItem value="Advance Payment">Advance Payment</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {paymentType === "Salary" && (
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Select Month (Unpaid)</Label>
-                {unpaidMonths.length === 0 ? (
-                  <div className="text-xs text-destructive bg-destructive/10 p-2 rounded-md font-medium">
-                    All months have been paid for this staff member!
-                  </div>
-                ) : (
-                  <Select value={paymentMonth} onValueChange={setPaymentMonth}>
-                    <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {unpaidMonths.map((m) => (
-                        <SelectItem key={m} value={m}>{m}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">Payment Amount (₹)</Label>
-              <Input
-                type="number"
-                value={paymentAmount}
-                onChange={(e) => setPaymentAmount(Number(e.target.value))}
-                className="h-10 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">Type of Pay (Mode)</Label>
-              <Select value={paymentMode} onValueChange={setPaymentMode}>
-                <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
-                  <SelectItem value="UPI Transfer">UPI Transfer</SelectItem>
-                  <SelectItem value="Cash Handover">Cash Handover</SelectItem>
-                  <SelectItem value="Cheque">Cheque Payment</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex gap-2 justify-end pt-3 border-t">
-              <Button variant="outline" className="cursor-pointer" onClick={() => setIsPaymentOpen(false)}>
-                Cancel
-              </Button>
-              <Button 
-                className="cursor-pointer" 
-                onClick={handleSavePayment}
-                disabled={paymentType === "Salary" && unpaidMonths.length === 0}
-              >
-                Submit Payment
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
       {/* Dialog for Settle / Submit Payout */}
       <Dialog open={isSettleOpen} onOpenChange={setIsSettleOpen}>
-        <DialogContent className="max-w-md bg-background">
+        <DialogContent className="max-w-lg bg-background max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-slate-800">Settle / Submit Payout</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-4">
+          <div className="space-y-4 py-2">
             <div className="rounded-md bg-slate-50 p-3 border border-slate-100 space-y-1 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">Today's Collected Amount:</span>
-                <span className="font-extrabold text-slate-800">{money(todayCollected)}</span>
+                <span className="text-slate-500 font-medium">Total Pending to Submit:</span>
+                <span className="font-extrabold text-slate-800">{money(submissionSummary.totalPending)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">Submitting Amount:</span>
-                <span className="font-bold text-slate-700">{money(submitTotal)}</span>
+                <span className="text-slate-500 font-medium">Submitting Now (Cash + UPI):</span>
+                <span className="font-bold text-emerald-700">{money(submitTotal)}</span>
               </div>
               <div className="flex justify-between border-t pt-1.5 mt-1">
-                <span className="text-slate-500 font-bold">Remaining Due:</span>
+                <span className="text-slate-500 font-bold">Remaining Pending After Payout:</span>
                 <span className="font-extrabold text-destructive">{money(submitRemainingDue)}</span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Cash Submitted (₹)</Label>
+              <div className="rounded-md border bg-background p-2.5 space-y-1.5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <Checkbox
+                    checked={useSettleCash}
+                    onCheckedChange={(c) => {
+                      const checked = Boolean(c);
+                      setUseSettleCash(checked);
+                      if (!checked) {
+                        setSubmitCash(0);
+                      } else {
+                        setSubmitCash(
+                          useSettleUpi
+                            ? Math.max(0, submissionSummary.totalPending - submitUpi)
+                            : submissionSummary.totalPending,
+                        );
+                      }
+                    }}
+                  />
+                  <span>Cash Submitted (₹)</span>
+                </label>
                 <Input
                   type="number"
-                  value={submitCash}
-                  onChange={(e) => setSubmitCash(Number(e.target.value))}
-                  className="h-10 text-sm"
+                  min={0}
+                  max={submissionSummary.totalPending}
+                  disabled={!useSettleCash}
+                  value={useSettleCash ? submitCash : 0}
+                  onChange={(e) => setSubmitCash(Math.max(0, Number(e.target.value)))}
+                  className="h-9 text-sm font-bold"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">PhonePe / UPI (₹)</Label>
+              <div className="rounded-md border bg-background p-2.5 space-y-1.5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <Checkbox
+                    checked={useSettleUpi}
+                    onCheckedChange={(c) => {
+                      const checked = Boolean(c);
+                      setUseSettleUpi(checked);
+                      if (!checked) {
+                        setSubmitUpi(0);
+                      } else {
+                        setSubmitUpi(
+                          useSettleCash
+                            ? Math.max(0, submissionSummary.totalPending - submitCash)
+                            : submissionSummary.totalPending,
+                        );
+                      }
+                    }}
+                  />
+                  <span>PhonePe / UPI (₹)</span>
+                </label>
                 <Input
                   type="number"
-                  value={submitUpi}
-                  onChange={(e) => setSubmitUpi(Number(e.target.value))}
-                  className="h-10 text-sm"
+                  min={0}
+                  max={submissionSummary.totalPending}
+                  disabled={!useSettleUpi}
+                  value={useSettleUpi ? submitUpi : 0}
+                  onChange={(e) => setSubmitUpi(Math.max(0, Number(e.target.value)))}
+                  className="h-9 text-sm font-bold"
                 />
               </div>
             </div>
 
+            {/* Live FIFO Invoice Allocation Preview */}
+            {fifoAllocationPreview.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  Invoice Allocation Preview (Oldest First)
+                </div>
+                <div className="rounded-md border divide-y max-h-40 overflow-y-auto text-xs">
+                  {fifoAllocationPreview.map((item) => (
+                    <div key={item.serviceRequestId} className="flex items-center justify-between px-3 py-2 gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-slate-900">{item.invoiceNumber}</span>
+                        <span className="ml-2 text-[11px] text-slate-500">{item.customerName}</span>
+                      </div>
+                      <div className="text-right shrink-0 font-mono">
+                        <span className="text-emerald-700 font-bold">
+                          +{money(item.appliedAmount)}
+                        </span>
+                        <span className="block text-[10px] text-slate-500">
+                          {item.afterPending === 0 ? "Cleared" : `Left: ${money(item.afterPending)}`}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {submitRemainingDue > 0 && (
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Reason for Remaining Due</Label>
-                <textarea
+                <Label className="text-xs font-semibold text-slate-600">Reason for Remaining Balance</Label>
+                <Input
                   value={submitReason}
                   onChange={(e) => setSubmitReason(e.target.value)}
-                  placeholder="Explain why there is a remaining balance (e.g. client check pending, cash pending)"
-                  className="w-full min-h-16 text-xs p-2 border rounded-md focus:ring-1 focus:ring-primary focus:outline-none"
+                  placeholder="e.g. Pending next-day office deposit"
+                  className="h-9 text-xs"
                 />
               </div>
             )}
 
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Settlement Remarks (Optional)</Label>
+              <textarea
+                value={submitNotes}
+                onChange={(e) => setSubmitNotes(e.target.value)}
+                placeholder="Add office verification notes or reference..."
+                className="w-full min-h-14 text-xs p-2 border rounded-md focus:ring-1 focus:ring-primary focus:outline-none"
+              />
+            </div>
+
             <div className="flex gap-2 justify-end pt-3 border-t">
-              <Button variant="outline" className="cursor-pointer" onClick={() => setIsSettleOpen(false)}>
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsSettleOpen(false)} disabled={isSettlingPayout}>
                 Cancel
               </Button>
-              <Button className="cursor-pointer" onClick={handleSaveCollection}>
-                Submit Payout
+              <Button className="cursor-pointer" onClick={() => void handleSaveCollection()} disabled={isSettlingPayout || submitTotal <= 0}>
+                {isSettlingPayout ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    Settling...
+                  </>
+                ) : (
+                  "Submit Payout"
+                )}
               </Button>
             </div>
           </div>

@@ -9,6 +9,7 @@ import { useCompanyBranding } from "@/features/settings";
 import { purchaseService } from "@/features/finance/services/purchase.service";
 import type { PurchaseOrderDto } from "@/types/purchase.types";
 import { PurchaseOrderDocumentCard } from "./PurchaseOrderDocumentCard";
+import { DispatchAttachmentViewer } from "@/features/media/components/DispatchAttachmentCard";
 import {
   ShareDocumentDialog,
   downloadDocumentPdf,
@@ -148,6 +149,12 @@ export function PurchaseOrderDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <DispatchAttachmentViewer
+              variant="compact"
+              entityType="purchase_invoice_attachment"
+              entityId={po.id}
+            />
+
             <Button
               variant="outline"
               size="sm"

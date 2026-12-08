@@ -38,6 +38,7 @@ import type { CustomerServiceRequest } from "@/types/customer-service-request.ty
 import type { UnifiedInvoice } from "@/types/invoice.types";
 import type { SalesOrderDetailDto, SalesReturnDto, SalesOrderStatus } from "@/types/sales.types";
 import { SalesInvoiceDocumentCard } from "./SalesInvoiceDocumentCard";
+import { DispatchAttachmentViewer } from "@/features/media/components/DispatchAttachmentCard";
 import {
   InvoiceTemplateRenderer,
   ShareDocumentDialog,
@@ -505,6 +506,14 @@ export function InvoiceDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <DispatchAttachmentViewer
+              variant="compact"
+              entityType="sales_invoice_attachment"
+              entityId={order.id}
+              fallbackEntityType="customer_product_attachment"
+              fallbackEntityId={order.id}
+            />
+
             <Button
               variant="outline"
               size="sm"

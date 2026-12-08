@@ -670,7 +670,7 @@ export function PaymentsPage() {
                 <span>Mode Breakdown</span>
               </Button>
             </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                   <Wallet className="h-3.5 w-3.5 text-primary" />
@@ -740,7 +740,58 @@ export function PaymentsPage() {
                   {formatInrAmount(overview.todaySummary.closingCash, true)}
                 </div>
               </div>
+
+              <div
+                className="space-y-0.5"
+                title="Cash collected by field staff today that is still with staff and ready to submit in the office"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <Wallet className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Cash with Staff (To Submit)</span>
+                </div>
+                <div
+                  className={cn(
+                    "font-mono text-base font-extrabold",
+                    (overview.todaySummary.staffCashInHandToday ?? 0) > 0
+                      ? "text-amber-600"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {formatInrAmount(
+                    overview.todaySummary.staffCashInHandToday ?? 0,
+                    true,
+                  )}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  Ready to submit in office
+                </div>
+              </div>
             </div>
+
+            {overview.todaySummary.staffCashHoldingList &&
+              overview.todaySummary.staffCashHoldingList.length > 0 && (
+                <div className="mt-3 pt-2.5 border-t border-border/60 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-semibold text-muted-foreground uppercase tracking-wide text-[10px]">
+                    Staff Carrying Cash:
+                  </span>
+                  {overview.todaySummary.staffCashHoldingList.map((staff) => (
+                    <Badge
+                      key={staff.staffId || staff.staffName}
+                      variant="outline"
+                      className="gap-1.5 border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 font-medium"
+                    >
+                      <span className="font-semibold">{staff.staffName}:</span>
+                      <span className="font-mono font-bold">
+                        {formatInrAmount(staff.remainingAmount, true)}
+                      </span>
+                      <span className="text-[10px] opacity-80">
+                        (Collected {formatInrAmount(staff.collectedAmount, true)} · Submitted{" "}
+                        {formatInrAmount(staff.submittedAmount, true)})
+                      </span>
+                    </Badge>
+                  ))}
+                </div>
+              )}
           </CardContent>
         </Card>
       )}

@@ -288,6 +288,63 @@ describe("invoice-tax.utils & invoice-template.mappers", () => {
     assert.equal(exemptBreakdown.taxAmount, 0);
     assert.equal(exemptBreakdown.serviceCharges, 500);
   });
+
+  it("populates paid/due/dueDate from linkedInvoice and strips internal closure audit logs from service invoice items and notes", () => {
+    const req: CustomerServiceRequest = {
+      serviceRequestId: "srv-due-1",
+      organizationId: "org-1",
+      requestNumber: "SR-10022",
+      customerId: "cust-1",
+      customerName: "bharat",
+      serviceCategory: "Breakdown",
+      serviceType: "Out-of-Warranty",
+      serviceLocation: "Nizamabad",
+      scheduledDate: "2026-12-07",
+      timeSlot: "Afternoon",
+      priority: "High",
+      status: "Completed",
+      completionNotes:
+        "Service verified and closed by Office Admin.\nBill #MB-10010 (Manual Paper Bill), Total: ₹1,550.\nCustomer Paid: ₹1,000 via Cash.\nCustomer Outstanding Due: ₹550.",
+      totalCharges: 1550,
+      customerPaidAmount: 1000,
+      customerBalanceDue: 550,
+      createdDate: 1796659757,
+      updatedDate: 1796659784,
+    };
+
+    const linkedInvoice: UnifiedInvoice = {
+      id: "inv-due-1",
+      invoiceNumber: "MB-10010",
+      customerId: "cust-1",
+      customerName: "bharat",
+      invoiceCategory: "Service Booking",
+      sourceType: "service_booking",
+      invoiceDate: 1796601600,
+      dueDate: 1797206400,
+      grandTotal: 1550,
+      subtotal: 1550,
+      taxAmount: 236.44,
+      amountPaid: 1000,
+      balanceDue: 550,
+      discountAmount: 0,
+      status: "Partially Paid",
+      notes: "Service Request #SR-10022 • Verified by: Office Admin",
+    };
+
+    const mapped = mapServiceRequestToTemplateData(req, MOCK_BRANDING, linkedInvoice, [
+      { id: "sp-1", name: "Battery 12V 7Ah", quantity: 1, unitPrice: 1200, gstRate: 18, lineTotal: 1200 },
+    ]);
+
+    assert.equal(mapped.paidAmount, 1000);
+    assert.equal(mapped.balanceDue, 550);
+    assert.ok(mapped.dueDate);
+    assert.equal(mapped.status, "Partially Paid");
+    assert.equal(mapped.items[0].name, "Battery 12V 7Ah");
+    assert.equal(mapped.items[0].description, undefined);
+    assert.equal(mapped.items[1].name, "Breakdown — Service & Labor Charges");
+    assert.equal(mapped.items[1].description, "Field service & labor");
+    assert.equal(mapped.notes, "Service Request #SR-10022");
+  });
 });
 
 describe("invoice-html.utils & URL sanitization", () => {
