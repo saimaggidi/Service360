@@ -695,6 +695,20 @@ export function ServiceCompletionClosureModal({
       toast.error("Please specify an expected clearance date for customer outstanding due.");
       return;
     }
+    if (shortfallData.isCashMode && !isFullCoverage) {
+      if (cashHandedOver > customerPaidAmount) {
+        toast.error(
+          `Total handover (₹${cashHandedOver.toLocaleString("en-IN")}) cannot exceed customer paid amount (₹${customerPaidAmount.toLocaleString("en-IN")}).`,
+        );
+        return;
+      }
+      if (officeVerifiedCash > cashHandedOver) {
+        toast.error(
+          `Office verified cash (₹${officeVerifiedCash.toLocaleString("en-IN")}) cannot exceed total handed over (₹${cashHandedOver.toLocaleString("en-IN")}).`,
+        );
+        return;
+      }
+    }
     if (shortfallData.hasCashShortfall && !settlementRemarks.trim()) {
       toast.error("Please record settlement remarks for the cash shortfall / office discrepancy.");
       return;

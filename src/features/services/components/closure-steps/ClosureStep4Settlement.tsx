@@ -165,6 +165,25 @@ export function ClosureStep4Settlement({
               </div>
             </div>
 
+            {(cashHandedOver > customerPaidAmount || officeVerifiedCash > cashHandedOver) && (
+              <div className="p-3 rounded-lg border border-destructive/60 bg-destructive/10 space-y-1">
+                {cashHandedOver > customerPaidAmount && (
+                  <div className="flex items-center gap-2 text-destructive font-bold text-xs">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Total handed over (₹{cashHandedOver.toLocaleString("en-IN")}) exceeds customer paid amount (₹
+                    {customerPaidAmount.toLocaleString("en-IN")}).
+                  </div>
+                )}
+                {officeVerifiedCash > cashHandedOver && (
+                  <div className="flex items-center gap-2 text-destructive font-bold text-xs">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Office verified cash (₹{officeVerifiedCash.toLocaleString("en-IN")}) exceeds total handed over (₹
+                    {cashHandedOver.toLocaleString("en-IN")}).
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Discrepancy Callouts */}
             {hasCashShortfall ? (
               <div className="p-4 rounded-lg border border-destructive/40 bg-destructive/5 space-y-3">
