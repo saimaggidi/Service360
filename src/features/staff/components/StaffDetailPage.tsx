@@ -20,6 +20,7 @@ import {
 } from "@/components/shared/catalog/ProductSelectCombobox";
 import { staffService } from "@/features/staff/services/staff.service";
 import { StaffPaymentSubmissionTab } from "./StaffPaymentSubmissionTab";
+import { StaffAttendanceLeaveTab } from "./StaffAttendanceLeaveTab";
 import { staffSparesService, type StaffTrunkItem } from "@/features/staff/services/staff-spares.service";
 import { expenseService } from "@/features/finance/services/expense.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
@@ -35,7 +36,7 @@ import type { ExpenseRecord } from "@/types/expense.types";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type { MediaAsset } from "@/features/media/media.types";
 import {
-  attendanceLog, fieldTargets, findStaff, saveStaff, inr, leaveBalance, leaveLog,
+  fieldTargets, findStaff, saveStaff, inr,
   officeTargets, staffTargetTrend, type PayrollRow,
   type StaffService, type StaffMember,
 } from "@/lib/staff-data";
@@ -576,9 +577,6 @@ export function StaffDetailPage() {
   const [monthFilter, setMonthFilter] = useState("all");
   const [active, setActive] = useState<StaffService | null>(null);
 
-  const [attendanceYear, setAttendanceYear] = useState("2026");
-  const [attendancePeriod, setAttendancePeriod] = useState("month");
-
   // Live Staff Expenses / Payroll & Allowances from GET /api/expenses?technicianId=<staffId>
   const [staffExpenses, setStaffExpenses] = useState<ExpenseRecord[]>([]);
   const [loadingStaffExpenses, setLoadingStaffExpenses] = useState(false);
@@ -684,57 +682,6 @@ export function StaffDetailPage() {
       categories: Array.from(allCategories),
     };
   }, [staffExpenses, filteredExpenses]);
-
-  const filteredAttendance = useMemo(() => {
-    return attendanceLog.filter(a => {
-      if (attendancePeriod === "day") {
-        return a.date === "2026-08-09" || a.date === "2026-08-08"; // Today / Latest
-      } else if (attendancePeriod === "week") {
-        const sTime = new Date(a.date).getTime();
-        const start = new Date("2026-08-03").getTime();
-        const end = new Date("2026-08-09").getTime();
-        return sTime >= start && sTime <= end;
-      } else if (attendancePeriod === "month") {
-        return a.date.startsWith("2026-08");
-      } else {
-        // Specific Month selection e.g. "2026-07"
-        return a.date.startsWith(attendancePeriod);
-      }
-    });
-  }, [attendancePeriod]);
-
-  const attendanceMonthBreakdown = useMemo(() => {
-    const months = [
-      { key: "03", name: "March" },
-      { key: "04", name: "April" },
-      { key: "05", name: "May" },
-      { key: "06", name: "June" },
-      { key: "07", name: "July" },
-      { key: "08", name: "August" },
-    ];
-
-    return months.map(m => {
-      const prefix = `${attendanceYear}-${m.key}`;
-      
-      // Working Days (Present, Late, Half Day)
-      const workingDays = attendanceLog.filter(a => a.date.startsWith(prefix) && (a.status === "Present" || a.status === "Late" || a.status === "Half Day")).length;
-      
-      // Leaves (approved leave days)
-      const leaves = leaveLog
-        .filter(l => l.status === "Approved" && (l.from.startsWith(prefix) || l.to.startsWith(prefix)))
-        .reduce((sum, l) => sum + l.days, 0);
-
-      // Week Offs (standard 4 days or based on member.weekOff)
-      const weekOffs = 4;
-
-      return {
-        month: `${m.name} ${attendanceYear}`,
-        workingDays: workingDays || (m.key === "08" ? 5 : 22),
-        leaves: leaves || (m.key === "07" ? 1 : m.key === "06" ? 2 : 0),
-        weekOffs
-      };
-    });
-  }, [attendanceYear]);
 
   const serviceMonthOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -1634,149 +1581,14 @@ export function StaffDetailPage() {
         </TabsContent>
 
         {/* ---------------- attendance ---------------- */}
-        <TabsContent value="attendance" className="mt-4 space-y-4">
-          <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-0">
-                <div className="flex items-center justify-between border-b p-4">
-                  <div>
-                    <h3 className="text-sm font-semibold">Attendance Logs</h3>
-                    <p className="text-xs text-muted-foreground">Punch in / out with location</p>
-                  </div>
-                  <Select value={attendancePeriod} onValueChange={setAttendancePeriod}>
-                    <SelectTrigger className="h-9 w-[150px] cursor-pointer"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="day">Today</SelectItem>
-                      <SelectItem value="week">This Week</SelectItem>
-                      <SelectItem value="month">This Month</SelectItem>
-                      <SelectItem value="2026-08">August 2026</SelectItem>
-                      <SelectItem value="2026-07">July 2026</SelectItem>
-                      <SelectItem value="2026-06">June 2026</SelectItem>
-                      <SelectItem value="2026-05">May 2026</SelectItem>
-                      <SelectItem value="2026-04">April 2026</SelectItem>
-                      <SelectItem value="2026-03">March 2026</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                        <th className="px-3 py-2.5 font-medium">Date</th>
-                        <th className="px-3 py-2.5 font-medium">Punch In</th>
-                        <th className="px-3 py-2.5 font-medium">Punch Out</th>
-                        <th className="px-3 py-2.5 font-medium text-right">Hours</th>
-                        <th className="px-3 py-2.5 font-medium">Location</th>
-                        <th className="px-3 py-2.5 font-medium">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredAttendance.map((a) => (
-                        <tr key={a.date} className="border-b last:border-0">
-                          <td className="px-3 py-2.5 font-medium">{a.date}</td>
-                          <td className="px-3 py-2.5">{a.in ?? "—"}</td>
-                          <td className="px-3 py-2.5">{a.out ?? "—"}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{a.hours ?? "—"}</td>
-                          <td className="px-3 py-2.5 text-muted-foreground">{a.location ?? a.note ?? "—"}</td>
-                          <td className="px-3 py-2.5">
-                            <StatusBadge tone={
-                              a.status === "Present" ? "success" : a.status === "Late" || a.status === "Half Day" ? "warning" :
-                              a.status === "Leave" ? "destructive" : "muted"}>{a.status}</StatusBadge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="space-y-4">
-              <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-                <CardContent className="p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">Leave Balance</h3>
-                    <Button size="sm" className="cursor-pointer">Apply Leave</Button>
-                  </div>
-                  <div className="space-y-3">
-                    {leaveBalance.map((l) => (
-                      <div key={l.type}>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span className="font-medium">{l.type} Leave</span>
-                          <span className="text-muted-foreground">{l.used} / {l.total} used</span>
-                        </div>
-                        <Progress value={(l.used / l.total) * 100} className="h-1.5" />
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-                <CardContent className="p-4">
-                  <h3 className="mb-3 text-sm font-semibold">Leave Requests</h3>
-                  <div className="space-y-2">
-                    {leaveLog.map((l) => (
-                      <div key={l.id} className="rounded-md border bg-muted/20 p-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-medium">{l.type}</span>
-                          <StatusBadge tone={l.status === "Approved" ? "success" : l.status === "Pending" ? "warning" : "destructive"}>{l.status}</StatusBadge>
-                        </div>
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {l.from} → {l.to} · {l.days} day(s) · {l.reason}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">Applied on {l.appliedOn} · {l.id}</div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          {/* Monthly Attendance Breakdown Card */}
-          <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between border-b pb-2 mb-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-800">Monthly Attendance Breakdown</h3>
-                  <p className="text-xs text-muted-foreground">Historical working days, week offs, and leaves</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-500">Year:</span>
-                  <Select value={attendanceYear} onValueChange={setAttendanceYear}>
-                    <SelectTrigger className="h-8 w-[100px] cursor-pointer text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="2026">2026</SelectItem>
-                      <SelectItem value="2025">2025</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b text-left text-muted-foreground font-semibold uppercase tracking-wider">
-                      <th className="py-2 font-medium">Month</th>
-                      <th className="py-2 text-center font-medium">Working Days</th>
-                      <th className="py-2 text-center font-medium">Week Offs</th>
-                      <th className="py-2 text-center font-medium">Leaves Taken</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {attendanceMonthBreakdown.map((row) => (
-                      <tr key={row.month} className="border-b last:border-0 hover:bg-slate-50/50">
-                        <td className="py-2.5 font-bold text-slate-700">{row.month}</td>
-                        <td className="py-2.5 text-center text-success font-semibold tabular-nums">{row.workingDays}</td>
-                        <td className="py-2.5 text-center text-slate-600 font-semibold tabular-nums">{row.weekOffs}</td>
-                        <td className="py-2.5 text-center text-destructive font-semibold tabular-nums">{row.leaves}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
+        {/* ---------------- attendance & leave ---------------- */}
+        <TabsContent value="attendance" className="mt-4">
+          <StaffAttendanceLeaveTab
+            staffId={staffId}
+            staffName={member.name}
+            shiftTiming={member.shift}
+            weekOffDay={member.weekOff}
+          />
         </TabsContent>
 
         {/* ---------------- payroll ---------------- */}
