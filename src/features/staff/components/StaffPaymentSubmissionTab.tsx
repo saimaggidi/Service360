@@ -70,6 +70,30 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
   const submitTotal = effectiveSubmitCash + effectiveSubmitUpi;
   const submitRemainingDue = Math.max(0, submissionSummary.totalPending - submitTotal);
 
+  useEffect(() => {
+    if (!isSettleOpen) return;
+    if (submitTotal > submissionSummary.totalPending) {
+      const nextCash = useSettleCash
+        ? Math.min(effectiveSubmitCash, submissionSummary.totalPending)
+        : 0;
+      const nextUpi = useSettleUpi
+        ? Math.min(effectiveSubmitUpi, Math.max(0, submissionSummary.totalPending - nextCash))
+        : 0;
+      if (nextCash !== submitCash) setSubmitCash(nextCash);
+      if (nextUpi !== submitUpi) setSubmitUpi(nextUpi);
+    }
+  }, [
+    isSettleOpen,
+    submissionSummary.totalPending,
+    submitTotal,
+    useSettleCash,
+    useSettleUpi,
+    effectiveSubmitCash,
+    effectiveSubmitUpi,
+    submitCash,
+    submitUpi,
+  ]);
+
   const fifoAllocationPreview = useMemo(
     () => computeStaffFifoAllocations(submissionItems, submitTotal),
     [submissionItems, submitTotal],

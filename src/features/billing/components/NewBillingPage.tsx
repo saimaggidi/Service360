@@ -1223,6 +1223,15 @@ export function NewBillingPage() {
             paymentMode: selectedModeName,
             notes: notes.trim() || null,
           });
+          const attachTargetId = isMediaUuid(updatedInv.id) ? updatedInv.id : editId;
+          if (isMediaUuid(attachTargetId)) {
+            await attachMediaIdsSafe(
+              "sales_invoice_attachment",
+              attachTargetId,
+              invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
+              "dispatch attachment",
+            );
+          }
           const invoiceIdentifier = updatedInv.invoiceNumber || updatedInv.id || editId;
           toast.success(`Invoice "${invoiceIdentifier}" updated successfully!`);
           router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });

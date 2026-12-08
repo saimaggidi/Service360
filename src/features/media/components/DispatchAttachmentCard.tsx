@@ -79,7 +79,14 @@ export async function attachMediaIdsSafe(
     return true;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    toast.warning(`Saved, but failed to attach ${label}: ${msg}`);
+    toast.warning(`Saved, but failed to attach ${label}: ${msg}`, {
+      action: {
+        label: "Retry",
+        onClick: () => {
+          void attachMediaIdsSafe(entityType, entityId, mediaIds, label);
+        },
+      },
+    });
     return false;
   }
 }

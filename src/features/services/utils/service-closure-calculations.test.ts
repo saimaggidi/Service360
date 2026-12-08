@@ -5,6 +5,8 @@ import {
   calculateShortfallDiscrepancies,
   isProductUnderWarranty,
   isEquipmentUnderCoverage,
+  parseHandoverSplitFromPayments,
+  syncNonCustomHandoverChannels,
   type ClosureUsedPartItem,
 } from "./service-closure-calculations.ts";
 
@@ -299,6 +301,72 @@ describe("Service Closure Financial & Coverage Calculations", () => {
       assert.strictEqual(isEquipmentUnderCoverage("Warranty", false, null), true);
       assert.strictEqual(isEquipmentUnderCoverage("Paid Service", true, null), true);
       assert.strictEqual(isEquipmentUnderCoverage("Paid Service", false, null), false);
+    });
+  });
+
+  describe("6. Cash + UPI Handover Split Parsing & Sync", () => {
+    it("should parse Cash + UPI split from service_closure payment notes", () => {
+      const parsed = parseHandoverSplitFromPayments(
+        [
+          {
+            paymentSource: "service_closure",
+            paymentMode: "Cash + UPI",
+            amount: 1000,
+            notes: "Handover Split: Cash=400|UPI=600 • Initial on-site payment",
+          },
+        ],
+        1000
+      );
+
+      assert.deepStrictEqual(parsed, {
+        useHandoverCash: true,
+        useHandoverUpi: true,
+        handoverCashAmount: 400,
+        handoverUpiAmount: 600,
+      });
+    });
+
+    it("should restore UPI-only handover when paymentMode is UPI", () => {
+      const parsed = parseHandoverSplitFromPayments(
+        [
+          {
+            paymentSource: "service_closure",
+            paymentMode: "UPI",
+            amount: 750,
+            notes: "Initial on-site payment",
+          },
+        ],
+        750
+      );
+
+      assert.deepStrictEqual(parsed, {
+        useHandoverCash: false,
+        useHandoverUpi: true,
+        handoverCashAmount: 0,
+        handoverUpiAmount: 750,
+      });
+    });
+
+    it("should keep handoverCashAmount + handoverUpiAmount equal to nextTotal when UPI is active", () => {
+      assert.deepStrictEqual(
+        syncNonCustomHandoverChannels({
+          nextTotal: 800,
+          useHandoverCash: false,
+          useHandoverUpi: true,
+          handoverUpiAmount: 1000,
+        }),
+        { handoverCashAmount: 0, handoverUpiAmount: 800 }
+      );
+
+      assert.deepStrictEqual(
+        syncNonCustomHandoverChannels({
+          nextTotal: 800,
+          useHandoverCash: true,
+          useHandoverUpi: true,
+          handoverUpiAmount: 300,
+        }),
+        { handoverCashAmount: 500, handoverUpiAmount: 300 }
+      );
     });
   });
 });

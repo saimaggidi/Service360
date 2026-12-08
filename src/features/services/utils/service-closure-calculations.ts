@@ -212,3 +212,90 @@ export function isEquipmentUnderCoverage(
   const underWarranty = isProductUnderWarranty(product);
   return Boolean(isAmcOrWarrantyType || hasActiveContract || underWarranty);
 }
+
+export interface HandoverPaymentLike {
+  amount?: number | string | null;
+  paymentMode?: string | null;
+  paymentSource?: string | null;
+  notes?: string | null;
+}
+
+export interface ParsedHandoverChannels {
+  useHandoverCash: boolean;
+  useHandoverUpi: boolean;
+  handoverCashAmount: number;
+  handoverUpiAmount: number;
+}
+
+const HANDOVER_SPLIT_REGEX =
+  /Handover Split:\s*Cash=([0-9]+(?:\.[0-9]+)?)\|UPI=([0-9]+(?:\.[0-9]+)?)/i;
+
+/**
+ * Extracts persisted Cash + UPI handover split from service_closure invoice payments
+ * so edit mode preserves the original split instead of resetting to 100% Cash.
+ */
+export function parseHandoverSplitFromPayments(
+  payments: HandoverPaymentLike[] | undefined | null,
+  fallbackTotal: number
+): ParsedHandoverChannels | null {
+  if (!payments || payments.length === 0) return null;
+  const target =
+    payments.find((p) => p.paymentSource === "service_closure") ?? payments[0];
+  if (!target) return null;
+
+  const notes = target.notes || "";
+  const match = notes.match(HANDOVER_SPLIT_REGEX);
+  if (match) {
+    const cash = Math.max(0, Number(match[1]));
+    const upi = Math.max(0, Number(match[2]));
+    if (Number.isFinite(cash) && Number.isFinite(upi) && (cash > 0 || upi > 0)) {
+      return {
+        useHandoverCash: cash > 0,
+        useHandoverUpi: upi > 0,
+        handoverCashAmount: cash,
+        handoverUpiAmount: upi,
+      };
+    }
+  }
+
+  const mode = (target.paymentMode || "").trim().toLowerCase();
+  if (mode === "upi") {
+    const amt = Math.max(0, Number(target.amount ?? fallbackTotal) || 0);
+    return {
+      useHandoverCash: false,
+      useHandoverUpi: true,
+      handoverCashAmount: 0,
+      handoverUpiAmount: amt,
+    };
+  }
+
+  return null;
+}
+
+export interface SyncNonCustomHandoverInput {
+  nextTotal: number;
+  useHandoverCash: boolean;
+  useHandoverUpi: boolean;
+  handoverUpiAmount: number;
+}
+
+/**
+ * Keeps handoverCashAmount + handoverUpiAmount synchronized with nextTotal
+ * when cashHandedOver is auto-derived from customerPaidAmount/grandTotal.
+ */
+export function syncNonCustomHandoverChannels(
+  input: SyncNonCustomHandoverInput
+): { handoverCashAmount: number; handoverUpiAmount: number } {
+  const safeTotal = Math.max(0, input.nextTotal);
+  if (!input.useHandoverCash && input.useHandoverUpi) {
+    return { handoverCashAmount: 0, handoverUpiAmount: safeTotal };
+  }
+  if (input.useHandoverCash && input.useHandoverUpi) {
+    const clampedUpi = Math.min(safeTotal, Math.max(0, input.handoverUpiAmount));
+    return {
+      handoverCashAmount: Math.max(0, safeTotal - clampedUpi),
+      handoverUpiAmount: clampedUpi,
+    };
+  }
+  return { handoverCashAmount: safeTotal, handoverUpiAmount: 0 };
+}

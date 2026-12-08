@@ -42,6 +42,8 @@ import {
   calculateClosureTotals,
   calculateShortfallDiscrepancies,
   isProductUnderWarranty,
+  parseHandoverSplitFromPayments,
+  syncNonCustomHandoverChannels,
   type ClosureUsedPartItem,
 } from "../utils/service-closure-calculations";
 import { ClosureStep1Verification } from "./closure-steps/ClosureStep1Verification";
@@ -233,6 +235,16 @@ export function ServiceCompletionClosureModal({
               }
               if (serviceRequest.customerPaidAmount === null || serviceRequest.customerPaidAmount === undefined) {
                 setCustomerPaidAmount(Number(linkedInv.amountPaid || 0));
+              }
+              const restoredSplit = parseHandoverSplitFromPayments(
+                linkedInv.payments,
+                initHanded
+              );
+              if (restoredSplit) {
+                setUseHandoverCash(restoredSplit.useHandoverCash);
+                setUseHandoverUpi(restoredSplit.useHandoverUpi);
+                setHandoverCashAmount(restoredSplit.handoverCashAmount);
+                setHandoverUpiAmount(restoredSplit.handoverUpiAmount);
               }
             }
 
@@ -493,9 +505,14 @@ export function ServiceCompletionClosureModal({
       if (customerPaymentMode === "Cash") {
         if (!isCustomCashHandedOver) {
           setCashHandedOver(billingSummary.grandTotal);
-          if (useHandoverCash && !useHandoverUpi) {
-            setHandoverCashAmount(billingSummary.grandTotal);
-          }
+          const synced = syncNonCustomHandoverChannels({
+            nextTotal: billingSummary.grandTotal,
+            useHandoverCash,
+            useHandoverUpi,
+            handoverUpiAmount,
+          });
+          setHandoverCashAmount(synced.handoverCashAmount);
+          setHandoverUpiAmount(synced.handoverUpiAmount);
         }
         if (!isCustomOfficeVerifiedCash) {
           setOfficeVerifiedCash(billingSummary.grandTotal);
@@ -521,9 +538,14 @@ export function ServiceCompletionClosureModal({
       if (customerPaymentMode === "Cash") {
         if (!isCustomCashHandedOver) {
           setCashHandedOver(sanitized);
-          if (useHandoverCash && !useHandoverUpi) {
-            setHandoverCashAmount(sanitized);
-          }
+          const synced = syncNonCustomHandoverChannels({
+            nextTotal: sanitized,
+            useHandoverCash,
+            useHandoverUpi,
+            handoverUpiAmount,
+          });
+          setHandoverCashAmount(synced.handoverCashAmount);
+          setHandoverUpiAmount(synced.handoverUpiAmount);
         }
         if (!isCustomOfficeVerifiedCash) {
           setOfficeVerifiedCash(isCustomCashHandedOver ? cashHandedOver : sanitized);
