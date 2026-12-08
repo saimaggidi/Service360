@@ -54,6 +54,8 @@ export interface CustomerServiceRequest {
   paymentMode?: string | null;
   paymentReference?: string | null;
   cashHandedOver?: number | null;
+  handoverCashAmount?: number | null;
+  handoverUpiAmount?: number | null;
   officeVerifiedCash?: number | null;
   cashShortfall?: number | null;
   shortfallReason?: string | null;
@@ -176,6 +178,8 @@ export interface CompleteAndCloseServiceRequestPayload {
   expectedClearanceDate?: string | null;
   customerDueNotes?: string | null;
   cashHandedOver?: number | null;
+  handoverCashAmount?: number | null;
+  handoverUpiAmount?: number | null;
   officeVerifiedCash?: number | null;
   shortfallReason?: string | null;
   settlementRemarks?: string | null;

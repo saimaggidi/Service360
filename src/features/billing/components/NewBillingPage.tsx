@@ -1,6 +1,14 @@
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
+import { mediaService } from "@/features/media/media.service";
+import {
+  attachMediaIdsSafe,
+  isMediaUuid,
+  removeMediaAttachmentSafe,
+  uploadSingleMediaDocument,
+  type UploadedAttachmentState,
+} from "@/features/media/components/DispatchAttachmentCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -591,7 +599,8 @@ export function NewBillingPage() {
   const [appliedPayments, setAppliedPayments] = useState<AppliedPayment[]>([]);
 
   /* ── Upload Invoice Image states and handlers ── */
-  const [invoiceFile, setInvoiceFile] = useState<{ name: string; url: string; type: string } | null>(null);
+  const [invoiceFile, setInvoiceFile] = useState<UploadedAttachmentState | null>(null);
+  const [uploadingInvoiceFile, setUploadingInvoiceFile] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -612,28 +621,55 @@ export function NewBillingPage() {
     }
   };
 
-  const handleFileChange = (file: File) => {
-    const allowedTypes = ["image/jpeg", "image/png", "application/pdf"];
-    if (!allowedTypes.includes(file.type)) {
-      toast.error("Unsupported file format. Please upload JPG, PNG, or PDF.");
-      return;
+  const handleFileChange = async (file: File) => {
+    setUploadingInvoiceFile(true);
+    try {
+      const uploaded = await uploadSingleMediaDocument("sales_invoice_attachment", file, {
+        category: "Dispatch / Challan",
+      });
+      if (invoiceFile?.mediaId) {
+        await removeMediaAttachmentSafe(invoiceFile.mediaId);
+      }
+      setInvoiceFile(uploaded);
+      toast.success(`File "${uploaded.name}" uploaded successfully.`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload attachment.");
+    } finally {
+      setUploadingInvoiceFile(false);
     }
-    const url = URL.createObjectURL(file);
-    setInvoiceFile({
-      name: file.name,
-      url: url,
-      type: file.type,
-    });
-    toast.success(`File "${file.name}" uploaded successfully.`);
   };
 
   const handleRemoveFile = () => {
     if (invoiceFile) {
-      URL.revokeObjectURL(invoiceFile.url);
+      const prevId = invoiceFile.mediaId;
       setInvoiceFile(null);
+      void removeMediaAttachmentSafe(prevId);
       toast.info("Invoice attachment file removed.");
     }
   };
+
+  useEffect(() => {
+    const targetId = existingOrder?.id || (isMediaUuid(editId) ? editId : "");
+    if (!targetId) return;
+    let cancelled = false;
+    mediaService
+      .list("sales_invoice_attachment", targetId)
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          const first = list[0];
+          setInvoiceFile({
+            mediaId: first.mediaId,
+            name: first.originalName || "Dispatch / Challan",
+            url: first.url,
+            type: first.contentType || "application/pdf",
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editId, existingOrder?.id]);
 
   const handleReplaceFile = () => {
     fileInputRef.current?.click();
@@ -1187,6 +1223,15 @@ export function NewBillingPage() {
             paymentMode: selectedModeName,
             notes: notes.trim() || null,
           });
+          const attachTargetId = isMediaUuid(updatedInv.id) ? updatedInv.id : editId;
+          if (isMediaUuid(attachTargetId)) {
+            await attachMediaIdsSafe(
+              "sales_invoice_attachment",
+              attachTargetId,
+              invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
+              "dispatch attachment",
+            );
+          }
           const invoiceIdentifier = updatedInv.invoiceNumber || updatedInv.id || editId;
           toast.success(`Invoice "${invoiceIdentifier}" updated successfully!`);
           router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
@@ -1196,6 +1241,15 @@ export function NewBillingPage() {
         const targetOrderId = existingOrder?.id || editId;
         // 1. Update order contents & payments atomically with PUT /api/sales-orders/:id
         const updated = await salesService.updateOrder(targetOrderId, payload);
+        const attachTargetId = isMediaUuid(updated.id) ? updated.id : targetOrderId;
+        if (isMediaUuid(attachTargetId)) {
+          await attachMediaIdsSafe(
+            "sales_invoice_attachment",
+            attachTargetId,
+            invoiceFile?.mediaId ? [invoiceFile.mediaId] : [],
+            "dispatch attachment",
+          );
+        }
         let invoiceIdentifier = updated.code || updated.id || targetOrderId;
 
         // 2. If user clicked "Save Changes & Generate Invoice" (send to sell / Completed):
@@ -1221,6 +1275,14 @@ export function NewBillingPage() {
         router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
       } else {
         const created = await salesService.createOrder(payload);
+        if (invoiceFile?.mediaId && isMediaUuid(created.id)) {
+          await attachMediaIdsSafe(
+            "sales_invoice_attachment",
+            created.id,
+            [invoiceFile.mediaId],
+            "dispatch attachment",
+          );
+        }
         const invoiceIdentifier = created.code || created.id;
 
         // Auto-link sold products, spare parts (for registered/created customers) and unified invoice/due (for all completed sales)
@@ -2207,7 +2269,7 @@ export function NewBillingPage() {
                 {/* Upload Invoice Image */}
                 <div className="pt-4 border-t border-border/40 space-y-3">
                   <span className="text-xs font-semibold text-foreground/70 block">
-                    Upload Dispatch / Challan Attachment
+                    Upload Dispatch / Challan Attachment {uploadingInvoiceFile ? "(Uploading…)" : ""}
                   </span>
 
                   <input

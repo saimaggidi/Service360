@@ -409,7 +409,7 @@ export function StaffListPage() {
                   <th className="px-4 py-3 w-12 font-semibold">SL.No.</th>
                   <th className="px-4 py-3 font-semibold">STAFF</th>
                   <th className="px-4 py-3 font-semibold">ROLE / DESIGNATION</th>
-                  <th className="px-4 py-3 font-semibold">JOINING DATE</th>
+                  <th className="px-4 py-3 font-semibold">STAFF TYPE</th>
                   <th className="px-4 py-3 font-semibold">SHIFT TIMINGS</th>
                   <th className="px-4 py-3 font-semibold">STATUS</th>
                   <th className="px-4 py-3 text-right font-semibold">ACTIONS</th>
@@ -467,8 +467,22 @@ export function StaffListPage() {
                           ) : null}
                         </div>
                       </td>
-                      <td className="px-4 py-4 text-xs text-foreground font-medium whitespace-nowrap">
-                        {formatDisplayDate(staff.joiningDate)}
+                      <td className="px-4 py-4 text-xs whitespace-nowrap">
+                        {staff.staffType ? (
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "font-semibold text-[11px] px-2.5 py-0.5 rounded-full border shadow-2xs",
+                              staff.staffType === "Field Agent"
+                                ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                                : "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+                            )}
+                          >
+                            {staff.staffType}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-4 text-xs whitespace-nowrap">
                         <div className="font-medium text-foreground">{shiftDisplay}</div>

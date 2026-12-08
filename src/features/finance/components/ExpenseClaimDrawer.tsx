@@ -20,6 +20,11 @@ import { useAuth } from "@/features/auth";
 import { getActiveUser } from "@/lib/permissions";
 import type { StaffOption } from "@/types/staff.types";
 import type { ExpenseRecord } from "@/types/expense.types";
+import { mediaService } from "@/features/media/media.service";
+import {
+  isMediaUuid,
+  uploadSingleMediaDocument,
+} from "@/features/media/components/DispatchAttachmentCard";
 import { Download, Check, Loader2, FileText } from "lucide-react";
 
 export interface ExpenseClaimInput {
@@ -36,6 +41,7 @@ export interface ExpenseClaimInput {
   paidTo: string;
   receiptAttached: string;
   receiptUrl: string;
+  receiptMediaId?: string | null;
 }
 
 export interface ExpenseClaimDrawerProps {
@@ -76,6 +82,8 @@ export function ExpenseClaimDrawer({
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [technicians, setTechnicians] = useState<StaffOption[]>([]);
   const [loadingTechnicians, setLoadingTechnicians] = useState(false);
+  const [officeStaff, setOfficeStaff] = useState<StaffOption[]>([]);
+  const [loadingOfficeStaff, setLoadingOfficeStaff] = useState(false);
 
   // Form states
   const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0]);
@@ -84,12 +92,15 @@ export function ExpenseClaimDrawer({
   const [newPaymentMethod, setNewPaymentMethod] = useState("");
   const [newExpenseFor, setNewExpenseFor] = useState("Office");
   const [newTechnician, setNewTechnician] = useState("");
+  const [newOfficeStaff, setNewOfficeStaff] = useState("");
   const [newPaidTo, setNewPaidTo] = useState("");
   const [paidBy, setPaidBy] = useState(loggedInUserName);
   const [newDescription, setNewDescription] = useState("");
   const [receiptAttached, setReceiptAttached] = useState<File | null>(null);
   const [existingReceiptAttached, setExistingReceiptAttached] = useState("");
   const [existingReceiptUrl, setExistingReceiptUrl] = useState("");
+  const [receiptMediaId, setReceiptMediaId] = useState<string | null>(null);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
 
   const resetForm = useCallback(() => {
     setNewDate(new Date().toISOString().split("T")[0]);
@@ -98,12 +109,14 @@ export function ExpenseClaimDrawer({
     setNewPaymentMethod("");
     setNewExpenseFor("Office");
     setNewTechnician("");
+    setNewOfficeStaff("");
     setNewPaidTo("");
     setPaidBy(defaultSubmittedBy || user?.name || getActiveUser()?.name || "Administrator");
     setNewDescription("");
     setReceiptAttached(null);
     setExistingReceiptAttached("");
     setExistingReceiptUrl("");
+    setReceiptMediaId(null);
   }, [defaultSubmittedBy, user]);
 
   // Synchronize form values whenever drawer opens in Create or Edit mode
@@ -115,13 +128,28 @@ export function ExpenseClaimDrawer({
         setNewAmount(initialData.amount ? String(initialData.amount) : "");
         setNewPaymentMethod(initialData.paymentMethod || "");
         setNewExpenseFor(initialData.expenseFor || "Office");
-        setNewTechnician(initialData.technician || "");
+        setNewTechnician(initialData.expenseFor === "Technician" ? (initialData.technician || "") : "");
+        setNewOfficeStaff(initialData.expenseFor === "Office" ? (initialData.technician || "") : "");
         setNewPaidTo(initialData.paidTo || "");
         setPaidBy(initialData.submittedBy || loggedInUserName);
         setNewDescription(initialData.description || "");
         setExistingReceiptAttached(initialData.receiptAttached || "");
         setExistingReceiptUrl(initialData.receiptUrl || "");
+        setReceiptMediaId(null);
         setReceiptAttached(null);
+        if (isMediaUuid(initialData.id)) {
+          mediaService
+            .list("expense_receipt", initialData.id)
+            .then((assets) => {
+              const latest = assets[0];
+              if (latest) {
+                setReceiptMediaId(latest.mediaId);
+                setExistingReceiptUrl(latest.url);
+                setExistingReceiptAttached(latest.originalName || "Attached Receipt");
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         resetForm();
       }
@@ -176,20 +204,29 @@ export function ExpenseClaimDrawer({
         if (isMounted) setLoadingCategories(false);
       }
 
-      // 3. Technicians
+      // 3. Technicians (Field Agents) & Office / Sales Staff
       try {
         setLoadingTechnicians(true);
-        let techs = await staffService.getOptions({ staffType: "Field Agent" }).catch(() => []);
-        if (!techs || techs.length === 0) {
-          techs = await staffService.getOptions().catch(() => []);
-        }
+        setLoadingOfficeStaff(true);
+        const [fieldRes, officeRes] = await Promise.all([
+          staffService.getOptions({ staffType: "Field Agent" }).catch(() => []),
+          staffService.getOptions({ staffType: "Office / Sales Staff" }).catch(() => []),
+        ]);
+        const fallbackAll =
+          (!fieldRes || fieldRes.length === 0) && (!officeRes || officeRes.length === 0)
+            ? await staffService.getOptions().catch(() => [])
+            : [];
         if (isMounted) {
-          setTechnicians(techs);
+          setTechnicians(fieldRes && fieldRes.length > 0 ? fieldRes : fallbackAll);
+          setOfficeStaff(officeRes || []);
         }
       } catch (err: unknown) {
-        console.error("Failed to load technicians:", err);
+        console.error("Failed to load staff options:", err);
       } finally {
-        if (isMounted) setLoadingTechnicians(false);
+        if (isMounted) {
+          setLoadingTechnicians(false);
+          setLoadingOfficeStaff(false);
+        }
       }
     }
 
@@ -212,10 +249,16 @@ export function ExpenseClaimDrawer({
     expenseCategories[0]?.name ||
     "Travel & Fuel";
 
-  const activeTechnician =
-    newTechnician ||
-    technicians[0]?.name ||
-    "";
+  const isStaffExpenseTarget = newExpenseFor === "Technician" || newExpenseFor === "Office";
+  const staffOptions = newExpenseFor === "Technician" ? technicians : officeStaff;
+  const loadingStaffOptions =
+    newExpenseFor === "Technician" ? loadingTechnicians : loadingOfficeStaff;
+  const activeStaffSelection =
+    newExpenseFor === "Technician"
+      ? newTechnician || technicians[0]?.name || ""
+      : newExpenseFor === "Office"
+        ? newOfficeStaff || officeStaff[0]?.name || ""
+        : "";
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -233,18 +276,16 @@ export function ExpenseClaimDrawer({
 
     const resolvedPaymentMethod = newPaymentMethod || activePaymentMethod || "Cash";
     const resolvedCategory = newCategory || activeCategory || "General";
-    const resolvedTechnician = newExpenseFor === "Technician" ? (newTechnician || activeTechnician || "") : "";
-    const selectedTech = newExpenseFor === "Technician" ? technicians.find((t) => t.name === resolvedTechnician) : null;
-    const resolvedTechnicianId = selectedTech?.id || null;
+    const resolvedStaffName = isStaffExpenseTarget ? activeStaffSelection : "";
+    const selectedStaff = isStaffExpenseTarget
+      ? staffOptions.find((s) => s.name === resolvedStaffName)
+      : null;
+    const resolvedTechnicianId = selectedStaff?.id || null;
     const resolvedPaidTo = newExpenseFor === "Technician" ? "" : newPaidTo.trim();
     const resolvedPaidBy = paidBy.trim() || loggedInUserName;
 
-    const finalReceiptName = receiptAttached
-      ? receiptAttached.name
-      : (existingReceiptAttached || "");
-    const finalReceiptUrl = receiptAttached
-      ? URL.createObjectURL(receiptAttached)
-      : (existingReceiptUrl || "");
+    const finalReceiptName = existingReceiptAttached || receiptAttached?.name || "";
+    const finalReceiptUrl = existingReceiptUrl || "";
 
     onSubmitClaim(
       {
@@ -253,14 +294,15 @@ export function ExpenseClaimDrawer({
         amount: amt,
         submittedBy: resolvedPaidBy,
         expenseFor: newExpenseFor,
-        technician: resolvedTechnician,
+        technician: resolvedStaffName,
         technicianId: resolvedTechnicianId,
-        technicianName: resolvedTechnician || null,
+        technicianName: resolvedStaffName || null,
         description: newDescription,
         paymentMethod: resolvedPaymentMethod,
         paidTo: resolvedPaidTo,
         receiptAttached: finalReceiptName,
         receiptUrl: finalReceiptUrl,
+        receiptMediaId,
       },
       initialData?.id
     );
@@ -410,32 +452,60 @@ export function ExpenseClaimDrawer({
                 </Select>
               </Field>
 
-              {newExpenseFor === "Technician" ? (
-                <Field label="Select Technician" required>
+              {isStaffExpenseTarget ? (
+                <Field
+                  label={
+                    newExpenseFor === "Technician"
+                      ? "Select Technician"
+                      : "Select Office / Sales Staff"
+                  }
+                  required
+                >
                   <Select
-                    value={activeTechnician}
-                    onValueChange={setNewTechnician}
-                    disabled={loadingTechnicians && technicians.length === 0}
+                    value={activeStaffSelection}
+                    onValueChange={(val) => {
+                      if (newExpenseFor === "Technician") setNewTechnician(val);
+                      else setNewOfficeStaff(val);
+                    }}
+                    disabled={loadingStaffOptions && staffOptions.length === 0}
                   >
                     <SelectTrigger className="bg-background">
-                      <SelectValue placeholder={loadingTechnicians ? "Loading technicians..." : "Select Technician"} />
+                      <SelectValue
+                        placeholder={
+                          loadingStaffOptions
+                            ? newExpenseFor === "Technician"
+                              ? "Loading technicians..."
+                              : "Loading office & sales staff..."
+                            : newExpenseFor === "Technician"
+                              ? "Select Technician"
+                              : "Select Office / Sales Staff"
+                        }
+                      />
                     </SelectTrigger>
                     <SelectContent>
-                      {loadingTechnicians && technicians.length === 0 ? (
+                      {loadingStaffOptions && staffOptions.length === 0 ? (
                         <div className="flex items-center justify-center p-2 text-xs text-muted-foreground gap-2">
                           <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                          <span>Loading technicians...</span>
+                          <span>
+                            {newExpenseFor === "Technician"
+                              ? "Loading technicians..."
+                              : "Loading office & sales staff..."}
+                          </span>
                         </div>
-                      ) : technicians.length === 0 ? (
-                        <div className="p-2 text-xs text-muted-foreground text-center">No technicians found</div>
+                      ) : staffOptions.length === 0 ? (
+                        <div className="p-2 text-xs text-muted-foreground text-center">
+                          {newExpenseFor === "Technician"
+                            ? "No technicians found"
+                            : "No office / sales staff found"}
+                        </div>
                       ) : (
-                        technicians.map((tech) => (
-                          <SelectItem key={tech.id} value={tech.name}>
+                        staffOptions.map((member) => (
+                          <SelectItem key={member.id} value={member.name}>
                             <div className="flex items-center justify-between gap-2 w-full">
-                              <span>{tech.name}</span>
-                              {tech.code && (
+                              <span>{member.name}</span>
+                              {member.code && (
                                 <span className="text-[10px] text-muted-foreground font-mono">
-                                  {tech.code}
+                                  {member.code}
                                 </span>
                               )}
                             </div>
@@ -494,15 +564,33 @@ export function ExpenseClaimDrawer({
             <Field label="Attach Bill / Receipt">
               <div className="relative flex flex-col items-center justify-center rounded-lg border border-dashed border-border/80 bg-muted/20 p-5 text-center transition-colors hover:bg-muted/40 cursor-pointer">
                 <Download className="mb-2 h-6 w-6 text-muted-foreground rotate-180" />
-                <span className="text-xs font-semibold text-foreground">Click to upload bill file</span>
-                <span className="mt-0.5 text-[11px] text-muted-foreground">PDF, PNG, JPG files up to 5MB</span>
+                <span className="text-xs font-semibold text-foreground">
+                  {uploadingReceipt ? "Uploading bill file…" : "Click to upload bill file"}
+                </span>
+                <span className="mt-0.5 text-[11px] text-muted-foreground">PDF, PNG, JPG, WEBP files up to 10MB</span>
                 <input
                   type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
                   className="absolute inset-0 cursor-pointer opacity-0"
-                  onChange={(e) => {
-                    if (e.target.files && e.target.files.length > 0) {
-                      setReceiptAttached(e.target.files[0]);
-                      toast.info(`Bill attached: ${e.target.files[0].name}`);
+                  disabled={uploadingReceipt}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadingReceipt(true);
+                    try {
+                      const uploaded = await uploadSingleMediaDocument("expense_receipt", file, {
+                        category: "Expense Receipt",
+                      });
+                      setReceiptAttached(file);
+                      setExistingReceiptAttached(uploaded.name);
+                      setExistingReceiptUrl(uploaded.url);
+                      setReceiptMediaId(uploaded.mediaId || null);
+                      toast.success(`Bill uploaded: ${uploaded.name}`);
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : "Failed to upload bill receipt.");
+                    } finally {
+                      setUploadingReceipt(false);
+                      e.target.value = "";
                     }
                   }}
                 />

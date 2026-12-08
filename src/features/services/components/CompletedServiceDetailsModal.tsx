@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { useCompanyBranding } from "@/features/settings";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import { DispatchAttachmentViewer } from "@/features/media/components/DispatchAttachmentCard";
 import { apiClient } from "@/services/api/api-client";
 import {
   InvoiceTemplateRenderer,
@@ -678,6 +679,35 @@ export function CompletedServiceDetailsModal({
                 )}
               </div>
             </div>
+
+            <DispatchAttachmentViewer
+              title="Technician Bill Receipt Scan"
+              entityType="service_bill_scan"
+              entityId={serviceRequest.serviceRequestId}
+            />
+            {serviceRequest.billScanUrl && (
+              <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-muted-foreground">Uploaded Bill Scan</span>
+                  <a
+                    href={serviceRequest.billScanUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline inline-flex items-center gap-1 font-semibold"
+                  >
+                    Open full size
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                {!serviceRequest.billScanUrl.toLowerCase().endsWith(".pdf") && (
+                  <img
+                    src={serviceRequest.billScanUrl}
+                    alt="Technician Bill Scan"
+                    className="max-h-48 w-full object-contain rounded border bg-background p-1"
+                  />
+                )}
+              </div>
+            )}
 
             {/* Hidden print/PDF container when in Details mode */}
             <div className="hidden print:block print-area">

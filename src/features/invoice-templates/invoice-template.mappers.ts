@@ -366,6 +366,31 @@ export function extractServiceBillingBreakdown(
   };
 }
 
+function isInternalClosureAuditNote(raw?: string | null): boolean {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  return (
+    /^service verified and closed by/i.test(trimmed) ||
+    /^verified\s*&\s*closed by/i.test(trimmed) ||
+    /\bCash Handover:/i.test(trimmed) ||
+    /\bCustomer Outstanding Due:/i.test(trimmed) ||
+    /\bBill #/i.test(trimmed)
+  );
+}
+
+function cleanInvoiceServiceNote(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  if (isInternalClosureAuditNote(raw)) return undefined;
+  const cleaned = raw
+    .split("•")
+    .map((part) => part.trim())
+    .filter((part) => part && !/^verified by:/i.test(part))
+    .join(" • ")
+    .trim();
+  return cleaned || undefined;
+}
+
 export function mapServiceRequestToTemplateData(
   req: CustomerServiceRequest,
   branding: CompanyBranding,
@@ -388,7 +413,7 @@ export function mapServiceRequestToTemplateData(
     items.push({
       id: sp.id,
       name: sp.name,
-      description: "Replacement Spare Part",
+      description: undefined,
       hsn: sp.hsn || "8421",
       itemType: "spare_part",
       quantity: qty,
@@ -406,10 +431,16 @@ export function mapServiceRequestToTemplateData(
     const taxable = breakdown.serviceCharges;
     const spareTaxTotal = items.reduce((s, i) => s + i.taxAmount, 0);
     const taxAmt = Math.max(0, Math.round((breakdown.taxAmount - spareTaxTotal) * 100) / 100);
+    const laborTitle = req.serviceCategory
+      ? `${req.serviceCategory} — Service & Labor Charges`
+      : "Service & Labor Charges";
+    const laborDesc = breakdown.isWarrantyNonBillable
+      ? `Covered under ${req.serviceType || "Warranty"}`
+      : "Field service & labor";
     items.push({
       id: `srv-charge-${req.serviceRequestId}`,
-      name: `${req.serviceCategory} — ${req.serviceType}`,
-      description: req.completionNotes || req.complaintRemarks || "Field service & technical inspection",
+      name: laborTitle,
+      description: laborDesc,
       hsn: "9987",
       itemType: "service",
       quantity: 1,
@@ -488,6 +519,6 @@ export function mapServiceRequestToTemplateData(
     grandTotal: breakdown.grandTotal,
     paidAmount: breakdown.paidAmount,
     balanceDue: breakdown.balanceDue,
-    notes: req.completionNotes || invoice?.notes || req.complaintRemarks || undefined,
+    notes: cleanInvoiceServiceNote(req.completionNotes) || cleanInvoiceServiceNote(invoice?.notes),
   };
 }

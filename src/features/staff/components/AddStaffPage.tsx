@@ -45,6 +45,15 @@ import { findStaff, saveStaff, type StaffRow } from "@/lib/staff-data";
 import { apiClient } from "@/services/api/api-client";
 import type { MasterOptionItem, RoleDto } from "@/types/masters.types";
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
+import { mediaService } from "@/features/media/media.service";
+import {
+  attachMediaIdsSafe,
+  isMediaUuid,
+  removeMediaAttachmentSafe,
+  uploadSingleMediaDocument,
+} from "@/features/media/components/DispatchAttachmentCard";
+
+type StaffUploadedDoc = UploadedDoc & { mediaId?: string; url?: string };
 
 /* ──────────────── Section Card component matching AddCustomerPage ──────────────── */
 function SectionCard({
@@ -124,7 +133,8 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
 
   // Documents
   const [docTypeInput, setDocTypeInput] = useState<string>("Aadhaar Card");
-  const [docs, setDocs] = useState<UploadedDoc[]>([]);
+  const [docs, setDocs] = useState<StaffUploadedDoc[]>([]);
+  const [uploadingDocs, setUploadingDocs] = useState(false);
 
   // Resolve currently active selected role
   const selectedRole = roleOptions.find((r) => r.id === selectedRoleId) || null;
@@ -243,6 +253,25 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
           if (data.monthlyWeekOffs != null) setWeekOffs(String(data.monthlyWeekOffs));
           setIsActive(data.isActive !== false);
         }
+
+        if (isMediaUuid(targetId)) {
+          const existingMedia = await mediaService.list("staff_document", targetId).catch(() => []);
+          if (isMounted && existingMedia.length > 0) {
+            setDocs(
+              existingMedia.map((a) => ({
+                mediaId: a.mediaId,
+                url: a.url,
+                type: a.category || "Identity Document",
+                name: a.originalName || "Document",
+                size: a.sizeBytes
+                  ? a.sizeBytes > 1024 * 1024
+                    ? `${(a.sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+                    : `${Math.round(a.sizeBytes / 1024)} KB`
+                  : "Uploaded",
+              })),
+            );
+          }
+        }
       } catch (err: unknown) {
         console.warn("[AddStaffPage] Failed to fetch staff by id, falling back to local records:", err);
         if (!isMounted) return;
@@ -344,24 +373,38 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
 
   // Document Upload Handlers
   const handleFileUpload = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (e.target.files && e.target.files.length > 0) {
-        const newDocs: UploadedDoc[] = [];
-        for (let i = 0; i < e.target.files.length; i++) {
-          const file = e.target.files[i];
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = e.target.files;
+      if (!files || files.length === 0) return;
+      setUploadingDocs(true);
+      const uploadedDocs: StaffUploadedDoc[] = [];
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
           const sizeStr =
             file.size > 1024 * 1024
               ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
               : `${Math.round(file.size / 1024)} KB`;
 
-          newDocs.push({
+          const uploaded = await uploadSingleMediaDocument("staff_document", file, {
+            category: docTypeInput,
+          });
+          uploadedDocs.push({
+            mediaId: uploaded.mediaId,
+            url: uploaded.url,
             type: docTypeInput,
-            name: file.name,
+            name: uploaded.name,
             size: sizeStr,
           });
         }
-        setDocs((prev) => [...prev, ...newDocs]);
-        toast.success(`Attached ${e.target.files.length} document(s) successfully!`);
+        if (uploadedDocs.length > 0) {
+          setDocs((prev) => [...prev, ...uploadedDocs]);
+          toast.success(`Uploaded ${uploadedDocs.length} document(s) successfully!`);
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : "Failed to upload document(s).");
+      } finally {
+        setUploadingDocs(false);
         e.target.value = "";
       }
     },
@@ -369,7 +412,13 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
   );
 
   const handleDeleteDoc = useCallback((index: number) => {
-    setDocs((prev) => prev.filter((_, i) => i !== index));
+    setDocs((prev) => {
+      const target = prev[index];
+      if (target?.mediaId) {
+        void removeMediaAttachmentSafe(target.mediaId);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
   }, []);
 
   // Form Submission
@@ -430,6 +479,12 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
 
         try {
           await staffService.updateStaff(effectiveStaffId, updatePayload);
+          if (isMediaUuid(effectiveStaffId)) {
+            const mediaIds = docs
+              .map((d) => d.mediaId)
+              .filter((id): id is string => Boolean(id));
+            await attachMediaIdsSafe("staff_document", effectiveStaffId, mediaIds, "staff documents");
+          }
 
           // Synchronize local cache
           if (typeof window !== "undefined") {
@@ -520,6 +575,14 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
 
       try {
         const createdStaff = await staffService.createStaff(payload);
+        if (createdStaff.id && isMediaUuid(createdStaff.id)) {
+          const mediaIds = docs
+            .map((d) => d.mediaId)
+            .filter((id): id is string => Boolean(id));
+          if (mediaIds.length > 0) {
+            await attachMediaIdsSafe("staff_document", createdStaff.id, mediaIds, "staff documents");
+          }
+        }
 
         // Load existing staff for local cache persistence
         let existingStaff: StaffRow[] = [];
@@ -1115,6 +1178,9 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
                 <button
                   type="button"
                   onClick={() => {
+                    docs.forEach((d) => {
+                      if (d.mediaId) void removeMediaAttachmentSafe(d.mediaId);
+                    });
                     setDocs([]);
                     toast.success("All attachments cleared");
                   }}
@@ -1153,10 +1219,10 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
                     <FileUp className="h-5 w-5 text-primary/70 group-hover:text-primary transition-colors" />
                     <div className="text-left">
                       <span className="text-xs font-bold text-foreground block">
-                        Choose {docTypeInput} or ID Proofs
+                        {uploadingDocs ? "Uploading documents…" : `Choose ${docTypeInput} or ID Proofs`}
                       </span>
                       <span className="text-[10px] text-muted-foreground">
-                        Supports PDF, PNG, JPG, JPEG (Max 10MB each)
+                        Supports PDF, PNG, JPG, WEBP (Max 10MB each)
                       </span>
                     </div>
                     <input

@@ -11,6 +11,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { mediaService } from "@/features/media/media.service";
+import {
+  isMediaUuid,
+  removeMediaAttachmentSafe,
+  uploadSingleMediaDocument,
+} from "@/features/media/components/DispatchAttachmentCard";
+import type { MediaAsset } from "@/features/media/media.types";
 import {
   ChevronLeft,
   User,
@@ -23,6 +30,7 @@ import {
   CreditCard,
   BookOpen,
   Paperclip,
+  ExternalLink,
   MessageSquare,
   Package,
   ShoppingBag,
@@ -204,29 +212,66 @@ export function SupplierDetailPage() {
   // Selected PO Sheet View
   const [selectedPO, setSelectedPO] = useState<PurchaseOrderRecord | null>(null);
 
-  // Documents
-  const [docs, setDocs] = useState<SupplierDocumentItem[]>(() => {
-    if (typeof window === "undefined" || !id) return [];
-    const saved = localStorage.getItem(`supplier_docs_${id}`);
-    return saved ? JSON.parse(saved) : [];
-  });
+  // Documents (live via /api/media?entityType=supplier_document)
+  const [docs, setDocs] = useState<MediaAsset[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+
+  useEffect(() => {
+    if (!id || !isMediaUuid(id)) {
+      setDocs([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingDocs(true);
+    mediaService
+      .list("supplier_document", id)
+      .then((list) => {
+        if (!cancelled) setDocs(list);
+      })
+      .catch(() => {
+        if (!cancelled) setDocs([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDocs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   const docInputRef = useRef<HTMLInputElement>(null);
-  const handleUploadDoc = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      const newDoc: SupplierDocumentItem = {
-        name: file.name,
-        type: file.name.endsWith(".pdf") ? "Agreement/Invoice" : "Attachment",
-        date: formatDateISO(new Date()),
-        size: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
-      };
-      const updated = [...docs, newDoc];
-      setDocs(updated);
-      if (typeof window !== "undefined") {
-        localStorage.setItem(`supplier_docs_${id}`, JSON.stringify(updated));
+  const handleUploadDoc = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !id || !isMediaUuid(id)) return;
+    setUploadingDoc(true);
+    try {
+      const category = file.type === "application/pdf" ? "Agreement / Certificate" : "Attachment";
+      const uploaded = await uploadSingleMediaDocument("supplier_document", file, {
+        entityId: id,
+        category,
+      });
+      if (uploaded.mediaId) {
+        const nextIds = [...docs.map((d) => d.mediaId), uploaded.mediaId];
+        const attached = await mediaService.attach("supplier_document", id, nextIds);
+        setDocs(attached);
       }
-      toast.success(`Uploaded document ${file.name}`);
+      toast.success(`Uploaded document ${uploaded.name}`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload document.");
+    } finally {
+      setUploadingDoc(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleDeleteDoc = async (mediaId: string) => {
+    try {
+      await removeMediaAttachmentSafe(mediaId);
+      setDocs((prev) => prev.filter((d) => d.mediaId !== mediaId));
+      toast.info("Document removed.");
+    } catch {
+      toast.error("Failed to remove document.");
     }
   };
 
@@ -833,29 +878,74 @@ export function SupplierDetailPage() {
               <Button
                 size="sm"
                 className="gap-1 font-bold text-xs bg-primary text-white cursor-pointer"
+                disabled={uploadingDoc}
                 onClick={() => docInputRef.current?.click()}
               >
-                <Upload className="h-3.5 w-3.5" /> Upload Document
+                {uploadingDoc ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                {uploadingDoc ? "Uploading…" : "Upload Document"}
               </Button>
-              <input type="file" ref={docInputRef} onChange={handleUploadDoc} className="hidden" />
+              <input
+                type="file"
+                ref={docInputRef}
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                onChange={(e) => void handleUploadDoc(e)}
+                className="hidden"
+              />
             </div>
 
-            {docs.length > 0 ? (
+            {loadingDocs ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                <span>Loading supplier documents…</span>
+              </div>
+            ) : docs.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {docs.map((doc, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Paperclip className="h-5 w-5 text-primary shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-foreground truncate">{doc.name}</div>
-                        <div className="text-[10px] text-muted-foreground">{doc.type} • {doc.size}</div>
+                {docs.map((doc) => {
+                  const displayName = doc.originalName || "Document";
+                  const sizeLabel = doc.sizeBytes
+                    ? doc.sizeBytes > 1024 * 1024
+                      ? `${(doc.sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+                      : `${Math.round(doc.sizeBytes / 1024)} KB`
+                    : "Uploaded";
+                  return (
+                    <div key={doc.mediaId} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Paperclip className="h-5 w-5 text-primary shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-foreground truncate">{displayName}</div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {doc.category || "Attachment"} • {sizeLabel}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button variant="ghost" size="icon" asChild className="h-8 w-8 text-primary cursor-pointer" title="View Document">
+                          <a href={doc.url} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-4 w-4" />
+                          </a>
+                        </Button>
+                        <Button variant="ghost" size="icon" asChild className="h-8 w-8 text-primary cursor-pointer" title="Download Document">
+                          <a href={doc.url} download={displayName}>
+                            <Download className="h-4 w-4" />
+                          </a>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive cursor-pointer"
+                          onClick={() => void handleDeleteDoc(doc.mediaId)}
+                          title="Delete Document"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" onClick={() => toast.info(`Downloading ${doc.name}...`)}>
-                      <Download className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="p-8 text-center text-muted-foreground text-xs italic">

@@ -2,7 +2,16 @@
  * Entity types that can own media. Must match the backend registry
  * (service-360-api: src/modules/media/media.config.ts).
  */
-export type MediaEntityType = "product" | "customer_document";
+export type MediaEntityType =
+  | "product"
+  | "customer_document"
+  | "sales_invoice_attachment"
+  | "purchase_invoice_attachment"
+  | "customer_product_attachment"
+  | "staff_document"
+  | "supplier_document"
+  | "expense_receipt"
+  | "service_bill_scan";
 
 /** A stored file as returned by the API (`/api/media`). */
 export type MediaAsset = {

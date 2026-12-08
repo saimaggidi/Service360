@@ -18,6 +18,12 @@ import type { CustomerProduct } from "@/types/customer-product.types";
 import { amcContractService } from "@/features/contracts/services/amc-contract.service";
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import { apiClient } from "@/services/api/api-client";
+import { mediaService } from "@/features/media/media.service";
+import {
+  attachMediaIdsSafe,
+  isMediaUuid,
+  uploadSingleMediaDocument,
+} from "@/features/media/components/DispatchAttachmentCard";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
@@ -36,6 +42,8 @@ import {
   calculateClosureTotals,
   calculateShortfallDiscrepancies,
   isProductUnderWarranty,
+  parseHandoverSplitFromPayments,
+  syncNonCustomHandoverChannels,
   type ClosureUsedPartItem,
 } from "../utils/service-closure-calculations";
 import { ClosureStep1Verification } from "./closure-steps/ClosureStep1Verification";
@@ -117,6 +125,10 @@ export function ServiceCompletionClosureModal({
   // Step 4: Technician Handover & Settlement
   const [cashHandedOver, setCashHandedOver] = useState<number>(0);
   const [officeVerifiedCash, setOfficeVerifiedCash] = useState<number>(0);
+  const [useHandoverCash, setUseHandoverCash] = useState<boolean>(true);
+  const [useHandoverUpi, setUseHandoverUpi] = useState<boolean>(false);
+  const [handoverCashAmount, setHandoverCashAmount] = useState<number>(0);
+  const [handoverUpiAmount, setHandoverUpiAmount] = useState<number>(0);
   const [shortfallReason, setShortfallReason] = useState<string>("Emergency Fuel & Travel Advance");
   const [settlementRemarks, setSettlementRemarks] = useState<string>("");
   const [officeStaffName, setOfficeStaffName] = useState<string>("Office Admin");
@@ -146,11 +158,14 @@ export function ServiceCompletionClosureModal({
       setIsCustomCashHandedOver(isEditMode);
       setIsCustomOfficeVerifiedCash(isEditMode);
       setCustomerPaidAmount(isEditMode ? Number(serviceRequest.customerPaidAmount ?? 0) : 0);
-      setCashHandedOver(
-        isEditMode
-          ? Number(serviceRequest.cashHandedOver ?? serviceRequest.customerPaidAmount ?? 0)
-          : 0
-      );
+      const initHanded = isEditMode
+        ? Number(serviceRequest.cashHandedOver ?? serviceRequest.customerPaidAmount ?? 0)
+        : 0;
+      setCashHandedOver(initHanded);
+      setUseHandoverCash(true);
+      setUseHandoverUpi(false);
+      setHandoverCashAmount(initHanded);
+      setHandoverUpiAmount(0);
       setOfficeVerifiedCash(
         isEditMode
           ? Number(
@@ -220,6 +235,16 @@ export function ServiceCompletionClosureModal({
               }
               if (serviceRequest.customerPaidAmount === null || serviceRequest.customerPaidAmount === undefined) {
                 setCustomerPaidAmount(Number(linkedInv.amountPaid || 0));
+              }
+              const restoredSplit = parseHandoverSplitFromPayments(
+                linkedInv.payments,
+                initHanded
+              );
+              if (restoredSplit) {
+                setUseHandoverCash(restoredSplit.useHandoverCash);
+                setUseHandoverUpi(restoredSplit.useHandoverUpi);
+                setHandoverCashAmount(restoredSplit.handoverCashAmount);
+                setHandoverUpiAmount(restoredSplit.handoverUpiAmount);
               }
             }
 
@@ -480,6 +505,14 @@ export function ServiceCompletionClosureModal({
       if (customerPaymentMode === "Cash") {
         if (!isCustomCashHandedOver) {
           setCashHandedOver(billingSummary.grandTotal);
+          const synced = syncNonCustomHandoverChannels({
+            nextTotal: billingSummary.grandTotal,
+            useHandoverCash,
+            useHandoverUpi,
+            handoverUpiAmount,
+          });
+          setHandoverCashAmount(synced.handoverCashAmount);
+          setHandoverUpiAmount(synced.handoverUpiAmount);
         }
         if (!isCustomOfficeVerifiedCash) {
           setOfficeVerifiedCash(billingSummary.grandTotal);
@@ -505,6 +538,14 @@ export function ServiceCompletionClosureModal({
       if (customerPaymentMode === "Cash") {
         if (!isCustomCashHandedOver) {
           setCashHandedOver(sanitized);
+          const synced = syncNonCustomHandoverChannels({
+            nextTotal: sanitized,
+            useHandoverCash,
+            useHandoverUpi,
+            handoverUpiAmount,
+          });
+          setHandoverCashAmount(synced.handoverCashAmount);
+          setHandoverUpiAmount(synced.handoverUpiAmount);
         }
         if (!isCustomOfficeVerifiedCash) {
           setOfficeVerifiedCash(isCustomCashHandedOver ? cashHandedOver : sanitized);
@@ -525,6 +566,10 @@ export function ServiceCompletionClosureModal({
         // Re-entering cash mode restores the cash handover to customer paid amount
         const targetCash = isCustomPaidAmount ? customerPaidAmount : billingSummary.grandTotal;
         setCashHandedOver(targetCash);
+        setUseHandoverCash(true);
+        setUseHandoverUpi(false);
+        setHandoverCashAmount(targetCash);
+        setHandoverUpiAmount(0);
         setOfficeVerifiedCash(targetCash);
         setIsCustomCashHandedOver(false);
         setIsCustomOfficeVerifiedCash(false);
@@ -543,6 +588,70 @@ export function ServiceCompletionClosureModal({
       }
     },
     [isCustomOfficeVerifiedCash]
+  );
+
+  const syncHandoverTotals = useCallback(
+    (nextCash: number, nextUpi: number) => {
+      const total = Math.max(0, nextCash) + Math.max(0, nextUpi);
+      setIsCustomCashHandedOver(true);
+      setCashHandedOver(total);
+      if (!isCustomOfficeVerifiedCash) {
+        setOfficeVerifiedCash(total);
+      }
+    },
+    [isCustomOfficeVerifiedCash]
+  );
+
+  const handleToggleHandoverCash = useCallback(
+    (checked: boolean) => {
+      setUseHandoverCash(checked);
+      if (!checked) {
+        setHandoverCashAmount(0);
+        syncHandoverTotals(0, useHandoverUpi ? handoverUpiAmount : 0);
+      } else {
+        const defaultCash = useHandoverUpi
+          ? Math.max(0, customerPaidAmount - handoverUpiAmount)
+          : customerPaidAmount;
+        setHandoverCashAmount(defaultCash);
+        syncHandoverTotals(defaultCash, useHandoverUpi ? handoverUpiAmount : 0);
+      }
+    },
+    [useHandoverUpi, handoverUpiAmount, customerPaidAmount, syncHandoverTotals]
+  );
+
+  const handleToggleHandoverUpi = useCallback(
+    (checked: boolean) => {
+      setUseHandoverUpi(checked);
+      if (!checked) {
+        setHandoverUpiAmount(0);
+        syncHandoverTotals(useHandoverCash ? handoverCashAmount : 0, 0);
+      } else {
+        const defaultUpi = useHandoverCash
+          ? Math.max(0, customerPaidAmount - handoverCashAmount)
+          : customerPaidAmount;
+        setHandoverUpiAmount(defaultUpi);
+        syncHandoverTotals(useHandoverCash ? handoverCashAmount : 0, defaultUpi);
+      }
+    },
+    [useHandoverCash, handoverCashAmount, customerPaidAmount, syncHandoverTotals]
+  );
+
+  const handleHandoverCashAmountChange = useCallback(
+    (val: number) => {
+      const sanitized = Math.max(0, val);
+      setHandoverCashAmount(sanitized);
+      syncHandoverTotals(sanitized, useHandoverUpi ? handoverUpiAmount : 0);
+    },
+    [useHandoverUpi, handoverUpiAmount, syncHandoverTotals]
+  );
+
+  const handleHandoverUpiAmountChange = useCallback(
+    (val: number) => {
+      const sanitized = Math.max(0, val);
+      setHandoverUpiAmount(sanitized);
+      syncHandoverTotals(useHandoverCash ? handoverCashAmount : 0, sanitized);
+    },
+    [useHandoverCash, handoverCashAmount, syncHandoverTotals]
   );
 
   const handleOfficeVerifiedCashChange = useCallback((val: number) => {
@@ -608,6 +717,20 @@ export function ServiceCompletionClosureModal({
       toast.error("Please specify an expected clearance date for customer outstanding due.");
       return;
     }
+    if (shortfallData.isCashMode && !isFullCoverage) {
+      if (cashHandedOver > customerPaidAmount) {
+        toast.error(
+          `Total handover (₹${cashHandedOver.toLocaleString("en-IN")}) cannot exceed customer paid amount (₹${customerPaidAmount.toLocaleString("en-IN")}).`,
+        );
+        return;
+      }
+      if (officeVerifiedCash > cashHandedOver) {
+        toast.error(
+          `Office verified cash (₹${officeVerifiedCash.toLocaleString("en-IN")}) cannot exceed total handed over (₹${cashHandedOver.toLocaleString("en-IN")}).`,
+        );
+        return;
+      }
+    }
     if (shortfallData.hasCashShortfall && !settlementRemarks.trim()) {
       toast.error("Please record settlement remarks for the cash shortfall / office discrepancy.");
       return;
@@ -616,18 +739,32 @@ export function ServiceCompletionClosureModal({
     setIsSubmitting(true);
     try {
       let uploadedBillScanUrl: string | null = isEditMode ? serviceRequest.billScanUrl || null : null;
-      if (billFile && billFilePreview) {
+      if (billFile) {
         try {
-          const uploadRes = await apiClient.post<{ success: boolean; url: string }>("/api/uploads", {
-            file: billFilePreview,
-            filename: billFile?.name || `manual-bill-${manualBillNo.trim()}.png`,
+          const uploaded = await uploadSingleMediaDocument("service_bill_scan", billFile, {
+            category: "Technician Bill Scan",
+            entityId: serviceRequest.serviceRequestId,
           });
-          if (uploadRes?.url) {
-            uploadedBillScanUrl = uploadRes.url;
+          uploadedBillScanUrl = uploaded.url;
+          if (uploaded.mediaId && isMediaUuid(serviceRequest.serviceRequestId)) {
+            await attachMediaIdsSafe(
+              "service_bill_scan",
+              serviceRequest.serviceRequestId,
+              [uploaded.mediaId],
+              "bill scan",
+            );
           }
         } catch (uploadErr: unknown) {
-          console.warn("Upload fallback to preview data URL:", uploadErr);
-          uploadedBillScanUrl = billFilePreview;
+          console.warn("Media upload failed, falling back to legacy /api/uploads:", uploadErr);
+          if (billFilePreview) {
+            const uploadRes = await apiClient
+              .post<{ success: boolean; url: string }>("/api/uploads", {
+                file: billFilePreview,
+                filename: billFile.name || `manual-bill-${manualBillNo.trim()}.png`,
+              })
+              .catch(() => null);
+            uploadedBillScanUrl = uploadRes?.url || billFilePreview;
+          }
         }
       }
 
@@ -662,6 +799,10 @@ export function ServiceCompletionClosureModal({
         expectedClearanceDate: !isFullCoverage && customerDueAmount > 0 ? expectedClearanceDate : null,
         customerDueNotes: !isFullCoverage ? customerDueNotes.trim() || null : null,
         cashHandedOver: shortfallData.isCashMode ? (isFullCoverage ? 0 : cashHandedOver) : 0,
+        handoverCashAmount:
+          shortfallData.isCashMode && !isFullCoverage && useHandoverCash ? handoverCashAmount : 0,
+        handoverUpiAmount:
+          shortfallData.isCashMode && !isFullCoverage && useHandoverUpi ? handoverUpiAmount : 0,
         officeVerifiedCash: shortfallData.isCashMode ? (isFullCoverage ? 0 : officeVerifiedCash) : 0,
         shortfallReason: shortfallData.hasCashShortfall ? shortfallReason : null,
         settlementRemarks: shortfallData.hasCashShortfall ? settlementRemarks.trim() : null,
@@ -669,6 +810,9 @@ export function ServiceCompletionClosureModal({
         officeNotes:
           [
             isFullCoverage ? "100% Covered under AMC / Warranty (₹0 Customer Bill)" : "",
+            shortfallData.isCashMode && !isFullCoverage && useHandoverUpi && handoverUpiAmount > 0
+              ? `Technician Handover: Cash ₹${(useHandoverCash ? handoverCashAmount : 0).toLocaleString("en-IN")} + UPI ₹${handoverUpiAmount.toLocaleString("en-IN")}`
+              : "",
             finalOfficeNotes.trim(),
           ]
             .filter(Boolean)
@@ -861,6 +1005,14 @@ export function ServiceCompletionClosureModal({
               officeVerifiedCash={officeVerifiedCash}
               setOfficeVerifiedCash={handleOfficeVerifiedCashChange}
               customerPaymentMode={customerPaymentMode}
+              useHandoverCash={useHandoverCash}
+              onToggleHandoverCash={handleToggleHandoverCash}
+              useHandoverUpi={useHandoverUpi}
+              onToggleHandoverUpi={handleToggleHandoverUpi}
+              handoverCashAmount={handoverCashAmount}
+              setHandoverCashAmount={handleHandoverCashAmountChange}
+              handoverUpiAmount={handoverUpiAmount}
+              setHandoverUpiAmount={handleHandoverUpiAmountChange}
               technicianShortfall={shortfallData.technicianShortfall}
               officeShortfall={shortfallData.officeShortfall}
               officeDiscrepancy={shortfallData.officeDiscrepancy}

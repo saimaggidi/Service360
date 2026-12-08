@@ -69,6 +69,7 @@ class CustomerServiceRequestServiceClass {
     serviceType?: string;
     priority?: string;
     customerId?: string;
+    technicianId?: string;
     search?: string;
     tab?: string;
     scheduledDate?: string;
@@ -81,6 +82,7 @@ class CustomerServiceRequestServiceClass {
     if (params?.serviceType && params.serviceType !== "All") query.set("serviceType", params.serviceType);
     if (params?.priority && params.priority !== "All") query.set("priority", params.priority);
     if (params?.customerId && UUID_REGEX.test(params.customerId)) query.set("customerId", params.customerId);
+    if (params?.technicianId && UUID_REGEX.test(params.technicianId)) query.set("technicianId", params.technicianId);
     if (params?.search?.trim()) query.set("search", params.search.trim());
     if (params?.tab && params.tab !== "all") query.set("tab", params.tab);
     if (params?.scheduledDate?.trim()) query.set("scheduledDate", params.scheduledDate.trim());

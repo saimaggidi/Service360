@@ -60,6 +60,7 @@ class ExpenseService {
     if (params?.search?.trim()) queryParams.search = params.search.trim();
     if (params?.category && params.category !== "All") queryParams.category = params.category;
     if (params?.expenseFor && params.expenseFor !== "All") queryParams.expenseFor = params.expenseFor;
+    if (params?.technicianId) queryParams.technicianId = params.technicianId;
 
     const res = await apiClient.get<ExpenseBackendListResponse | ExpenseApiDto[]>("/api/expenses", { params: queryParams });
 

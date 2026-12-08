@@ -1,5 +1,6 @@
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -20,6 +21,14 @@ export interface ClosureStep4SettlementProps {
   officeVerifiedCash: number;
   setOfficeVerifiedCash: (v: number) => void;
   customerPaymentMode: string;
+  useHandoverCash: boolean;
+  onToggleHandoverCash: (checked: boolean) => void;
+  useHandoverUpi: boolean;
+  onToggleHandoverUpi: (checked: boolean) => void;
+  handoverCashAmount: number;
+  setHandoverCashAmount: (v: number) => void;
+  handoverUpiAmount: number;
+  setHandoverUpiAmount: (v: number) => void;
   technicianShortfall: number;
   officeShortfall: number;
   officeDiscrepancy: number;
@@ -43,6 +52,14 @@ export function ClosureStep4Settlement({
   officeVerifiedCash,
   setOfficeVerifiedCash,
   customerPaymentMode,
+  useHandoverCash,
+  onToggleHandoverCash,
+  useHandoverUpi,
+  onToggleHandoverUpi,
+  handoverCashAmount,
+  setHandoverCashAmount,
+  handoverUpiAmount,
+  setHandoverUpiAmount,
   technicianShortfall,
   officeShortfall,
   officeDiscrepancy,
@@ -73,7 +90,7 @@ export function ClosureStep4Settlement({
           </div>
         ) : isCashMode ? (
           <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-lg border bg-muted/20">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 rounded-lg border bg-muted/20 items-start">
               <div>
                 <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                   Customer Paid to Tech
@@ -84,17 +101,54 @@ export function ClosureStep4Settlement({
                 <span className="text-[10px] text-muted-foreground">Mode: Physical Cash</span>
               </div>
 
-              <div className="space-y-1">
-                <Label className="text-[11px] font-bold text-foreground">
-                  Cash Handed Over by Tech (₹) *
+              <div className="space-y-2 sm:col-span-2">
+                <Label className="text-[11px] font-bold text-foreground block">
+                  Select Handover Mode (Cash / UPI) *
                 </Label>
-                <Input
-                  type="number"
-                  min={0}
-                  value={cashHandedOver}
-                  onChange={(e) => setCashHandedOver(Math.max(0, Number(e.target.value)))}
-                  className="h-8 font-bold text-xs"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="rounded-md border bg-background p-2 space-y-1.5">
+                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <Checkbox
+                        checked={useHandoverCash}
+                        onCheckedChange={(c) => onToggleHandoverCash(Boolean(c))}
+                      />
+                      <span>Cash (₹)</span>
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      disabled={!useHandoverCash}
+                      value={useHandoverCash ? handoverCashAmount : 0}
+                      onChange={(e) =>
+                        setHandoverCashAmount(Math.max(0, Number(e.target.value)))
+                      }
+                      className="h-8 font-bold text-xs"
+                    />
+                  </div>
+
+                  <div className="rounded-md border bg-background p-2 space-y-1.5">
+                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <Checkbox
+                        checked={useHandoverUpi}
+                        onCheckedChange={(c) => onToggleHandoverUpi(Boolean(c))}
+                      />
+                      <span>UPI (₹)</span>
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      disabled={!useHandoverUpi}
+                      value={useHandoverUpi ? handoverUpiAmount : 0}
+                      onChange={(e) =>
+                        setHandoverUpiAmount(Math.max(0, Number(e.target.value)))
+                      }
+                      className="h-8 font-bold text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-semibold">
+                  Total Handed Over: ₹{cashHandedOver.toLocaleString("en-IN")}
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -110,6 +164,25 @@ export function ClosureStep4Settlement({
                 />
               </div>
             </div>
+
+            {(cashHandedOver > customerPaidAmount || officeVerifiedCash > cashHandedOver) && (
+              <div className="p-3 rounded-lg border border-destructive/60 bg-destructive/10 space-y-1">
+                {cashHandedOver > customerPaidAmount && (
+                  <div className="flex items-center gap-2 text-destructive font-bold text-xs">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Total handed over (₹{cashHandedOver.toLocaleString("en-IN")}) exceeds customer paid amount (₹
+                    {customerPaidAmount.toLocaleString("en-IN")}).
+                  </div>
+                )}
+                {officeVerifiedCash > cashHandedOver && (
+                  <div className="flex items-center gap-2 text-destructive font-bold text-xs">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Office verified cash (₹{officeVerifiedCash.toLocaleString("en-IN")}) exceeds total handed over (₹
+                    {cashHandedOver.toLocaleString("en-IN")}).
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Discrepancy Callouts */}
             {hasCashShortfall ? (
@@ -192,7 +265,7 @@ export function ClosureStep4Settlement({
             ) : (
               <div className="p-3 rounded-lg border border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300 flex items-center gap-2 font-medium">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Technician Cash Handover is 100% Balanced (₹{cashHandedOver.toLocaleString("en-IN")} Verified & Deposited).
+                Technician Handover is 100% Balanced (₹{cashHandedOver.toLocaleString("en-IN")} Verified & Deposited).
               </div>
             )}
           </div>
