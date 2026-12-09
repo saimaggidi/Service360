@@ -1,361 +1,203 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { StatCard, StatusBadge, DataTable } from "@/components/data-primitives";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { quotations, invoices } from "@/lib/mock-data";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { salesService } from "../services/sales.service";
-import type { SalesOrderListDto } from "@/types/sales.types";
 import { formatDisplayDate } from "@/lib/date-utils";
-import { Loader2 } from "lucide-react";
+import type { SalesAnalyticsDto } from "@/types/sales.types";
+import { AlertTriangle, Loader2 } from "lucide-react";
+import { salesService } from "../services/sales.service";
+import { SalesActionCenter } from "./SalesActionCenter";
+import { SalesCommandHeader } from "./SalesCommandHeader";
+import { SalesFunnelAndTrend } from "./SalesFunnelAndTrend";
+import { SalesKpiStrip } from "./SalesKpiStrip";
+import { SalesPerformanceGrid } from "./SalesPerformanceGrid";
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { IndianRupee, ShoppingBag, Percent, TrendingUp, Plus, Search } from "lucide-react";
+  formatInrCurrency,
+  resolveSalesPeriodBounds,
+  type SalesFunnelStage,
+  type SalesPeriodPreset,
+  type SalesTrendPoint,
+} from "../utils/sales-analytics";
 
-const data = Array.from({ length: 30 }, (_, i) => ({
-  d: i + 1,
-  v: 40 + Math.round(Math.sin(i / 3) * 20 + i * 1.5),
-}));
-
-function statusTone(s: string) {
-  if (["Approved", "Paid"].includes(s)) return "success" as const;
-  if (["Sent", "Partial"].includes(s)) return "info" as const;
-  if (["Draft"].includes(s)) return "muted" as const;
-  if (["Rejected", "Overdue", "Unpaid"].includes(s)) return "destructive" as const;
-  return "warning" as const;
-}
-
+/**
+ * Sales Command Center: live Quote-to-Cash intelligence powered by GET /api/sales-orders/analytics.
+ */
 export function SalesPage() {
-  const [salesOrders, setSalesOrders] = useState<SalesOrderListDto[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(true);
-  const [orderSearchQuery, setOrderSearchQuery] = useState("");
+  const [preset, setPreset] = useState<SalesPeriodPreset>("30d");
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [analytics, setAnalytics] = useState<SalesAnalyticsDto | null>(null);
 
-  useEffect(() => {
-    let isCancelled = false;
-    const loadOrders = async () => {
-      setLoadingOrders(true);
+  const bounds = useMemo(() => resolveSalesPeriodBounds(preset), [preset]);
+
+  const loadAnalytics = useCallback(
+    async (signal: AbortSignal) => {
+      setLoading(true);
+      setLoadError(null);
       try {
-        const res = await salesService.getOrders({
-          limit: 50,
-          search: orderSearchQuery.trim() || undefined,
-        });
-        if (!isCancelled) {
-          setSalesOrders(res.data || []);
+        const res = await salesService.getAnalytics(
+          { fromDate: bounds.fromSec, toDate: bounds.toSec },
+          { signal },
+        );
+        if (!signal.aborted) {
+          setAnalytics(res);
         }
       } catch (err: unknown) {
-        console.warn("Failed to fetch sales orders:", err);
+        if (!signal.aborted) {
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load live sales analytics from the server.",
+          );
+        }
       } finally {
-        if (!isCancelled) setLoadingOrders(false);
+        if (!signal.aborted) {
+          setLoading(false);
+        }
       }
-    };
+    },
+    [bounds.fromSec, bounds.toSec],
+  );
 
-    loadOrders();
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAnalytics(controller.signal);
     return () => {
-      isCancelled = true;
+      controller.abort();
     };
-  }, [orderSearchQuery]);
+  }, [loadAnalytics, refreshTick]);
+
+  const trendPoints = useMemo<SalesTrendPoint[]>(() => {
+    if (!analytics) return [];
+    return analytics.trend.map((pt) => ({
+      date: pt.date,
+      label: formatDisplayDate(pt.date).replace(/,\s*\d{4}$/, ""),
+      invoiced: pt.invoiced,
+      collected: pt.collected,
+      orders: pt.orders,
+    }));
+  }, [analytics]);
+
+  const funnelStages = useMemo<SalesFunnelStage[]>(() => {
+    if (!analytics) return [];
+    const f = analytics.funnel;
+    const safePct = (num: number, den: number) =>
+      den > 0 ? Math.min(100, Math.round((num / den) * 100)) : 0;
+
+    return [
+      {
+        key: "leads",
+        label: "Active Leads",
+        count: f.leadsCount,
+        valueLabel: `${f.quotationSharedLeads} quoted`,
+        conversionPct: 100,
+        href: "/leads",
+        accentClass: "bg-sky-500",
+      },
+      {
+        key: "quotations",
+        label: "Quotations Issued",
+        count: f.quotationsCount,
+        valueLabel: formatInrCurrency(f.quotedValue, true),
+        conversionPct: f.leadsCount > 0 ? safePct(f.quotationsCount, f.leadsCount) : 100,
+        href: "/quotations",
+        accentClass: "bg-indigo-500",
+      },
+      {
+        key: "accepted",
+        label: "Accepted Quotes",
+        count: f.acceptedQuotesCount,
+        valueLabel: formatInrCurrency(f.acceptedValue, true),
+        conversionPct: safePct(f.acceptedQuotesCount, f.quotationsCount),
+        href: "/quotations",
+        accentClass: "bg-violet-500",
+      },
+      {
+        key: "orders",
+        label: "Billed / Orders",
+        count: f.ordersCount,
+        valueLabel: formatInrCurrency(f.invoicedValue, true),
+        conversionPct: safePct(f.ordersCount, f.quotationsCount),
+        href: "/billing",
+        accentClass: "bg-amber-500",
+      },
+      {
+        key: "collected",
+        label: "Cash Collected",
+        count: f.collectedOrdersCount,
+        valueLabel: formatInrCurrency(f.collectedValue, true),
+        conversionPct: safePct(f.collectedValue, f.invoicedValue),
+        href: "/payments",
+        accentClass: "bg-emerald-500",
+      },
+    ];
+  }, [analytics]);
 
   return (
     <AppShell
-      title="Sales"
-      subtitle="Quote-to-cash pipeline"
-      actions={
-        <Button size="sm" asChild>
-          <Link to="/sales/new">
-            <Plus className="h-4 w-4 mr-1" />
-            New Sales Order
-          </Link>
-        </Button>
-      }
+      title="Sales Command Center"
+      subtitle="Live Quote-to-Cash revenue, conversion funnel & action queue"
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard
-          label="MTD Sales"
-          value="₹1.24 Cr"
-          hint="486 orders"
-          icon={IndianRupee}
-          tone="primary"
+      <div className="space-y-4">
+        <SalesCommandHeader
+          preset={preset}
+          onPresetChange={setPreset}
+          onRefresh={() => setRefreshTick((n) => n + 1)}
+          isRefreshing={loading}
         />
-        <StatCard
-          label="Open Orders"
-          value="42"
-          hint="₹36.8L pending"
-          icon={ShoppingBag}
-          tone="info"
-        />
-        <StatCard label="Win Rate" value="24.8%" hint="+3.2% MoM" icon={Percent} tone="success" />
-        <StatCard
-          label="Avg. Cycle"
-          value="12 days"
-          hint="-2 days"
-          icon={TrendingUp}
-          tone="warning"
-        />
-      </div>
 
-      <Card className="mt-4 border-border/70 shadow-[var(--shadow-elegant)]">
-        <CardHeader className="pb-2">
-          <CardTitle>Sales Trend — Last 30 days</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data}>
-                <defs>
-                  <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.4} />
-                    <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis
-                  dataKey="d"
-                  stroke="var(--muted-foreground)"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke="var(--muted-foreground)"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: "var(--popover)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="v"
-                  stroke="var(--chart-1)"
-                  fill="url(#s)"
-                  strokeWidth={2}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+        {loadError && (
+          <Card className="border-destructive/40 bg-destructive/5">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex items-center gap-2 text-sm text-destructive">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>{loadError}</span>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setRefreshTick((n) => n + 1)}
+              >
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {loading && !analytics ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-border/70 bg-card py-16 text-muted-foreground">
+            <Loader2 className="mb-2 h-6 w-6 animate-spin text-primary" />
+            <span className="text-xs">Loading live Quote-to-Cash analytics…</span>
           </div>
-        </CardContent>
-      </Card>
+        ) : analytics ? (
+          <>
+            <SalesKpiStrip
+              periodLabel={bounds.label}
+              kpis={analytics.kpis}
+              openReceivablesCount={analytics.actionItems.unpaidInvoices.length}
+            />
 
-      <div className="mt-4">
-        <Tabs defaultValue="quotes">
-          <TabsList>
-            <TabsTrigger value="quotes">Quotations</TabsTrigger>
-            <TabsTrigger value="orders">Sales Orders</TabsTrigger>
-            <TabsTrigger value="invoices">Invoices</TabsTrigger>
-            <TabsTrigger value="approvals">Approvals</TabsTrigger>
-          </TabsList>
-          <TabsContent value="quotes" className="mt-3 space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search quotations…"
-                className="pl-9 h-10 bg-background"
-              />
-            </div>
-            <DataTable
-              hideCheckbox={true}
-              showSlNo={true}
-              rows={quotations}
-              columns={[
-                {
-                  key: "id",
-                  header: "Quote #",
-                  cell: (r) => <span className="font-mono text-primary">{r.id}</span>,
-                },
-                { key: "customer", header: "Customer", cell: (r) => r.customer },
-                { key: "date", header: "Date", cell: (r) => r.date },
-                { key: "items", header: "Items", align: "right", cell: (r) => r.items },
-                {
-                  key: "amount",
-                  header: "Amount",
-                  align: "right",
-                  sortable: true,
-                  cell: (r) => (
-                    <span className="font-semibold">₹{r.amount.toLocaleString("en-IN")}</span>
-                  ),
-                },
-                { key: "validity", header: "Validity", cell: (r) => r.validity },
-                {
-                  key: "status",
-                  header: "Status",
-                  cell: (r) => <StatusBadge tone={statusTone(r.status)}>{r.status}</StatusBadge>,
-                },
-              ]}
+            <SalesFunnelAndTrend
+              periodLabel={bounds.label}
+              trend={trendPoints}
+              funnel={funnelStages}
             />
-          </TabsContent>
-          <TabsContent value="orders" className="mt-3 space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={orderSearchQuery}
-                onChange={(e) => setOrderSearchQuery(e.target.value)}
-                placeholder="Search sales orders by code or customer…"
-                className="pl-9 h-10 bg-background"
-              />
-            </div>
-            {loadingOrders ? (
-              <div className="p-12 text-center text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mb-2" />
-                <span className="text-xs">Loading live sales orders from backend...</span>
-              </div>
-            ) : salesOrders.length === 0 ? (
-              <div className="p-12 text-center text-muted-foreground text-xs italic border rounded-xl bg-card">
-                No sales orders found matching current criteria.
-              </div>
-            ) : (
-              <DataTable
-                hideCheckbox={true}
-                showSlNo={true}
-                rows={salesOrders}
-                columns={[
-                  {
-                    key: "code",
-                    header: "Order #",
-                    cell: (r) => <span className="font-mono font-bold text-primary">{r.code || r.id}</span>,
-                  },
-                  {
-                    key: "customerName",
-                    header: "Customer",
-                    cell: (r) => (
-                      <div>
-                        <div className="font-semibold text-foreground">{r.customerName}</div>
-                        {r.customerPhone && (
-                          <div className="text-[11px] font-mono text-muted-foreground">{r.customerPhone}</div>
-                        )}
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "orderDate",
-                    header: "Order Date",
-                    cell: (r) => (
-                      <span className="tabular-nums text-xs">
-                        {r.orderDate ? formatDisplayDate(r.orderDate * 1000) : "—"}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: "itemsCount",
-                    header: "Items",
-                    align: "right",
-                    cell: (r) => <span className="text-xs font-mono font-medium">{r.itemsCount}</span>,
-                  },
-                  {
-                    key: "grandTotal",
-                    header: "Grand Total",
-                    align: "right",
-                    cell: (r) => (
-                      <span className="font-bold text-foreground">₹{r.grandTotal.toLocaleString("en-IN")}</span>
-                    ),
-                  },
-                  {
-                    key: "amountPaid",
-                    header: "Paid",
-                    align: "right",
-                    cell: (r) => (
-                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        ₹{r.amountPaid.toLocaleString("en-IN")}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: "status",
-                    header: "Status",
-                    cell: (r) => (
-                      <StatusBadge tone={r.status === "Completed" ? "success" : "info"}>
-                        {r.status}
-                      </StatusBadge>
-                    ),
-                  },
-                ]}
-              />
-            )}
-          </TabsContent>
-          <TabsContent value="invoices" className="mt-3 space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search invoices…"
-                className="pl-9 h-10 bg-background"
-              />
-            </div>
-            <DataTable
-              hideCheckbox={true}
-              showSlNo={true}
-              rows={invoices}
-              columns={[
-                {
-                  key: "id",
-                  header: "Invoice #",
-                  cell: (r) => <span className="font-mono text-primary">{r.id}</span>,
-                },
-                { key: "customer", header: "Customer", cell: (r) => r.customer },
-                { key: "date", header: "Date", cell: (r) => r.date },
-                {
-                  key: "amount",
-                  header: "Amount",
-                  align: "right",
-                  cell: (r) => (
-                    <span className="font-semibold">₹{r.amount.toLocaleString("en-IN")}</span>
-                  ),
-                },
-                {
-                  key: "paid",
-                  header: "Paid",
-                  align: "right",
-                  cell: (r) => `₹${r.paid.toLocaleString("en-IN")}`,
-                },
-                { key: "due", header: "Due Date", cell: (r) => r.due },
-                {
-                  key: "status",
-                  header: "Status",
-                  cell: (r) => <StatusBadge tone={statusTone(r.status)}>{r.status}</StatusBadge>,
-                },
-              ]}
+
+            <SalesActionCenter
+              pendingQuotations={analytics.actionItems.pendingQuotations}
+              unpaidInvoices={analytics.actionItems.unpaidInvoices}
             />
-          </TabsContent>
-          <TabsContent value="approvals" className="mt-3">
-            <Card className="border-border/70">
-              <CardContent className="p-6 space-y-3">
-                {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
-                  >
-                    <div>
-                      <div className="font-medium">Discount &gt; 15% on QT-550{i}</div>
-                      <div className="text-xs text-muted-foreground">
-                        Requested by Priya N. · 2 hrs ago · ₹{120 + i * 50}K
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button size="sm" variant="outline">
-                        Reject
-                      </Button>
-                      <Button size="sm">Approve</Button>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+
+            <SalesPerformanceGrid
+              periodLabel={bounds.label}
+              topProducts={analytics.topProducts}
+              topExecutives={analytics.topExecutives}
+              topCustomers={analytics.topCustomers}
+              statusBreakdown={analytics.statusBreakdown}
+            />
+          </>
+        ) : null}
       </div>
     </AppShell>
   );

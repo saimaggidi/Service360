@@ -199,3 +199,114 @@ export interface SalesReturnDto {
   createdDate: number;
   items: SalesReturnItemDto[];
 }
+
+export interface SalesAnalyticsQuery {
+  fromDate?: number;
+  toDate?: number;
+}
+
+export interface SalesAnalyticsKpisDto {
+  periodInvoiced: number;
+  periodCollected: number;
+  periodOutstanding: number;
+  periodOrders: number;
+  completedOrders: number;
+  avgOrderValue: number;
+  collectionRatePct: number;
+  returnsTotal: number;
+  netRevenue: number;
+  previousPeriodInvoiced: number;
+  invoicedDeltaPct: number;
+  totalQuotesCount: number;
+  totalQuotedValue: number;
+  acceptedQuotedValue: number;
+  quoteAcceptancePct: number;
+  overallOutstanding: number;
+}
+
+export interface SalesAnalyticsFunnelDto {
+  leadsCount: number;
+  quotationSharedLeads: number;
+  quotationsCount: number;
+  quotedValue: number;
+  acceptedQuotesCount: number;
+  acceptedValue: number;
+  ordersCount: number;
+  invoicedValue: number;
+  collectedOrdersCount: number;
+  collectedValue: number;
+}
+
+export interface SalesAnalyticsTrendPointDto {
+  date: string;
+  invoiced: number;
+  collected: number;
+  orders: number;
+}
+
+export interface SalesTopProductDto {
+  itemName: string;
+  itemType: string;
+  quantity: number;
+  revenue: number;
+}
+
+export interface SalesTopExecutiveDto {
+  userId: string | null;
+  name: string;
+  ordersCount: number;
+  invoiced: number;
+  collected: number;
+}
+
+export interface SalesTopCustomerDto {
+  customerId: string | null;
+  customerName: string;
+  customerPhone: string | null;
+  ordersCount: number;
+  invoiced: number;
+  collected: number;
+  outstanding: number;
+}
+
+export interface SalesStatusBreakdownDto {
+  status: string;
+  count: number;
+  amount: number;
+}
+
+export interface SalesActionQuotationDto {
+  id: string;
+  code: string;
+  customerName: string;
+  grandTotal: number;
+  validUntil: number;
+  itemsCount: number;
+  statusName: string;
+}
+
+export interface SalesActionInvoiceDto {
+  id: string;
+  code: string;
+  customerName: string;
+  grandTotal: number;
+  balanceDue: number;
+  orderDate: number;
+  status: string;
+}
+
+export interface SalesAnalyticsDto {
+  fromDate: number;
+  toDate: number;
+  kpis: SalesAnalyticsKpisDto;
+  funnel: SalesAnalyticsFunnelDto;
+  trend: SalesAnalyticsTrendPointDto[];
+  topProducts: SalesTopProductDto[];
+  topExecutives: SalesTopExecutiveDto[];
+  topCustomers: SalesTopCustomerDto[];
+  statusBreakdown: SalesStatusBreakdownDto[];
+  actionItems: {
+    pendingQuotations: SalesActionQuotationDto[];
+    unpaidInvoices: SalesActionInvoiceDto[];
+  };
+}
