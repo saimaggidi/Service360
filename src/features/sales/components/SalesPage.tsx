@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,20 +31,22 @@ export function SalesPage() {
 
   const bounds = useMemo(() => resolveSalesPeriodBounds(preset), [preset]);
 
-  const loadAnalytics = useCallback(
-    async (signal: AbortSignal) => {
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadAnalytics = async () => {
       setLoading(true);
       setLoadError(null);
       try {
-        const res = await salesService.getAnalytics(
-          { fromDate: bounds.fromSec, toDate: bounds.toSec },
-          { signal },
-        );
-        if (!signal.aborted) {
+        const res = await salesService.getAnalytics({
+          fromDate: bounds.fromSec,
+          toDate: bounds.toSec,
+        });
+        if (!isCancelled) {
           setAnalytics(res);
         }
       } catch (err: unknown) {
-        if (!signal.aborted) {
+        if (!isCancelled) {
           setLoadError(
             err instanceof Error
               ? err.message
@@ -52,21 +54,17 @@ export function SalesPage() {
           );
         }
       } finally {
-        if (!signal.aborted) {
+        if (!isCancelled) {
           setLoading(false);
         }
       }
-    },
-    [bounds.fromSec, bounds.toSec],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadAnalytics(controller.signal);
-    return () => {
-      controller.abort();
     };
-  }, [loadAnalytics, refreshTick]);
+
+    void loadAnalytics();
+    return () => {
+      isCancelled = true;
+    };
+  }, [bounds.fromSec, bounds.toSec, refreshTick]);
 
   const trendPoints = useMemo<SalesTrendPoint[]>(() => {
     if (!analytics) return [];
@@ -91,7 +89,7 @@ export function SalesPage() {
         label: "Active Leads",
         count: f.leadsCount,
         valueLabel: `${f.quotationSharedLeads} quoted`,
-        conversionPct: 100,
+        conversionPct: f.leadsCount > 0 ? 100 : 0,
         href: "/leads",
         accentClass: "bg-sky-500",
       },
@@ -100,7 +98,12 @@ export function SalesPage() {
         label: "Quotations Issued",
         count: f.quotationsCount,
         valueLabel: formatInrCurrency(f.quotedValue, true),
-        conversionPct: f.leadsCount > 0 ? safePct(f.quotationsCount, f.leadsCount) : 100,
+        conversionPct:
+          f.leadsCount > 0
+            ? safePct(f.quotationsCount, f.leadsCount)
+            : f.quotationsCount > 0
+              ? 100
+              : 0,
         href: "/quotations",
         accentClass: "bg-indigo-500",
       },

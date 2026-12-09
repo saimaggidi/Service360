@@ -217,7 +217,9 @@ export function SalesFunnelAndTrend({
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                   <div
                     className={cn("h-full rounded-full transition-all", stage.accentClass)}
-                    style={{ width: `${Math.max(4, stage.conversionPct)}%` }}
+                    style={{
+                      width: `${stage.conversionPct <= 0 ? 0 : Math.max(4, stage.conversionPct)}%`,
+                    }}
                   />
                 </div>
                 <span className="w-10 text-right font-mono text-[11px] text-muted-foreground">
