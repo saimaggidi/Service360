@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { FileText, Plus, RefreshCw, ShoppingBag } from "lucide-react";
+import { FileText, ListFilter, Plus, RefreshCw, ShoppingBag } from "lucide-react";
 import type { SalesPeriodPreset } from "../utils/sales-analytics";
 
 const PERIOD_OPTIONS: Array<{ value: SalesPeriodPreset; label: string }> = [
@@ -64,6 +64,12 @@ export function SalesCommandHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" asChild className="h-8 text-xs">
+          <Link to="/billing">
+            <ListFilter className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" />
+            All Orders
+          </Link>
+        </Button>
         <Button size="sm" variant="outline" asChild className="h-8 text-xs">
           <Link to="/quotations/new">
             <FileText className="mr-1.5 h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />

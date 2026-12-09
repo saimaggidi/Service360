@@ -56,7 +56,7 @@ export function SalesActionCenter({
             </div>
           ) : (
             <div className="space-y-2">
-              {pendingQuotations.map((q) => (
+              {pendingQuotations.filter((q) => Boolean(q.id)).map((q) => (
                 <Link
                   key={q.id}
                   to="/quotations/$id"
@@ -125,7 +125,7 @@ export function SalesActionCenter({
             </div>
           ) : (
             <div className="space-y-2">
-              {unpaidInvoices.map((inv) => (
+              {unpaidInvoices.filter((inv) => Boolean(inv.id)).map((inv) => (
                 <Link
                   key={inv.id}
                   to="/billing/$id"

@@ -165,6 +165,62 @@ function unwrapDto<T>(res: T | { data: T }): T {
   return res as T;
 }
 
+function toFiniteNum(val: number | undefined | null): number {
+  return typeof val === "number" && Number.isFinite(val) ? val : Number(val || 0) || 0;
+}
+
+function normalizeSalesAnalyticsDto(raw: Partial<SalesAnalyticsDto> | null | undefined): SalesAnalyticsDto {
+  const k = raw?.kpis;
+  const f = raw?.funnel;
+  return {
+    fromDate: toFiniteNum(raw?.fromDate),
+    toDate: toFiniteNum(raw?.toDate),
+    kpis: {
+      periodInvoiced: toFiniteNum(k?.periodInvoiced),
+      periodCollected: toFiniteNum(k?.periodCollected),
+      periodOutstanding: toFiniteNum(k?.periodOutstanding),
+      periodOrders: toFiniteNum(k?.periodOrders),
+      completedOrders: toFiniteNum(k?.completedOrders),
+      avgOrderValue: toFiniteNum(k?.avgOrderValue),
+      collectionRatePct: toFiniteNum(k?.collectionRatePct),
+      returnsTotal: toFiniteNum(k?.returnsTotal),
+      netRevenue: toFiniteNum(k?.netRevenue),
+      previousPeriodInvoiced: toFiniteNum(k?.previousPeriodInvoiced),
+      invoicedDeltaPct: toFiniteNum(k?.invoicedDeltaPct),
+      totalQuotesCount: toFiniteNum(k?.totalQuotesCount),
+      totalQuotedValue: toFiniteNum(k?.totalQuotedValue),
+      acceptedQuotedValue: toFiniteNum(k?.acceptedQuotedValue),
+      quoteAcceptancePct: toFiniteNum(k?.quoteAcceptancePct),
+      overallOutstanding: toFiniteNum(k?.overallOutstanding),
+    },
+    funnel: {
+      leadsCount: toFiniteNum(f?.leadsCount),
+      quotationSharedLeads: toFiniteNum(f?.quotationSharedLeads),
+      quotationsCount: toFiniteNum(f?.quotationsCount),
+      quotedValue: toFiniteNum(f?.quotedValue),
+      acceptedQuotesCount: toFiniteNum(f?.acceptedQuotesCount),
+      acceptedValue: toFiniteNum(f?.acceptedValue),
+      ordersCount: toFiniteNum(f?.ordersCount),
+      invoicedValue: toFiniteNum(f?.invoicedValue),
+      collectedOrdersCount: toFiniteNum(f?.collectedOrdersCount),
+      collectedValue: toFiniteNum(f?.collectedValue),
+    },
+    trend: Array.isArray(raw?.trend) ? raw.trend : [],
+    topProducts: Array.isArray(raw?.topProducts) ? raw.topProducts : [],
+    topExecutives: Array.isArray(raw?.topExecutives) ? raw.topExecutives : [],
+    topCustomers: Array.isArray(raw?.topCustomers) ? raw.topCustomers : [],
+    statusBreakdown: Array.isArray(raw?.statusBreakdown) ? raw.statusBreakdown : [],
+    actionItems: {
+      pendingQuotations: Array.isArray(raw?.actionItems?.pendingQuotations)
+        ? raw.actionItems.pendingQuotations
+        : [],
+      unpaidInvoices: Array.isArray(raw?.actionItems?.unpaidInvoices)
+        ? raw.actionItems.unpaidInvoices
+        : [],
+    },
+  };
+}
+
 class SalesService {
   private repo = new StorageRepository<SaleItem>("sales", initialSales);
 
@@ -185,7 +241,7 @@ class SalesService {
       queryParams,
       options
     );
-    return unwrapDto(res);
+    return normalizeSalesAnalyticsDto(unwrapDto(res));
   }
 
   /**

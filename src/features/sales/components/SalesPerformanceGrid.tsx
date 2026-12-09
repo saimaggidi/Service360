@@ -268,7 +268,7 @@ export function SalesPerformanceGrid({
                             <span className="text-muted-foreground">{item.count} orders</span>
                           </div>
                           <span className="font-semibold text-foreground">
-                            {formatInrCurrency(item.amount, true)} ({pct}%)
+                            {formatInrCurrency(item.amount, true)} ({pct}% of value)
                           </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
