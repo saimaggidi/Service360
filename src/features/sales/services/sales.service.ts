@@ -12,6 +12,8 @@ import type {
   UpdateSalesOrderInput,
   CreateSalesReturnInput,
   SalesReturnDto,
+  SalesAnalyticsQuery,
+  SalesAnalyticsDto,
 } from "@/types/sales.types";
 
 const initialSales: SaleItem[] = [
@@ -165,6 +167,26 @@ function unwrapDto<T>(res: T | { data: T }): T {
 
 class SalesService {
   private repo = new StorageRepository<SaleItem>("sales", initialSales);
+
+  /**
+   * GET /api/sales-orders/analytics
+   * Fetches aggregated Quote-to-Cash analytics for the Sales Command Center
+   */
+  public async getAnalytics(
+    params?: SalesAnalyticsQuery,
+    options?: { signal?: AbortSignal }
+  ): Promise<SalesAnalyticsDto> {
+    const queryParams: Record<string, number> = {
+      ...(params?.fromDate !== undefined ? { fromDate: params.fromDate } : {}),
+      ...(params?.toDate !== undefined ? { toDate: params.toDate } : {}),
+    };
+    const res = await apiClient.get<SalesAnalyticsDto | { data: SalesAnalyticsDto }>(
+      "/api/sales-orders/analytics",
+      queryParams,
+      options
+    );
+    return unwrapDto(res);
+  }
 
   /**
    * GET /api/sales-orders
