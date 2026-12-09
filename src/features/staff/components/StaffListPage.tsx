@@ -39,6 +39,8 @@ import {
 import { cn } from "@/lib/utils";
 import { formatDisplayDate, formatShiftRange, formatTime12h } from "@/lib/date-utils";
 import { staffService } from "@/features/staff/services/staff.service";
+import { TeamAttendanceRosterTab } from "@/features/staff/components/TeamAttendanceRosterTab";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { StaffDto, StaffStatsDto } from "@/types/staff.types";
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import type { RoleDto } from "@/types/masters.types";
@@ -222,6 +224,17 @@ export function StaffListPage() {
         </div>
       }
     >
+      <Tabs defaultValue="directory" className="w-full">
+        <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsTrigger value="directory" className="text-xs font-semibold cursor-pointer">
+            Staff Directory
+          </TabsTrigger>
+          <TabsTrigger value="roster" className="text-xs font-semibold cursor-pointer">
+            Attendance &amp; Roster
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="directory" className="mt-4 space-y-4">
       {/* 1. Stat Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
@@ -682,6 +695,12 @@ export function StaffListPage() {
           />
         </Card>
       )}
+        </TabsContent>
+
+        <TabsContent value="roster" className="mt-0">
+          <TeamAttendanceRosterTab />
+        </TabsContent>
+      </Tabs>
     </AppShell>
   );
 }
