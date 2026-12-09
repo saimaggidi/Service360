@@ -184,7 +184,7 @@ export function StaffAttendanceLeaveTab({
     avgBreakMinutes: 0,
   };
 
-  const includeSundayWeekOffs = monthlyData?.weeklyOffConfig.enabled ?? false;
+  const includeWeeklyOff = monthlyData?.weeklyOffConfig.enabled ?? false;
   const weeklyOffWeekday = monthlyData?.weeklyOffConfig.weekdayIndex ?? 6;
   const leaveRequests = monthlyData?.leaveRequests ?? [];
 
@@ -259,6 +259,7 @@ export function StaffAttendanceLeaveTab({
       toast.success(successMsg);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update shift");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -303,6 +304,7 @@ export function StaffAttendanceLeaveTab({
       toast.success(`${date} marked as Week Off`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to mark week off");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -316,12 +318,13 @@ export function StaffAttendanceLeaveTab({
       toast.info(`${date} moved back to Working Day`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to remove week off");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleToggleSundayWeekOffs = async (checked: boolean) => {
+  const handleToggleWeeklyOff = async (checked: boolean) => {
     setIsSaving(true);
     try {
       await staffAttendanceService.updateWeekOffs(staffId, {
@@ -339,6 +342,7 @@ export function StaffAttendanceLeaveTab({
       );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update weekly off");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -351,17 +355,18 @@ export function StaffAttendanceLeaveTab({
     try {
       await staffAttendanceService.updateWeekOffs(staffId, {
         action: "toggle_weekday",
-        enabled: includeSundayWeekOffs,
+        enabled: includeWeeklyOff,
         weekdayIndex: nextIdx,
         year: selectedYear,
         month: selectedMonth + 1,
       });
       await refreshAll();
-      if (includeSundayWeekOffs) {
+      if (includeWeeklyOff) {
         toast.success(`Weekly Off updated to ${FULL_WEEKDAY_NAMES[nextIdx]}`);
       }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update weekday");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -398,6 +403,7 @@ export function StaffAttendanceLeaveTab({
       setEditingWeekOffDate(null);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to move week off");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -434,6 +440,7 @@ export function StaffAttendanceLeaveTab({
       toast.success("Leave applied & tagged in calendar");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to apply leave");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -456,6 +463,7 @@ export function StaffAttendanceLeaveTab({
       );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update leave");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -506,6 +514,7 @@ export function StaffAttendanceLeaveTab({
       toast.success("Leave updated in calendar");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update leave");
+      void refreshAll();
     } finally {
       setIsSaving(false);
     }
@@ -745,8 +754,8 @@ export function StaffAttendanceLeaveTab({
                         </SelectContent>
                       </Select>
                       <Switch
-                        checked={includeSundayWeekOffs}
-                        onCheckedChange={(c) => void handleToggleSundayWeekOffs(c)}
+                        checked={includeWeeklyOff}
+                        onCheckedChange={(c) => void handleToggleWeeklyOff(c)}
                         disabled={isSaving}
                         aria-label="Toggle Weekly Off"
                       />
