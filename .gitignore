@@ -33,3 +33,6 @@ dist-ssr
 
 # Agent files & local environment skills
 .agents/
+
+# VS Code workspace files
+*.code-workspace
