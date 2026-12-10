@@ -1,11 +1,10 @@
 {
-	"folders": [
-		{
-			"path": "../.."
-		},
-		{
-			"path": "../../../../OneDrive/Documents/service-360-api-rohit"
-		}
-	],
-	"settings": {}
+    "folders": [
+        {
+            "path": "../.."
+        },
+        {
+            "path": "../../../../OneDrive/Documents/service-360-api-rohit"
+        }
+    ]
 }
