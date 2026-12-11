@@ -85,8 +85,16 @@ export function StaffPerformancePage() {
   const [period, setPeriod] = useState<PerformancePeriod>("month");
   const [staffTypeFilter, setStaffTypeFilter] = useState<StaffTypeFilter>("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [data, setData] = useState<TeamPerformanceResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const [targetModalOpen, setTargetModalOpen] = useState(false);
   const [modalStaff, setModalStaff] = useState<TeamPerformanceMemberDto | null>(null);
@@ -101,7 +109,7 @@ export function StaffPerformancePage() {
         month,
         period,
         staffType: staffTypeFilter === "all" ? undefined : staffTypeFilter,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
       });
       setData(res);
     } catch (err: unknown) {
@@ -111,7 +119,7 @@ export function StaffPerformancePage() {
     } finally {
       setLoading(false);
     }
-  }, [month, period, staffTypeFilter, search]);
+  }, [month, period, staffTypeFilter, debouncedSearch]);
 
   useEffect(() => {
     void loadPerformance();
@@ -312,7 +320,10 @@ export function StaffPerformancePage() {
             size="sm"
             onClick={(e) => {
               e.stopPropagation();
-              void router.navigate({ to: `/staff-list/${m.staffMemberId}` });
+              void router.navigate({
+                to: "/staff-list/$staffId",
+                params: { staffId: m.staffMemberId },
+              });
             }}
             className="h-7 cursor-pointer text-xs"
           >
@@ -519,7 +530,10 @@ export function StaffPerformancePage() {
                         key={m.staffMemberId}
                         className="cursor-pointer border-border/70 shadow-[var(--shadow-elegant)] transition-all hover:border-primary/50 hover:shadow-md"
                         onClick={() =>
-                          void router.navigate({ to: `/staff-list/${m.staffMemberId}` })
+                          void router.navigate({
+                            to: "/staff-list/$staffId",
+                            params: { staffId: m.staffMemberId },
+                          })
                         }
                       >
                         <CardContent className="p-4">
@@ -593,7 +607,8 @@ export function StaffPerformancePage() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 void router.navigate({
-                                  to: `/staff-list/${m.staffMemberId}`,
+                                  to: "/staff-list/$staffId",
+                                  params: { staffId: m.staffMemberId },
                                 });
                               }}
                             >

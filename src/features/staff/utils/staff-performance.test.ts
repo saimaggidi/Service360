@@ -4,6 +4,7 @@ import {
   formatMonthYearLabel,
   formatTargetValue,
   getAttainmentTone,
+  getCatalogForStaffType,
   getPaceTone,
   getPreviousMonth,
 } from "./staff-performance.ts";
@@ -30,5 +31,37 @@ describe("staff-performance helpers", () => {
     assert.equal(getPreviousMonth("2026-01"), "2025-12");
     assert.equal(getPreviousMonth("2026-12"), "2026-11");
     assert.equal(formatMonthYearLabel("2026-12"), "December 2026");
+  });
+
+  it("provides distinct role-specific KPI catalogs matching backend metric keys", () => {
+    const fieldCatalog = getCatalogForStaffType("Field Agent");
+    const officeCatalog = getCatalogForStaffType("Office / Sales Staff");
+
+    assert.equal(fieldCatalog.length, 7);
+    assert.equal(officeCatalog.length, 7);
+    assert.deepEqual(
+      fieldCatalog.map((c) => c.metricKey),
+      [
+        "installations",
+        "service_calls",
+        "amc_visits",
+        "warranty_services",
+        "service_collections",
+        "leads_referred",
+        "complaints_resolved",
+      ],
+    );
+    assert.deepEqual(
+      officeCatalog.map((c) => c.metricKey),
+      [
+        "sales_revenue",
+        "quotations_sent",
+        "leads_converted",
+        "follow_ups_completed",
+        "amc_contracts",
+        "complaints_resolved",
+        "payment_collections",
+      ],
+    );
   });
 });
