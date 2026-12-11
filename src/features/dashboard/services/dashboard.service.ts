@@ -1,39 +1,23 @@
-import { StorageRepository } from "@/services/storage/repository.service";
-
-export interface DashboardServiceItem {
-  id: string;
-  [key: string]: any;
-}
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
+import type {
+  DashboardPeriod,
+  ExecutiveDashboardDto,
+  RevenueWindow,
+} from "@/types/dashboard.types";
 
 class DashboardService {
-  private repo = new StorageRepository<DashboardServiceItem>("dashboard_metrics", []);
-
-  public getAll(): DashboardServiceItem[] {
-    return this.repo.getAll();
-  }
-
-  public getById(id: string): DashboardServiceItem | undefined {
-    return this.repo.getById(id);
-  }
-
-  public create(item: Omit<DashboardServiceItem, "id"> & { id?: string }): DashboardServiceItem {
-    const newItem: DashboardServiceItem = {
-      ...item,
-      id: item.id || `ID-${Date.now()}`,
-    };
-    return this.repo.create(newItem);
-  }
-
-  public update(id: string, updates: Partial<DashboardServiceItem>): DashboardServiceItem | undefined {
-    return this.repo.update(id, updates);
-  }
-
-  public delete(id: string): boolean {
-    return this.repo.delete(id);
-  }
-
-  public subscribe(callback: (data: DashboardServiceItem[]) => void) {
-    return this.repo.subscribe(callback);
+  public async getExecutiveDashboard(params: {
+    period: DashboardPeriod;
+    revenueWindow: RevenueWindow;
+  }): Promise<ExecutiveDashboardDto> {
+    const query = new URLSearchParams({
+      period: params.period,
+      revenueWindow: params.revenueWindow,
+    });
+    const res = await apiClient.get<
+      { success?: boolean; data: ExecutiveDashboardDto } | ExecutiveDashboardDto
+    >(`/api/dashboard?${query.toString()}`);
+    return unwrapApiData<ExecutiveDashboardDto>(res);
   }
 }
 

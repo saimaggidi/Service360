@@ -1,39 +1,50 @@
-import { StorageRepository } from "@/services/storage/repository.service";
+import { apiClient } from "@/services/api/api-client";
+import type {
+  SummaryOverviewCardDto,
+  SummaryQueryParams,
+  SummaryTabKey,
+  SummaryTabResponseDto,
+} from "@/types/summary.types";
 
-export interface SummaryServiceItem {
-  id: string;
-  [key: string]: any;
+function unwrap<T>(res: T | { data: T }): T {
+  if (
+    res &&
+    typeof res === "object" &&
+    "data" in res &&
+    (res as { data: T }).data !== undefined &&
+    (res as { data: T }).data !== null
+  ) {
+    return (res as { data: T }).data;
+  }
+  return res as T;
 }
 
 class SummaryService {
-  private repo = new StorageRepository<SummaryServiceItem>("summary_reports", []);
-
-  public getAll(): SummaryServiceItem[] {
-    return this.repo.getAll();
-  }
-
-  public getById(id: string): SummaryServiceItem | undefined {
-    return this.repo.getById(id);
-  }
-
-  public create(item: Omit<SummaryServiceItem, "id"> & { id?: string }): SummaryServiceItem {
-    const newItem: SummaryServiceItem = {
-      ...item,
-      id: item.id || `ID-${Date.now()}`,
+  public async getOverview(params?: SummaryQueryParams): Promise<SummaryOverviewCardDto[]> {
+    const query: Record<string, string | number | undefined> = {
+      fromDate: params?.fromDate,
+      toDate: params?.toDate,
     };
-    return this.repo.create(newItem);
+    const res = await apiClient.get<
+      SummaryOverviewCardDto[] | { data: SummaryOverviewCardDto[] }
+    >("/api/summary/overview", query);
+    const list = unwrap(res);
+    return Array.isArray(list) ? list : [];
   }
 
-  public update(id: string, updates: Partial<SummaryServiceItem>): SummaryServiceItem | undefined {
-    return this.repo.update(id, updates);
-  }
-
-  public delete(id: string): boolean {
-    return this.repo.delete(id);
-  }
-
-  public subscribe(callback: (data: SummaryServiceItem[]) => void) {
-    return this.repo.subscribe(callback);
+  public async getTabDetail(
+    tabKey: SummaryTabKey,
+    params?: SummaryQueryParams,
+  ): Promise<SummaryTabResponseDto> {
+    const query: Record<string, string | number | undefined> = {
+      fromDate: params?.fromDate,
+      toDate: params?.toDate,
+      search: params?.search?.trim() || undefined,
+    };
+    const res = await apiClient.get<
+      SummaryTabResponseDto | { data: SummaryTabResponseDto }
+    >(`/api/summary/tab/${encodeURIComponent(tabKey)}`, query);
+    return unwrap(res);
   }
 }
 

@@ -21,6 +21,7 @@ import {
 import { staffService } from "@/features/staff/services/staff.service";
 import { StaffPaymentSubmissionTab } from "./StaffPaymentSubmissionTab";
 import { StaffAttendanceLeaveTab } from "./StaffAttendanceLeaveTab";
+import { StaffProfilePerformanceTab } from "./StaffProfilePerformanceTab";
 import { staffSparesService, type StaffTrunkItem } from "@/features/staff/services/staff-spares.service";
 import { expenseService } from "@/features/finance/services/expense.service";
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
@@ -36,8 +37,7 @@ import type { ExpenseRecord } from "@/types/expense.types";
 import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type { MediaAsset } from "@/features/media/media.types";
 import {
-  fieldTargets, findStaff, saveStaff, inr,
-  officeTargets, staffTargetTrend, type PayrollRow,
+  findStaff, saveStaff, inr, type PayrollRow,
   type StaffService, type StaffMember,
 } from "@/lib/staff-data";
 import {
@@ -45,7 +45,6 @@ import {
   MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil, Award, RefreshCw, Loader2,
   Search, X, Wrench, Package, ExternalLink, Trash2,
 } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   Dialog,
   DialogContent,
@@ -66,13 +65,6 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="text-right text-sm font-medium">{value}</span>
     </div>
   );
-}
-
-interface StaffTargetItem {
-  metric: string;
-  target: number;
-  achieved: number;
-  unit: string;
 }
 
 export function StaffDetailPage() {
@@ -396,180 +388,6 @@ export function StaffDetailPage() {
     setMember(updated);
     toast.success(`Staff status updated to ${newStatus}`);
   };
-
-  // Load custom targets from local storage
-  const [targetsList, setTargetsList] = useState<StaffTargetItem[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(`staff_targets_${staffId}`);
-      if (saved) {
-        try {
-          return JSON.parse(saved) as StaffTargetItem[];
-        } catch {
-          // Fall back to default
-        }
-      }
-    }
-    // Default targets
-    return isField ? [
-      { metric: "Installation Target", target: 30, achieved: 12, unit: "jobs" },
-      { metric: "AMC Maintenance", target: 15, achieved: 10, unit: "jobs" },
-      { metric: "New Leads Referred", target: 10, achieved: 4, unit: "leads" },
-      { metric: "Service Calls", target: 20, achieved: 14, unit: "calls" }
-    ] : [
-      { metric: "Admin Checklists", target: 50, achieved: 42, unit: "tasks" },
-      { metric: "Support Tickets Resolved", target: 100, achieved: 85, unit: "tickets" }
-    ];
-  });
-
-  // Set Target states
-  const [isSetTargetOpen, setIsSetTargetOpen] = useState(false);
-  const [targetMonth, setTargetMonth] = useState("2026-08");
-  
-  // Set form inputs
-  const [inputInstall, setInputInstall] = useState(30);
-  const [inputAmc, setInputAmc] = useState(15);
-  const [inputLeads, setInputLeads] = useState(10);
-  const [inputCalls, setInputCalls] = useState(20);
-  const [inputAdminChecklists, setInputAdminChecklists] = useState(50);
-  const [inputSupportTickets, setInputSupportTickets] = useState(100);
-
-  // Individual row target editing states
-  const [editingTarget, setEditingTarget] = useState<StaffTargetItem | null>(null);
-  const [editTargetValue, setEditTargetValue] = useState(0);
-
-  // Selector for multiple field agents targets distribution
-  const [selectedOtherAgents, setSelectedOtherAgents] = useState<string[]>([]);
-  const otherSameTypeAgents = useMemo<{ id: string; name: string }[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = localStorage.getItem("staff_list_data");
-      if (!saved) return [];
-      const rows = JSON.parse(saved) as Array<{ id: string; name: string; staffType?: string; type?: string }>;
-      const currentIsField = isField;
-      return rows
-        .filter((r) => {
-          const rIsField = r.staffType === "Field Agent" || r.type === "field";
-          return r.id !== staffId && rIsField === currentIsField;
-        })
-        .map((r) => ({ id: r.id, name: r.name }));
-    } catch {
-      return [];
-    }
-  }, [staffId, isField]);
-
-  const handleSaveIndividualTarget = () => {
-    if (!editingTarget) return;
-    const updated = targetsList.map(t => {
-      if (t.metric === editingTarget.metric) {
-        return { ...t, target: Number(editTargetValue) || 0 };
-      }
-      return t;
-    });
-    localStorage.setItem(`staff_targets_${staffId}`, JSON.stringify(updated));
-    setTargetsList(updated);
-    setEditingTarget(null);
-    toast.success(`Target for ${editingTarget.metric} updated successfully!`);
-  };
-
-  const handleSaveTargets = () => {
-    let newTargets: StaffTargetItem[] = [];
-    if (isField) {
-      newTargets = [
-        { metric: "Installation Target", target: Number(inputInstall) || 0, achieved: 0, unit: "jobs" },
-        { metric: "AMC Maintenance", target: Number(inputAmc) || 0, achieved: 0, unit: "jobs" },
-        { metric: "New Leads Referred", target: Number(inputLeads) || 0, achieved: 0, unit: "leads" },
-        { metric: "Service Calls", target: Number(inputCalls) || 0, achieved: 0, unit: "calls" }
-      ];
-    } else {
-      newTargets = [
-        { metric: "Admin Checklists", target: Number(inputAdminChecklists) || 0, achieved: 0, unit: "tasks" },
-        { metric: "Support Tickets Resolved", target: Number(inputSupportTickets) || 0, achieved: 0, unit: "tickets" }
-      ];
-    }
-
-    localStorage.setItem(`staff_targets_${staffId}`, JSON.stringify(newTargets));
-    setTargetsList(newTargets);
-
-    // Apply the same targets to selected other agents
-    selectedOtherAgents.forEach(agentId => {
-      localStorage.setItem(`staff_targets_${agentId}`, JSON.stringify(newTargets));
-    });
-
-    setIsSetTargetOpen(false);
-    setSelectedOtherAgents([]);
-    toast.success(`Targets updated successfully for ${targetMonth}${selectedOtherAgents.length > 0 ? ` (Applied to current agent and ${selectedOtherAgents.length} others)` : ""}!`);
-  };
-
-  // Date helpers (assuming Today is 2026-08-09)
-  const TODAY_STR = "2026-08-09";
-  const YESTERDAY_STR = "2026-08-08";
-
-  const todayServices = useMemo(() => services.filter(s => s.date === TODAY_STR), [services]);
-  const yesterdayServices = useMemo(() => services.filter(s => s.date === YESTERDAY_STR), [services]);
-  
-  // Last 7 days before today (2026-08-02 to 2026-08-08)
-  const lastWeekServices = useMemo(() => services.filter(s => {
-    const sTime = new Date(s.date).getTime();
-    const start = new Date("2026-08-02").getTime();
-    const end = new Date("2026-08-08").getTime();
-    return sTime >= start && sTime <= end;
-  }), [services]);
-
-  const futureScheduledCalls = useMemo(() => services.filter(s => {
-    return new Date(s.date).getTime() > new Date(TODAY_STR).getTime() && s.status === "Scheduled";
-  }), [services]);
-
-  // Count actual achievements from services log
-  const computedTargets = useMemo(() => {
-    const completedCount = services.filter(s => s.status === "Completed").length;
-    const amcCount = services.filter(s => s.status === "Completed" && s.type.toLowerCase().includes("amc")).length;
-    const installCount = services.filter(s => s.status === "Completed" && s.product.toLowerCase().includes("install")).length;
-    const leadCount = 4; // Mock lead referrals count
-
-    return targetsList.map(t => {
-      let achieved = t.achieved;
-      if (t.metric === "Installation Target") achieved = installCount || achieved;
-      if (t.metric === "AMC Maintenance") achieved = amcCount || achieved;
-      if (t.metric === "Service Calls") achieved = completedCount || achieved;
-      if (t.metric === "New Leads Referred") achieved = leadCount;
-      return { ...t, achieved };
-    });
-  }, [targetsList, services]);
-
-  // Month-wise historical performance
-  const monthPerformance = useMemo(() => {
-    const months = ["Mar", "Apr", "May", "Jun", "Jul", "Aug"];
-    const monthIndexMap: Record<string, string> = {
-      "03": "Mar", "04": "Apr", "05": "May", "06": "Jun", "07": "Jul", "08": "Aug"
-    };
-
-    const stats = months.map(m => ({ month: m, paid: 0, warranty: 0, amc: 0, total: 0 }));
-
-    services.forEach(s => {
-      const parts = s.date.split("-");
-      if (parts.length === 3 && parts[0] === "2026") {
-        const mName = monthIndexMap[parts[1]];
-        if (mName) {
-          const stat = stats.find(x => x.month === mName);
-          if (stat) {
-            if (s.status === "Completed") {
-              const typeLower = s.type.toLowerCase();
-              if (typeLower.includes("amc")) {
-                stat.amc++;
-              } else if (typeLower.includes("warranty")) {
-                stat.warranty++;
-              } else {
-                stat.paid++;
-              }
-              stat.total++;
-            }
-          }
-        }
-      }
-    });
-
-    return stats;
-  }, [services]);
 
   const [range, setRange] = useState<"all" | "day" | "week" | "month">("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -937,9 +755,6 @@ export function StaffDetailPage() {
       <StatusBadge tone={r.status === "Paid" ? "success" : "warning"}>{r.status}</StatusBadge>
     )},
   ];
-
-  const targets = isField ? fieldTargets : officeTargets;
-  const trend = staffTargetTrend.default;
 
   if (loading && !member) {
     return (
@@ -1353,231 +1168,12 @@ export function StaffDetailPage() {
         )}
 
         {/* ---------------- targets ---------------- */}
-        <TabsContent value="targets" className="mt-4 space-y-4">
-          {/* Performance Summary Cards Grid */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Today Card */}
-            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-2.5 opacity-10"><Clock className="h-10 w-10 text-primary" /></div>
-              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Today's Activity</div>
-              <div className="mt-2">
-                <div className="text-2xl font-bold text-slate-900 tabular-nums">
-                  {todayServices.filter(s => s.status === "Completed").length} <span className="text-xs font-normal text-muted-foreground">completed</span>
-                </div>
-                <div className="mt-1 flex justify-between text-xs text-slate-500">
-                  <span>{todayServices.filter(s => s.status === "Cancelled").length} cancelled</span>
-                  <span>{todayServices.filter(s => s.status === "Scheduled").length} scheduled</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Yesterday Card */}
-            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-2.5 opacity-10"><CheckCircle2 className="h-10 w-10 text-success" /></div>
-              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Yesterday</div>
-              <div className="mt-2">
-                <div className="text-2xl font-bold text-slate-900 tabular-nums">
-                  {yesterdayServices.filter(s => s.status === "Completed").length} <span className="text-xs font-normal text-muted-foreground">completed</span>
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  <span>{yesterdayServices.filter(s => s.status === "Cancelled").length} cancelled calls</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Last Week Card */}
-            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-2.5 opacity-10"><CalendarDays className="h-10 w-10 text-info" /></div>
-              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Last Week</div>
-              <div className="mt-2">
-                <div className="text-2xl font-bold text-slate-900 tabular-nums">
-                  {lastWeekServices.filter(s => s.status === "Completed").length} <span className="text-xs font-normal text-muted-foreground">completed</span>
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  <span>{lastWeekServices.filter(s => s.status === "Cancelled").length} cancelled calls</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Future Scheduled Card */}
-            <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs border-border/80 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-2.5 opacity-10"><Target className="h-10 w-10 text-warning" /></div>
-              <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Future Scheduled</div>
-              <div className="mt-2">
-                <div className="text-2xl font-bold text-slate-900 tabular-nums">
-                  {futureScheduledCalls.length} <span className="text-xs font-normal text-muted-foreground">pending calls</span>
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  <span>Upcoming pipeline assignments</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Future Scheduled Calls Table */}
-          {futureScheduledCalls.length > 0 && (
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4">
-                <h3 className="mb-2 text-sm font-semibold text-slate-800">Future Scheduled Calls</h3>
-                <div className="overflow-x-auto mt-2">
-                  <table className="w-full text-sm border-collapse">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                        <th className="px-3 py-2.5 font-medium">Service ID</th>
-                        <th className="px-3 py-2.5 font-medium">Customer</th>
-                        <th className="px-3 py-2.5 font-medium">Type / Product</th>
-                        <th className="px-3 py-2.5 font-medium">Scheduled Date</th>
-                        <th className="px-3 py-2.5 font-medium text-right">Slot</th>
-                        <th className="px-3 py-2.5 font-medium text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {futureScheduledCalls.map((s) => (
-                        <tr key={s.id} className="border-b last:border-0 hover:bg-slate-50/50">
-                          <td className="px-3 py-2.5 font-medium text-slate-700">{s.id}</td>
-                          <td className="px-3 py-2.5 text-slate-800">{s.customer}</td>
-                          <td className="px-3 py-2.5 text-slate-600">
-                            <span className="font-medium">{s.product}</span>
-                            <span className="ml-1.5 text-xs text-muted-foreground font-normal">({s.type})</span>
-                          </td>
-                          <td className="px-3 py-2.5 text-slate-600">{s.date}</td>
-                          <td className="px-3 py-2.5 text-right text-slate-600">{s.slot}</td>
-                          <td className="px-3 py-2.5 text-right">
-                            <Button size="sm" variant="ghost" onClick={() => setActive(s)} className="cursor-pointer h-7 text-xs border rounded-md">
-                              Details
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Current Month Target Gauge Card */}
-          <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between border-b pb-2 mb-3">
-                <div>
-                  <h3 className="text-sm font-semibold">Current Month Target Tracking</h3>
-                  <p className="text-xs text-muted-foreground">Adjust target limits using the Set Target button</p>
-                </div>
-                <Button 
-                  size="sm" 
-                  variant="outline" 
-                  onClick={() => {
-                    if (isField) {
-                      const installT = targetsList.find(t => t.metric === "Installation Target")?.target ?? 30;
-                      const amcT = targetsList.find(t => t.metric === "AMC Maintenance")?.target ?? 15;
-                      const leadsT = targetsList.find(t => t.metric === "New Leads Referred")?.target ?? 10;
-                      const callsT = targetsList.find(t => t.metric === "Service Calls")?.target ?? 20;
-                      setInputInstall(installT);
-                      setInputAmc(amcT);
-                      setInputLeads(leadsT);
-                      setInputCalls(callsT);
-                    } else {
-                      const adminT = targetsList.find(t => t.metric === "Admin Checklists")?.target ?? 50;
-                      const ticketsT = targetsList.find(t => t.metric === "Support Tickets Resolved")?.target ?? 100;
-                      setInputAdminChecklists(adminT);
-                      setInputSupportTickets(ticketsT);
-                    }
-                    setIsSetTargetOpen(true);
-                  }}
-                  className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
-                >
-                  <Target className="h-3.5 w-3.5" />
-                  Set Target
-                </Button>
-              </div>
-              <div className="space-y-4">
-                {computedTargets.map((t) => {
-                  const pct = Math.min(100, Math.round((t.achieved / t.target) * 100));
-                  return (
-                    <div key={t.metric} className="space-y-1.5">
-                      <div className="flex items-center justify-between text-sm">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-700">{t.metric}</span>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => {
-                              setEditingTarget(t);
-                              setEditTargetValue(t.target);
-                            }}
-                            className="h-6 w-6 text-slate-400 hover:text-primary cursor-pointer border rounded-md"
-                            title={`Edit ${t.metric}`}
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </Button>
-                        </div>
-                        <span className="text-muted-foreground text-xs font-medium">
-                          {t.achieved} / <span className="text-slate-800 font-bold">{t.target}</span> {t.unit}
-                          <span className="ml-2 font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">{pct}%</span>
-                        </span>
-                      </div>
-                      <Progress value={pct} className="h-2 bg-slate-100" />
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Historical Trend and Table comparison */}
-          <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4">
-                <h3 className="mb-2 text-sm font-semibold">Target vs Achieved Trend</h3>
-                <p className="text-xs text-muted-foreground mb-3">Historical target tracking comparison</p>
-                <div className="h-60">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={trend}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                      <XAxis dataKey="m" tickLine={false} axisLine={false} fontSize={12} />
-                      <YAxis tickLine={false} axisLine={false} fontSize={12} />
-                      <Tooltip />
-                      <Legend />
-                      <Bar dataKey="target" name="Target" fill="var(--color-muted-foreground)" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="achieved" name="Achieved" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-              <CardContent className="p-4">
-                <h3 className="mb-2 text-sm font-semibold">Monthly Activity Breakdown</h3>
-                <p className="text-xs text-muted-foreground mb-3">Completed, cancelled and pending calls</p>
-                <div className="overflow-x-auto mt-2">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b text-left text-muted-foreground font-semibold uppercase tracking-wider">
-                        <th className="py-2 font-medium">Month</th>
-                        <th className="py-2 text-center font-medium">Paid Services</th>
-                        <th className="py-2 text-center font-medium">Warranty</th>
-                        <th className="py-2 text-center font-medium">AMC</th>
-                        <th className="py-2 text-center font-medium">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {monthPerformance.map((row) => (
-                        <tr key={row.month} className="border-b last:border-0 hover:bg-slate-50/50">
-                          <td className="py-2.5 font-bold text-slate-700">{row.month} 2026</td>
-                          <td className="py-2.5 text-center text-slate-600 font-medium tabular-nums">{row.paid}</td>
-                          <td className="py-2.5 text-center text-warning font-medium tabular-nums">{row.warranty}</td>
-                          <td className="py-2.5 text-center text-primary font-medium tabular-nums">{row.amc}</td>
-                          <td className="py-2.5 text-center text-slate-800 font-bold tabular-nums">{row.total}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+        <TabsContent value="targets" className="mt-4">
+          <StaffProfilePerformanceTab
+            staffId={staffId}
+            staffName={member.name}
+            staffType={isField ? "Field Agent" : "Office / Sales Staff"}
+          />
         </TabsContent>
 
         {/* ---------------- attendance ---------------- */}
@@ -2230,161 +1826,6 @@ export function StaffDetailPage() {
               </Button>
               <Button className="cursor-pointer" onClick={handleSaveSalary}>
                 Save Changes
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-      {/* Dialog for setting targets */}
-      <Dialog open={isSetTargetOpen} onOpenChange={setIsSetTargetOpen}>
-        <DialogContent className="max-w-md bg-background">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-slate-800">Set Monthly Targets</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">Target Month</Label>
-              <Select value={targetMonth} onValueChange={setTargetMonth}>
-                <SelectTrigger className="h-10 text-sm cursor-pointer"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="2026-08">August 2026 (Current)</SelectItem>
-                  <SelectItem value="2026-09">September 2026</SelectItem>
-                  <SelectItem value="2026-10">October 2026</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {isField ? (
-              <>
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-600">Installation Target (jobs)</Label>
-                  <Input
-                    type="number"
-                    value={inputInstall}
-                    onChange={(e) => setInputInstall(Number(e.target.value))}
-                    className="h-10 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-600">AMC Maintenance Target (jobs)</Label>
-                  <Input
-                    type="number"
-                    value={inputAmc}
-                    onChange={(e) => setInputAmc(Number(e.target.value))}
-                    className="h-10 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-600">New Leads Referred Target (leads)</Label>
-                  <Input
-                    type="number"
-                    value={inputLeads}
-                    onChange={(e) => setInputLeads(Number(e.target.value))}
-                    className="h-10 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-600">Total Service Calls (calls)</Label>
-                  <Input
-                    type="number"
-                    value={inputCalls}
-                    onChange={(e) => setInputCalls(Number(e.target.value))}
-                    className="h-10 text-sm"
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-600">Admin Checklists Target (tasks)</Label>
-                  <Input
-                    type="number"
-                    value={inputAdminChecklists}
-                    onChange={(e) => setInputAdminChecklists(Number(e.target.value))}
-                    className="h-10 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-600">Support Tickets Target (tickets)</Label>
-                  <Input
-                    type="number"
-                    value={inputSupportTickets}
-                    onChange={(e) => setInputSupportTickets(Number(e.target.value))}
-                    className="h-10 text-sm"
-                  />
-                </div>
-              </>
-            )}
-
-            {/* Multi-agent targets copying checklist selection */}
-            <div className="space-y-1 bg-slate-50/50 p-2.5 rounded-lg border border-slate-100">
-              <Label className="text-xs font-bold text-slate-700">Apply target to other agents:</Label>
-              <div className="max-h-28 overflow-y-auto space-y-1.5 mt-1 pr-1">
-                {otherSameTypeAgents.length === 0 ? (
-                  <div className="text-xs text-muted-foreground p-1">No other staff members of this type found.</div>
-                ) : (
-                  otherSameTypeAgents.map((agent: any) => (
-                    <div key={agent.id} className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        id={`apply-to-${agent.id}`}
-                        checked={selectedOtherAgents.includes(agent.id)}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setSelectedOtherAgents(prev => [...prev, agent.id]);
-                          } else {
-                            setSelectedOtherAgents(prev => prev.filter(id => id !== agent.id));
-                          }
-                        }}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
-                      />
-                      <label htmlFor={`apply-to-${agent.id}`} className="text-xs text-slate-700 font-medium cursor-pointer">
-                        {agent.name} ({agent.id})
-                      </label>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            <div className="flex gap-2 justify-end pt-3 border-t">
-              <Button variant="outline" className="cursor-pointer" onClick={() => setIsSetTargetOpen(false)}>
-                Cancel
-              </Button>
-              <Button className="cursor-pointer" onClick={handleSaveTargets}>
-                Save Target
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-      {/* Dialog for editing an individual target */}
-      <Dialog open={!!editingTarget} onOpenChange={(o) => !o && setEditingTarget(null)}>
-        <DialogContent className="max-w-md bg-background">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-slate-800">
-              Edit {editingTarget?.metric}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">
-                Target Value ({editingTarget?.unit})
-              </Label>
-              <Input
-                type="number"
-                value={editTargetValue}
-                onChange={(e) => setEditTargetValue(Number(e.target.value))}
-                className="h-10 text-sm"
-                autoFocus
-              />
-            </div>
-            <div className="flex gap-2 justify-end pt-3 border-t">
-              <Button variant="outline" className="cursor-pointer" onClick={() => setEditingTarget(null)}>
-                Cancel
-              </Button>
-              <Button className="cursor-pointer" onClick={handleSaveIndividualTarget}>
-                Save Target
               </Button>
             </div>
           </div>

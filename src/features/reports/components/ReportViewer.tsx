@@ -72,6 +72,8 @@ function getGranularityLabel(reportKey: string, opt: ReportGranularity): string 
   if (reportKey === "payments-collection") return "All Payments";
   if (reportKey === "receivables-aging") return "All Due Invoices";
   if (reportKey === "credit-notes-returns") return "All Returns";
+  if (reportKey === "amc-renewal-pipeline") return "All Contracts";
+  if (reportKey === "warranty-conversion") return "All Warranties";
   return "Detailed List";
 }
 
@@ -121,7 +123,10 @@ function getStatusTone(raw: string): StatusTone {
     s.includes("in stock") ||
     s.includes("0-30") ||
     s === "b2b" ||
-    s === "amc"
+    s === "amc" ||
+    s.includes("renewed") ||
+    s.includes("converted to amc") ||
+    s === "paid service"
   ) {
     return "success";
   }
@@ -129,6 +134,7 @@ function getStatusTone(raw: string): StatusTone {
     s.includes("reject") ||
     s.includes("cancel") ||
     s.includes("expired") ||
+    s.includes("not converted") ||
     s.includes("out of stock") ||
     s.includes("absent") ||
     s.includes("90+") ||
