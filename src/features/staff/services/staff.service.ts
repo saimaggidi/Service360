@@ -10,6 +10,14 @@ import type {
   StaffOption,
   StaffType,
 } from "@/types/staff.types";
+import type {
+  BulkAssignTargetsPayload,
+  CopyStaffTargetsPayload,
+  StaffPerformanceQueryParams,
+  StaffProfilePerformanceDto,
+  TeamPerformanceResponseDto,
+  UpsertStaffTargetsPayload,
+} from "@/types/staff-performance.types";
 
 export interface StaffServiceItem {
   id: string;
@@ -279,6 +287,66 @@ class StaffService {
    */
   public async updateStaff(id: string, input: UpdateStaffInput): Promise<StaffDto> {
     return apiClient.put<StaffDto>(`/api/staff/${encodeURIComponent(id)}`, input);
+  }
+
+  public async getTeamPerformance(
+    params: StaffPerformanceQueryParams = {},
+  ): Promise<TeamPerformanceResponseDto> {
+    const query = new URLSearchParams();
+    if (params.month) query.set("month", params.month);
+    if (params.period) query.set("period", params.period);
+    if (params.staffType) query.set("staffType", params.staffType);
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    const qs = query.toString();
+    const res = await apiClient.get<{ success?: boolean; data: TeamPerformanceResponseDto } | TeamPerformanceResponseDto>(
+      `/api/staff/performance${qs ? `?${qs}` : ""}`,
+    );
+    return unwrapApiData<TeamPerformanceResponseDto>(res);
+  }
+
+  public async getStaffPerformance(
+    staffId: string,
+    params: StaffPerformanceQueryParams = {},
+  ): Promise<StaffProfilePerformanceDto> {
+    const query = new URLSearchParams();
+    if (params.month) query.set("month", params.month);
+    if (params.period) query.set("period", params.period);
+    const qs = query.toString();
+    const res = await apiClient.get<{ success?: boolean; data: StaffProfilePerformanceDto } | StaffProfilePerformanceDto>(
+      `/api/staff/${encodeURIComponent(staffId)}/performance${qs ? `?${qs}` : ""}`,
+    );
+    return unwrapApiData<StaffProfilePerformanceDto>(res);
+  }
+
+  public async upsertStaffTargets(
+    staffId: string,
+    payload: UpsertStaffTargetsPayload,
+  ): Promise<{ updatedCount: number; staffIds: string[] }> {
+    const res = await apiClient.put<{ success?: boolean; data: { updatedCount: number; staffIds: string[] } } | { updatedCount: number; staffIds: string[] }>(
+      `/api/staff/${encodeURIComponent(staffId)}/targets`,
+      payload,
+    );
+    return unwrapApiData<{ updatedCount: number; staffIds: string[] }>(res);
+  }
+
+  public async bulkAssignTargets(
+    payload: BulkAssignTargetsPayload,
+  ): Promise<{ updatedCount: number; staffIds: string[] }> {
+    const res = await apiClient.post<{ success?: boolean; data: { updatedCount: number; staffIds: string[] } } | { updatedCount: number; staffIds: string[] }>(
+      "/api/staff/targets/bulk",
+      payload,
+    );
+    return unwrapApiData<{ updatedCount: number; staffIds: string[] }>(res);
+  }
+
+  public async copyStaffTargets(
+    payload: CopyStaffTargetsPayload,
+  ): Promise<{ copiedCount: number }> {
+    const res = await apiClient.post<{ success?: boolean; data: { copiedCount: number } } | { copiedCount: number }>(
+      "/api/staff/targets/copy",
+      payload,
+    );
+    return unwrapApiData<{ copiedCount: number }>(res);
   }
 
   public getAll(): StaffServiceItem[] {
