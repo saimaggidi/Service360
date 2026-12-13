@@ -101,7 +101,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
 
   const handleSaveCollection = async () => {
     if (submitTotal <= 0) {
-      toast.error("Please enter a valid Cash or UPI amount greater than â‚¹0.");
+      toast.error("Please enter a valid Cash or UPI amount greater than ₹0.");
       return;
     }
     if (submitTotal > submissionSummary.totalPending) {
@@ -189,8 +189,8 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
       key: "shortfallReason",
       header: "Reason / Remarks",
       cell: (r) => (
-        <div className="max-w-[200px] text-xs text-muted-foreground truncate" title={[r.shortfallReason, r.settlementNotes].filter(Boolean).join(" â€” ")}>
-          {r.shortfallReason || r.settlementNotes || "â€”"}
+        <div className="max-w-[200px] text-xs text-muted-foreground truncate" title={[r.shortfallReason, r.settlementNotes].filter(Boolean).join(" — ")}>
+          {r.shortfallReason || r.settlementNotes || "—"}
         </div>
       ),
     },
@@ -270,7 +270,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
       ) : isLoadingSubmissions ? (
         <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          <span>Loading service cash submissionsâ€¦</span>
+          <span>Loading service cash submissions…</span>
         </div>
       ) : (
         <DataTable
@@ -321,7 +321,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
                       }
                     }}
                   />
-                  <span>Cash Submitted (â‚¹)</span>
+                  <span>Cash Submitted (₹)</span>
                 </label>
                 <Input
                   type="number"
@@ -351,7 +351,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
                       }
                     }}
                   />
-                  <span>PhonePe / UPI (â‚¹)</span>
+                  <span>PhonePe / UPI (₹)</span>
                 </label>
                 <Input
                   type="number"

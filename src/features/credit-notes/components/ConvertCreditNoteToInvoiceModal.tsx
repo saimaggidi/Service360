@@ -47,8 +47,8 @@ import type {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const formatInr = (n: number | undefined | null) => {
-  if (n === undefined || n === null || Number.isNaN(Number(n))) return "â‚¹0";
-  return `â‚¹${Number(n).toLocaleString("en-IN")}`;
+  if (n === undefined || n === null || Number.isNaN(Number(n))) return "₹0";
+  return `₹${Number(n).toLocaleString("en-IN")}`;
 };
 
 const getDefaultDueDateISO = (): string => {
@@ -229,7 +229,7 @@ export function ConvertCreditNoteToInvoiceModal({
         .join(", ");
       toast.success(
         `Tax Invoice ${result.invoiceNumber} generated (${result.status})${
-          receiptsText ? ` Â· Receipt: ${receiptsText}` : ""
+          receiptsText ? ` · Receipt: ${receiptsText}` : ""
         }`
       );
       onOpenChange(false);
@@ -248,11 +248,11 @@ export function ConvertCreditNoteToInvoiceModal({
         <DialogHeader className="border-b pb-3">
           <DialogTitle className="flex items-center gap-2 text-base">
             <BadgeIndianRupee className="h-5 w-5 text-primary" />
-            Generate Tax Invoice Â· <span className="font-mono">{creditNote.code}</span>
+            Generate Tax Invoice · <span className="font-mono">{creditNote.code}</span>
           </DialogTitle>
           <DialogDescription>
             {creditNote.customerName}
-            {creditNote.customerPhone ? ` Â· ${creditNote.customerPhone}` : ""} â€” collect any
+            {creditNote.customerPhone ? ` · ${creditNote.customerPhone}` : ""} — collect any
             remaining balance or set a due date before generating the invoice.
           </DialogDescription>
         </DialogHeader>
@@ -279,7 +279,7 @@ export function ConvertCreditNoteToInvoiceModal({
             <div>
               <div className="text-[11px] font-medium text-muted-foreground">Credit Applied</div>
               <div className="mt-0.5 text-base font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
-                âˆ’ {formatInr(preview.appliedCredit)}
+                − {formatInr(preview.appliedCredit)}
               </div>
             </div>
             <div>
@@ -302,7 +302,7 @@ export function ConvertCreditNoteToInvoiceModal({
             <div className="space-y-3 rounded-lg border border-border/80 bg-card p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="cn-convert-collect-amount" className="text-xs font-bold">
-                  Remaining Amount Collecting Now (â‚¹)
+                  Remaining Amount Collecting Now (₹)
                 </Label>
                 <div className="flex flex-wrap gap-1.5">
                   <Button
@@ -338,14 +338,14 @@ export function ConvertCreditNoteToInvoiceModal({
                     className="h-6 px-2 text-[11px] cursor-pointer"
                     onClick={() => setCollectAmountInput("0")}
                   >
-                    â‚¹0 Â· Keep All Due
+                    ₹0 · Keep All Due
                   </Button>
                 </div>
               </div>
 
               <div className="relative">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
-                  â‚¹
+                  ₹
                 </span>
                 <Input
                   id="cn-convert-collect-amount"
@@ -429,7 +429,7 @@ export function ConvertCreditNoteToInvoiceModal({
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
                 Credit / advance covers 100% of this order. Invoice will be marked{" "}
-                <strong>Paid</strong> with â‚¹0 balance due.
+                <strong>Paid</strong> with ₹0 balance due.
               </span>
             </div>
           )}
@@ -525,7 +525,7 @@ export function ConvertCreditNoteToInvoiceModal({
             >
               {preview.finalBalanceDue > 0
                 ? `Due: ${formatInr(preview.finalBalanceDue)}${
-                    dueDate ? ` Â· ${formatDisplayDate(dueDate)}` : ""
+                    dueDate ? ` · ${formatDisplayDate(dueDate)}` : ""
                   }`
                 : "Paid in Full"}
             </Badge>

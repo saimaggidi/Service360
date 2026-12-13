@@ -56,10 +56,10 @@ export function AdjustStockDrawer({
 }: AdjustStockDrawerProps) {
   const currentStock = Number(item?.stock ?? 0);
   const uom = item?.uom || item?.unit || "PCS";
-  const itemCode = item?.code || item?.id || "â€”";
+  const itemCode = item?.code || item?.id || "—";
   const itemName = item?.name || "Product";
-  const itemSku = item?.sku && item?.sku !== "â€”" ? item.sku : "â€”";
-  const itemBrand = item?.brand && item?.brand !== "â€”" ? item.brand : "â€”";
+  const itemSku = item?.sku && item?.sku !== "—" ? item.sku : "—";
+  const itemBrand = item?.brand && item?.brand !== "—" ? item.brand : "—";
 
   // Form state
   const [damagedQtyStr, setDamagedQtyStr] = useState<string>("");

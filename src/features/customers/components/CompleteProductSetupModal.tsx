@@ -465,7 +465,7 @@ export function CompleteProductSetupModal({
                 </div>
                 <div>
                   <h4 className="text-xs font-black uppercase tracking-wider text-foreground">
-                    Section A â€” Installation Details
+                    Section A — Installation Details
                   </h4>
                   <p className="text-[11px] text-muted-foreground">
                     Schedule on-site installation and technician assignment
@@ -630,11 +630,11 @@ export function CompleteProductSetupModal({
                                   <span>Qty: {sp.quantity}</span>
                                   {sp.warrantyMonths && (
                                     <>
-                                      <span>â€¢</span>
+                                      <span>•</span>
                                       <span className="text-emerald-600 font-medium">{sp.warrantyMonths} Mo Warranty</span>
                                     </>
                                   )}
-                                  <span>â€¢</span>
+                                  <span>•</span>
                                   <span>{sp.mappingType === "PRODUCT_MAPPED" ? "Included with Equipment" : sp.partCategory}</span>
                                 </span>
                               </div>
@@ -675,7 +675,7 @@ export function CompleteProductSetupModal({
                 </div>
                 <div>
                   <h4 className="text-xs font-black uppercase tracking-wider text-foreground">
-                    Section B â€” Product Registration & Warranty
+                    Section B — Product Registration & Warranty
                   </h4>
                   <p className="text-[11px] text-muted-foreground">
                     Record manufacturer serial number and warranty timeline

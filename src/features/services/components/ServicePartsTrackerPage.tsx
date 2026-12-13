@@ -107,7 +107,7 @@ function getCustomerBadge(record: CustomerSparePart) {
   );
 }
 
-/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Page Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ─────────────────── Page Component ─────────────────── */
 export function ServicePartsTrackerPage() {
   const router = useRouter();
   const [records, setRecords] = useState<CustomerSparePart[]>([]);
@@ -627,7 +627,7 @@ export function ServicePartsTrackerPage() {
                         <div className="font-semibold text-foreground">
                           {r.partName}
                           {r.quantity > 1 && (
-                            <span className="ml-1.5 text-xs font-bold text-primary">Ã—{r.quantity}</span>
+                            <span className="ml-1.5 text-xs font-bold text-primary">×{r.quantity}</span>
                           )}
                         </div>
                         <div className="text-xs text-muted-foreground">
@@ -647,16 +647,16 @@ export function ServicePartsTrackerPage() {
                         {effPrice === null ? (
                           <span className="text-xs text-muted-foreground italic">Bundled</span>
                         ) : effPrice === 0 ? (
-                          <span className="text-xs font-bold text-emerald-600">â‚¹0 (Covered)</span>
+                          <span className="text-xs font-bold text-emerald-600">₹0 (Covered)</span>
                         ) : (
-                          `â‚¹${effPrice.toLocaleString("en-IN")}`
+                          `₹${effPrice.toLocaleString("en-IN")}`
                         )}
                       </td>
                       <td className="px-4 py-4 tabular-nums text-muted-foreground">
-                        {r.saleDate ? formatDisplayDate(r.saleDate) : "â€”"}
+                        {r.saleDate ? formatDisplayDate(r.saleDate) : "—"}
                       </td>
                       <td className="px-4 py-4 tabular-nums font-medium text-foreground">
-                        {r.replacementDueDate ? formatDisplayDate(r.replacementDueDate) : "â€”"}
+                        {r.replacementDueDate ? formatDisplayDate(r.replacementDueDate) : "—"}
                       </td>
                       <td className="px-4 py-4">
                         <StatusBadge tone={statusToneMap[r.status] || "info"}>{r.status}</StatusBadge>
@@ -726,7 +726,7 @@ export function ServicePartsTrackerPage() {
 
                   <div className="rounded-lg border bg-muted/20 p-2.5 space-y-1 text-xs">
                     <div className="font-semibold text-foreground">
-                      {r.partName} {r.quantity > 1 ? `Ã—${r.quantity}` : ""}
+                      {r.partName} {r.quantity > 1 ? `×${r.quantity}` : ""}
                     </div>
                     {r.parentProductName && (
                       <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
@@ -736,7 +736,7 @@ export function ServicePartsTrackerPage() {
                     <div className="flex justify-between text-muted-foreground">
                       <span>{r.invoiceNumber || r.partCategory}</span>
                       <span className="font-bold text-foreground">
-                        {effPrice === null ? "Bundled" : `â‚¹${effPrice.toLocaleString("en-IN")}`}
+                        {effPrice === null ? "Bundled" : `₹${effPrice.toLocaleString("en-IN")}`}
                       </span>
                     </div>
                   </div>
@@ -744,13 +744,13 @@ export function ServicePartsTrackerPage() {
                   <div className="grid grid-cols-2 gap-2 text-xs border-t pt-2">
                     <div>
                       <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Sale Date</span>
-                      <span className="font-medium text-foreground">{r.saleDate ? formatDisplayDate(r.saleDate) : "â€”"}</span>
+                      <span className="font-medium text-foreground">{r.saleDate ? formatDisplayDate(r.saleDate) : "—"}</span>
                     </div>
                     <div>
                       <span className="text-muted-foreground block text-[10px] uppercase font-semibold">
                         Replacement Due
                       </span>
-                      <span className="font-bold text-foreground">{r.replacementDueDate ? formatDisplayDate(r.replacementDueDate) : "â€”"}</span>
+                      <span className="font-bold text-foreground">{r.replacementDueDate ? formatDisplayDate(r.replacementDueDate) : "—"}</span>
                     </div>
                   </div>
                 </CardContent>
@@ -792,8 +792,8 @@ export function ServicePartsTrackerPage() {
                 </div>
                 <DialogDescription className="text-xs text-muted-foreground mt-1">
                   {SOURCE_LABELS[selectedRecord.sourceType || "direct_sale"]}
-                  {selectedRecord.invoiceNumber ? ` Â· Invoice ${selectedRecord.invoiceNumber}` : ""}
-                  {selectedRecord.serviceRequestNumber ? ` Â· SR ${selectedRecord.serviceRequestNumber}` : ""}
+                  {selectedRecord.invoiceNumber ? ` · Invoice ${selectedRecord.invoiceNumber}` : ""}
+                  {selectedRecord.serviceRequestNumber ? ` · SR ${selectedRecord.serviceRequestNumber}` : ""}
                 </DialogDescription>
               </DialogHeader>
 

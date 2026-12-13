@@ -77,15 +77,15 @@ export function StockAdjustmentDetailDialog({
             <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground pt-1">
               <div>
                 <span className="font-medium text-foreground">Code: </span>
-                <span className="font-mono">{adjustment.itemCode || "â€”"}</span>
+                <span className="font-mono">{adjustment.itemCode || "—"}</span>
               </div>
               <div>
                 <span className="font-medium text-foreground">SKU: </span>
-                <span className="font-mono">{adjustment.sku || "â€”"}</span>
+                <span className="font-mono">{adjustment.sku || "—"}</span>
               </div>
               <div>
                 <span className="font-medium text-foreground">Brand: </span>
-                <span>{adjustment.brand || "â€”"}</span>
+                <span>{adjustment.brand || "—"}</span>
               </div>
               <div>
                 <span className="font-medium text-foreground">UoM: </span>

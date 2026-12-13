@@ -81,7 +81,7 @@ function mk(
     id: `${prefix}-${i + 1}`,
     code: `${prefix}${String(i + 1).padStart(3, "0")}`,
     name,
-    description: description || "â€”",
+    description: description || "—",
     order: (i + 1) * 10,
     color,
     isDefault,
@@ -128,7 +128,7 @@ const groups: MasterGroup[] = [
         ])
       },
       {
-        key: "cust-type", name: "Customer Type Master", description: "Individual, dealer, distributorâ€¦", icon: Users, kind: "customerType", rows: mk("CTP", [
+        key: "cust-type", name: "Customer Type Master", description: "Individual, dealer, distributor…", icon: Users, kind: "customerType", rows: mk("CTP", [
           ["Individual", "B2C walk-in customer", "#3B82F6", true],
           ["Business", "B2B / GST-registered", "#10B981"],
           ["Dealer", "Reseller channel", "#F59E0B"],
@@ -187,7 +187,7 @@ const groups: MasterGroup[] = [
           ["Low", "SLA relaxed", "#64748B"],
           ["Medium", "Standard SLA", "#3B82F6", true],
           ["High", "Fast-track", "#F59E0B"],
-          ["Critical", "P0 â€” immediate", "#EF4444"],
+          ["Critical", "P0 — immediate", "#EF4444"],
         ])
       },
       {
@@ -228,10 +228,10 @@ const groups: MasterGroup[] = [
       },
       {
         key: "prod-cat", name: "Product Category Master", description: "Category tree for catalog", icon: Layers, kind: "productCategory", rows: mk("PCT", [
-          ["Water Purifier", "RO / UV / UF", "#3B82F6", true, { parent: "â€”", hsn: "8421", taxSlab: "18%", warrantyMonths: 12 }],
-          ["Solar", "Panels & inverters", "#F59E0B", false, { parent: "â€”", hsn: "8541", taxSlab: "12%", warrantyMonths: 60 }],
-          ["HVAC", "AC & ventilation", "#10B981", false, { parent: "â€”", hsn: "8415", taxSlab: "28%", warrantyMonths: 12 }],
-          ["CCTV", "Cameras & DVR/NVR", "#8B5CF6", false, { parent: "â€”", hsn: "8525", taxSlab: "18%", warrantyMonths: 24 }],
+          ["Water Purifier", "RO / UV / UF", "#3B82F6", true, { parent: "—", hsn: "8421", taxSlab: "18%", warrantyMonths: 12 }],
+          ["Solar", "Panels & inverters", "#F59E0B", false, { parent: "—", hsn: "8541", taxSlab: "12%", warrantyMonths: 60 }],
+          ["HVAC", "AC & ventilation", "#10B981", false, { parent: "—", hsn: "8415", taxSlab: "28%", warrantyMonths: 12 }],
+          ["CCTV", "Cameras & DVR/NVR", "#8B5CF6", false, { parent: "—", hsn: "8525", taxSlab: "18%", warrantyMonths: 24 }],
         ])
       },
       {
@@ -287,9 +287,9 @@ const groups: MasterGroup[] = [
     label: "AMC & Warranty", items: [
       {
         key: "amc", name: "AMC Plan Master", description: "Annual maintenance contract plans", icon: ShieldCheck, kind: "amcPlan", rows: mk("AMC", [
-          ["Silver â€” 2 Visits/yr", "Labor only", "#94A3B8", false, { visits: 2, price: 2400, coverage: "Labor", validityMonths: 12 }],
-          ["Gold â€” 4 Visits/yr", "Labor + minor parts", "#F59E0B", true, { visits: 4, price: 4800, coverage: "Labor + Minor parts", validityMonths: 12 }],
-          ["Platinum â€” 6 Visits/yr", "Labor + all parts", "#8B5CF6", false, { visits: 6, price: 8400, coverage: "Labor + All parts", validityMonths: 12 }],
+          ["Silver — 2 Visits/yr", "Labor only", "#94A3B8", false, { visits: 2, price: 2400, coverage: "Labor", validityMonths: 12 }],
+          ["Gold — 4 Visits/yr", "Labor + minor parts", "#F59E0B", true, { visits: 4, price: 4800, coverage: "Labor + Minor parts", validityMonths: 12 }],
+          ["Platinum — 6 Visits/yr", "Labor + all parts", "#8B5CF6", false, { visits: 6, price: 8400, coverage: "Labor + All parts", validityMonths: 12 }],
         ])
       },
       {
@@ -350,13 +350,13 @@ const groups: MasterGroup[] = [
       {
         key: "disc-type", name: "Discount Master", description: "How discounts are applied", icon: Percent, kind: "discount", rows: mk("DSC", [
           ["Festive 10%", "Percentage off line total", "#10B981", true, { type: "Percentage", value: 10, minQty: 1, maxAmount: 5000, validFrom: d(4, 1), validTo: d(6, 30), appliesTo: "All Products" }],
-          ["Bulk Flat â‚¹500", "Fixed amount off", "#3B82F6", false, { type: "Flat", value: 500, minQty: 5, maxAmount: 500, validFrom: d(1, 1), validTo: d(12, 31), appliesTo: "HVAC" }],
+          ["Bulk Flat ₹500", "Fixed amount off", "#3B82F6", false, { type: "Flat", value: 500, minQty: 5, maxAmount: 500, validFrom: d(1, 1), validTo: d(12, 31), appliesTo: "HVAC" }],
           ["Slab (10+ pcs)", "Quantity-slab based", "#F59E0B", false, { type: "Bulk", value: 15, minQty: 10, maxAmount: 20000, validFrom: d(1, 1), validTo: d(12, 31), appliesTo: "Water Purifier" }],
         ])
       },
       {
         key: "tax", name: "Tax Master", description: "GST slabs and other taxes", icon: Receipt, kind: "tax", rows: mk("TAX", [
-          ["GST 0%", "Exempt", "#94A3B8", false, { rate: 0, cgst: 0, sgst: 0, igst: 0, type: "GST", hsn: "â€”" }],
+          ["GST 0%", "Exempt", "#94A3B8", false, { rate: 0, cgst: 0, sgst: 0, igst: 0, type: "GST", hsn: "—" }],
           ["GST 5%", "Reduced slab", "#10B981", false, { rate: 5, cgst: 2.5, sgst: 2.5, igst: 5, type: "GST", hsn: "Various" }],
           ["GST 12%", "Standard reduced", "#F59E0B", false, { rate: 12, cgst: 6, sgst: 6, igst: 12, type: "GST", hsn: "Various" }],
           ["GST 18%", "Standard", "#3B82F6", true, { rate: 18, cgst: 9, sgst: 9, igst: 18, type: "GST", hsn: "Various" }],
@@ -368,12 +368,12 @@ const groups: MasterGroup[] = [
   {
     label: "Finance", items: [
       {
-        key: "pay-mode", name: "Payment Mode Master", description: "Cash, UPI, card, bankâ€¦", icon: Wallet, kind: "paymentMode", rows: mk("PMD", [
-          ["Cash", "Physical cash", "#10B981", false, { gateway: "â€”", charge: 0, account: "Cash Drawer", instant: true }],
+        key: "pay-mode", name: "Payment Mode Master", description: "Cash, UPI, card, bank…", icon: Wallet, kind: "paymentMode", rows: mk("PMD", [
+          ["Cash", "Physical cash", "#10B981", false, { gateway: "—", charge: 0, account: "Cash Drawer", instant: true }],
           ["UPI", "PhonePe/GPay/Paytm", "#8B5CF6", true, { gateway: "Razorpay UPI", charge: 0, account: "HDFC 4421", instant: true }],
           ["Card", "Credit / debit", "#3B82F6", false, { gateway: "Razorpay", charge: 1.8, account: "HDFC 4421", instant: true }],
           ["Bank Transfer", "NEFT / RTGS / IMPS", "#F59E0B", false, { gateway: "Direct Bank", charge: 0, account: "ICICI 8817", instant: false }],
-          ["Cheque", "Bank cheque", "#64748B", false, { gateway: "â€”", charge: 0, account: "HDFC 4421", instant: false }],
+          ["Cheque", "Bank cheque", "#64748B", false, { gateway: "—", charge: 0, account: "HDFC 4421", instant: false }],
         ])
       },
       {
@@ -396,9 +396,9 @@ const groups: MasterGroup[] = [
       },
       {
         key: "tpl-wa", name: "WhatsApp Template Master", description: "Approved WhatsApp HSMs", icon: Send, kind: "template", rows: mk("WAT", [
-          ["Ticket Assigned", "Technician + ETA", undefined, true, { channel: "WhatsApp", subject: "â€”", body: "Hi {{customer}}, {{tech}} will visit at {{eta}}." }],
-          ["Feedback Request", "Post-service NPS", undefined, false, { channel: "WhatsApp", subject: "â€”", body: "How was your service? Rate 1â€“5." }],
-          ["Payment Link", "Razorpay/UPI link", undefined, false, { channel: "WhatsApp", subject: "â€”", body: "Pay â‚¹{{amount}}: {{link}}" }],
+          ["Ticket Assigned", "Technician + ETA", undefined, true, { channel: "WhatsApp", subject: "—", body: "Hi {{customer}}, {{tech}} will visit at {{eta}}." }],
+          ["Feedback Request", "Post-service NPS", undefined, false, { channel: "WhatsApp", subject: "—", body: "How was your service? Rate 1–5." }],
+          ["Payment Link", "Razorpay/UPI link", undefined, false, { channel: "WhatsApp", subject: "—", body: "Pay ₹{{amount}}: {{link}}" }],
         ])
       },
     ]
@@ -415,10 +415,10 @@ const groups: MasterGroup[] = [
       },
       {
         key: "num-series", name: "Number Series Master", description: "Auto-numbering formats", icon: Hash, kind: "generic", rows: mk("NUM", [
-          ["Invoice â€” INV/2026/####", "Fiscal-year reset", undefined, true, { invoiceType: "Invoice" }],
-          ["Quotation â€” QT/2026/####", "Fiscal-year reset", undefined, false, { invoiceType: "Quotation" }],
-          ["Service â€” SR/2026/####", "Rolling", undefined, false, { invoiceType: "Service" }],
-          ["Purchase â€” PO/2026/####", "Rolling", undefined, false, { invoiceType: "Purchase" }],
+          ["Invoice — INV/2026/####", "Fiscal-year reset", undefined, true, { invoiceType: "Invoice" }],
+          ["Quotation — QT/2026/####", "Fiscal-year reset", undefined, false, { invoiceType: "Quotation" }],
+          ["Service — SR/2026/####", "Rolling", undefined, false, { invoiceType: "Service" }],
+          ["Purchase — PO/2026/####", "Rolling", undefined, false, { invoiceType: "Purchase" }],
         ])
       },
     ]
@@ -648,7 +648,7 @@ export function MastersPage() {
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search mastersâ€¦"
+                placeholder="Search masters…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="h-9 pl-8 bg-muted/40 border-transparent focus-visible:bg-background"
@@ -759,7 +759,7 @@ export function MastersPage() {
               <div className="relative min-w-[220px] flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder={`Search ${shortName(active).toLowerCase()}â€¦`}
+                  placeholder={`Search ${shortName(active).toLowerCase()}…`}
                   value={rowQuery}
                   onChange={(e) => setRowQuery(e.target.value)}
                   className="h-9 pl-8 bg-background border-transparent"
@@ -867,7 +867,7 @@ export function MastersPage() {
                   </div>
                   <div>
                     <div className="text-sm font-medium truncate max-w-[300px]">{importFile.name}</div>
-                    <div className="text-xs text-muted-foreground">{(importFile.size / 1024).toFixed(1)} KB Â· {reviewRows.length} rows found</div>
+                    <div className="text-xs text-muted-foreground">{(importFile.size / 1024).toFixed(1)} KB · {reviewRows.length} rows found</div>
                   </div>
                 </div>
                 <Button variant="ghost" size="icon" onClick={() => { setImportFile(null); setReviewRows([]); }}><X className="h-4 w-4" /></Button>
@@ -1287,7 +1287,7 @@ function MasterTable({
                 {master.kind === "discount" && (<>
                   <td className="px-3 py-3 text-sm">
                     <Badge variant="outline" className="mr-1">{renderSafe(r.meta?.type, "Standard")}</Badge>
-                    {r.meta?.type === "Percentage" || r.meta?.type === "Bulk" ? `${r.meta?.value ?? 0}%` : `â‚¹${Number(r.meta?.value ?? 0).toLocaleString("en-IN")}`}
+                    {r.meta?.type === "Percentage" || r.meta?.type === "Bulk" ? `${r.meta?.value ?? 0}%` : `₹${Number(r.meta?.value ?? 0).toLocaleString("en-IN")}`}
                   </td>
                   <td className="px-3 py-3 text-sm">{renderSafe(r.meta?.appliesTo)}</td>
                 </>)}
@@ -1301,7 +1301,7 @@ function MasterTable({
                 {master.kind === "amcPlan" && (
                   <>
                     <td className="px-3 py-3 text-right tabular-nums font-semibold">
-                      {r.meta?.price !== undefined && r.meta?.price !== null ? `â‚¹${Number(r.meta.price).toLocaleString("en-IN")}` : "â€”"}
+                      {r.meta?.price !== undefined && r.meta?.price !== null ? `₹${Number(r.meta.price).toLocaleString("en-IN")}` : "—"}
                     </td>
                     <td className="px-3 py-3 text-sm text-muted-foreground">
                       {r.meta?.validityMonths ? `${r.meta.validityMonths} months` : "12 months"}
@@ -1456,8 +1456,8 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
             </div>
             {master.kind === "barcode" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <MetaTile label="SKU" value={r.meta?.productSku || "â€”"} />
-                <MetaTile label="Barcode" value={r.meta?.barcode || "â€”"} />
+                <MetaTile label="SKU" value={r.meta?.productSku || "—"} />
+                <MetaTile label="Barcode" value={r.meta?.barcode || "—"} />
                 <MetaTile label="Type" value={r.meta?.type || "Standard"} />
               </div>
             )}
@@ -1472,9 +1472,9 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
             {master.kind === "discount" && (
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <MetaTile label={r.meta?.type || "Standard"} value={r.meta?.type === "Flat" ? formatMoney(r.meta?.value) : `${r.meta?.value ?? 0}%`} tone="primary" />
-                <MetaTile label="Applies To" value={r.meta?.appliesTo || "â€”"} />
-                <MetaTile label="Min Qty" value={r.meta?.minQty ?? "â€”"} />
-                <MetaTile label="Valid Till" value={r.meta?.validTo || "â€”"} />
+                <MetaTile label="Applies To" value={r.meta?.appliesTo || "—"} />
+                <MetaTile label="Min Qty" value={r.meta?.minQty ?? "—"} />
+                <MetaTile label="Valid Till" value={r.meta?.validTo || "—"} />
               </div>
             )}
             {master.kind === "paymentMode" && (
@@ -1482,17 +1482,17 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                 <MetaTile label="Payment Type" value={r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash")} />
                 <MetaTile label="Currency" value={r.meta?.currency || "INR"} />
                 {(r.meta?.paymentType === "UPI" || (!r.meta?.paymentType && r.name === "UPI")) && (
-                  <MetaTile label="UPI ID" value={r.meta?.upiId || "â€”"} />
+                  <MetaTile label="UPI ID" value={r.meta?.upiId || "—"} />
                 )}
                 {(r.meta?.paymentType === "Bank" || (!r.meta?.paymentType && r.name === "Bank")) && (
                   <>
-                    <MetaTile label="Bank Name" value={r.meta?.bankName || "â€”"} />
-                    <MetaTile label="A/C No" value={r.meta?.accountNo || "â€”"} />
+                    <MetaTile label="Bank Name" value={r.meta?.bankName || "—"} />
+                    <MetaTile label="A/C No" value={r.meta?.accountNo || "—"} />
                   </>
                 )}
                 {(r.meta?.paymentType === "Card" || (!r.meta?.paymentType && r.name === "Card")) && (
                   <>
-                    <MetaTile label="Gateway" value={r.meta?.gateway || "â€”"} />
+                    <MetaTile label="Gateway" value={r.meta?.gateway || "—"} />
                     <MetaTile label="Charge" value={`${r.meta?.charge ?? 0}%`} />
                   </>
                 )}
@@ -1507,8 +1507,8 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
             )}
             {master.kind === "warranty" && (
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <MetaTile label="Duration" value={r.meta?.duration || "â€”"} />
-                <MetaTile label="Coverage" value={r.meta?.coverage || "â€”"} />
+                <MetaTile label="Duration" value={r.meta?.duration || "—"} />
+                <MetaTile label="Coverage" value={r.meta?.coverage || "—"} />
                 <MetaTile label="Visits" value={r.meta?.visits ? `${r.meta.visits} visits` : "None"} />
               </div>
             )}
@@ -1523,7 +1523,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground line-clamp-2">{r.description || "â€”"}</p>
+                  <p className="text-xs text-muted-foreground line-clamp-2">{r.description || "—"}</p>
                 )}
               </div>
             )}
@@ -1553,7 +1553,7 @@ function MasterGrid({ master, rows, loading, onView, onEdit, onDelete, onDesign 
   );
 }
 
-function renderSafe(val: unknown, fallback = "â€”"): ReactNode {
+function renderSafe(val: unknown, fallback = "—"): ReactNode {
   if (val === undefined || val === null || val === "") return fallback;
   if (isValidElement(val)) return val;
   if (typeof val === "object") {
@@ -1574,7 +1574,7 @@ function renderSafe(val: unknown, fallback = "â€”"): ReactNode {
 
 function MetaTile({ label, value, tone = "muted" }: { label: string; value: unknown; tone?: "muted" | "primary" | "warning" }) {
   const cls = { muted: "", primary: "text-primary", warning: "text-warning" }[tone];
-  const displayVal = renderSafe(value, "â€”");
+  const displayVal = renderSafe(value, "—");
   return (
     <div className="rounded-md border bg-muted/30 p-2">
       <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
@@ -1584,8 +1584,8 @@ function MetaTile({ label, value, tone = "muted" }: { label: string; value: unkn
 }
 
 function formatMoney(val: unknown): string {
-  if (val === undefined || val === null || val === "" || isNaN(Number(val))) return "â€”";
-  return `â‚¹${Number(val).toLocaleString("en-IN")}`;
+  if (val === undefined || val === null || val === "" || isNaN(Number(val))) return "—";
+  return `₹${Number(val).toLocaleString("en-IN")}`;
 }
 
 /* ---------------- View sheet ---------------- */
@@ -1665,7 +1665,7 @@ function MasterViewSheet({
               {master.kind !== "employeeRole" && (
                 <div className="mt-1 font-mono text-xs text-muted-foreground">
                   {renderSafe(row.code)}
-                  {master.kind !== "productCategory" && master.key !== "disc-type" && row.order !== undefined && ` Â· Order ${row.order}`}
+                  {master.kind !== "productCategory" && master.key !== "disc-type" && row.order !== undefined && ` · Order ${row.order}`}
                 </div>
               )}
               {row.description && <p className="mt-1.5 text-sm text-muted-foreground">{renderSafe(row.description)}</p>}
@@ -1763,7 +1763,7 @@ function MasterViewSheet({
                     <p className="font-medium text-foreground/80">No audit events recorded for this entry yet</p>
                     <p className="text-[11px] text-muted-foreground">
                       Created: {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "Initial sync"}
-                      {row.updatedAt && ` Â· Updated: ${new Date(row.updatedAt).toLocaleDateString()}`}
+                      {row.updatedAt && ` · Updated: ${new Date(row.updatedAt).toLocaleDateString()}`}
                     </p>
                   </div>
                 )}
@@ -1782,7 +1782,7 @@ function DetailGrid({ rows }: { rows: Array<[string, any]> }) {
       {rows.map(([k, v], i) => (
         <div key={i} className="grid grid-cols-[180px_1fr] gap-3 px-4 py-3 text-sm">
           <span className="text-muted-foreground">{k}</span>
-          <span className="font-medium">{renderSafe(v, "â€”")}</span>
+          <span className="font-medium">{renderSafe(v, "—")}</span>
         </div>
       ))}
     </Card>
@@ -1795,8 +1795,8 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       const rawAreas = r.meta?.mainAreas || (typeof r.description === "string" ? r.description.split(/\s*[\+,]\s*/).filter(Boolean) : []);
       const mainAreas = Array.isArray(rawAreas) ? rawAreas : [String(rawAreas)];
       return [
-        ["Code", <span className="font-mono">{r.code || "â€”"}</span>],
-        ["Zone", r.name || "â€”"],
+        ["Code", <span className="font-mono">{r.code || "—"}</span>],
+        ["Zone", r.name || "—"],
         ["Main Area", (
           <div className="flex flex-wrap gap-1.5 max-w-md">
             {mainAreas.length > 0 ? (
@@ -1806,7 +1806,7 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
                 </Badge>
               ))
             ) : (
-              <span className="text-muted-foreground">â€”</span>
+              <span className="text-muted-foreground">—</span>
             )}
           </div>
         )],
@@ -1818,9 +1818,9 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
 
     const isDiscount = master.key === "disc-type";
     const base: Array<[string, any]> = [
-      ["Code", <span className="font-mono">{r.code || "â€”"}</span>],
-      [isDiscount ? "Discount Name" : "Name", r.name || "â€”"],
-      ["Description", r.description || "â€”"],
+      ["Code", <span className="font-mono">{r.code || "—"}</span>],
+      [isDiscount ? "Discount Name" : "Name", r.name || "—"],
+      ["Description", r.description || "—"],
       ...(master.key === "num-series" ? [["Invoice Type", r.meta?.invoiceType ?? "Invoice"] as [string, any]] : []),
       ...(!isDiscount ? [["Display Order", r.order ?? 10] as [string, any]] : []),
       ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
@@ -1833,64 +1833,64 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
         return [
           ...base,
           ["Item Type", m.itemType === "spare_part" ? "Spare Part" : "Product"],
-          ["Product SKU", m.productSku || "â€”"],
-          ["Barcode", m.barcode || "â€”"],
+          ["Product SKU", m.productSku || "—"],
+          ["Barcode", m.barcode || "—"],
           ["Barcode Type", m.type || "Auto Generated"],
-          ["MRP", m.mrp !== undefined ? `â‚¹${Number(m.mrp).toLocaleString("en-IN")}` : "â€”"],
-          ["Sell Price", m.sellPrice !== undefined ? `â‚¹${Number(m.sellPrice).toLocaleString("en-IN")}` : "â€”"],
+          ["MRP", m.mrp !== undefined ? `₹${Number(m.mrp).toLocaleString("en-IN")}` : "—"],
+          ["Sell Price", m.sellPrice !== undefined ? `₹${Number(m.sellPrice).toLocaleString("en-IN")}` : "—"],
         ];
       case "productCategory":
-        return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "â€”"]];
+        return [...base.filter(([k]) => k !== "Display Order"), ["HSN", m.hsn || "—"]];
       case "tax":
         return [
           ...base,
-          ["Rate", m.rate !== undefined && m.rate !== null ? `${m.rate}%` : "â€”"],
-          ["CGST", m.cgst !== undefined && m.cgst !== null ? `${m.cgst}%` : "â€”"],
-          ["SGST", m.sgst !== undefined && m.sgst !== null ? `${m.sgst}%` : "â€”"],
-          ["IGST", m.igst !== undefined && m.igst !== null ? `${m.igst}%` : "â€”"],
-          ["Type", m.type || "â€”"],
-          ["HSN", m.hsn || "â€”"],
+          ["Rate", m.rate !== undefined && m.rate !== null ? `${m.rate}%` : "—"],
+          ["CGST", m.cgst !== undefined && m.cgst !== null ? `${m.cgst}%` : "—"],
+          ["SGST", m.sgst !== undefined && m.sgst !== null ? `${m.sgst}%` : "—"],
+          ["IGST", m.igst !== undefined && m.igst !== null ? `${m.igst}%` : "—"],
+          ["Type", m.type || "—"],
+          ["HSN", m.hsn || "—"],
         ];
       case "discount":
         return [
           ...base,
-          ["Type", m.type || "â€”"],
+          ["Type", m.type || "—"],
           ["Value", m.type === "Flat" ? formatMoney(m.value) : `${m.value ?? 0}%`],
-          ["Min Qty", m.minQty ?? "â€”"],
+          ["Min Qty", m.minQty ?? "—"],
           ["Max Amount", formatMoney(m.maxAmount)],
-          ["Applies To", m.appliesTo || "â€”"],
-          ["Valid From", m.validFrom || "â€”"],
-          ["Valid To", m.validTo || "â€”"],
+          ["Applies To", m.appliesTo || "—"],
+          ["Valid From", m.validFrom || "—"],
+          ["Valid To", m.validTo || "—"],
         ];
       case "paymentMode":
         const pType = r.meta?.paymentType || (["Cash", "UPI", "Bank", "Card"].includes(r.name) ? r.name : "Cash");
         const baseDetail: Array<[string, any]> = [
-          ["Code", <span className="font-mono">{r.code || "â€”"}</span>],
+          ["Code", <span className="font-mono">{r.code || "—"}</span>],
           ["Display Order", r.order ?? 10],
-          ["Description", r.description || "â€”"],
+          ["Description", r.description || "—"],
           ["Status", <StatusBadge tone={r.status === "Active" ? "success" : "muted"}>{r.status}</StatusBadge>],
           ["Default", r.isDefault ? "Yes" : "No"],
-          ["Payment Mode Name", r.name || "â€”"],
+          ["Payment Mode Name", r.name || "—"],
           ["Payment Type", <Badge variant="secondary">{pType}</Badge>],
           ["Currency", m.currency ?? "INR"],
         ];
         if (pType === "UPI") {
-          return [...baseDetail, ["UPI ID", m.upiId ?? "â€”"]];
+          return [...baseDetail, ["UPI ID", m.upiId ?? "—"]];
         }
         if (pType === "Bank") {
           return [
             ...baseDetail,
-            ["Bank Name", m.bankName ?? "â€”"],
-            ["Account Number", m.accountNo ?? "â€”"],
-            ["IFSC Code", m.ifsc ?? "â€”"],
+            ["Bank Name", m.bankName ?? "—"],
+            ["Account Number", m.accountNo ?? "—"],
+            ["IFSC Code", m.ifsc ?? "—"],
           ];
         }
         if (pType === "Card") {
           return [
             ...baseDetail,
-            ["Gateway", m.gateway ?? "â€”"],
+            ["Gateway", m.gateway ?? "—"],
             ["Charge %", `${m.charge ?? 0}%`],
-            ["Ledger Account", m.account || m.ledgerAccount || "â€”"],
+            ["Ledger Account", m.account || m.ledgerAccount || "—"],
             ["Instant Settlement", (m.instantSettlement ?? m.instant) ? "Yes" : "No"],
           ];
         }
@@ -1898,18 +1898,18 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       case "amcPlan":
         return [
           ...base,
-          ["Visits / year", m.visits ?? "â€”"],
+          ["Visits / year", m.visits ?? "—"],
           ["Price", formatMoney(m.price)],
-          ["Coverage", m.coverage || "â€”"],
-          ["Validity", m.validityMonths ? `${m.validityMonths} months` : "â€”"],
+          ["Coverage", m.coverage || "—"],
+          ["Validity", m.validityMonths ? `${m.validityMonths} months` : "—"],
         ];
       case "template":
-        return [...base, ["Channel", m.channel || "â€”"], ["Subject", m.subject || "â€”"], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body || "â€”"}</pre>]];
+        return [...base, ["Channel", m.channel || "—"], ["Subject", m.subject || "—"], ["Body", <pre className="whitespace-pre-wrap font-sans">{m.body || "—"}</pre>]];
       case "warranty":
         return [
           ...base,
-          ["Duration Warranty", m.duration || "â€”"],
-          ["Warranty Category", m.coverage || "â€”"],
+          ["Duration Warranty", m.duration || "—"],
+          ["Warranty Category", m.coverage || "—"],
           ["Service Visit", m.visits ? `${m.visits} visits` : "None"],
         ];
       case "designation":
@@ -1940,8 +1940,8 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
         ];
       case "employeeRole":
         return [
-          ["Role Name", r.name || "â€”"],
-          ["Description", r.description || "â€”"],
+          ["Role Name", r.name || "—"],
+          ["Description", r.description || "—"],
           [
             "Role Type",
             r.meta?.isSystem ? (
@@ -1959,8 +1959,8 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
       case "leadSource":
         return [
           ...base,
-          ["Reference Person", m.referencePerson ?? "â€”"],
-          ["Contact Number", m.referencePhone ?? "â€”"],
+          ["Reference Person", m.referencePerson ?? "—"],
+          ["Contact Number", m.referencePhone ?? "—"],
         ];
       default:
         return base;
@@ -2004,7 +2004,7 @@ function buildDetailRows(master: MasterDef, r: MasterRow): Array<[string, any]> 
     rawCreated
   );
 
-  const createdVal = formatDisplayDateTime(rawCreated as string | number | null, "â€”");
+  const createdVal = formatDisplayDateTime(rawCreated as string | number | null, "—");
   const updatedVal = formatDisplayDateTime(rawUpdated as string | number | null, createdVal);
 
   return [
@@ -2129,7 +2129,7 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
     return {
       code: row?.code || "",
       name: initialName,
-      description: row?.description && row.description !== "â€”" ? row.description : "",
+      description: row?.description && row.description !== "—" ? row.description : "",
       order: row?.order ?? (master.rows.length + 1) * 10,
       color: row?.color || "#3B82F6",
       icon: (row?.meta?.icon as string) || "",
@@ -2249,7 +2249,7 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {isEdit ? "Edit" : "New"} Â· {master.name}
+                {isEdit ? "Edit" : "New"} · {master.name}
               </div>
               <h2 className="mt-1 text-lg font-semibold">
                 {isEdit ? row!.name : `Add ${shortName(master)}`}
@@ -2679,7 +2679,7 @@ function SearchableSelect({
               }}
               className="flex items-center justify-between px-2.5 py-1.5 rounded text-muted-foreground hover:bg-muted cursor-pointer transition-colors"
             >
-              <span>â€” None / Clear â€”</span>
+              <span>— None / Clear —</span>
             </div>
           )}
           {loading ? (
@@ -2860,7 +2860,7 @@ function DiscountForm({
             onChange={(e) => updateMeta("minQty", Number(e.target.value))}
           />
         </Field>
-        <Field label="Max discount amount (â‚¹)">
+        <Field label="Max discount amount (₹)">
           <Input
             type="number"
             value={formData.meta?.maxAmount ?? 5000}
@@ -3121,7 +3121,7 @@ function PaymentModeFormLayout({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {["Razorpay", "Stripe", "Cashfree", "â€”"].map((g) => (
+                    {["Razorpay", "Stripe", "Cashfree", "—"].map((g) => (
                       <SelectItem key={g} value={g}>{g}</SelectItem>
                     ))}
                   </SelectContent>
@@ -3193,7 +3193,7 @@ function AmcPlanForm({
         <MasterCodeField code={row?.code || formData.code} isEdit={Boolean(row?.code)} />
         <Field label="AMC Plan Name" required>
           <Input
-            placeholder="e.g. Gold â€” 4 Visits/yr"
+            placeholder="e.g. Gold — 4 Visits/yr"
             value={formData.name}
             onChange={(e) => updateField("name", e.target.value)}
           />
@@ -3217,7 +3217,7 @@ function AmcPlanForm({
             placeholder="e.g. 4"
           />
         </Field>
-        <Field label="Price (â‚¹)" required>
+        <Field label="Price (₹)" required>
           <Input
             type="number"
             value={formData.meta?.price !== undefined && formData.meta?.price !== null && formData.meta?.price !== "" ? formData.meta.price : ""}
@@ -3438,7 +3438,7 @@ function LocationForm({
                 onClick={() => handleRemoveArea(area)}
                 className="text-primary hover:text-red-650 font-bold ml-1 rounded-full h-4 w-4 inline-flex items-center justify-center cursor-pointer"
               >
-                Ã—
+                ×
               </button>
             </Badge>
           ))}
@@ -3876,7 +3876,7 @@ function BarcodeForm({
   );
 }
 
-/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Invoice Templates Visual Selection Panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ─────────────────── Invoice Templates Visual Selection Panel ─────────────────── */
 function InvoiceTemplatesVisualPanel() {
   const { branding, persistBranding } = useCompanyBranding();
   const canEditOrgBranding = isAdministrator();
@@ -4012,7 +4012,7 @@ function InvoiceTemplatesVisualPanel() {
                     </Badge>
                   )}
                   <Badge className="bg-emerald-600 text-white font-extrabold text-[9px] px-2 py-0.5 border-0 shadow-sm uppercase tracking-wide">
-                    {tpl.layout} Â· {tpl.accentLabel}
+                    {tpl.layout} · {tpl.accentLabel}
                   </Badge>
                 </div>
               </div>
@@ -4083,7 +4083,7 @@ function InvoiceTemplatesVisualPanel() {
               <div>
                 <DialogTitle className="font-black text-lg text-foreground flex items-center gap-2">
                   <FileCode2 className="h-5 w-5 text-primary" />
-                  {previewTemplate?.name} â€”{" "}
+                  {previewTemplate?.name} —{" "}
                   {previewTemplate?.id === "pos-thermal-receipt" ? `POS Receipt (${posWidth})` : "Full A4 Preview"}
                 </DialogTitle>
                 <DialogDescription className="text-xs mt-0.5">
@@ -4445,7 +4445,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
 
                   {showPrice && (
                     <div className="text-xs font-bold text-slate-900">
-                      MRP: <span className="text-sm font-black">â‚¹{rowPrice}</span> <span className="text-[9px] font-normal text-slate-500">(Incl. of taxes)</span>
+                      MRP: <span className="text-sm font-black">₹{rowPrice}</span> <span className="text-[9px] font-normal text-slate-500">(Incl. of taxes)</span>
                     </div>
                   )}
 
@@ -4458,7 +4458,7 @@ function BarcodeDesignerDialog({ open, row, onClose }: { open: boolean; row: Mas
 
                   {showWarranty && (
                     <div className="text-[9px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded inline-block max-w-max mx-auto border border-indigo-100">
-                      â˜… 12 Months Warranty Shield
+                      ★ 12 Months Warranty Shield
                     </div>
                   )}
 
@@ -4743,7 +4743,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Search by name, SKU or barcodeâ€¦"
+                  placeholder="Search by name, SKU or barcode…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="h-8 pl-8 text-xs bg-muted/20 border-border/80"
@@ -4827,7 +4827,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
                           <div className="font-semibold text-foreground">{r.name}</div>
                           <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
                             <span>SKU: {String(r.meta?.productSku || "N/A")}</span>
-                            <span>â€¢</span>
+                            <span>•</span>
                             <span>BC: {String(r.meta?.barcode || "N/A")}</span>
                           </div>
                           <div>
@@ -5028,7 +5028,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
 
                       {showPrice && (
                         <div className="text-[10px] font-bold text-slate-900">
-                          MRP: <span className="text-xs font-black">â‚¹{previewPrice}</span>
+                          MRP: <span className="text-xs font-black">₹{previewPrice}</span>
                         </div>
                       )}
 
@@ -5041,7 +5041,7 @@ function BulkBarcodeDesignerDialog({ open, onClose, master, rows }: { open: bool
 
                       {showWarranty && (
                         <div className="text-[8px] font-semibold text-indigo-700 bg-indigo-50 px-1 py-0.5 rounded inline-block max-w-max mx-auto border border-indigo-100">
-                          â˜… 12 Months Warranty Shield
+                          ★ 12 Months Warranty Shield
                         </div>
                       )}
 

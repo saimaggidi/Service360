@@ -307,7 +307,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
   const activeFollowUpTimestamp = activeFollowUp?.scheduledAt || lead?.nextFollowUpAt;
   const isFollowUpScheduled = Boolean(activeFollowUp && activeFollowUpTimestamp && activeFollowUpTimestamp > 0);
   const activeFollowUpDateStr = useMemo(() => {
-    if (!activeFollowUpTimestamp) return "â€”";
+    if (!activeFollowUpTimestamp) return "—";
     const ms = activeFollowUpTimestamp < 10000000000 ? activeFollowUpTimestamp * 1000 : activeFollowUpTimestamp;
     return new Date(ms).toLocaleString("en-IN", {
       dateStyle: "medium",
@@ -793,7 +793,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                 </span>
                 {(lead.referral?.name || lead.source?.name) && (
                   <span className="text-muted-foreground">
-                    â€¢ Source:{" "}
+                    • Source:{" "}
                     <strong className="text-foreground">
                       {lead.referral?.name || lead.source?.name}
                     </strong>
@@ -805,7 +805,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   </span>
                 )}
                 {lead.createdAt && (
-                  <span className="text-muted-foreground">â€¢ Created: <strong className="text-foreground">{formatLeadDate(lead.createdAt)}</strong></span>
+                  <span className="text-muted-foreground">• Created: <strong className="text-foreground">{formatLeadDate(lead.createdAt)}</strong></span>
                 )}
               </div>
             </div>
@@ -968,7 +968,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         <div className="flex items-center justify-between">
                           <span className="text-xs text-muted-foreground font-medium">Catalog Total MRP:</span>
                           <span className="text-xs font-bold text-foreground">
-                            â‚¹ {totalCatalogMrp.toLocaleString("en-IN")}
+                            ₹ {totalCatalogMrp.toLocaleString("en-IN")}
                           </span>
                         </div>
                       )}
@@ -976,7 +976,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-foreground">Estimated Deal Value:</span>
                         <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
-                          â‚¹ {currentDealValue > 0 ? currentDealValue.toLocaleString("en-IN") : "00"}
+                          ₹ {currentDealValue > 0 ? currentDealValue.toLocaleString("en-IN") : "00"}
                         </span>
                       </div>
                     </div>
@@ -990,7 +990,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                           if (diff > 0) {
                             return (
                               <div className="flex items-center justify-between text-[11px] bg-amber-500/10 text-amber-700 dark:text-amber-400 font-semibold px-2 py-1 rounded-md">
-                                <span>â‚¹{diff.toLocaleString("en-IN")} Discount</span>
+                                <span>₹{diff.toLocaleString("en-IN")} Discount</span>
                                 <span className="font-bold">(-{pct.toFixed(1)}% off MRP)</span>
                               </div>
                             );
@@ -998,7 +998,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                           if (diff < 0) {
                             return (
                               <div className="flex items-center justify-between text-[11px] bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold px-2 py-1 rounded-md">
-                                <span>+â‚¹{Math.abs(diff).toLocaleString("en-IN")} Premium</span>
+                                <span>+₹{Math.abs(diff).toLocaleString("en-IN")} Premium</span>
                                 <span className="font-bold">(+{Math.abs(pct).toFixed(1)}% over MRP)</span>
                               </div>
                             );
@@ -1121,7 +1121,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   <div className="flex justify-between items-center text-[10px] text-muted-foreground border-t pt-2 px-1">
                     <span>Last Updated</span>
                     <span className="font-mono font-bold text-foreground">
-                      {lead.updatedAt ? formatLeadDate(lead.updatedAt) : (lead.createdAt ? formatLeadDate(lead.createdAt) : "â€”")}
+                      {lead.updatedAt ? formatLeadDate(lead.updatedAt) : (lead.createdAt ? formatLeadDate(lead.createdAt) : "—")}
                     </span>
                   </div>
                 </CardContent>
@@ -1179,11 +1179,11 @@ export function LeadDetailPage({ id }: { id?: string }) {
                               </div>
                               <div className="text-[10px] text-muted-foreground flex items-center gap-2 font-medium flex-wrap">
                                 {item.unitMrp && (
-                                  <span>â‚¹{item.unitMrp.toLocaleString("en-IN")}/unit</span>
+                                  <span>₹{item.unitMrp.toLocaleString("en-IN")}/unit</span>
                                 )}
                                 {lineTotal > 0 && (
                                   <span className="font-semibold text-foreground">
-                                    Total: â‚¹{lineTotal.toLocaleString("en-IN")}
+                                    Total: ₹{lineTotal.toLocaleString("en-IN")}
                                   </span>
                                 )}
                               </div>
@@ -1285,7 +1285,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                     <div>
                       <span className="text-[10px] uppercase font-bold text-muted-foreground block">Total Catalog MRP</span>
                       <span className="font-black text-foreground text-sm">
-                        â‚¹ {totalCatalogMrp.toLocaleString("en-IN")}
+                        ₹ {totalCatalogMrp.toLocaleString("en-IN")}
                       </span>
                     </div>
                     {currentDealValue !== totalCatalogMrp && (
@@ -1308,7 +1308,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                     </span>
                     {availableCatalogProducts.length > 0 && selectedProduct && (
                       <span className="text-[10px] text-muted-foreground font-semibold">
-                        MRP: <strong className="text-foreground">â‚¹{(((selectedProduct?.mrp || selectedProduct?.price || 24000)) * productCount).toLocaleString("en-IN")}</strong>
+                        MRP: <strong className="text-foreground">₹{(((selectedProduct?.mrp || selectedProduct?.price || 24000)) * productCount).toLocaleString("en-IN")}</strong>
                       </span>
                     )}
                   </div>
@@ -1676,7 +1676,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                               </div>
 
                               <div className="text-right">
-                                <div className="text-xs font-extrabold text-foreground">â‚¹ {Number(quoteAmount).toLocaleString("en-IN")}</div>
+                                <div className="text-xs font-extrabold text-foreground">₹ {Number(quoteAmount).toLocaleString("en-IN")}</div>
                                 <Link to="/quotations/$id" params={{ id: quoteRouteId }} className="text-[9px] text-primary font-semibold hover:underline flex items-center gap-0.5 justify-end mt-0.5">
                                   View Quote
                                   <ExternalLink className="h-2.5 w-2.5" />
@@ -1982,13 +1982,13 @@ export function LeadDetailPage({ id }: { id?: string }) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-foreground">Estimated Deal Value (â‚¹)</label>
+                <label className="text-xs font-bold text-foreground">Estimated Deal Value (₹)</label>
                 <Input
                   type="number"
                   value={editDealValue}
                   onChange={(e) => setEditDealValue(e.target.value)}
                   className="h-9 text-xs font-bold text-emerald-600 dark:text-emerald-400"
-                  placeholder="Target amount in â‚¹"
+                  placeholder="Target amount in ₹"
                 />
               </div>
 
@@ -2052,7 +2052,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   <div>
                     <div className="text-[10px] text-muted-foreground font-semibold uppercase">Total Catalog MRP</div>
                     <div className="text-lg font-black text-foreground">
-                      {totalCatalogMrp > 0 ? `â‚¹ ${totalCatalogMrp.toLocaleString("en-IN")}` : "â€”"}
+                      {totalCatalogMrp > 0 ? `₹ ${totalCatalogMrp.toLocaleString("en-IN")}` : "—"}
                     </div>
                   </div>
 
@@ -2063,7 +2063,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                   <div className="text-right">
                     <div className="text-[10px] text-primary font-bold uppercase">Estimated Deal Target</div>
                     <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
-                      â‚¹ {Number(adjustTargetValue || 0).toLocaleString("en-IN")}
+                      ₹ {Number(adjustTargetValue || 0).toLocaleString("en-IN")}
                     </div>
                     <div className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400">
                       {(() => {
@@ -2071,8 +2071,8 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         const num = Number(adjustTargetValue) || 0;
                         const diff = totalCatalogMrp - num;
                         const pct = (diff / totalCatalogMrp) * 100;
-                        if (diff > 0) return `Savings: â‚¹${diff.toLocaleString("en-IN")} (${pct.toFixed(1)}% Off)`;
-                        if (diff < 0) return `+â‚¹${Math.abs(diff).toLocaleString("en-IN")} Above MRP`;
+                        if (diff > 0) return `Savings: ₹${diff.toLocaleString("en-IN")} (${pct.toFixed(1)}% Off)`;
+                        if (diff < 0) return `+₹${Math.abs(diff).toLocaleString("en-IN")} Above MRP`;
                         return "100% Full List Price";
                       })()}
                     </div>
@@ -2084,7 +2084,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-foreground flex items-center gap-1">
-                    <DollarSign className="h-3.5 w-3.5 text-emerald-600" /> Target Deal Value (â‚¹) *
+                    <DollarSign className="h-3.5 w-3.5 text-emerald-600" /> Target Deal Value (₹) *
                   </label>
                   <Input
                     type="number"
