@@ -243,17 +243,37 @@ function AppSidebar({ badges }: { badges: NavBadgeMap }) {
   );
 }
 
+const THEME_STORAGE_KEY = "service360_theme";
+
 function ThemeToggle() {
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "dark") return true;
+      if (saved === "light") return false;
+    } catch {
+      // Ignore storage access errors
+    }
+    return document.documentElement.classList.contains("dark");
+  });
+
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light");
+    } catch {
+      // Ignore storage access errors
+    }
   }, [dark]);
+
   return (
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Toggle theme"
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       onClick={() => setDark((d) => !d)}
+      className="h-10 w-10 md:h-9 md:w-9 cursor-pointer"
     >
       {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </Button>
