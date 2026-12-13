@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { BackButton } from "@/components/shared";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -477,12 +478,7 @@ export function QuotationDetailPage() {
         {/* Top Navigation & Action Bar */}
         <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/20 backdrop-blur-sm p-4 rounded-2xl border shadow-sm no-print">
           <div className="flex items-center gap-3">
-            <Link
-              to="/quotations"
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-sm bg-background"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+            <BackButton fallbackTo="/quotations" title="Back to previous page" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-black tracking-tight text-foreground">View Quotation</h1>

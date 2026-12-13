@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -977,14 +978,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     <AppShell
       title={
         <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: isEditMode && editCustomerId ? `/customers/${editCustomerId}` : "/customers" })}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          <BackButton fallbackTo={isEditMode && editCustomerId ? `/customers/${editCustomerId}` : "/customers"} />
           <span className="font-bold tracking-tight">
             {isEditMode ? "Edit Customer Profile" : "Create Customer Profile"}
           </span>

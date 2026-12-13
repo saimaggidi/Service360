@@ -18,6 +18,7 @@ export {
 } from "@/components/data-primitives";
 
 export { PageHeader } from "./PageHeader";
+export { BackButton } from "./BackButton";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { BalanceDueModal, type BalanceDueModalProps, type BalanceDueConfirmData } from "./BalanceDueModal";
 export { PermissionGuard } from "./PermissionGuard";

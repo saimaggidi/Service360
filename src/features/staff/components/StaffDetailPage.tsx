@@ -1,6 +1,7 @@
 import { Link, useLoaderData, useParams, useRouter } from "@tanstack/react-router";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { StatCard, StatusBadge, type Column, DataTable } from "@/components/data-primitives";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -780,13 +781,7 @@ export function StaffDetailPage() {
               {error || `Unable to find staff member with ID: ${staffId}`}
             </p>
           </div>
-          <Link
-            to="/staff-list"
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Back to staff list
-          </Link>
+          <BackButton fallbackTo="/staff-list" variant="link" label="Back to staff list" />
         </div>
       </AppShell>
     );
@@ -795,13 +790,7 @@ export function StaffDetailPage() {
   return (
     <AppShell>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/staff-list"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to staff list
-        </Link>
+        <BackButton fallbackTo="/staff-list" variant="link" label="Back to staff list" />
       </div>
 
       {/* hero */}
@@ -851,7 +840,7 @@ export function StaffDetailPage() {
               )}
             </div>
           </div>
-          <div className="flex gap-2 shrink-0">
+          <div className="flex flex-wrap justify-center sm:justify-end gap-2 shrink-0 w-full sm:w-auto">
             <Button
               variant="outline"
               size="sm"
@@ -877,7 +866,7 @@ export function StaffDetailPage() {
       </Card>
 
       <Tabs defaultValue={isField ? "services" : "overview"}>
-        <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted border-b sm:border-0 border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
+        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 bg-muted/60 border border-border/60 p-1 gap-1">
           <TabsTrigger value="overview" className="cursor-pointer shrink-0">Overview & ID Documents</TabsTrigger>
           {isField && <TabsTrigger value="services" className="cursor-pointer shrink-0">Services</TabsTrigger>}
           <TabsTrigger value="targets" className="cursor-pointer shrink-0">Performance & Targets</TabsTrigger>

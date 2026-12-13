@@ -1,6 +1,7 @@
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { mediaService } from "@/features/media/media.service";
 import {
   attachMediaIdsSafe,
@@ -1372,14 +1373,7 @@ export function NewBillingPage() {
     <AppShell
       title={
         <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: isEditMode && editId ? "/billing/$id" : "/billing", params: { id: editId } })}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          <BackButton fallbackTo={isEditMode && editId ? `/billing/${editId}` : "/billing"} />
           <span className="font-bold tracking-tight">
             {isEditMode ? "Edit Sales Invoice" : "Create Sales Invoice"}
           </span>

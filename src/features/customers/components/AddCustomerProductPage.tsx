@@ -1,6 +1,7 @@
 import { Link, useRouter, notFound, useLoaderData } from "@tanstack/react-router";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { mediaService } from "@/features/media/media.service";
 import {
   attachMediaIdsSafe,
@@ -1381,14 +1382,7 @@ export function AddCustomerProductPage() {
     <AppShell
       title={
         <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: "/customers/$id", params: { id: customer.id } })}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          <BackButton fallbackTo={`/customers/${customer.id}`} />
           <span className="font-bold tracking-tight">
             {activeStep === 1 && "Add Product"}
             {activeStep === 2 && "Product Billing"}

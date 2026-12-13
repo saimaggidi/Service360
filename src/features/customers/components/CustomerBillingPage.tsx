@@ -1,6 +1,7 @@
 import { Link, useRouter, notFound, useLoaderData } from "@tanstack/react-router";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { customers } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -317,13 +318,7 @@ export function CustomerBillingPage() {
         {/* Header Section */}
         <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/10 p-4 rounded-xl border no-print">
           <div className="flex items-center gap-3">
-            <Link
-              to="/customers/$id"
-              params={{ id: customer.id }}
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-sm bg-background"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+            <BackButton fallbackTo={`/customers/${customer.id}`} title="Back to previous page" />
             <div>
               <h1 className="text-xl font-black tracking-tight text-foreground">
                 {activeStep === 1 ? "Create New Bill" : "Invoice Generated"}

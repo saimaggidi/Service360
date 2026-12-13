@@ -1,5 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
@@ -125,12 +126,7 @@ return (
       {/* Header Breadcrumbs / Back button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Link
-            to="/service-parts-tracker"
-            className="inline-flex items-center justify-center h-9 w-9 rounded-md border border-input bg-background hover:bg-accent text-foreground hover:text-accent-foreground shadow-sm transition-colors"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </Link>
+          <BackButton fallbackTo="/service-parts-tracker" title="Back to previous page" />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">

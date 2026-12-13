@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import {
   StatCard,
   StatusBadge,
@@ -343,13 +344,7 @@ export function ReferralDetailPage() {
     <AppShell>
       {/* Top back navigation matching Customer & Supplier Profiles */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/referrals"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to referrals
-        </Link>
+        <BackButton fallbackTo="/referrals" variant="link" label="Back to referrals" />
       </div>
 
       {/* Profile Header Card matching Customer & Supplier Profiles */}
@@ -501,7 +496,7 @@ export function ReferralDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-4 sm:gap-6 w-full md:w-auto">
             <div>
               <span className="text-[11px] font-medium text-muted-foreground block">
                 Total Earned
