@@ -990,28 +990,51 @@ export function ServicesPage() {
       />
 
       {/* Work-Queue Reschedule Modal */}
-      <WorkQueueRescheduleModal
-        open={wqRescheduleIds.length > 0}
-        onOpenChange={(o) => {
-          if (!o) setWqRescheduleIds([]);
-        }}
-        count={wqRescheduleIds.length}
-        onSubmit={async (scheduledDate, timeSlot, notes) => {
-          try {
-            const res = await serviceWorkQueueService.bulkReschedule({
-              serviceRequestIds: wqRescheduleIds,
-              scheduledDate,
-              timeSlot,
-              notes: notes || undefined,
-            });
-            toast.success(`Rescheduled ${res.updatedCount} call(s)`);
-            wq.setSelectedIds([]);
-            await Promise.all([wq.refreshAll(), loadData(true)]);
-          } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Failed to reschedule");
-          }
-        }}
-      />
+      {(() => {
+        const singleRescheduleItem =
+          wqRescheduleIds.length === 1
+            ? wq.items.find((i) => i.id === wqRescheduleIds[0])
+            : undefined;
+        return (
+          <WorkQueueRescheduleModal
+            open={wqRescheduleIds.length > 0}
+            onOpenChange={(o) => {
+              if (!o) setWqRescheduleIds([]);
+            }}
+            count={wqRescheduleIds.length}
+            fieldAgents={fieldAgents}
+            initialTechnicianId={singleRescheduleItem?.technicianId ?? undefined}
+            initialTechnicianName={singleRescheduleItem?.technicianName ?? undefined}
+            initialScheduledDate={singleRescheduleItem?.scheduledDate ?? undefined}
+            initialTimeSlot={singleRescheduleItem?.scheduledSlot ?? undefined}
+            onSubmit={async (scheduledDate, timeSlot, notes, technicianId) => {
+              try {
+                const res = await serviceWorkQueueService.bulkReschedule({
+                  serviceRequestIds: wqRescheduleIds,
+                  scheduledDate,
+                  timeSlot,
+                  notes: notes || undefined,
+                });
+                if (
+                  technicianId &&
+                  technicianId !== (singleRescheduleItem?.technicianId ?? undefined)
+                ) {
+                  await serviceWorkQueueService.bulkAssign({
+                    serviceRequestIds: wqRescheduleIds,
+                    technicianId,
+                    notes: notes || undefined,
+                  });
+                }
+                toast.success(`Rescheduled ${res.updatedCount} call(s)`);
+                wq.setSelectedIds([]);
+                await Promise.all([wq.refreshAll(), loadData(true)]);
+              } catch (err: unknown) {
+                toast.error(err instanceof Error ? err.message : "Failed to reschedule");
+              }
+            }}
+          />
+        );
+      })()}
 
       {/* ─────────────────────────────────────────────────────────────
           Modal 4: Completed Service Call Details & Invoice Modal

@@ -583,13 +583,18 @@ export function NewQuotationPage() {
         }
         taxRateMapRef.current = taxRateMap;
 
-        if (statusesRes.status === "fulfilled" && Array.isArray(statusesRes.value)) {
-          const mappedStatuses = (statusesRes.value as MasterOptionItem[]).map((st) => ({
-            id: String(st.id || st._id || st.code || st.name),
+        if (statusesRes.status === "fulfilled") {
+          const rawStatuses = extractMasterRecords(statusesRes.value as MasterListResult | MasterRecord[]);
+          const mappedStatuses = rawStatuses.map((st) => ({
+            id: String(st.quotationStatusId || st.id || st._id || st.code || st.name),
             name: String(st.name || ("label" in st && typeof st.label === "string" ? st.label : "") || st.code || "Status"),
             isDefault: Boolean(st.isDefault),
           }));
-          const def = mappedStatuses.find((s) => s.isDefault) || mappedStatuses[0];
+          const sharedStatus = mappedStatuses.find((s) => {
+            const lower = s.name.toLowerCase();
+            return lower.includes("quotation shared") || lower === "shared" || lower === "sent";
+          });
+          const def = sharedStatus || mappedStatuses.find((s) => s.isDefault) || mappedStatuses[0];
           if (def) {
             setSelectedStatusId((curr) => curr || def.id);
           }

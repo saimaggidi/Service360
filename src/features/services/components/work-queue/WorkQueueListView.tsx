@@ -132,22 +132,11 @@ export function WorkQueueListView({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => onAssign([item.id], "reassign")}
+            onClick={() => onReschedule([item.id])}
             className="h-7 cursor-pointer px-2 text-[11px]"
           >
-            Reassign
+            Reschedule
           </Button>
-          {item.overdue && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => onReschedule([item.id])}
-              className="h-7 cursor-pointer px-2 text-[11px]"
-            >
-              Reschedule
-            </Button>
-          )}
           {item.customerPhone && (
             <Button
               type="button"
@@ -319,28 +308,44 @@ export function WorkQueueListView({
                       <span className="text-muted-foreground">Unassigned</span>
                     )}
                   </td>
-                  {tab === "pending_payment" && (
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
-                      <div className="font-semibold text-foreground">
-                        Bill: ₹{Number(item.totalCharges || item.amountCollected || item.amountDue || 0).toLocaleString("en-IN")}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground space-x-1.5">
-                        <span>
-                          Tech: ₹{Math.max(0, Number(item.amountCollected || 0) - Number(item.directOfficeAmount || 0)).toLocaleString("en-IN")}
-                        </span>
-                        {Number(item.directOfficeAmount || 0) > 0 && (
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            · Office: ₹{Number(item.directOfficeAmount).toLocaleString("en-IN")}
+                  {tab === "pending_payment" && (() => {
+                    const paidToOffice =
+                      Number(item.officeVerifiedCash || item.cashHandedOver || 0) +
+                      Number(item.directOfficeAmount || 0);
+                    const techPending = Number(item.cashShortfall || 0);
+                    return (
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
+                        <div className="font-semibold text-foreground">
+                          Bill: ₹{Number(item.totalCharges || item.amountCollected || item.amountDue || 0).toLocaleString("en-IN")}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground space-x-1.5">
+                          <span>
+                            Cust Paid: ₹{Number(item.amountCollected || 0).toLocaleString("en-IN")}
                           </span>
+                          {paidToOffice > 0 && (
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              · Office Paid: ₹{paidToOffice.toLocaleString("en-IN")}
+                            </span>
+                          )}
+                          {techPending > 0 && (
+                            <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                              · Tech Pending: ₹{techPending.toLocaleString("en-IN")}
+                            </span>
+                          )}
+                          {Number(item.amountDue || 0) > 0 && (
+                            <span className="text-destructive font-semibold">
+                              · Due: ₹{Number(item.amountDue).toLocaleString("en-IN")}
+                            </span>
+                          )}
+                        </div>
+                        {techPending > 0 && item.shortfallReason && (
+                          <div className="text-[10px] text-amber-700 dark:text-amber-300 truncate max-w-[220px] ml-auto">
+                            {item.shortfallReason}
+                          </div>
                         )}
-                        {Number(item.amountDue || 0) > 0 && (
-                          <span className="text-destructive font-semibold">
-                            · Due: ₹{Number(item.amountDue).toLocaleString("en-IN")}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  )}
+                      </td>
+                    );
+                  })()}
                   <td className="whitespace-nowrap px-3 py-2.5 text-right">
                     {renderRowActions(item)}
                   </td>

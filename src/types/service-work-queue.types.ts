@@ -71,6 +71,8 @@ export interface WorkQueueItemDto {
   cashHandedOver: number;
   officeVerifiedCash: number;
   cashShortfall: number;
+  shortfallReason?: string | null;
+  shortfallSettlementNotes?: string | null;
   paymentMode: string | null;
   collectedAt: number | null;
   settledAt: number | null;

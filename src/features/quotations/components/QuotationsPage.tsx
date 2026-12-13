@@ -45,11 +45,12 @@ import {
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
 
-function getStatusTone(statusName?: string): "success" | "destructive" | "muted" | "info" {
+function getStatusTone(statusName?: string): "success" | "destructive" | "warning" | "muted" | "info" {
   if (!statusName) return "info";
   const s = statusName.toLowerCase();
   if (s.includes("accept") || s.includes("approv") || s.includes("convert")) return "success";
   if (s.includes("reject") || s.includes("cancel") || s.includes("lost")) return "destructive";
+  if (s.includes("quotation") || s.includes("shared") || s.includes("sent")) return "warning";
   if (s.includes("draft")) return "muted";
   return "info";
 }

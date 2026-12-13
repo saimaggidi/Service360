@@ -224,7 +224,7 @@ export function useServiceWorkQueue() {
 
   useEffect(() => {
     void loadSummary();
-  }, [loadSummary]);
+  }, [loadSummary, tab]);
 
   useEffect(() => {
     void loadList();
