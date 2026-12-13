@@ -532,7 +532,7 @@ export function SupplierDetailPage() {
                       {supplier.supplierType}
                     </span>
                   )}
-                  {supplier.gstin && supplier.gstin !== "â€”" && (
+                  {supplier.gstin && supplier.gstin !== "—" && (
                     <Badge variant="outline" className="text-xs bg-muted/40 font-mono font-medium">
                       GSTIN: {supplier.gstin}
                     </Badge>
@@ -543,7 +543,7 @@ export function SupplierDetailPage() {
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <User className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
-                    <span className="text-foreground/90 font-medium">{supplier.contactPerson || supplier.contact || "â€”"}</span>
+                    <span className="text-foreground/90 font-medium">{supplier.contactPerson || supplier.contact || "—"}</span>
                   </span>
                   {supplier.phone && (
                     <a
@@ -554,7 +554,7 @@ export function SupplierDetailPage() {
                       <span className="font-medium">+91 {supplier.phone}</span>
                     </a>
                   )}
-                  {supplier.email && supplier.email !== "â€”" && (
+                  {supplier.email && supplier.email !== "—" && (
                     <a
                       href={`mailto:${supplier.email}`}
                       className="inline-flex items-center gap-1 hover:text-primary transition-colors"
@@ -591,21 +591,21 @@ export function SupplierDetailPage() {
       <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatBlock
           label="Total Procurement Volume"
-          value={`â‚¹${totalValue.toLocaleString("en-IN")}`}
+          value={`₹${totalValue.toLocaleString("en-IN")}`}
           hint="Cumulative PO order value"
           icon={ShoppingBag}
           tone="primary"
         />
         <StatBlock
           label="Total Payments Cleared"
-          value={`â‚¹${totalPaid.toLocaleString("en-IN")}`}
+          value={`₹${totalPaid.toLocaleString("en-IN")}`}
           hint="Paid vendor invoices"
           icon={CheckCircle2}
           tone="success"
         />
         <StatBlock
           label="Accounts Payable Balance"
-          value={`â‚¹${dueAmount.toLocaleString("en-IN")}`}
+          value={`₹${dueAmount.toLocaleString("en-IN")}`}
           hint="Current outstanding ledger balance"
           icon={Coins}
           tone={dueAmount > 0 ? "destructive" : "success"}
@@ -672,7 +672,7 @@ export function SupplierDetailPage() {
                       <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(po.orderDate)}</td>
                       <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(po.expectedDate)}</td>
                       <td className="px-4 py-3 text-foreground/90">{po.warehouse}</td>
-                      <td className="px-4 py-3 font-bold text-foreground">â‚¹{po.grandTotal?.toLocaleString("en-IN")}</td>
+                      <td className="px-4 py-3 font-bold text-foreground">₹{po.grandTotal?.toLocaleString("en-IN")}</td>
                       <td className="px-4 py-3">
                         <StatusBadge tone={deliveryToneMap[po.deliveryStatus] ?? "muted"}>
                           {po.deliveryStatus}
@@ -736,10 +736,10 @@ export function SupplierDetailPage() {
                     <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/30">
                       <td className="px-4 py-3 font-semibold text-foreground">{p.name}</td>
                       <td className="px-4 py-3 text-center font-bold text-primary">{p.totalQty} units</td>
-                      <td className="px-4 py-3 text-muted-foreground">â‚¹{p.avgPrice.toLocaleString("en-IN")}</td>
-                      <td className="px-4 py-3 font-medium text-foreground">â‚¹{p.lastPrice.toLocaleString("en-IN")}</td>
+                      <td className="px-4 py-3 text-muted-foreground">₹{p.avgPrice.toLocaleString("en-IN")}</td>
+                      <td className="px-4 py-3 font-medium text-foreground">₹{p.lastPrice.toLocaleString("en-IN")}</td>
                       <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(p.lastDate)}</td>
-                      <td className="px-4 py-3 text-right font-bold text-foreground">â‚¹{p.totalPrice.toLocaleString("en-IN")}</td>
+                      <td className="px-4 py-3 text-right font-bold text-foreground">₹{p.totalPrice.toLocaleString("en-IN")}</td>
                     </tr>
                   ))}
                   {purchasedProducts.length === 0 && (
@@ -775,7 +775,7 @@ export function SupplierDetailPage() {
                       <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(p.date)}</td>
                       <td className="px-4 py-3 font-mono text-xs font-semibold text-primary">{p.ref}</td>
                       <td className="px-4 py-3 text-foreground/80">{p.mode}</td>
-                      <td className="px-4 py-3 font-bold text-emerald-600 dark:text-emerald-400">â‚¹{p.amount.toLocaleString("en-IN")}</td>
+                      <td className="px-4 py-3 font-bold text-emerald-600 dark:text-emerald-400">₹{p.amount.toLocaleString("en-IN")}</td>
                       <td className="px-4 py-3 text-center">
                         <StatusBadge tone="success">{p.status}</StatusBadge>
                       </td>
@@ -839,13 +839,13 @@ export function SupplierDetailPage() {
                       </td>
                       <td className="px-4 py-3 text-xs text-muted-foreground truncate max-w-[220px]">{r.remarks}</td>
                       <td className="px-4 py-3 text-right font-bold text-emerald-600">
-                        {r.debit > 0 ? `â‚¹${r.debit.toLocaleString("en-IN")}` : "â€”"}
+                        {r.debit > 0 ? `₹${r.debit.toLocaleString("en-IN")}` : "—"}
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-rose-600">
-                        {r.credit > 0 ? `â‚¹${r.credit.toLocaleString("en-IN")}` : "â€”"}
+                        {r.credit > 0 ? `₹${r.credit.toLocaleString("en-IN")}` : "—"}
                       </td>
                       <td className="px-4 py-3 text-right font-extrabold text-foreground">
-                        â‚¹{r.runningBalance.toLocaleString("en-IN")}
+                        ₹{r.runningBalance.toLocaleString("en-IN")}
                       </td>
                     </tr>
                   ))}
@@ -881,7 +881,7 @@ export function SupplierDetailPage() {
                 ) : (
                   <Upload className="h-3.5 w-3.5" />
                 )}
-                {uploadingDoc ? "Uploadingâ€¦" : "Upload Document"}
+                {uploadingDoc ? "Uploading…" : "Upload Document"}
               </Button>
               <input
                 type="file"
@@ -895,7 +895,7 @@ export function SupplierDetailPage() {
             {loadingDocs ? (
               <div className="py-10 flex items-center justify-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                <span>Loading supplier documentsâ€¦</span>
+                <span>Loading supplier documents…</span>
               </div>
             ) : docs.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -913,7 +913,7 @@ export function SupplierDetailPage() {
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-foreground truncate">{displayName}</div>
                           <div className="text-[10px] text-muted-foreground">
-                            {doc.category || "Attachment"} â€¢ {sizeLabel}
+                            {doc.category || "Attachment"} • {sizeLabel}
                           </div>
                         </div>
                       </div>
@@ -1049,8 +1049,8 @@ export function SupplierDetailPage() {
                         <tr key={idx} className="border-b last:border-0">
                           <td className="p-2 font-medium">{item.name}</td>
                           <td className="p-2 text-center">{item.quantity || item.qty}</td>
-                          <td className="p-2 text-right">â‚¹{item.cost?.toLocaleString("en-IN")}</td>
-                          <td className="p-2 text-right font-bold">â‚¹{item.subtotal?.toLocaleString("en-IN")}</td>
+                          <td className="p-2 text-right">₹{item.cost?.toLocaleString("en-IN")}</td>
+                          <td className="p-2 text-right font-bold">₹{item.subtotal?.toLocaleString("en-IN")}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1061,19 +1061,19 @@ export function SupplierDetailPage() {
               <div className="p-3 bg-muted/30 rounded-lg border space-y-1 text-xs">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal:</span>
-                  <span>â‚¹{selectedPO.subtotal?.toLocaleString("en-IN")}</span>
+                  <span>₹{selectedPO.subtotal?.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
                   <span>Tax Total:</span>
-                  <span>â‚¹{selectedPO.taxTotal?.toLocaleString("en-IN")}</span>
+                  <span>₹{selectedPO.taxTotal?.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
                   <span>Freight:</span>
-                  <span>â‚¹{selectedPO.freight?.toLocaleString("en-IN")}</span>
+                  <span>₹{selectedPO.freight?.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between font-bold text-sm text-foreground pt-1 border-t">
                   <span>Grand Total:</span>
-                  <span>â‚¹{selectedPO.grandTotal?.toLocaleString("en-IN")}</span>
+                  <span>₹{selectedPO.grandTotal?.toLocaleString("en-IN")}</span>
                 </div>
               </div>
             </div>

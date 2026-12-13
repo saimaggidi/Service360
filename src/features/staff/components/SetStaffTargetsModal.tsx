@@ -182,7 +182,7 @@ export function SetStaffTargetsModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold">
             <Target className="h-5 w-5 text-primary" />
-            {staffId ? `Set Monthly Targets â€” ${staffName ?? ""}` : `Bulk Assign Targets (${staffType})`}
+            {staffId ? `Set Monthly Targets — ${staffName ?? ""}` : `Bulk Assign Targets (${staffType})`}
           </DialogTitle>
           <DialogDescription asChild>
             <div className="text-sm text-muted-foreground">
@@ -264,7 +264,7 @@ export function SetStaffTargetsModal({
                   <div className="flex items-center gap-2">
                     <div className="w-32 space-y-1">
                       <Label className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Target ({row.unit === "currency" ? "â‚¹" : row.unit === "percent" ? "%" : "Qty"})
+                        Target ({row.unit === "currency" ? "₹" : row.unit === "percent" ? "%" : "Qty"})
                       </Label>
                       <Input
                         type="number"

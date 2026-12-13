@@ -3,7 +3,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Menu, PanelLeft } from "lucide-react";
 
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useNavigationMode } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,8 @@ type SidebarContextProps = {
   openMobile: boolean;
   setOpenMobile: (open: boolean) => void;
   isMobile: boolean;
+  isTabletLandscape: boolean;
+  usesDrawer: boolean;
   toggleSidebar: () => void;
 };
 
@@ -66,13 +68,22 @@ const SidebarProvider = React.forwardRef<
     },
     ref,
   ) => {
-    const isMobile = useIsMobile();
+    const { isMobile, isTabletLandscape, usesDrawer } = useNavigationMode();
     const [openMobile, setOpenMobile] = React.useState(false);
 
     // This is the internal state of the sidebar.
     // We use openProp and setOpenProp for control from outside the component.
-    const [_open, _setOpen] = React.useState(defaultOpen);
+    const [_open, _setOpen] = React.useState(() =>
+      isTabletLandscape ? false : defaultOpen,
+    );
     const open = openProp ?? _open;
+
+    // Auto-collapse sidebar to icon rail on tablet landscape; restore expanded on desktop.
+    React.useEffect(() => {
+      if (openProp !== undefined) return;
+      _setOpen(isTabletLandscape ? false : defaultOpen);
+    }, [isTabletLandscape, openProp, defaultOpen]);
+
     const setOpen = React.useCallback(
       (value: boolean | ((value: boolean) => boolean)) => {
         const openState = typeof value === "function" ? value(open) : value;
@@ -90,8 +101,8 @@ const SidebarProvider = React.forwardRef<
 
     // Helper to toggle the sidebar.
     const toggleSidebar = React.useCallback(() => {
-      return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
-    }, [isMobile, setOpen, setOpenMobile]);
+      return usesDrawer ? setOpenMobile((open) => !open) : setOpen((open) => !open);
+    }, [usesDrawer, setOpen, setOpenMobile]);
 
     // Adds a keyboard shortcut to toggle the sidebar.
     React.useEffect(() => {
@@ -116,11 +127,13 @@ const SidebarProvider = React.forwardRef<
         open,
         setOpen,
         isMobile,
+        isTabletLandscape,
+        usesDrawer,
         openMobile,
         setOpenMobile,
         toggleSidebar,
       }),
-      [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar],
+      [state, open, setOpen, isMobile, isTabletLandscape, usesDrawer, openMobile, setOpenMobile, toggleSidebar],
     );
 
     return (
@@ -169,7 +182,7 @@ const Sidebar = React.forwardRef<
     },
     ref,
   ) => {
-    const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+    const { usesDrawer, state, openMobile, setOpenMobile } = useSidebar();
 
     if (collapsible === "none") {
       return (
@@ -186,13 +199,13 @@ const Sidebar = React.forwardRef<
       );
     }
 
-    if (isMobile) {
+    if (usesDrawer) {
       return (
         <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
           <SheetContent
             data-sidebar="sidebar"
             data-mobile="true"
-            className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+            className="w-(--sidebar-width) max-w-[85vw] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
             style={
               {
                 "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -261,7 +274,7 @@ const SidebarTrigger = React.forwardRef<
   React.ElementRef<typeof Button>,
   React.ComponentProps<typeof Button>
 >(({ className, onClick, ...props }, ref) => {
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, usesDrawer } = useSidebar();
 
   return (
     <Button
@@ -269,15 +282,14 @@ const SidebarTrigger = React.forwardRef<
       data-sidebar="trigger"
       variant="ghost"
       size="icon"
-      className={cn("h-9 w-9 lg:h-7 lg:w-7", className)}
+      className={cn("h-10 w-10 md:h-9 md:w-9 lg:h-7 lg:w-7 touch-target lg:min-h-0 lg:min-w-0", className)}
       onClick={(event) => {
         onClick?.(event);
         toggleSidebar();
       }}
       {...props}
     >
-      <Menu className="h-5 w-5 lg:hidden" />
-      <PanelLeft className="hidden lg:block" />
+      {usesDrawer ? <Menu className="h-5 w-5" /> : <PanelLeft className="h-4 w-4" />}
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   );

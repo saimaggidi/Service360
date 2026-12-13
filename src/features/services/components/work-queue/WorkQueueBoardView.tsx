@@ -151,7 +151,7 @@ export function WorkQueueBoardView({
                       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                         <Clock className="h-3 w-3" />
                         <span>
-                          {formatDisplayDate(item.scheduledDate)} Â· {item.scheduledSlot}
+                          {formatDisplayDate(item.scheduledDate)} · {item.scheduledSlot}
                         </span>
                       </div>
                       {item.overdue && item.overdueLabel && (

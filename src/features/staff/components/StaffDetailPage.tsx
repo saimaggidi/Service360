@@ -57,7 +57,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
-const money = (n?: number) => (typeof n === "number" ? inr(n) : "â€”");
+const money = (n?: number) => (typeof n === "number" ? inr(n) : "—");
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -103,14 +103,14 @@ export function StaffDetailPage() {
           designation: designationStr,
           department: isFieldAgent ? "Service" : (designationStr.toLowerCase().includes("sales") ? "Sales" : "Operations"),
           status: dto.isActive === false ? "Inactive" : (fallback?.status || "Active"),
-          phone: dto.phone || fallback?.phone || "â€”",
+          phone: dto.phone || fallback?.phone || "—",
           email: dto.email || fallback?.email || "",
           branch: fallback?.branch || "BLR-HQ Bengaluru",
           zone: fallback?.zone || "Bengaluru South",
-          shift: formattedShift !== "â€”" ? formattedShift : (fallback?.shift || "09:00 AM â€“ 06:00 PM"),
+          shift: formattedShift !== "—" ? formattedShift : (fallback?.shift || "09:00 AM – 06:00 PM"),
           shiftStartTime: dto.shiftStartTime,
           shiftEndTime: dto.shiftEndTime,
-          joinedOn: dto.joiningDate ? formatDisplayDate(dto.joiningDate) : (fallback?.joinedOn || "â€”"),
+          joinedOn: dto.joiningDate ? formatDisplayDate(dto.joiningDate) : (fallback?.joinedOn || "—"),
           joiningDateRaw: dto.joiningDate,
           reportsTo: fallback?.reportsTo || (isFieldAgent ? "Rahul Menon (Branch Manager)" : "Operations Head"),
           bloodGroup: fallback?.bloodGroup || "O+ (Verified)",
@@ -123,7 +123,7 @@ export function StaffDetailPage() {
           dailyWorkingHours: dto.dailyWorkingHours,
           weekOff: dto.monthlyWeekOffs ? `${dto.monthlyWeekOffs} days / month` : (fallback?.weekOff || "4 days / month"),
           monthlyWeekOffs: dto.monthlyWeekOffs,
-          experience: dto.experienceYears ? `${dto.experienceYears} Years` : (fallback?.experience || "â€”"),
+          experience: dto.experienceYears ? `${dto.experienceYears} Years` : (fallback?.experience || "—"),
           experienceYears: dto.experienceYears,
           notes: dto.notes || fallback?.notes || "",
           createdAt: dto.createdAt,
@@ -269,10 +269,10 @@ export function StaffDetailPage() {
       id: sr.requestNumber || sr.serviceRequestId,
       staffId: sr.technicianId || staffId || "",
       customer: sr.customerName || "Customer",
-      phone: sr.customerPhone || "â€”",
+      phone: sr.customerPhone || "—",
       product: sr.productName || sr.serviceCategory || "Service Call",
       date: sr.scheduledDate || sr.completedDate || "",
-      slot: sr.timeSlot || "â€”",
+      slot: sr.timeSlot || "—",
       type: sr.serviceType as StaffService["type"],
       status: sr.status as StaffService["status"],
       duration: sr.completedDate ? "Completed" : undefined,
@@ -454,7 +454,7 @@ export function StaffDetailPage() {
       const parsedDate = toSafeDate(exp.date);
       const monthLabel = parsedDate
         ? parsedDate.toLocaleDateString("en-IN", { month: "long", year: "numeric" })
-        : exp.date || "â€”";
+        : exp.date || "—";
       const amt = Number(exp.amount || 0);
       const isSalary = /salar(y|ies)/i.test(exp.category || "");
       return {
@@ -468,7 +468,7 @@ export function StaffDetailPage() {
         tds: 0,
         net: amt,
         mode: exp.paymentMethod || "Cash",
-        ref: exp.description || exp.paidTo || exp.expenseFor || "â€”",
+        ref: exp.description || exp.paidTo || exp.expenseFor || "—",
         status: "Paid",
         type: exp.category || "Expense",
       };
@@ -727,7 +727,7 @@ export function StaffDetailPage() {
         return <StatusBadge tone="muted">Paid Customer</StatusBadge>;
       }
     }},
-    { key: "duration", header: "Work Time", cell: (r) => <span className="text-sm">{r.duration ?? "â€”"}</span> },
+    { key: "duration", header: "Work Time", cell: (r) => <span className="text-sm">{r.duration ?? "—"}</span> },
     { key: "collected", header: "Collected", align: "right", cell: (r) => money(r.billing?.collected) },
     { key: "due", header: "Due", align: "right", cell: (r) => (
       <span className={r.billing?.due ? "text-destructive font-medium" : ""}>{money(r.billing?.due)}</span>
@@ -826,14 +826,14 @@ export function StaffDetailPage() {
               </Select>
             </div>
             <div className="mt-1 text-sm text-muted-foreground">
-              {member.designation} Â· {member.department}{member.code ? ` Â· ${member.code}` : ` Â· ${member.id}`}
+              {member.designation} · {member.department}{member.code ? ` · ${member.code}` : ` · ${member.id}`}
             </div>
             <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-4 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1"><PhoneCall className="h-3.5 w-3.5 text-primary" />{member.phone}</span>
               {member.email && (
                 <span className="inline-flex items-center gap-1"><Mail className="h-3.5 w-3.5 text-primary" />{member.email}</span>
               )}
-              <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-primary" />{member.address || `${member.branch} Â· ${member.zone}`}</span>
+              <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-primary" />{member.address || `${member.branch} · ${member.zone}`}</span>
               <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-primary" />{member.shift}</span>
               {member.experience && (
                 <span className="inline-flex items-center gap-1 font-medium text-foreground"><Award className="h-3.5 w-3.5 text-primary" />{member.experience} Exp</span>
@@ -898,12 +898,12 @@ export function StaffDetailPage() {
                 <Row label="Role / Designation" value={member.designation} />
                 <Row label="Staff Type" value={member.type === "field" ? "Field Agent" : "Office / Sales Staff"} />
                 <Row label="Date of Joining" value={member.joinedOn} />
-                <Row label="Experience" value={member.experience || "â€”"} />
+                <Row label="Experience" value={member.experience || "—"} />
                 <Row label="Reports To" value={member.reportsTo} />
                 <Row label="Blood Group" value={member.bloodGroup} />
                 <Row label="Residential Address" value={member.address} />
                 <Row label="Emergency Contact" value={member.emergency} />
-                <Row label="Skills Matrix" value={member.skills.length > 0 ? member.skills.join(", ") : "â€”"} />
+                <Row label="Skills Matrix" value={member.skills.length > 0 ? member.skills.join(", ") : "—"} />
                 {member.notes && <Row label="Notes / Remarks" value={member.notes} />}
               </CardContent>
             </Card>
@@ -930,7 +930,7 @@ export function StaffDetailPage() {
                 <Row label="Shift Timing" value={member.shift} />
                 <Row label="Working Hours" value={member.workingHours} />
                 <Row label="Week Off" value={member.weekOff} />
-                <Row label="Monthly Attendance" value="21 present Â· 1 leave Â· 1 half day" />
+                <Row label="Monthly Attendance" value="21 present · 1 leave · 1 half day" />
                 <Row label="Overtime (Aug)" value="6h 20m" />
               </CardContent>
             </Card>
@@ -1006,8 +1006,8 @@ export function StaffDetailPage() {
 
                 <div className="mt-4 pt-3 border-t">
                   <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">Bank & Tax Details</h4>
-                  <Row label="Bank Account" value={`${member.salary.account} Â· ${member.salary.ifsc}`} />
-                  <Row label="PAN / UAN" value={`${member.salary.pan} Â· ${member.salary.uan}`} />
+                  <Row label="Bank Account" value={`${member.salary.account} · ${member.salary.ifsc}`} />
+                  <Row label="PAN / UAN" value={`${member.salary.pan} · ${member.salary.uan}`} />
                 </div>
               </CardContent>
             </Card>
@@ -1028,7 +1028,7 @@ export function StaffDetailPage() {
                     ) : (
                       <Upload className="h-3.5 w-3.5" />
                     )}
-                    {uploadingStaffDoc ? "Uploadingâ€¦" : "Upload"}
+                    {uploadingStaffDoc ? "Uploading…" : "Upload"}
                   </Button>
                   <input
                     ref={staffDocInputRef}
@@ -1041,7 +1041,7 @@ export function StaffDetailPage() {
                 {loadingStaffDocs ? (
                   <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                    <span>Loading documentsâ€¦</span>
+                    <span>Loading documents…</span>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -1054,8 +1054,8 @@ export function StaffDetailPage() {
                           <div className="truncate text-sm font-medium">{d.originalName || "Document"}</div>
                           <div className="text-xs text-muted-foreground">
                             {d.category || "Identity Document"}
-                            {d.sizeBytes ? ` Â· ${Math.round(d.sizeBytes / 1024)} KB` : ""}
-                            {d.createdDate ? ` Â· ${formatDisplayDate(d.createdDate)}` : ""}
+                            {d.sizeBytes ? ` · ${Math.round(d.sizeBytes / 1024)} KB` : ""}
+                            {d.createdDate ? ` · ${formatDisplayDate(d.createdDate)}` : ""}
                           </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
@@ -1148,7 +1148,7 @@ export function StaffDetailPage() {
             {loadingStaffServices ? (
               <div className="flex items-center justify-center gap-2 rounded-lg border bg-card py-10 text-xs text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                <span>Loading assigned servicesâ€¦</span>
+                <span>Loading assigned services…</span>
               </div>
             ) : (
               <DataTable columns={serviceCols} rows={filtered} empty="No services matching the filter criteria" hideCheckbox={true} />
@@ -1260,7 +1260,7 @@ export function StaffDetailPage() {
           {loadingStaffExpenses ? (
             <div className="flex items-center justify-center gap-2 rounded-lg border bg-card py-10 text-xs text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span>Loading staff payroll and expense transactionsâ€¦</span>
+              <span>Loading staff payroll and expense transactions…</span>
             </div>
           ) : (
             <DataTable columns={payrollCols} rows={filteredPayroll} hideCheckbox={true} />
@@ -1337,7 +1337,7 @@ export function StaffDetailPage() {
                         </Badge>
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-0.5">
-                        <span>Rate: â‚¹{(Number(selectedPart.sellPrice || selectedPart.price || selectedPart.mrp || 0)).toLocaleString("en-IN")}</span>
+                        <span>Rate: ₹{(Number(selectedPart.sellPrice || selectedPart.price || selectedPart.mrp || 0)).toLocaleString("en-IN")}</span>
                         <span>
                           Store Stock:{" "}
                           <strong className={storeBalance > 0 ? "text-emerald-700" : "text-destructive"}>
@@ -1516,25 +1516,25 @@ export function StaffDetailPage() {
           {active && (
             <>
               <SheetHeader>
-                <SheetTitle>{active.id} Â· {active.customer}</SheetTitle>
-                <SheetDescription>{active.type} Â· {active.product} ({active.serial})</SheetDescription>
+                <SheetTitle>{active.id} · {active.customer}</SheetTitle>
+                <SheetDescription>{active.type} · {active.product} ({active.serial})</SheetDescription>
               </SheetHeader>
               <div className="space-y-4 px-4 pb-8">
                 <div className="flex items-center gap-2">
                   <StatusBadge tone={active.status === "Completed" ? "success" : active.status === "Cancelled" ? "destructive" : active.status === "In Progress" ? "info" : "warning"}>
                     {active.status}
                   </StatusBadge>
-                  {active.rating && <StatusBadge tone="warning">{active.rating} â˜… CSAT</StatusBadge>}
+                  {active.rating && <StatusBadge tone="warning">{active.rating} ★ CSAT</StatusBadge>}
                 </div>
 
                 <Card><CardContent className="p-4">
                   <h4 className="mb-2 text-sm font-semibold">Visit Timeline</h4>
-                  <Row label="Scheduled Slot" value={`${active.date} Â· ${active.slot}`} />
-                  <Row label="Arrived At" value={active.arrivedAt ?? "â€”"} />
-                  <Row label="Work Started" value={active.startedAt ?? "â€”"} />
-                  <Row label="Work Completed" value={active.completedAt ?? "â€”"} />
-                  <Row label="Total Work Time" value={active.duration ?? "â€”"} />
-                  <Row label="Travel Distance" value={active.travelKm ? `${active.travelKm} km` : "â€”"} />
+                  <Row label="Scheduled Slot" value={`${active.date} · ${active.slot}`} />
+                  <Row label="Arrived At" value={active.arrivedAt ?? "—"} />
+                  <Row label="Work Started" value={active.startedAt ?? "—"} />
+                  <Row label="Work Completed" value={active.completedAt ?? "—"} />
+                  <Row label="Total Work Time" value={active.duration ?? "—"} />
+                  <Row label="Travel Distance" value={active.travelKm ? `${active.travelKm} km` : "—"} />
                 </CardContent></Card>
 
                 <Card><CardContent className="p-4">
@@ -1552,7 +1552,7 @@ export function StaffDetailPage() {
                       <div className="mt-3 space-y-1">
                         {active.spares.map((s) => (
                           <div key={s.name} className="flex justify-between text-sm">
-                            <span>{s.name} Ã— {s.qty}</span>
+                            <span>{s.name} × {s.qty}</span>
                             <span className="tabular-nums">{money(s.rate * s.qty)}</span>
                           </div>
                         ))}
@@ -1673,7 +1673,7 @@ export function StaffDetailPage() {
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-600">Shift Timing</Label>
               <Input
-                placeholder="e.g. 09:00 AM â€“ 06:00 PM"
+                placeholder="e.g. 09:00 AM – 06:00 PM"
                 value={editShift}
                 onChange={(e) => setEditShift(e.target.value)}
                 className="h-10 text-sm"
@@ -1720,7 +1720,7 @@ export function StaffDetailPage() {
             
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Monthly Basic Salary (â‚¹)</Label>
+                <Label className="text-xs font-semibold text-slate-600">Monthly Basic Salary (₹)</Label>
                 <Input
                   type="number"
                   value={editBasic}
@@ -1729,7 +1729,7 @@ export function StaffDetailPage() {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Monthly HRA (â‚¹)</Label>
+                <Label className="text-xs font-semibold text-slate-600">Monthly HRA (₹)</Label>
                 <Input
                   type="number"
                   value={editHra}
@@ -1741,7 +1741,7 @@ export function StaffDetailPage() {
 
             <div className="grid grid-cols-3 gap-2">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Conveyance (â‚¹)</Label>
+                <Label className="text-xs font-semibold text-slate-600">Conveyance (₹)</Label>
                 <Input
                   type="number"
                   value={editConveyance}
@@ -1750,7 +1750,7 @@ export function StaffDetailPage() {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Incentive (avg, â‚¹)</Label>
+                <Label className="text-xs font-semibold text-slate-600">Incentive (avg, ₹)</Label>
                 <Input
                   type="number"
                   value={editIncentive}
@@ -1759,7 +1759,7 @@ export function StaffDetailPage() {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">PF Deduction (â‚¹)</Label>
+                <Label className="text-xs font-semibold text-slate-600">PF Deduction (₹)</Label>
                 <Input
                   type="number"
                   value={editPf}

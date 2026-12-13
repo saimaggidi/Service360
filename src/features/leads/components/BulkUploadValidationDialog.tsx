@@ -872,8 +872,8 @@ export function BulkUploadValidationDialog({
                     <span className="text-[11px] text-muted-foreground">e.g. WhatsApp, Meta</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-background border border-border">
-                    <div className="font-semibold text-foreground">Deal Value (â‚¹)</div>
-                    <span className="text-[11px] text-muted-foreground">Target budget â‚¹</span>
+                    <div className="font-semibold text-foreground">Deal Value (₹)</div>
+                    <span className="text-[11px] text-muted-foreground">Target budget ₹</span>
                   </div>
                 </div>
 
@@ -1212,7 +1212,7 @@ export function BulkUploadValidationDialog({
                                   </span>
                                   <div className="text-[10px] text-rose-600 dark:text-rose-400 leading-tight">
                                     {r.errors.map((err, i) => (
-                                      <div key={i}>â€¢ {err}</div>
+                                      <div key={i}>• {err}</div>
                                     ))}
                                   </div>
                                 </div>
@@ -1224,7 +1224,7 @@ export function BulkUploadValidationDialog({
                                   </span>
                                   <div className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
                                     {r.warnings.map((warn, i) => (
-                                      <div key={i}>â€¢ {warn}</div>
+                                      <div key={i}>• {warn}</div>
                                     ))}
                                   </div>
                                 </div>
@@ -1342,7 +1342,7 @@ export function BulkUploadValidationDialog({
                             <td className="p-3">
                               <div className="relative">
                                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted-foreground">
-                                  â‚¹
+                                  ₹
                                 </span>
                                 <Input
                                   type="number"
@@ -1409,7 +1409,7 @@ export function BulkUploadValidationDialog({
                 )}
                 {duplicateStrategy === "skip" && (warningRowsCount > 0) && (
                   <span className="text-amber-600 dark:text-amber-400 font-medium">
-                    â€¢ Duplicate phone numbers will be skipped
+                    • Duplicate phone numbers will be skipped
                   </span>
                 )}
               </div>

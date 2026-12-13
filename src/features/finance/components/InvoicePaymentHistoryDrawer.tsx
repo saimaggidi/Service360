@@ -127,7 +127,7 @@ export const InvoicePaymentHistoryDrawer: React.FC<InvoicePaymentHistoryDrawerPr
                         )}
                       </div>
                       <span className={`text-sm font-bold ${item.status === 'Reversed' ? 'line-through text-muted-foreground' : 'text-emerald-600'}`}>
-                        â‚¹{item.allocatedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        ₹{item.allocatedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
 
@@ -158,7 +158,7 @@ export const InvoicePaymentHistoryDrawer: React.FC<InvoicePaymentHistoryDrawerPr
 
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-[11px] text-muted-foreground">
-                        Balance after: <strong>â‚¹{item.newBalanceDue.toLocaleString('en-IN')}</strong>
+                        Balance after: <strong>₹{item.newBalanceDue.toLocaleString('en-IN')}</strong>
                       </span>
                       <Button
                         size="sm"

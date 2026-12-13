@@ -303,7 +303,7 @@ export function LeadsPage() {
       "Phone",
       "Lead Source",
       "Product Interest",
-      "Estimated Value (â‚¹)",
+      "Estimated Value (₹)",
       "Next Follow-up",
       "Status",
     ];
@@ -772,11 +772,11 @@ export function LeadsPage() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="font-semibold text-foreground">
-                          {r.productsSummary || (r.products && r.products.length > 0 ? r.products.map(p => p.productName || p.productId).join(", ") : "â€”")}
+                          {r.productsSummary || (r.products && r.products.length > 0 ? r.products.map(p => p.productName || p.productId).join(", ") : "—")}
                         </div>
                         <div className="flex items-center gap-2 mt-1">
                           <span className="inline-flex items-center text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                            Est: â‚¹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
+                            Est: ₹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
                           </span>
                         </div>
                       </td>
@@ -786,7 +786,7 @@ export function LeadsPage() {
                             {formatDisplayDate(r.nextFollowUpAt)}
                           </span>
                         ) : (
-                          "â€”"
+                          "—"
                         )}
                       </td>
                       <td className="px-4 py-4">
@@ -836,13 +836,13 @@ export function LeadsPage() {
                       <div className="space-y-1.5 text-xs text-muted-foreground">
                         <div>
                           <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Product Interest</span>
-                          <span className="font-medium text-foreground">{r.productsSummary || "â€”"}</span>
+                          <span className="font-medium text-foreground">{r.productsSummary || "—"}</span>
                         </div>
                         <div className="flex items-center justify-between pt-1 border-t border-dashed border-border/60">
                           <div>
                             <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Est. Deal Value</span>
                             <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                              â‚¹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
+                              ₹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
                             </span>
                           </div>
                           <div className="text-right">

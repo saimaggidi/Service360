@@ -71,7 +71,7 @@ const dueTone: Record<ServiceDueStatus, StatusTone> = {
 };
 
 function formatDisplayDate(iso?: string | null): string {
-  if (!iso) return "â€”";
+  if (!iso) return "—";
   const parts = iso.slice(0, 10).split("-");
   if (parts.length !== 3) return iso;
   const dt = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
@@ -255,7 +255,7 @@ export function ServiceListPage() {
       if (duePeriod !== "all") chips.push(`Due Window: ${duePeriod.replace(/_/g, " ")}`);
 
       exportServiceSchedulePdf(exportItems, {
-        title: `Service List â€” ${tabLabels[activeTab]}`,
+        title: `Service List — ${tabLabels[activeTab]}`,
         activeFilters: chips,
         totalCount: fullRes.pagination.total,
       });
@@ -727,10 +727,10 @@ export function ServiceListPage() {
                             {row.customerName}
                           </button>
                         }
-                        subtitle={`${row.customerPhone} Â· ${row.zoneName} / ${row.area}`}
+                        subtitle={`${row.customerPhone} · ${row.zoneName} / ${row.area}`}
                       />
                       <div className="mt-1 text-[11px] text-muted-foreground">
-                        {row.categoryName} Â· {row.customerTypeName} ({row.customerSegment})
+                        {row.categoryName} · {row.customerTypeName} ({row.customerSegment})
                       </div>
                     </td>
 
@@ -738,7 +738,7 @@ export function ServiceListPage() {
                       <div className="font-semibold text-foreground">{row.productName}</div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
                         {row.serialNumber ? `SN: ${row.serialNumber}` : "No Serial"}
-                        {row.productType === "existing" ? " Â· Existing Product" : ""}
+                        {row.productType === "existing" ? " · Existing Product" : ""}
                       </div>
                     </td>
 
@@ -806,13 +806,13 @@ export function ServiceListPage() {
                         )}
                       </div>
                       <div className="mt-1 text-xs font-medium text-foreground">
-                        {row.nextServiceDate ? formatDisplayDate(row.nextServiceDate) : "â€”"}
+                        {row.nextServiceDate ? formatDisplayDate(row.nextServiceDate) : "—"}
                       </div>
                       <div className="text-[11px] text-muted-foreground">
                         {formatDueDaysLabel(row.daysUntilDue)}
-                        {row.openServiceNumber ? ` Â· Open: ${row.openServiceNumber}` : ""}
+                        {row.openServiceNumber ? ` · Open: ${row.openServiceNumber}` : ""}
                         {activeTab === "pending" && row.missedCyclesCount > 0
-                          ? ` Â· ${row.missedCyclesCount} cycle${row.missedCyclesCount > 1 ? "s" : ""} missed`
+                          ? ` · ${row.missedCyclesCount} cycle${row.missedCyclesCount > 1 ? "s" : ""} missed`
                           : ""}
                       </div>
                     </td>
@@ -857,7 +857,7 @@ export function ServiceListPage() {
           <DialogHeader>
             <DialogTitle>Unresolved Missed Services</DialogTitle>
             <DialogDescription>
-              {missedModalRow?.customerName} Â· {missedModalRow?.productName}
+              {missedModalRow?.customerName} · {missedModalRow?.productName}
               {missedModalRow?.lastServiceDate
                 ? ` (Last completed: ${formatDisplayDate(missedModalRow.lastServiceDate)})`
                 : ""}

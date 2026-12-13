@@ -1,42 +1,13 @@
 import { Link, useRouterState, useRouter } from "@tanstack/react-router";
 import {
-  LayoutDashboard,
-  Users,
-  UserRound,
-  TrendingUp,
-  FileText,
-  Receipt,
-  Package,
-  Wrench,
-  PhoneCall,
-  CalendarDays,
-  Map,
-  ShieldCheck,
-  BadgeCheck,
-  MessageSquareWarning,
-  CreditCard,
-  Banknote,
-  Wallet,
-  ShoppingCart,
-  HardHat,
-  UserCog,
-  BarChart3,
-  History,
-  Settings,
   Search,
   Bell,
-  Plus,
   Moon,
   Sun,
-  Database,
-  ClipboardList,
-  FileCheck,
-  AlertCircle,
-  Warehouse,
-  Gift,
-  Target,
-  ReceiptText,
   LogOut,
+  ChevronDown,
+  ChevronRight,
+  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { authService, useSessionTimeout } from "@/features/auth";
@@ -48,19 +19,20 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
+  SidebarMenuBadge,
   SidebarMenuItem,
   SidebarMenu,
   SidebarMenuButton,
   SidebarProvider,
   SidebarTrigger,
   SidebarInset,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Check } from "lucide-react";
-import { getActiveUser, setActiveUser, hasPermission, PermissionKey } from "@/lib/permissions";
+import { getActiveUser, hasPermission, type PermissionKey } from "@/lib/permissions";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,88 +43,34 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { ERP_NAV_SECTIONS, isRouteActive } from "@/components/navigation/navigation-config";
+import { useNavBadges, type NavBadgeMap } from "@/components/navigation/useNavBadges";
+import { MobileBottomNav } from "@/components/navigation/MobileBottomNav";
+import {
+  DesktopQuickCreateDropdown,
+  MobileQuickCreateFab,
+} from "@/components/navigation/QuickCreateMenu";
 
-interface NavItem {
-  title: string;
-  url: string;
-  icon: any;
-  permission?: PermissionKey;
+const COLLAPSED_GROUPS_KEY = "service360_nav_collapsed_groups";
+
+function loadCollapsedGroups(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(COLLAPSED_GROUPS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
 }
 
-interface NavSection {
-  label: string;
-  items: NavItem[];
-}
-
-const nav: NavSection[] = [
-  {
-    label: "Overview",
-    items: [
-      { title: "Dashboard", url: "/", icon: LayoutDashboard },
-      { title: "Summary", url: "/summary", icon: TrendingUp }
-    ],
-  },
-  {
-    label: "Sales & CRM",
-    items: [
-      { title: "Leads", url: "/leads", icon: TrendingUp, permission: "view_leads" },
-      { title: "Customers", url: "/customers", icon: Users, permission: "view_leads" },
-      { title: "Sales", url: "/sales", icon: BarChart3, permission: "view_leads" },
-      { title: "Quotations", url: "/quotations", icon: FileText, permission: "view_leads" },
-      { title: "Billing", url: "/billing", icon: Receipt, permission: "generate_invoices" },
-      { title: "Credit Notes", url: "/credit-notes", icon: ReceiptText, permission: "generate_invoices" },
-      { title: "Referrals", url: "/referrals", icon: Gift, permission: "view_leads" },
-      { title: "Follow ups", url: "/follow-ups", icon: PhoneCall, permission: "view_leads" },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { title: "Inventory", url: "/inventory", icon: Package, permission: "view_stock" },
-      { title: "Service Calls", url: "/services", icon: PhoneCall, permission: "view_stock" },
-      { title: "Service List", url: "/service-list", icon: ClipboardList, permission: "view_stock" },
-      { title: "Service Parts Tracker", url: "/service-parts-tracker", icon: Wrench, permission: "view_stock" },
-      { title: "Calendar", url: "/calendar", icon: CalendarDays, permission: "dispatch_techs" },
-      { title: "Route Planning", url: "/route-planning", icon: Map, permission: "dispatch_techs" },
-    ],
-  },
-  {
-    label: "Contracts",
-    items: [
-      { title: "AMC", url: "/amc", icon: ShieldCheck, permission: "view_leads" },
-      { title: "Warranty", url: "/warranty", icon: BadgeCheck, permission: "view_leads" },
-      { title: "Complaints", url: "/complaints", icon: MessageSquareWarning, permission: "view_leads" },
-    ],
-  },
-  {
-    label: "Finance",
-    items: [
-      { title: "Payments", url: "/payments", icon: CreditCard, permission: "view_ledger" },
-      { title: "Due Payments", url: "/due-payments", icon: AlertCircle, permission: "view_ledger" },
-      { title: "EMI", url: "/emi", icon: Banknote, permission: "view_ledger" },
-      { title: "Expenses", url: "/expenses", icon: Wallet, permission: "approve_expenses" },
-      { title: "Purchase", url: "/purchase", icon: ShoppingCart, permission: "view_stock" },
-      { title: "Suppliers", url: "/suppliers", icon: Warehouse, permission: "view_stock" },
-      { title: "Request Order", url: "/request-order", icon: FileCheck, permission: "view_stock" },
-    ],
-  },
-  {
-    label: "Admin",
-    items: [
-      { title: "Staff List", url: "/staff-list", icon: Users, permission: "manage_users" },
-      { title: "Users & Roles", url: "/users", icon: UserCog, permission: "manage_users" },
-      { title: "Masters", url: "/masters", icon: Database, permission: "edit_masters" },
-      { title: "Reports", url: "/reports", icon: BarChart3, permission: "view_audit_trail" },
-      { title: "Staff Performance", url: "/performance", icon: Target, permission: "view_audit_trail" },
-      { title: "Audit Trail", url: "/audit", icon: History, permission: "view_audit_trail" },
-      { title: "Settings", url: "/settings", icon: Settings, permission: "erp_config" },
-    ],
-  },
-];
-
-function AppSidebar() {
+function AppSidebar({ badges }: { badges: NavBadgeMap }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const { state, usesDrawer, setOpenMobile } = useSidebar();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
+  const [menuSearch, setMenuSearch] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() =>
+    loadCollapsedGroups(),
+  );
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -166,9 +84,24 @@ function AppSidebar() {
     };
   }, []);
 
+  const toggleGroup = (label: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      try {
+        localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const normalizedQuery = menuSearch.trim().toLowerCase();
+  const isIconRail = state === "collapsed" && !usesDrawer;
+
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border">
+      <SidebarHeader className="border-b border-sidebar-border gap-2">
         <div className="flex items-center gap-2.5 px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <div className="grid h-9 w-9 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 shrink-0 place-items-center rounded-md bg-white p-1.5 shadow-xs">
             <img
@@ -188,39 +121,123 @@ function AppSidebar() {
             </div>
           </div>
         </div>
+
+        <div className="relative px-1.5 pb-1 group-data-[collapsible=icon]:hidden">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sidebar-foreground/50" />
+          <Input
+            id="nav-menu-search"
+            name="nav-menu-search"
+            value={menuSearch}
+            onChange={(e) => setMenuSearch(e.target.value)}
+            placeholder="Search menu..."
+            aria-label="Search navigation menu"
+            className="h-8 pl-8 pr-7 text-xs bg-sidebar-accent/40 border-sidebar-border text-sidebar-foreground placeholder:text-sidebar-foreground/50 focus-visible:ring-sidebar-ring"
+          />
+          {menuSearch && (
+            <button
+              type="button"
+              onClick={() => setMenuSearch("")}
+              aria-label="Clear menu search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-sidebar-foreground/60 hover:text-sidebar-foreground cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </SidebarHeader>
       <SidebarContent>
-        {nav.map((section) => {
-          const visibleItems = section.items.filter(item => {
+        {ERP_NAV_SECTIONS.map((section) => {
+          const permittedItems = section.items.filter((item) => {
             if (!item.permission) return true;
             return hasPermission(item.permission as PermissionKey);
           });
 
+          const visibleItems = normalizedQuery
+            ? permittedItems.filter(
+                (item) =>
+                  item.title.toLowerCase().includes(normalizedQuery) ||
+                  section.label.toLowerCase().includes(normalizedQuery),
+              )
+            : permittedItems;
+
           if (visibleItems.length === 0) return null;
 
+          const hasActiveItem = visibleItems.some((item) => isRouteActive(path, item.url));
+          const isCollapsed =
+            !normalizedQuery &&
+            !hasActiveItem &&
+            !isIconRail &&
+            Boolean(collapsedGroups[section.label]);
+
           return (
-            <SidebarGroup key={section.label}>
-              <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {visibleItems.map((item) => {
-                    const active = item.url === "/" ? path === "/" : path.startsWith(item.url);
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton asChild isActive={active} tooltip={item.title}>
-                          <Link to={item.url}>
-                            <item.icon />
-                            <span>{item.title}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
+            <SidebarGroup key={section.label} className="py-1">
+              <SidebarGroupLabel asChild>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(section.label)}
+                  className="flex w-full items-center justify-between text-left hover:text-sidebar-foreground transition-colors cursor-pointer"
+                  aria-expanded={!isCollapsed}
+                >
+                  <span>{section.label}</span>
+                  {isCollapsed ? (
+                    <ChevronRight className="h-3.5 w-3.5 opacity-60" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                  )}
+                </button>
+              </SidebarGroupLabel>
+              {!isCollapsed && (
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {visibleItems.map((item) => {
+                      const active = isRouteActive(path, item.url);
+                      const badgeCount = badges[item.url] ?? 0;
+                      return (
+                        <SidebarMenuItem key={item.title}>
+                          <SidebarMenuButton
+                            asChild
+                            isActive={active}
+                            tooltip={item.title}
+                            className={cn(usesDrawer && "min-h-10")}
+                          >
+                            <Link
+                              to={item.url}
+                              onClick={() => {
+                                if (usesDrawer) setOpenMobile(false);
+                              }}
+                            >
+                              <item.icon />
+                              <span>{item.title}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                          {badgeCount > 0 && (
+                            <SidebarMenuBadge className="bg-destructive/90 text-destructive-foreground rounded-full px-1.5 text-[10px] font-bold">
+                              {badgeCount > 99 ? "99+" : badgeCount}
+                            </SidebarMenuBadge>
+                          )}
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              )}
             </SidebarGroup>
           );
         })}
+        {normalizedQuery &&
+          ERP_NAV_SECTIONS.every(
+            (section) =>
+              section.items.filter(
+                (item) =>
+                  (!item.permission || hasPermission(item.permission as PermissionKey)) &&
+                  (item.title.toLowerCase().includes(normalizedQuery) ||
+                    section.label.toLowerCase().includes(normalizedQuery)),
+              ).length === 0,
+          ) && (
+            <div className="px-4 py-6 text-center text-xs text-sidebar-foreground/60">
+              No menu items match &ldquo;{menuSearch}&rdquo;
+            </div>
+          )}
       </SidebarContent>
     </Sidebar>
   );
@@ -260,6 +277,7 @@ export function AppShell({
 
   // Monitor user inactivity (3-hour auto-logout) and global auth events
   useSessionTimeout();
+  const badges = useNavBadges(!isAuthChecking);
 
   useEffect(() => {
     const isLoggedIn = authService.isAuthenticated();
@@ -292,27 +310,40 @@ export function AppShell({
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-dvh w-full bg-background">
-        <AppSidebar />
+      <div className="flex min-h-dvh w-full bg-background overflow-x-hidden">
+        <AppSidebar badges={badges} />
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur sm:px-4">
-            <SidebarTrigger className="shrink-0" />
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:px-4">
+            <SidebarTrigger className="shrink-0 hidden md:inline-flex" />
+            <Link to="/" className="flex items-center gap-2 md:hidden min-w-0">
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary/10 p-1">
+                <img
+                  src="/brand/vyavast-icon.png"
+                  alt="VYAVAST"
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <img
+                src="/brand/vyavast-wordmark-white.png"
+                alt="VYAVAST"
+                className="h-3.5 w-auto max-w-[110px] object-contain object-left brightness-0 dark:brightness-100"
+              />
+            </Link>
             <div className="relative hidden max-w-md flex-1 md:block">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                id="global-header-search"
+                name="global-header-search"
                 placeholder="Search customers, invoices, calls…"
                 className="h-9 pl-8 bg-muted/40 border-transparent focus-visible:bg-background"
               />
             </div>
             <div className="ml-auto flex items-center gap-1">
-              <Button variant="ghost" size="sm" className="hidden sm:inline-flex">
-                <Plus className="h-4 w-4" />
-                <span>New</span>
-              </Button>
+              <DesktopQuickCreateDropdown />
               <ThemeToggle />
-              <Button variant="ghost" size="icon" aria-label="Notifications" className="relative">
+              <Button variant="ghost" size="icon" aria-label="Notifications" className="relative h-10 w-10 md:h-9 md:w-9">
                 <Bell className="h-4 w-4" />
-                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
+                <span className="absolute right-2 top-2 md:right-1.5 md:top-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -389,8 +420,12 @@ export function AppShell({
             </div>
           )}
 
-          <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6">{children}</main>
+          <main className="flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 md:pb-6">
+            {children}
+          </main>
         </SidebarInset>
+        <MobileBottomNav badges={badges} />
+        <MobileQuickCreateFab />
       </div>
     </SidebarProvider>
   );

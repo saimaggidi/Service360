@@ -93,7 +93,7 @@ export function WorkQueueAssignModal({
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Assignment instructionsâ€¦"
+              placeholder="Assignment instructions…"
               rows={2}
             />
           </div>
@@ -224,7 +224,7 @@ export function WorkQueueRescheduleModal({
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Customer requested rescheduleâ€¦"
+              placeholder="Customer requested reschedule…"
               rows={2}
             />
           </div>
