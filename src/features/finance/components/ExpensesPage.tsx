@@ -236,7 +236,7 @@ export function ExpensesPage() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Total Logged"
-          value={`₹${stats.totalAmount.toLocaleString("en-IN")}`}
+          value={`â‚¹${stats.totalAmount.toLocaleString("en-IN")}`}
           hint={`${stats.totalCount} expense claims`}
           icon={Wallet}
           tone="primary"
@@ -250,14 +250,14 @@ export function ExpensesPage() {
         />
         <StatCard
           label="Technician Expenses"
-          value={`₹${stats.technicianAmount.toLocaleString("en-IN")}`}
+          value={`â‚¹${stats.technicianAmount.toLocaleString("en-IN")}`}
           hint="Field agent claims & fuel"
           icon={HardHat}
           tone="success"
         />
         <StatCard
           label="Office Expenses"
-          value={`₹${stats.officeAmount.toLocaleString("en-IN")}`}
+          value={`â‚¹${stats.officeAmount.toLocaleString("en-IN")}`}
           hint="Facility & operational costs"
           icon={Building}
           tone="warning"
@@ -401,7 +401,7 @@ export function ExpensesPage() {
                 ) : (
                   paginatedRows.map((e, idx) => {
                     const serialNo = String((activePage - 1) * pageSize + idx + 1).padStart(2, "0");
-                    const dateDisplay = e.date ? formatDisplayDate(e.date) : "—";
+                    const dateDisplay = e.date ? formatDisplayDate(e.date) : "â€”";
                     return (
                       <tr key={e.id} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
                         <td className="px-4 py-4 text-muted-foreground font-mono text-xs">{serialNo}</td>
@@ -427,7 +427,7 @@ export function ExpensesPage() {
                         <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">{dateDisplay}</td>
                         <td className="px-4 py-4 text-right">
                           <div className="font-semibold text-foreground">
-                            ₹{e.amount.toLocaleString("en-IN")}
+                            â‚¹{e.amount.toLocaleString("en-IN")}
                           </div>
                         </td>
                         <td className="px-4 py-4 text-right no-print">
@@ -560,7 +560,7 @@ export function ExpensesPage() {
                     <div className="p-4 space-y-3">
                       <div className="flex items-baseline justify-between">
                         <span className="text-xs text-muted-foreground">Claim Amount</span>
-                        <span className="text-lg font-black text-foreground">₹{e.amount.toLocaleString("en-IN")}</span>
+                        <span className="text-lg font-black text-foreground">â‚¹{e.amount.toLocaleString("en-IN")}</span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs">
@@ -573,7 +573,7 @@ export function ExpensesPage() {
                             {e.expenseFor === "Technician" ? "Technician" : "Paid To"}
                           </span>
                           <span className="font-semibold text-foreground truncate block">
-                            {e.expenseFor === "Technician" ? (e.technician || "—") : (e.paidTo || "Corporate")}
+                            {e.expenseFor === "Technician" ? (e.technician || "â€”") : (e.paidTo || "Corporate")}
                           </span>
                         </div>
                       </div>
@@ -682,7 +682,7 @@ export function ExpensesPage() {
 
       {/* Expense Detail dialog (Clean, no approval/rejection buttons) */}
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
-        <DialogContent className="max-w-md border-border bg-card max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-md border-border bg-card max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
           <DialogHeader className="flex flex-row items-center justify-between pr-6">
             <DialogTitle className="text-base font-bold flex items-center gap-1.5">
               <FileText className="h-4.5 w-4.5 text-primary" />
@@ -745,7 +745,7 @@ export function ExpensesPage() {
                       <span className="font-bold text-muted-foreground block">Expense For</span>
                       <span className="font-semibold text-foreground">
                         {selectedExpense.expenseFor === "Technician" ? (
-                          <span>Technician: {selectedExpense.technician || "—"}</span>
+                          <span>Technician: {selectedExpense.technician || "â€”"}</span>
                         ) : (
                           selectedExpense.expenseFor || "Office"
                         )}
@@ -777,7 +777,7 @@ export function ExpensesPage() {
                 <div className="bg-primary/5 rounded-lg border border-primary/10 p-3 flex justify-between items-center text-xs">
                   <span className="font-bold text-muted-foreground">Total Claim Amount</span>
                   <span className="font-black text-sm text-primary">
-                    ₹{selectedExpense.amount.toLocaleString("en-IN")}
+                    â‚¹{selectedExpense.amount.toLocaleString("en-IN")}
                   </span>
                 </div>
 
@@ -867,3 +867,4 @@ export function ExpensesPage() {
     </AppShell>
   );
 }
+

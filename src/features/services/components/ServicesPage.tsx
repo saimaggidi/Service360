@@ -663,8 +663,8 @@ export function ServicesPage() {
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <div className="flex items-center justify-between pr-4">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span className="font-mono text-sm font-bold text-primary">
                     {detailRequest?.requestNumber}
                   </span>
@@ -688,10 +688,10 @@ export function ServicesPage() {
           </DialogHeader>
 
           {detailRequest && (
-            <div className="space-y-4 py-2 text-xs">
+            <div className="space-y-4 py-2 text-xs min-w-0">
               {/* Section 1: Customer & Equipment Info */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20">
+                <div className="min-w-0">
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold">
                     Contact Phone
                   </span>
@@ -710,26 +710,26 @@ export function ServicesPage() {
                   </div>
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold">
                     Service Type
                   </span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
+                  <span className="font-semibold text-foreground mt-0.5 block break-words">
                     {detailRequest.serviceCategory} ({detailRequest.serviceType})
                   </span>
                 </div>
 
-                <div className="col-span-2">
+                <div className="sm:col-span-2 min-w-0">
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold">
                     Service Location
                   </span>
-                  <span className="font-medium text-foreground mt-0.5 block">
+                  <span className="font-medium text-foreground mt-0.5 block break-words">
                     {detailRequest.serviceLocation || "Main Customer Site"}
                   </span>
                 </div>
 
                 {detailRequest.productName && (
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2 min-w-0">
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold">
                       Customer Asset / Equipment
                     </span>
@@ -742,22 +742,22 @@ export function ServicesPage() {
               </div>
 
               {/* Section 2: Booking Schedule & Dispatch */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20">
+                <div className="min-w-0">
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold">
                     Scheduled Slot
                   </span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
+                  <span className="font-semibold text-foreground mt-0.5 block break-words">
                     {detailRequest.scheduledDate} {detailRequest.timeSlot ? `• ${detailRequest.timeSlot}` : ""}
                   </span>
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <span className="text-muted-foreground block text-[10px] uppercase font-bold">
                     Assigned Field Technician
                   </span>
-                  <div className="flex items-center justify-between mt-0.5">
-                    <span className="font-semibold text-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mt-0.5">
+                    <span className="font-semibold text-foreground break-words">
                       {detailRequest.technicianName || "Unassigned"}
                     </span>
                     <Button
@@ -782,7 +782,7 @@ export function ServicesPage() {
                   <Label className="text-[10px] font-bold uppercase text-muted-foreground">
                     Customer Problem Description / Remarks
                   </Label>
-                  <p className="p-2.5 rounded-lg border bg-background text-foreground/90 font-medium">
+                  <p className="p-2.5 rounded-lg border bg-background text-foreground/90 font-medium break-words">
                     {detailRequest.complaintRemarks}
                   </p>
                 </div>
@@ -791,7 +791,7 @@ export function ServicesPage() {
               {/* Section 4: Office Closure & Billing Details */}
               {(detailRequest.manualBillNumber || (detailRequest.totalCharges !== undefined && detailRequest.totalCharges !== null)) && (
                 <div className="p-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                       <Receipt className="h-3.5 w-3.5" />
                       Invoice & Office Settlement Record
@@ -894,8 +894,8 @@ export function ServicesPage() {
             </div>
           )}
 
-          <DialogFooter className="flex flex-col sm:flex-row sm:justify-between items-center gap-2 pt-2 border-t">
-            <div className="flex gap-1.5 w-full sm:w-auto">
+          <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-between items-stretch sm:items-center gap-2 pt-3 border-t">
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
               {detailRequest && detailRequest.status !== "Cancelled" && detailRequest.status !== "Completed" && (
                 <Button
                   size="sm"
@@ -909,7 +909,7 @@ export function ServicesPage() {
               )}
             </div>
 
-            <div className="flex gap-2 w-full sm:w-auto justify-end">
+            <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap gap-2 w-full sm:w-auto sm:justify-end [&>button]:w-full sm:[&>button]:w-auto">
               {detailRequest && detailRequest.status !== "In Progress" && detailRequest.status !== "Completed" && detailRequest.status !== "Cancelled" && (
                 <Button
                   size="sm"

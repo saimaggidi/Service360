@@ -546,20 +546,20 @@ export function DuePaymentsPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatCard
               label="Total Billed"
-              value={`₹${selectedAccount.totalBilled.toLocaleString("en-IN")}`}
+              value={`â‚¹${selectedAccount.totalBilled.toLocaleString("en-IN")}`}
               icon={Receipt}
               tone="primary"
             />
             <StatCard
               label="Amount Received"
-              value={`₹${selectedAccount.totalPaid.toLocaleString("en-IN")}`}
+              value={`â‚¹${selectedAccount.totalPaid.toLocaleString("en-IN")}`}
               icon={CheckCircle2}
               tone="success"
               valueClassName="text-emerald-600"
             />
             <StatCard
               label="Pending Balance"
-              value={`₹${selectedAccount.totalDueAmount.toLocaleString("en-IN")}`}
+              value={`â‚¹${selectedAccount.totalDueAmount.toLocaleString("en-IN")}`}
               icon={IndianRupee}
               tone={selectedAccount.totalDueAmount > 0 ? "destructive" : "success"}
               valueClassName={selectedAccount.totalDueAmount > 0 ? "text-destructive" : "text-emerald-600"}
@@ -763,7 +763,7 @@ export function DuePaymentsPage() {
                                     ) : (
                                       <div className="flex items-center gap-1">
                                         <span className="font-semibold text-foreground">
-                                          {inv.dueDate ? formatDisplayDate(inv.dueDate) : "—"}
+                                          {inv.dueDate ? formatDisplayDate(inv.dueDate) : "â€”"}
                                         </span>
                                         {!isCleared && (
                                           <button
@@ -826,13 +826,13 @@ export function DuePaymentsPage() {
                                     )}
                                   </td>
                                   <td className="px-4 py-3 text-right font-semibold">
-                                    ₹{inv.grandTotal.toLocaleString("en-IN")}
+                                    â‚¹{inv.grandTotal.toLocaleString("en-IN")}
                                   </td>
                                   <td className="px-4 py-3 text-right font-semibold text-emerald-600">
-                                    ₹{inv.amountPaid.toLocaleString("en-IN")}
+                                    â‚¹{inv.amountPaid.toLocaleString("en-IN")}
                                   </td>
                                   <td className={cn("px-4 py-3 text-right font-bold", isCleared ? "text-emerald-600" : "text-destructive")}>
-                                    ₹{balance.toLocaleString("en-IN")}
+                                    â‚¹{balance.toLocaleString("en-IN")}
                                   </td>
                                   <td className="px-4 py-3">
                                     <StatusBadge tone={getDueBadgeTone(effectiveStatus)}>{effectiveStatus}</StatusBadge>
@@ -895,13 +895,13 @@ export function DuePaymentsPage() {
                                 Total ({visibleInvoices.length} {visibleInvoices.length === 1 ? "invoice" : "invoices"})
                               </td>
                               <td className="px-4 py-3 text-right">
-                                ₹{visibleInvoices.reduce((s, i) => s + i.grandTotal, 0).toLocaleString("en-IN")}
+                                â‚¹{visibleInvoices.reduce((s, i) => s + i.grandTotal, 0).toLocaleString("en-IN")}
                               </td>
                               <td className="px-4 py-3 text-right text-emerald-600">
-                                ₹{visibleInvoices.reduce((s, i) => s + i.amountPaid, 0).toLocaleString("en-IN")}
+                                â‚¹{visibleInvoices.reduce((s, i) => s + i.amountPaid, 0).toLocaleString("en-IN")}
                               </td>
                               <td className="px-4 py-3 text-right text-destructive font-black">
-                                ₹{visibleInvoices.reduce((s, i) => s + i.balanceDue, 0).toLocaleString("en-IN")}
+                                â‚¹{visibleInvoices.reduce((s, i) => s + i.balanceDue, 0).toLocaleString("en-IN")}
                               </td>
                               <td colSpan={2} />
                             </tr>
@@ -939,19 +939,19 @@ export function DuePaymentsPage() {
                       <div>
                         <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Invoiced</span>
                         <span className="text-base font-bold text-foreground">
-                          ₹{ledgerData.summary.totalInvoiced.toLocaleString("en-IN")}
+                          â‚¹{ledgerData.summary.totalInvoiced.toLocaleString("en-IN")}
                         </span>
                       </div>
                       <div>
                         <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Received</span>
                         <span className="text-base font-bold text-emerald-600">
-                          ₹{ledgerData.summary.totalPaid.toLocaleString("en-IN")}
+                          â‚¹{ledgerData.summary.totalPaid.toLocaleString("en-IN")}
                         </span>
                       </div>
                       <div>
                         <span className="text-muted-foreground block text-[10px] uppercase font-bold">Current Balance</span>
                         <span className={cn("text-base font-bold", ledgerData.summary.currentOutstanding > 0 ? "text-destructive" : "text-emerald-600")}>
-                          ₹{ledgerData.summary.currentOutstanding.toLocaleString("en-IN")}
+                          â‚¹{ledgerData.summary.currentOutstanding.toLocaleString("en-IN")}
                         </span>
                       </div>
                     </div>
@@ -967,7 +967,7 @@ export function DuePaymentsPage() {
                           <span>
                             Payment Advance:{" "}
                             <strong>
-                              ₹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                              â‚¹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                             </strong>
                           </span>
                         )}
@@ -975,13 +975,13 @@ export function DuePaymentsPage() {
                           <span>
                             Credit Notes:{" "}
                             <strong>
-                              ₹{Number(ledgerData?.summary?.creditNotes?.availableCreditAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                              â‚¹{Number(ledgerData?.summary?.creditNotes?.availableCreditAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                             </strong>
                           </span>
                         )}
                       </div>
                       <span className="font-bold">
-                        ₹
+                        â‚¹
                         {Number(
                           ledgerData?.summary?.totalAvailableAdvanceAndCredit ??
                             (Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) +
@@ -1059,13 +1059,13 @@ export function DuePaymentsPage() {
                                 </td>
                                 <td className="px-4 py-3 text-xs text-foreground/80">{entry.description}</td>
                                 <td className="px-4 py-3 text-right font-bold text-rose-600">
-                                  {entry.debit > 0 ? `₹${entry.debit.toLocaleString("en-IN")}` : "—"}
+                                  {entry.debit > 0 ? `â‚¹${entry.debit.toLocaleString("en-IN")}` : "â€”"}
                                 </td>
                                 <td className="px-4 py-3 text-right font-bold text-emerald-600">
-                                  {entry.credit > 0 ? `₹${entry.credit.toLocaleString("en-IN")}` : "—"}
+                                  {entry.credit > 0 ? `â‚¹${entry.credit.toLocaleString("en-IN")}` : "â€”"}
                                 </td>
                                 <td className="px-4 py-3 text-right font-extrabold text-foreground">
-                                  ₹{entry.runningBalance.toLocaleString("en-IN")}
+                                  â‚¹{entry.runningBalance.toLocaleString("en-IN")}
                                 </td>
                               </tr>
                             ))
@@ -1091,14 +1091,14 @@ export function DuePaymentsPage() {
             />
             <StatCard
               label="Total Due Amount Value"
-              value={`₹${stats.totalDueValue.toLocaleString("en-IN")}`}
+              value={`â‚¹${stats.totalDueValue.toLocaleString("en-IN")}`}
               icon={IndianRupee}
               tone="destructive"
               valueClassName="text-destructive"
             />
             <StatCard
               label="Total Overdue Amount Value"
-              value={`₹${stats.totalOverdueValue.toLocaleString("en-IN")}`}
+              value={`â‚¹${stats.totalOverdueValue.toLocaleString("en-IN")}`}
               icon={Clock}
               tone="destructive"
               valueClassName="text-destructive"
@@ -1113,7 +1113,7 @@ export function DuePaymentsPage() {
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search customer, walk-in phone, code, or invoice #…"
+                  placeholder="Search customer, walk-in phone, code, or invoice #â€¦"
                   className="h-10 rounded-full border-border/70 pl-9 text-xs"
                 />
               </div>
@@ -1231,7 +1231,7 @@ export function DuePaymentsPage() {
                     ) : (
                       paginatedAccounts.map((acc, idx) => {
                         const serialNo = String((activePage - 1) * pageSize + idx + 1).padStart(2, "0");
-                        const dateDisplay = acc.earliestDueDate ? formatDisplayDate(acc.earliestDueDate) : "—";
+                        const dateDisplay = acc.earliestDueDate ? formatDisplayDate(acc.earliestDueDate) : "â€”";
                         const hasOverdue = acc.overdueAmount > 0;
                         return (
                           <tr key={acc.customerKey} className="border-b last:border-0 align-middle hover:bg-muted/30 transition-colors">
@@ -1243,10 +1243,10 @@ export function DuePaymentsPage() {
                               </div>
                               <div className="text-xs text-muted-foreground font-mono mt-0.5">
                                 {acc.customerCode}
-                                {acc.city ? ` · ${acc.city}` : ""}
+                                {acc.city ? ` Â· ${acc.city}` : ""}
                               </div>
                             </td>
-                            <td className="px-4 py-4 text-xs font-mono text-muted-foreground">{acc.phone || "—"}</td>
+                            <td className="px-4 py-4 text-xs font-mono text-muted-foreground">{acc.phone || "â€”"}</td>
                             <td className="px-4 py-4 text-center">
                               <div className="flex flex-wrap items-center justify-center gap-1.5">
                                 {acc.activeDueInvoicesCount > 0 && (
@@ -1263,7 +1263,7 @@ export function DuePaymentsPage() {
                             </td>
                             <td className="px-4 py-4 text-right">
                               <div className={cn("font-semibold", acc.totalDueAmount > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600")}>
-                                ₹{acc.totalDueAmount.toLocaleString("en-IN")}
+                                â‚¹{acc.totalDueAmount.toLocaleString("en-IN")}
                               </div>
                             </td>
                             <td className="px-4 py-4 tabular-nums text-xs text-muted-foreground">
@@ -1421,7 +1421,7 @@ export function DuePaymentsPage() {
                                 Total Due
                               </span>
                               <span className={cn("text-base font-black", acc.totalDueAmount > 0 ? "text-destructive" : "text-emerald-600")}>
-                                ₹{acc.totalDueAmount.toLocaleString("en-IN")}
+                                â‚¹{acc.totalDueAmount.toLocaleString("en-IN")}
                               </span>
                             </div>
                             <div className="text-right">
@@ -1443,7 +1443,7 @@ export function DuePaymentsPage() {
 
                           <div className="border-t pt-3 flex items-center justify-between">
                             <span className="text-[11px] text-muted-foreground">
-                              {acc.activeDueInvoicesCount} Pending · {acc.clearedDueInvoicesCount} Settled
+                              {acc.activeDueInvoicesCount} Pending Â· {acc.clearedDueInvoicesCount} Settled
                             </span>
                             <Button
                               variant="outline"
@@ -1508,8 +1508,8 @@ export function DuePaymentsPage() {
 
       {/* Sales Invoice Document Modal (Reusing standard SalesInvoiceDocumentCard) */}
       <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
-        <DialogContent className="max-w-4xl border-border bg-card max-h-[92vh] flex flex-col p-0 overflow-hidden shadow-2xl">
-          <div className="p-4 border-b flex justify-between items-center bg-muted/20 shrink-0 no-print gap-3">
+        <DialogContent className="sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden shadow-2xl">
+          <div className="p-4 pr-12 border-b flex flex-wrap justify-between items-center bg-muted/20 shrink-0 no-print gap-2 sm:gap-3">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
                 <Receipt className="h-5 w-5" />
@@ -1522,7 +1522,7 @@ export function DuePaymentsPage() {
                   </span>
                 </DialogTitle>
                 <p className="text-xs text-muted-foreground">
-                  Due Payments Statement{selectedAccount ? ` • ${selectedAccount.customerName}` : ""}
+                  Due Payments Statement{selectedAccount ? ` â€¢ ${selectedAccount.customerName}` : ""}
                 </p>
               </div>
             </div>
@@ -1584,3 +1584,4 @@ export function DuePaymentsPage() {
     </AppShell>
   );
 }
+

@@ -796,7 +796,7 @@ export function DocumentBrandingTab({
                             "h-4 w-4 rounded-full border flex items-center justify-center text-[10px]",
                             paymentDisplayMode === "upi_qr_only" ? "border-primary bg-primary text-primary-foreground font-bold" : "border-muted-foreground/40"
                           )}>
-                            {paymentDisplayMode === "upi_qr_only" && "✓"}
+                            {paymentDisplayMode === "upi_qr_only" && "âœ“"}
                           </span>
                         </div>
                         <div>
@@ -828,7 +828,7 @@ export function DocumentBrandingTab({
                             "h-4 w-4 rounded-full border flex items-center justify-center text-[10px]",
                             paymentDisplayMode === "both" ? "border-primary bg-primary text-primary-foreground font-bold" : "border-muted-foreground/40"
                           )}>
-                            {paymentDisplayMode === "both" && "✓"}
+                            {paymentDisplayMode === "both" && "âœ“"}
                           </span>
                         </div>
                         <div>
@@ -860,7 +860,7 @@ export function DocumentBrandingTab({
                             "h-4 w-4 rounded-full border flex items-center justify-center text-[10px]",
                             paymentDisplayMode === "bank_only" ? "border-primary bg-primary text-primary-foreground font-bold" : "border-muted-foreground/40"
                           )}>
-                            {paymentDisplayMode === "bank_only" && "✓"}
+                            {paymentDisplayMode === "bank_only" && "âœ“"}
                           </span>
                         </div>
                         <div>
@@ -941,7 +941,7 @@ export function DocumentBrandingTab({
                               "h-4 w-4 mt-0.5 rounded-full border flex items-center justify-center text-[9px] shrink-0",
                               upiQrSourceType === "auto_generated" ? "border-primary bg-primary text-primary-foreground font-bold" : "border-muted-foreground/40"
                             )}>
-                              {upiQrSourceType === "auto_generated" && "✓"}
+                              {upiQrSourceType === "auto_generated" && "âœ“"}
                             </span>
                             <div>
                               <p className="text-xs font-bold text-foreground">Auto-Generate Dynamic QR</p>
@@ -965,7 +965,7 @@ export function DocumentBrandingTab({
                               "h-4 w-4 mt-0.5 rounded-full border flex items-center justify-center text-[9px] shrink-0",
                               upiQrSourceType === "custom_upload" ? "border-primary bg-primary text-primary-foreground font-bold" : "border-muted-foreground/40"
                             )}>
-                              {upiQrSourceType === "custom_upload" && "✓"}
+                              {upiQrSourceType === "custom_upload" && "âœ“"}
                             </span>
                             <div>
                               <p className="text-xs font-bold text-foreground">Upload Merchant Standee QR</p>
@@ -1432,11 +1432,11 @@ export function DocumentBrandingTab({
                       <Maximize2 className="h-3.5 w-3.5" /> Expand
                     </Button>
                   </DialogTrigger>
-                  <DialogContent className="max-w-4xl p-6 bg-card border-border">
+                  <DialogContent className="sm:max-w-4xl p-4 sm:p-6 bg-card border-border">
                     <DialogHeader>
                       <DialogTitle className="text-base font-bold flex items-center gap-2">
                         <FileSpreadsheet className="h-4 w-4 text-primary" />
-                        Full Scale A4 Preview · {activeTemplateDef?.name || "Professional Corporate"}
+                        Full Scale A4 Preview Â· {activeTemplateDef?.name || "Professional Corporate"}
                       </DialogTitle>
                       <DialogDescription className="text-xs">
                         Full representation of {previewDocType === "invoice" ? "Tax Invoice" : "Quotation Proposal"} using your selected Masters template and live branding.
@@ -1516,4 +1516,5 @@ export function DocumentBrandingTab({
     </div>
   );
 }
+
 

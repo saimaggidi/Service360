@@ -178,24 +178,26 @@ export function SetStaffTargetsModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[88dvh] sm:max-h-[90dvh] sm:max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold">
             <Target className="h-5 w-5 text-primary" />
-            {staffId ? `Set Monthly Targets — ${staffName ?? ""}` : `Bulk Assign Targets (${staffType})`}
+            {staffId ? `Set Monthly Targets â€” ${staffName ?? ""}` : `Bulk Assign Targets (${staffType})`}
           </DialogTitle>
-          <DialogDescription>
-            Configure role-specific KPIs for{" "}
-            <Badge variant="secondary" className="mx-1 font-semibold">
-              {staffType}
-            </Badge>
-            . Enable only the metrics this staff member is responsible for.
+          <DialogDescription asChild>
+            <div className="text-sm text-muted-foreground">
+              Configure role-specific KPIs for{" "}
+              <Badge variant="secondary" className="mx-1 font-semibold">
+                {staffType}
+              </Badge>
+              . Enable only the metrics this staff member is responsible for.
+            </div>
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border bg-muted/20 p-3">
-            <div className="min-w-[180px] space-y-1">
+            <div className="w-full sm:w-auto sm:min-w-[180px] space-y-1">
               <Label className="text-xs font-semibold">Target Month</Label>
               <Select value={month} onValueChange={setMonth}>
                 <SelectTrigger className="h-9 bg-background">
@@ -262,7 +264,7 @@ export function SetStaffTargetsModal({
                   <div className="flex items-center gap-2">
                     <div className="w-32 space-y-1">
                       <Label className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Target ({row.unit === "currency" ? "₹" : row.unit === "percent" ? "%" : "Qty"})
+                        Target ({row.unit === "currency" ? "â‚¹" : row.unit === "percent" ? "%" : "Qty"})
                       </Label>
                       <Input
                         type="number"
@@ -389,3 +391,4 @@ export function SetStaffTargetsModal({
     </Dialog>
   );
 }
+

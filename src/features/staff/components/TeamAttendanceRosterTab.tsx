@@ -394,7 +394,7 @@ export function TeamAttendanceRosterTab() {
             <div>
               <h3 className="text-sm font-bold flex items-center gap-1.5">
                 <CalendarDays className="h-4 w-4 text-primary" />
-                {MONTH_NAMES[selectedMonth]} {selectedYear} — Team Attendance &amp; Roster Calendar
+                {MONTH_NAMES[selectedMonth]} {selectedYear} â€” Team Attendance &amp; Roster Calendar
               </h3>
               <p className="text-xs text-muted-foreground">
                 Click any date (including empty dates) to assign a Week Off or apply Leave for selected staff.
@@ -456,7 +456,7 @@ export function TeamAttendanceRosterTab() {
                   <div className="mt-1.5 space-y-1">
                     {visibleEntries.length === 0 ? (
                       <span className="block text-[10px] text-muted-foreground/60">
-                        {day.presentCount > 0 ? `${day.presentCount} present` : "—"}
+                        {day.presentCount > 0 ? `${day.presentCount} present` : "â€”"}
                       </span>
                     ) : (
                       visibleEntries.map((entry, idx) => (
@@ -468,9 +468,9 @@ export function TeamAttendanceRosterTab() {
                               ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
                               : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
                           )}
-                          title={`${entry.staffName} — ${entry.kind === "week_off" ? "Week Off" : entry.leaveType || "Leave"}`}
+                          title={`${entry.staffName} â€” ${entry.kind === "week_off" ? "Week Off" : entry.leaveType || "Leave"}`}
                         >
-                          {entry.kind === "week_off" ? "WO" : "LV"} · {entry.staffName}
+                          {entry.kind === "week_off" ? "WO" : "LV"} Â· {entry.staffName}
                           {entry.kind === "leave" && entry.leaveStatus === "Pending" ? " (Req)" : ""}
                         </div>
                       ))
@@ -490,11 +490,11 @@ export function TeamAttendanceRosterTab() {
 
       {/* 4. Click-Any-Date Manage Roster Dialog */}
       <Dialog open={Boolean(activeDayDate)} onOpenChange={(o) => !o && setActiveDayDate(null)}>
-        <DialogContent className="max-w-lg bg-background max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg bg-background max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <CalendarDays className="h-4 w-4 text-primary" />
-              Manage Roster — {activeDayDate}
+              Manage Roster â€” {activeDayDate}
             </DialogTitle>
           </DialogHeader>
 
@@ -755,3 +755,4 @@ export function TeamAttendanceRosterTab() {
     </div>
   );
 }
+

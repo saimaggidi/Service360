@@ -60,7 +60,7 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 print:p-0 print:max-w-none print:max-h-none print:shadow-none">
+      <DialogContent className="sm:max-w-4xl max-h-[88dvh] sm:max-h-[92dvh] overflow-y-auto p-4 sm:p-6 print:p-0 print:max-w-none print:max-h-none print:shadow-none">
         <DialogHeader className="flex flex-row items-center justify-between pb-3 border-b no-print">
           <DialogTitle className="text-base font-bold flex items-center gap-2">
             Payment Receipt Voucher
@@ -125,3 +125,4 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
     </Dialog>
   );
 };
+

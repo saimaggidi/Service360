@@ -80,7 +80,7 @@ const initialAgreements = [
     monthlyEmi: 8400,
     paidMonths: 20,
     totalMonths: 20,
-    nextDueDate: "—",
+    nextDueDate: "â€”",
     status: "Completed",
     rate: 0,
     startDate: "2024-11-01",
@@ -283,9 +283,9 @@ export function EMIPage() {
     const isCompleted = updatedPaidMonths >= selectedAgreement.totalMonths;
     const newStatus = isCompleted ? "Completed" : "On Track";
 
-    let nextDueDate = "—";
+    let nextDueDate = "â€”";
     if (!isCompleted) {
-      const dateObj = new Date(selectedAgreement.nextDueDate === "—" ? selectedAgreement.startDate : selectedAgreement.nextDueDate);
+      const dateObj = new Date(selectedAgreement.nextDueDate === "â€”" ? selectedAgreement.startDate : selectedAgreement.nextDueDate);
       dateObj.setMonth(dateObj.getMonth() + 1);
       nextDueDate = dateObj.toISOString().split("T")[0];
     }
@@ -306,7 +306,7 @@ export function EMIPage() {
 
     saveToStorage(updatedList);
     setSelectedAgreement(updatedAgreement);
-    toast.success(`Received installation payment of ₹${selectedAgreement.monthlyEmi.toLocaleString("en-IN")}!`);
+    toast.success(`Received installation payment of â‚¹${selectedAgreement.monthlyEmi.toLocaleString("en-IN")}!`);
   };
 
   const filtered = agreements.filter((row) => {
@@ -368,7 +368,7 @@ export function EMIPage() {
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Principal Asset Value (₹)" required>
+            <Field label="Principal Asset Value (â‚¹)" required>
               <Input
                 type="number"
                 placeholder="0"
@@ -377,7 +377,7 @@ export function EMIPage() {
               />
             </Field>
 
-            <Field label="Down Payment (₹)">
+            <Field label="Down Payment (â‚¹)">
               <Input
                 type="number"
                 placeholder="0"
@@ -432,11 +432,11 @@ export function EMIPage() {
               <h5 className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Calculated Repayments</h5>
               <div className="grid grid-cols-2 gap-y-1.5 text-[11px]">
                 <div className="text-slate-500">Financed Loan Amount:</div>
-                <div className="font-bold text-slate-900 text-right">₹{loanAmt.toLocaleString("en-IN")}</div>
+                <div className="font-bold text-slate-900 text-right">â‚¹{loanAmt.toLocaleString("en-IN")}</div>
                 <div className="text-slate-500">Interest Payable:</div>
-                <div className="font-bold text-indigo-600 text-right">₹{totalInterest.toLocaleString("en-IN")}</div>
+                <div className="font-bold text-indigo-600 text-right">â‚¹{totalInterest.toLocaleString("en-IN")}</div>
                 <div className="text-slate-500 border-t pt-1">Monthly Installment (EMI):</div>
-                <div className="font-extrabold text-primary text-right border-t pt-1">₹{computedEmi.toLocaleString("en-IN")} / mo</div>
+                <div className="font-extrabold text-primary text-right border-t pt-1">â‚¹{computedEmi.toLocaleString("en-IN")} / mo</div>
               </div>
             </div>
           )}
@@ -446,9 +446,9 @@ export function EMIPage() {
       {/* Stat blocks matching Leads design */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatBlock label="Active Plans" value="128" hint="Across 4 branches" icon={FileText} tone="primary" />
-        <StatBlock label="Collection This Month" value="₹18.4L" hint="+12% MoM" icon={IndianRupee} tone="success" />
-        <StatBlock label="Upcoming (7 Days)" value="₹6.2L" hint="42 installments" icon={CalendarDays} tone="info" />
-        <StatBlock label="Overdue" value="₹1.9L" hint="9 accounts" icon={AlertCircle} tone="destructive" />
+        <StatBlock label="Collection This Month" value="â‚¹18.4L" hint="+12% MoM" icon={IndianRupee} tone="success" />
+        <StatBlock label="Upcoming (7 Days)" value="â‚¹6.2L" hint="42 installments" icon={CalendarDays} tone="info" />
+        <StatBlock label="Overdue" value="â‚¹1.9L" hint="9 accounts" icon={AlertCircle} tone="destructive" />
       </div>
 
       {/* Search & Filter section */}
@@ -457,7 +457,7 @@ export function EMIPage() {
           <div className="relative min-w-[240px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search customer, agreement ID, or product name…"
+              placeholder="Search customer, agreement ID, or product nameâ€¦"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
@@ -643,13 +643,13 @@ export function EMIPage() {
                           <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
                             Principal
                           </span>
-                          <span className="font-bold text-foreground">₹{item.principal.toLocaleString("en-IN")}</span>
+                          <span className="font-bold text-foreground">â‚¹{item.principal.toLocaleString("en-IN")}</span>
                         </div>
                         <div className="text-right">
                           <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
                             EMI / Month
                           </span>
-                          <span className="font-extrabold text-primary">₹{item.monthlyEmi.toLocaleString("en-IN")}</span>
+                          <span className="font-extrabold text-primary">â‚¹{item.monthlyEmi.toLocaleString("en-IN")}</span>
                         </div>
                       </div>
 
@@ -731,11 +731,11 @@ export function EMIPage() {
 
       {/* Dialog: EMI Instalment Schedule / Payments */}
       <Dialog open={isScheduleOpen} onOpenChange={setIsScheduleOpen}>
-        <DialogContent className="max-w-md border-slate-100 bg-card rounded-xl shadow-lg">
+        <DialogContent className="sm:max-w-md border-slate-100 bg-card rounded-2xl sm:rounded-xl shadow-lg">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-1.5">
               <FileText className="h-4.5 w-4.5 text-primary" />
-              Repayment Schedule — {selectedAgreement?.id}
+              Repayment Schedule â€” {selectedAgreement?.id}
             </DialogTitle>
           </DialogHeader>
 
@@ -750,7 +750,7 @@ export function EMIPage() {
                 </div>
                 <div className="text-right">
                   <span className="font-bold text-slate-500 block text-[9px] uppercase tracking-wide">Installment Details</span>
-                  <span className="font-extrabold text-slate-950 block">₹{selectedAgreement.monthlyEmi.toLocaleString("en-IN")} / Month</span>
+                  <span className="font-extrabold text-slate-950 block">â‚¹{selectedAgreement.monthlyEmi.toLocaleString("en-IN")} / Month</span>
                   <span className="text-[10px] text-slate-500 block mt-0.5">Paid: {selectedAgreement.paidMonths} of {selectedAgreement.totalMonths} months</span>
                 </div>
               </div>
@@ -760,7 +760,7 @@ export function EMIPage() {
                 <div className="flex justify-between items-center font-bold text-slate-700">
                   <span>Repayment Progress</span>
                   <span>
-                    ₹{(selectedAgreement.monthlyEmi * selectedAgreement.paidMonths).toLocaleString("en-IN")} / ₹{(selectedAgreement.monthlyEmi * selectedAgreement.totalMonths).toLocaleString("en-IN")}
+                    â‚¹{(selectedAgreement.monthlyEmi * selectedAgreement.paidMonths).toLocaleString("en-IN")} / â‚¹{(selectedAgreement.monthlyEmi * selectedAgreement.totalMonths).toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
@@ -810,3 +810,4 @@ export function EMIPage() {
     </AppShell>
   );
 }
+

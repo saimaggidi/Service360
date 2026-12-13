@@ -63,7 +63,7 @@ export function WorkQueueAssignModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {mode === "reassign" ? "Reassign Technician" : "Assign Technician"}
@@ -93,7 +93,7 @@ export function WorkQueueAssignModal({
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Assignment instructions…"
+              placeholder="Assignment instructionsâ€¦"
               rows={2}
             />
           </div>
@@ -177,7 +177,7 @@ export function WorkQueueRescheduleModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Reschedule Service Calls</DialogTitle>
           <DialogDescription>
@@ -224,7 +224,7 @@ export function WorkQueueRescheduleModal({
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Customer requested reschedule…"
+              placeholder="Customer requested rescheduleâ€¦"
               rows={2}
             />
           </div>
@@ -242,3 +242,4 @@ export function WorkQueueRescheduleModal({
     </Dialog>
   );
 }
+

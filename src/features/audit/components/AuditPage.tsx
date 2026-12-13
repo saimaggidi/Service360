@@ -24,7 +24,7 @@ const events = [
     role: "Administrator",
     action: "Updated",
     module: "Masters",
-    entity: "Tax Master — GST 18%",
+    entity: "Tax Master â€” GST 18%",
     description: "Updated GST rate from 14% to 18% on Tax Master",
     ip: "10.14.2.10",
     when: "2 min ago",
@@ -43,7 +43,7 @@ const events = [
     role: "Branch Manager",
     action: "Approved",
     module: "Expenses",
-    entity: "EXP-7702 — ₹1,240",
+    entity: "EXP-7702 â€” â‚¹1,240",
     description: "Approved expense invoice EXP-7702 (Unit pricing adjustment for spare parts)",
     ip: "10.14.7.22",
     when: "18 min ago",
@@ -62,8 +62,8 @@ const events = [
     role: "Sales Executive",
     action: "Created",
     module: "Quotations",
-    entity: "QT-5507 — Techno Systems",
-    description: "Created quotation QT-5507 for Techno Systems (5x Service Router, Qty: 5, Unit Price: ₹30,800)",
+    entity: "QT-5507 â€” Techno Systems",
+    description: "Created quotation QT-5507 for Techno Systems (5x Service Router, Qty: 5, Unit Price: â‚¹30,800)",
     ip: "10.14.2.31",
     when: "42 min ago",
     date: "2026-08-05",
@@ -73,7 +73,7 @@ const events = [
     device: "Windows Desktop",
     browser: "Edge 121.0",
     status: "Success",
-    oldValue: "— (New Record) —",
+    oldValue: "â€” (New Record) â€”",
     newValue: JSON.stringify({ code: "QT-5507", client: "Techno Systems", items: [{ product: "Service Router", qty: 5, price: 30800 }], total: 154000 }, null, 2),
   },
   {
@@ -81,7 +81,7 @@ const events = [
     role: "Auto",
     action: "Sent",
     module: "Comms",
-    entity: "AMC Renewal Email × 42",
+    entity: "AMC Renewal Email Ã— 42",
     description: "System automatically dispatched 42 AMC renewal reminder email notices to clients",
     ip: "internal",
     when: "1 h ago",
@@ -100,7 +100,7 @@ const events = [
     role: "Service Manager",
     action: "Assigned",
     module: "Services",
-    entity: "SR-2044 → Arjun Reddy",
+    entity: "SR-2044 â†’ Arjun Reddy",
     description: "Assigned service call SR-2044 to technician Arjun Reddy",
     ip: "10.14.8.4",
     when: "1 h ago",
@@ -119,8 +119,8 @@ const events = [
     role: "Accounts",
     action: "Recorded",
     module: "Payments",
-    entity: "PAY-9902 — ₹68,000 UPI",
-    description: "Recorded payment of ₹68,000 via UPI for client invoice INV-2033",
+    entity: "PAY-9902 â€” â‚¹68,000 UPI",
+    description: "Recorded payment of â‚¹68,000 via UPI for client invoice INV-2033",
     ip: "10.14.2.19",
     when: "2 h ago",
     date: "2026-08-05",
@@ -138,7 +138,7 @@ const events = [
     role: "Sales Executive",
     action: "Failed Login",
     module: "Auth",
-    entity: "3 attempts — Ravi Old",
+    entity: "3 attempts â€” Ravi Old",
     description: "Failed login attempt: 3 consecutive login failures detected on account Ravi Old",
     ip: "182.14.9.44",
     when: "3 h ago",
@@ -157,7 +157,7 @@ const events = [
     role: "Sales Executive",
     action: "Deleted",
     module: "Leads",
-    entity: "LD-2398 — duplicate",
+    entity: "LD-2398 â€” duplicate",
     description: "Deleted duplicate lead record LD-2398 (Prakash Industries)",
     ip: "10.14.6.14",
     when: "5 h ago",
@@ -169,14 +169,14 @@ const events = [
     browser: "Chrome 122.0",
     status: "Success",
     oldValue: JSON.stringify({ id: "LD-2398", company: "Prakash Industries", leadSource: "Website" }, null, 2),
-    newValue: "— (Deleted Record) —",
+    newValue: "â€” (Deleted Record) â€”",
   },
   {
     who: "Anika Kapoor",
     role: "Administrator",
     action: "Updated",
     module: "Users",
-    entity: "Ravi Old — status: Disabled",
+    entity: "Ravi Old â€” status: Disabled",
     description: "Updated user status for Ravi Old to Disabled due to repeated failed logins",
     ip: "10.14.2.10",
     when: "6 h ago",
@@ -195,8 +195,8 @@ const events = [
     role: "Accounts",
     action: "Updated",
     module: "Billing",
-    entity: "INV-8802 — Quantity & Pricing Edit",
-    description: "Edited unit price from ₹500 to ₹450 and increased quantity from 10 to 12 on invoice INV-8802",
+    entity: "INV-8802 â€” Quantity & Pricing Edit",
+    description: "Edited unit price from â‚¹500 to â‚¹450 and increased quantity from 10 to 12 on invoice INV-8802",
     ip: "10.14.2.19",
     when: "8 h ago",
     date: "2026-08-04",
@@ -227,8 +227,8 @@ const getDeltaRows = (selectedEvent: typeof events[0]) => {
         const oldValueRaw = oldObj[key];
         const newValueRaw = newObj[key];
 
-        const oldValueFormatted = oldValueRaw !== undefined ? String(oldValueRaw) : "—";
-        const newValueFormatted = newValueRaw !== undefined ? String(newValueRaw) : "—";
+        const oldValueFormatted = oldValueRaw !== undefined ? String(oldValueRaw) : "â€”";
+        const newValueFormatted = newValueRaw !== undefined ? String(newValueRaw) : "â€”";
 
         const formattedKey = key
           .replace(/([A-Z])/g, " $1")
@@ -248,8 +248,8 @@ const getDeltaRows = (selectedEvent: typeof events[0]) => {
   return [
     {
       field: "Record State",
-      oldValue: selectedEvent.oldValue || "—",
-      newValue: selectedEvent.newValue || "—",
+      oldValue: selectedEvent.oldValue || "â€”",
+      newValue: selectedEvent.newValue || "â€”",
     },
   ];
 };
@@ -352,7 +352,7 @@ export function AuditPage() {
           <div className="relative min-w-[240px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search actor, entity, IP, action…"
+              placeholder="Search actor, entity, IP, actionâ€¦"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               className="h-10 rounded-full border-border pl-9"
@@ -476,7 +476,7 @@ export function AuditPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-semibold">{e.who}</span>
-                    <span className="text-xs text-muted-foreground">· {e.role}</span>
+                    <span className="text-xs text-muted-foreground">Â· {e.role}</span>
                     <StatusBadge tone={e.severity}>{e.action}</StatusBadge>
                     <span className="text-muted-foreground">in</span>
                     <span className="font-medium">{e.module}</span>
@@ -485,7 +485,7 @@ export function AuditPage() {
                   <div className="text-[10px] text-muted-foreground mt-0.5">Reference: <span className="font-semibold text-foreground/70">{e.entity}</span></div>
                   <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
                     <span>IP {e.ip}</span>
-                    <span>·</span>
+                    <span>Â·</span>
                     <span>{e.when}</span>
                   </div>
                 </div>
@@ -500,9 +500,9 @@ export function AuditPage() {
         </CardContent>
       </Card>
 
-      {/* ── AUDIT DETAILS POPUP ── */}
+      {/* â”€â”€ AUDIT DETAILS POPUP â”€â”€ */}
       <Dialog open={isPopupOpen} onOpenChange={setIsPopupOpen}>
-        <DialogContent className="sm:max-w-xl p-6 overflow-y-auto max-h-[85vh] bg-card border-border/70 scrollbar-thin">
+        <DialogContent className="sm:max-w-xl p-4 sm:p-6 overflow-y-auto max-h-[88dvh] sm:max-h-[85dvh] bg-card border-border/70 scrollbar-thin">
           {selectedEvent && (() => {
             const currentPinColor = selectedEvent.status === "Failed" ? "#ef4444" : "#10b981";
             const deltaRows = getDeltaRows(selectedEvent);
@@ -514,7 +514,7 @@ export function AuditPage() {
                   <div>
                     <h2 className="text-xl font-bold text-foreground">Activity Audit Details</h2>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      LOG ID: <span className="font-mono font-bold text-foreground/75">{selectedEvent.entity.split(" — ")[0]}</span> · status: <span className={cn("font-bold capitalize", selectedEvent.status === "Failed" ? "text-destructive" : "text-emerald-600")}>{selectedEvent.status}</span>
+                      LOG ID: <span className="font-mono font-bold text-foreground/75">{selectedEvent.entity.split(" â€” ")[0]}</span> Â· status: <span className={cn("font-bold capitalize", selectedEvent.status === "Failed" ? "text-destructive" : "text-emerald-600")}>{selectedEvent.status}</span>
                     </p>
                   </div>
                 </div>
@@ -604,10 +604,10 @@ export function AuditPage() {
                       {deltaRows.map((row, idx) => (
                         <div key={idx} className="grid grid-cols-3 gap-2 px-4 py-3 text-xs items-start">
                           <div className="font-bold text-foreground break-words">{row.field}</div>
-                          <div className={cn("font-mono text-[11px] break-words", row.oldValue !== "—" && "text-red-500 line-through")}>
+                          <div className={cn("font-mono text-[11px] break-words", row.oldValue !== "â€”" && "text-red-500 line-through")}>
                             {row.oldValue}
                           </div>
-                          <div className={cn("font-mono text-[11px] font-semibold break-words", row.newValue !== "—" && "text-emerald-600")}>
+                          <div className={cn("font-mono text-[11px] font-semibold break-words", row.newValue !== "â€”" && "text-emerald-600")}>
                             {row.newValue}
                           </div>
                         </div>
@@ -634,3 +634,4 @@ export function AuditPage() {
     </AppShell>
   );
 }
+

@@ -91,7 +91,7 @@ function getStatusBadgeTone(
 export function StaffAttendanceLeaveTab({
   staffId,
   staffName,
-  shiftTiming = "09:30 AM – 06:30 PM",
+  shiftTiming = "09:30 AM â€“ 06:30 PM",
   weekOffDay = "Sunday",
 }: StaffAttendanceLeaveTabProps) {
   const referenceTodayIso = useMemo(() => getReferenceTodayIso(), []);
@@ -197,7 +197,7 @@ export function StaffAttendanceLeaveTab({
     activeBreakId: null,
   };
   const shiftState = todayShift.state;
-  const todayLoginTime = todayShift.loginTime || "—";
+  const todayLoginTime = todayShift.loginTime || "â€”";
   const todayLogoutTime = todayShift.logoutTime;
   const todayBreaks = todayShift.breaks;
   const activeBreakId = todayShift.activeBreakId;
@@ -550,7 +550,7 @@ export function StaffAttendanceLeaveTab({
         <CardContent className="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-xs text-muted-foreground">
-              Shift: <strong className="text-foreground">{shiftTiming}</strong> · Week Off:{" "}
+              Shift: <strong className="text-foreground">{shiftTiming}</strong> Â· Week Off:{" "}
               <strong className="text-foreground">{weekOffDay}</strong>
             </span>
             {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
@@ -873,7 +873,7 @@ export function StaffAttendanceLeaveTab({
                             + Week Off
                           </button>
                         ) : (
-                          <span className="truncate text-[10px] text-muted-foreground">—</span>
+                          <span className="truncate text-[10px] text-muted-foreground">â€”</span>
                         )}
                       </div>
                     );
@@ -904,7 +904,7 @@ export function StaffAttendanceLeaveTab({
                           Week Offs ({MONTH_NAMES[selectedMonth]})
                         </span>
                         <span className="text-muted-foreground">
-                          {Math.max(0, summary.weekOffDays - summary.upcomingWeekOffs)} taken ·{" "}
+                          {Math.max(0, summary.weekOffDays - summary.upcomingWeekOffs)} taken Â·{" "}
                           {summary.upcomingWeekOffs} remaining (of {summary.weekOffDays})
                         </span>
                       </div>
@@ -925,7 +925,7 @@ export function StaffAttendanceLeaveTab({
                           Leaves ({MONTH_NAMES[selectedMonth]})
                         </span>
                         <span className="text-muted-foreground">
-                          {summary.leaveDays} taken ·{" "}
+                          {summary.leaveDays} taken Â·{" "}
                           {leaveRequests
                             .filter((r) => r.status === "Pending")
                             .reduce((s, r) => s + r.days, 0)}{" "}
@@ -970,7 +970,7 @@ export function StaffAttendanceLeaveTab({
                             </StatusBadge>
                           </div>
                           <div className="text-[11px] text-muted-foreground">
-                            {req.from} → {req.to} · {req.days} day(s) · {req.reason}
+                            {req.from} â†’ {req.to} Â· {req.days} day(s) Â· {req.reason}
                           </div>
                           {req.status === "Pending" && (
                             <div className="flex gap-1.5 pt-1">
@@ -1027,7 +1027,7 @@ export function StaffAttendanceLeaveTab({
                 <div>
                   <h3 className="text-sm font-bold flex items-center gap-1.5">
                     <Clock className="h-4 w-4 text-primary" />
-                    {MONTH_NAMES[selectedMonth]} {selectedYear} — Attendance &amp; Week-Off Table
+                    {MONTH_NAMES[selectedMonth]} {selectedYear} â€” Attendance &amp; Week-Off Table
                   </h3>
                   <p className="text-xs text-muted-foreground">
                     Login, break request, break start/end, logout, and editable upcoming week offs
@@ -1085,7 +1085,7 @@ export function StaffAttendanceLeaveTab({
                       <th className="px-3 py-2.5 font-semibold">Date</th>
                       <th className="px-3 py-2.5 font-semibold">Login</th>
                       <th className="px-3 py-2.5 font-semibold">Break Request</th>
-                      <th className="px-3 py-2.5 font-semibold">Break Start → End</th>
+                      <th className="px-3 py-2.5 font-semibold">Break Start â†’ End</th>
                       <th className="px-3 py-2.5 font-semibold">Logout</th>
                       <th className="px-3 py-2.5 font-semibold text-right">Net Hours</th>
                       <th className="px-3 py-2.5 font-semibold">Status</th>
@@ -1122,23 +1122,23 @@ export function StaffAttendanceLeaveTab({
                             <td className="px-3 py-2.5 font-mono">
                               {row.isToday
                                 ? shiftState === "not_logged_in"
-                                  ? "—"
+                                  ? "â€”"
                                   : todayLoginTime
-                                : row.loginTime || "—"}
+                                : row.loginTime || "â€”"}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-muted-foreground">
-                              {firstBreak ? `${firstBreak.requestedAt} (${firstBreak.type})` : "—"}
+                              {firstBreak ? `${firstBreak.requestedAt} (${firstBreak.type})` : "â€”"}
                             </td>
                             <td className="px-3 py-2.5 font-mono">
                               {firstBreak?.startAt
-                                ? `${firstBreak.startAt} → ${firstBreak.endAt || "Active"}`
-                                : "—"}
+                                ? `${firstBreak.startAt} â†’ ${firstBreak.endAt || "Active"}`
+                                : "â€”"}
                             </td>
                             <td className="px-3 py-2.5 font-mono">
-                              {row.isToday ? todayLogoutTime || "Active" : row.logoutTime || "—"}
+                              {row.isToday ? todayLogoutTime || "Active" : row.logoutTime || "â€”"}
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums">
-                              {row.netMinutes > 0 ? formatMinutesToHours(row.netMinutes) : "—"}
+                              {row.netMinutes > 0 ? formatMinutesToHours(row.netMinutes) : "â€”"}
                             </td>
                             <td className="px-3 py-2.5">
                               <StatusBadge tone={getStatusBadgeTone(row.status)}>
@@ -1158,7 +1158,7 @@ export function StaffAttendanceLeaveTab({
                                   Edit
                                 </Button>
                               ) : (
-                                <span className="text-muted-foreground">—</span>
+                                <span className="text-muted-foreground">â€”</span>
                               )}
                             </td>
                           </tr>
@@ -1253,7 +1253,7 @@ export function StaffAttendanceLeaveTab({
 
       {/* Dialog: Break Start Request */}
       <Dialog open={isBreakRequestOpen} onOpenChange={setIsBreakRequestOpen}>
-        <DialogContent className="max-w-sm bg-background">
+        <DialogContent className="sm:max-w-sm bg-background">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">Break Start Request</DialogTitle>
           </DialogHeader>
@@ -1308,7 +1308,7 @@ export function StaffAttendanceLeaveTab({
         open={Boolean(editingWeekOffDate)}
         onOpenChange={(o) => !o && setEditingWeekOffDate(null)}
       >
-        <DialogContent className="max-w-sm bg-background">
+        <DialogContent className="sm:max-w-sm bg-background">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">Edit Week Off Date</DialogTitle>
           </DialogHeader>
@@ -1361,7 +1361,7 @@ export function StaffAttendanceLeaveTab({
 
       {/* Dialog: Apply Leave */}
       <Dialog open={isApplyLeaveOpen} onOpenChange={setIsApplyLeaveOpen}>
-        <DialogContent className="max-w-sm bg-background">
+        <DialogContent className="sm:max-w-sm bg-background">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">Apply Leave</DialogTitle>
           </DialogHeader>
@@ -1440,7 +1440,7 @@ export function StaffAttendanceLeaveTab({
           }
         }}
       >
-        <DialogContent className="max-w-sm bg-background">
+        <DialogContent className="sm:max-w-sm bg-background">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">Edit or Cancel Leave</DialogTitle>
           </DialogHeader>
@@ -1531,3 +1531,4 @@ export function StaffAttendanceLeaveTab({
     </div>
   );
 }
+

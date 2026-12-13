@@ -36,7 +36,7 @@ export function StockAdjustmentDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg p-0 overflow-hidden">
+      <DialogContent className="sm:max-w-lg p-0 overflow-hidden">
         {/* Header */}
         <DialogHeader className="px-6 pt-6 pb-4 border-b bg-muted/20">
           <div className="flex items-center justify-between gap-2">
@@ -77,15 +77,15 @@ export function StockAdjustmentDetailDialog({
             <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground pt-1">
               <div>
                 <span className="font-medium text-foreground">Code: </span>
-                <span className="font-mono">{adjustment.itemCode || "—"}</span>
+                <span className="font-mono">{adjustment.itemCode || "â€”"}</span>
               </div>
               <div>
                 <span className="font-medium text-foreground">SKU: </span>
-                <span className="font-mono">{adjustment.sku || "—"}</span>
+                <span className="font-mono">{adjustment.sku || "â€”"}</span>
               </div>
               <div>
                 <span className="font-medium text-foreground">Brand: </span>
-                <span>{adjustment.brand || "—"}</span>
+                <span>{adjustment.brand || "â€”"}</span>
               </div>
               <div>
                 <span className="font-medium text-foreground">UoM: </span>
@@ -189,3 +189,4 @@ export function StockAdjustmentDetailDialog({
     </Dialog>
   );
 }
+

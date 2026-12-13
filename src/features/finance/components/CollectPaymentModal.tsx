@@ -222,12 +222,12 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     }
 
     if (isAllocationOverTotal) {
-      toast.error(`Total allocated (₹${totalAllocated.toFixed(2)}) cannot exceed collected amount (₹${parsedTotal.toFixed(2)})`);
+      toast.error(`Total allocated (â‚¹${totalAllocated.toFixed(2)}) cannot exceed collected amount (â‚¹${parsedTotal.toFixed(2)})`);
       return;
     }
 
     if (hasBlockedUnallocated) {
-      toast.error(`Allocated total (₹${totalAllocated.toFixed(2)}) must match collected amount (₹${parsedTotal.toFixed(2)}) or enable advance credit`);
+      toast.error(`Allocated total (â‚¹${totalAllocated.toFixed(2)}) must match collected amount (â‚¹${parsedTotal.toFixed(2)}) or enable advance credit`);
       return;
     }
 
@@ -271,7 +271,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto p-4 sm:p-6">
+      <DialogContent className="sm:max-w-2xl max-h-[88dvh] sm:max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader className="pb-3 border-b">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -337,10 +337,10 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">
-                Total Amount Collected (₹) <span className="text-destructive">*</span>
+                Total Amount Collected (â‚¹) <span className="text-destructive">*</span>
               </Label>
               <div className="relative">
-                <span className="absolute left-3 top-2.5 text-xs text-muted-foreground font-bold">₹</span>
+                <span className="absolute left-3 top-2.5 text-xs text-muted-foreground font-bold">â‚¹</span>
                 <Input
                   type="number"
                   min="0.01"
@@ -416,7 +416,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                 <SelectContent>
                   {pendingInvoices.map((inv) => (
                     <SelectItem key={inv.rawInvoiceId || inv.id} value={inv.rawInvoiceId || inv.id}>
-                      {inv.invoiceNumber} — {inv.invoiceCategory} (Balance: ₹{inv.balanceDue.toLocaleString('en-IN')})
+                      {inv.invoiceNumber} â€” {inv.invoiceCategory} (Balance: â‚¹{inv.balanceDue.toLocaleString('en-IN')})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -448,7 +448,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                       <th className="py-2 px-2.5">Invoice #</th>
                       <th className="py-2 px-2.5">Category</th>
                       <th className="py-2 px-2.5 text-right">Balance Due</th>
-                      <th className="py-2 px-2.5 text-right w-32">Allocate (₹)</th>
+                      <th className="py-2 px-2.5 text-right w-32">Allocate (â‚¹)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -472,7 +472,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                             {inv.invoiceCategory}
                           </td>
                           <td className="py-2 px-2.5 text-right font-medium">
-                            ₹{inv.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            â‚¹{inv.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
                           <td className="py-2 px-2.5 text-right">
                             <Input
@@ -498,15 +498,15 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs p-2.5 bg-muted/40 border border-border/80 rounded-lg">
                   <span className="text-muted-foreground">
-                    Total Allocated: <strong className="text-foreground">₹{totalAllocated.toFixed(2)}</strong>
+                    Total Allocated: <strong className="text-foreground">â‚¹{totalAllocated.toFixed(2)}</strong>
                   </span>
                   {isAllocationOverTotal ? (
                     <span className="text-destructive font-bold flex items-center gap-1">
-                      <AlertCircle className="h-3.5 w-3.5" /> Over-allocated by ₹{(totalAllocated - parsedTotal).toFixed(2)}
+                      <AlertCircle className="h-3.5 w-3.5" /> Over-allocated by â‚¹{(totalAllocated - parsedTotal).toFixed(2)}
                     </span>
                   ) : unallocatedAmount > 0 ? (
                     <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                      Unallocated: ₹{unallocatedAmount.toFixed(2)}
+                      Unallocated: â‚¹{unallocatedAmount.toFixed(2)}
                     </span>
                   ) : (
                     <span className="text-emerald-600 font-bold flex items-center gap-1">
@@ -521,7 +521,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                       onCheckedChange={(checked) => setAllowUnallocatedAdvance(Boolean(checked))}
                     />
                     <span className="font-medium text-amber-800 dark:text-amber-200">
-                      Record remaining ₹{unallocatedAmount.toFixed(2)} as customer advance credit
+                      Record remaining â‚¹{unallocatedAmount.toFixed(2)} as customer advance credit
                     </span>
                   </label>
                 )}
@@ -537,7 +537,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                 onCheckedChange={(checked) => setAllowUnallocatedAdvance(Boolean(checked))}
               />
               <span className="font-medium text-amber-800 dark:text-amber-200">
-                Collected ₹{parsedTotal.toFixed(2)} exceeds invoice allocation (₹{totalAllocated.toFixed(2)}). Record ₹{unallocatedAmount.toFixed(2)} as customer advance credit.
+                Collected â‚¹{parsedTotal.toFixed(2)} exceeds invoice allocation (â‚¹{totalAllocated.toFixed(2)}). Record â‚¹{unallocatedAmount.toFixed(2)} as customer advance credit.
               </span>
             </label>
           )}
@@ -557,7 +557,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                   onChange={(e) => setNextPromisedDate(e.target.value)}
                 />
                 <p className="text-[10px] text-muted-foreground">
-                  Remaining due after collection: ₹{(remainingDuePaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}. Updates invoice Due Date.
+                  Remaining due after collection: â‚¹{(remainingDuePaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}. Updates invoice Due Date.
                 </p>
               </div>
             )}
@@ -597,7 +597,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
               ) : (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Collect ₹{parsedTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  Collect â‚¹{parsedTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </>
               )}
             </Button>
@@ -607,3 +607,4 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     </Dialog>
   );
 };
+

@@ -400,21 +400,21 @@ export function CompleteProductSetupModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[92vh] flex flex-col p-0 overflow-hidden border-border bg-card">
+      <DialogContent className="sm:max-w-3xl max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden border-border bg-card">
         {/* Header */}
-        <div className="p-6 pb-4 border-b border-border/60 shrink-0 bg-muted/10">
+        <div className="p-4 pb-3 sm:p-6 sm:pb-4 border-b border-border/60 shrink-0 bg-muted/10">
           <DialogHeader>
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-4">
               <div>
-                <DialogTitle className="text-lg font-bold flex items-center gap-2 text-foreground">
-                  <Package className="h-5 w-5 text-primary" />
+                <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-foreground">
+                  <Package className="h-5 w-5 text-primary shrink-0" />
                   Product Setup & Registration
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-1">
                   Configure technician installation schedule and equipment registration parameters.
                 </DialogDescription>
               </div>
-              <div className="flex flex-col items-end gap-1">
+              <div className="flex flex-row sm:flex-col items-center sm:items-end gap-2 sm:gap-1">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Overall Setup Status
                 </span>
@@ -455,9 +455,9 @@ export function CompleteProductSetupModal({
         </div>
 
         {/* Scrollable Form Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
           {/* SECTION A: Installation Details */}
-          <div className="border border-border/80 rounded-lg p-5 bg-card/50 shadow-xs space-y-4">
+          <div className="border border-border/80 rounded-lg p-3.5 sm:p-5 bg-card/50 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border/60">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 rounded-md bg-primary/10 text-primary">
@@ -465,7 +465,7 @@ export function CompleteProductSetupModal({
                 </div>
                 <div>
                   <h4 className="text-xs font-black uppercase tracking-wider text-foreground">
-                    Section A — Installation Details
+                    Section A â€” Installation Details
                   </h4>
                   <p className="text-[11px] text-muted-foreground">
                     Schedule on-site installation and technician assignment
@@ -630,11 +630,11 @@ export function CompleteProductSetupModal({
                                   <span>Qty: {sp.quantity}</span>
                                   {sp.warrantyMonths && (
                                     <>
-                                      <span>•</span>
+                                      <span>â€¢</span>
                                       <span className="text-emerald-600 font-medium">{sp.warrantyMonths} Mo Warranty</span>
                                     </>
                                   )}
-                                  <span>•</span>
+                                  <span>â€¢</span>
                                   <span>{sp.mappingType === "PRODUCT_MAPPED" ? "Included with Equipment" : sp.partCategory}</span>
                                 </span>
                               </div>
@@ -675,7 +675,7 @@ export function CompleteProductSetupModal({
                 </div>
                 <div>
                   <h4 className="text-xs font-black uppercase tracking-wider text-foreground">
-                    Section B — Product Registration & Warranty
+                    Section B â€” Product Registration & Warranty
                   </h4>
                   <p className="text-[11px] text-muted-foreground">
                     Record manufacturer serial number and warranty timeline
@@ -861,19 +861,19 @@ export function CompleteProductSetupModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 px-6 border-t border-border/60 bg-muted/10 shrink-0 flex items-center justify-between gap-3">
+        <div className="p-4 sm:px-6 border-t border-border/60 bg-muted/10 shrink-0 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
           <Button
             variant="outline"
             size="sm"
             type="button"
             disabled={isSubmitting}
             onClick={() => onOpenChange(false)}
-            className="text-xs font-semibold"
+            className="text-xs font-semibold w-full sm:w-auto"
           >
             Cancel
           </Button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <Button
               variant="outline"
               size="sm"
@@ -906,3 +906,4 @@ export function CompleteProductSetupModal({
     </Dialog>
   );
 }
+

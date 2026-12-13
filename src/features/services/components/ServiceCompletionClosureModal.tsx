@@ -735,13 +735,13 @@ export function ServiceCompletionClosureModal({
     if (shortfallData.isCashMode && !isFullCoverage) {
       if (cashHandedOver > customerPaidAmount) {
         toast.error(
-          `Total handover (₹${cashHandedOver.toLocaleString("en-IN")}) cannot exceed customer paid amount (₹${customerPaidAmount.toLocaleString("en-IN")}).`,
+          `Total handover (â‚¹${cashHandedOver.toLocaleString("en-IN")}) cannot exceed customer paid amount (â‚¹${customerPaidAmount.toLocaleString("en-IN")}).`,
         );
         return;
       }
       if (officeVerifiedCash > cashHandedOver) {
         toast.error(
-          `Office verified cash (₹${officeVerifiedCash.toLocaleString("en-IN")}) cannot exceed total handed over (₹${cashHandedOver.toLocaleString("en-IN")}).`,
+          `Office verified cash (â‚¹${officeVerifiedCash.toLocaleString("en-IN")}) cannot exceed total handed over (â‚¹${cashHandedOver.toLocaleString("en-IN")}).`,
         );
         return;
       }
@@ -824,14 +824,14 @@ export function ServiceCompletionClosureModal({
         verifiedBy: officeStaffName.trim() || "Office Admin",
         officeNotes:
           [
-            isFullCoverage ? "100% Covered under AMC / Warranty (₹0 Customer Bill)" : "",
+            isFullCoverage ? "100% Covered under AMC / Warranty (â‚¹0 Customer Bill)" : "",
             shortfallData.isCashMode && !isFullCoverage && useHandoverUpi && handoverUpiAmount > 0
-              ? `Technician Handover: Cash ₹${(useHandoverCash ? handoverCashAmount : 0).toLocaleString("en-IN")} + UPI ₹${handoverUpiAmount.toLocaleString("en-IN")}`
+              ? `Technician Handover: Cash â‚¹${(useHandoverCash ? handoverCashAmount : 0).toLocaleString("en-IN")} + UPI â‚¹${handoverUpiAmount.toLocaleString("en-IN")}`
               : "",
             finalOfficeNotes.trim(),
           ]
             .filter(Boolean)
-            .join(" • ") || null,
+            .join(" â€¢ ") || null,
       };
 
       if (isEditMode) {
@@ -865,12 +865,12 @@ export function ServiceCompletionClosureModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[92vh] flex flex-col p-0 overflow-hidden">
+      <DialogContent className="sm:max-w-4xl max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden">
         {/* Header */}
-        <DialogHeader className="p-5 pb-4 border-b bg-muted/20">
+        <DialogHeader className="p-4 pb-3 sm:p-5 sm:pb-4 border-b bg-muted/20 shrink-0 pr-10 sm:pr-12">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
                   {serviceRequest.requestNumber}
                 </span>
@@ -922,11 +922,11 @@ export function ServiceCompletionClosureModal({
         </DialogHeader>
 
         {/* Scrollable Wizard Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6 text-xs">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-5 sm:space-y-6 text-xs">
           {loadingEditData && (
             <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary">
               <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-              <span>Loading saved invoice, spare parts, and payment details…</span>
+              <span>Loading saved invoice, spare parts, and payment detailsâ€¦</span>
             </div>
           )}
           {currentStep === 1 && (
@@ -1048,17 +1048,17 @@ export function ServiceCompletionClosureModal({
         <DialogFooter className="p-4 border-t bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3 text-xs w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
             <span className="font-bold text-foreground">
-              Bill: <strong className="text-primary font-mono">₹{billingSummary.grandTotal.toLocaleString("en-IN")}</strong>
+              Bill: <strong className="text-primary font-mono">â‚¹{billingSummary.grandTotal.toLocaleString("en-IN")}</strong>
             </span>
             <span className="text-muted-foreground">|</span>
             <span className="text-muted-foreground">
-              Cust Paid: <strong className="text-emerald-700 font-mono">₹{customerPaidAmount.toLocaleString("en-IN")}</strong>
+              Cust Paid: <strong className="text-emerald-700 font-mono">â‚¹{customerPaidAmount.toLocaleString("en-IN")}</strong>
             </span>
             {customerDueAmount > 0 && (
               <>
                 <span className="text-muted-foreground">|</span>
                 <span className="text-amber-700 font-bold">
-                  Cust Due: <strong className="font-mono">₹{customerDueAmount.toLocaleString("en-IN")}</strong>
+                  Cust Due: <strong className="font-mono">â‚¹{customerDueAmount.toLocaleString("en-IN")}</strong>
                 </span>
               </>
             )}
@@ -1066,13 +1066,13 @@ export function ServiceCompletionClosureModal({
               <>
                 <span className="text-muted-foreground">|</span>
                 <span className="text-destructive font-bold">
-                  Cash Shortfall: <strong className="font-mono">₹{Math.max(shortfallData.technicianShortfall, shortfallData.officeShortfall).toLocaleString("en-IN")}</strong>
+                  Cash Shortfall: <strong className="font-mono">â‚¹{Math.max(shortfallData.technicianShortfall, shortfallData.officeShortfall).toLocaleString("en-IN")}</strong>
                 </span>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
             <Button
               variant="outline"
               size="sm"
@@ -1114,7 +1114,7 @@ export function ServiceCompletionClosureModal({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    {isEditMode ? "Saving Changes…" : "Closing Service…"}
+                    {isEditMode ? "Saving Changesâ€¦" : "Closing Serviceâ€¦"}
                   </>
                 ) : (
                   <>
@@ -1130,3 +1130,4 @@ export function ServiceCompletionClosureModal({
     </Dialog>
   );
 }
+

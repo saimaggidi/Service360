@@ -124,7 +124,7 @@ export function PaymentsTransactionDetailModal({
       open={Boolean(transaction)}
       onOpenChange={(open) => !open && onClose()}
     >
-      <DialogContent className="sm:max-w-[540px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[540px] max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -229,7 +229,7 @@ export function PaymentsTransactionDetailModal({
                   <div className="mt-0.5 text-[10px] font-mono text-muted-foreground">
                     {transaction.channelSplit
                       .map((part) => `${part.channel}: ${formatInrAmount(part.amount, true)}`)
-                      .join(" · ")}
+                      .join(" Â· ")}
                   </div>
                 )}
               </div>
@@ -271,7 +271,7 @@ export function PaymentsTransactionDetailModal({
                 <div className="mt-0.5 font-semibold text-foreground">
                   {transaction.serviceScheduledDate
                     ? formatDisplayDate(transaction.serviceScheduledDate)
-                    : "—"}
+                    : "â€”"}
                 </div>
               </div>
             </div>
@@ -426,7 +426,7 @@ export function PaymentsTransactionDetailModal({
                 Gateway / UTR / Ref
               </div>
               <div className="mt-0.5 font-mono text-xs text-foreground">
-                {transaction.referenceNo || "—"}
+                {transaction.referenceNo || "â€”"}
               </div>
             </div>
           </div>
@@ -565,3 +565,4 @@ export function PaymentsTransactionDetailModal({
     </Dialog>
   );
 }
+

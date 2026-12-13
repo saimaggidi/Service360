@@ -103,13 +103,13 @@ export function DraftPurchasePage() {
     router.navigate({ to: "/purchase" });
   };
 
-  /* ── Invoice print styles ── */
+  /* â”€â”€ Invoice print styles â”€â”€ */
   const statusTone: StatusTone = po.deliveryStatus === "Draft" ? "info" : po.deliveryStatus === "Placed" ? "warning" : "success";
 
   return (
     <AppShell
       title="Draft Invoice"
-      subtitle={`Saved draft • ${po.id} • Review and share or download below`}
+      subtitle={`Saved draft â€¢ ${po.id} â€¢ Review and share or download below`}
       actions={
         <div className="flex items-center gap-2">
           <Button
@@ -137,7 +137,7 @@ export function DraftPurchasePage() {
         <BackButton fallbackTo="/purchase" variant="link" label="Back to Purchase Orders" />
       </div>
 
-      {/* ── Invoice card (printable area) ── */}
+      {/* â”€â”€ Invoice card (printable area) â”€â”€ */}
       <Card className="border-border/70 shadow-[var(--shadow-elegant)] print:shadow-none print:border-0" id="draft-invoice">
         <CardContent className="p-0">
 
@@ -150,7 +150,7 @@ export function DraftPurchasePage() {
                   <span className="text-xs font-bold uppercase tracking-widest opacity-70">Purchase Order</span>
                 </div>
                 <h1 className="text-2xl font-black tracking-tight">{po.id}</h1>
-                <p className="text-sm opacity-70 mt-0.5">Service360 ERP • Procurement Division</p>
+                <p className="text-sm opacity-70 mt-0.5">Service360 ERP â€¢ Procurement Division</p>
               </div>
               <div className="text-right space-y-1">
                 <div>
@@ -222,14 +222,14 @@ export function DraftPurchasePage() {
                     {(po.items || []).map((item, idx: number) => (
                       <tr key={idx} className="border-b last:border-0 hover:bg-muted/20">
                         <td className="px-4 py-3 text-muted-foreground text-xs">{idx + 1}</td>
-                        <td className="px-4 py-3 font-semibold">{item.name || "—"}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{item.sku || "—"}</td>
+                        <td className="px-4 py-3 font-semibold">{item.name || "â€”"}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{item.sku || "â€”"}</td>
                         <td className="px-4 py-3 text-center font-semibold">{item.qty}</td>
                         <td className="px-4 py-3 text-right text-muted-foreground">
-                          ₹{(item.cost || 0).toLocaleString("en-IN")}
+                          â‚¹{(item.cost || 0).toLocaleString("en-IN")}
                         </td>
                         <td className="px-4 py-3 text-right font-bold">
-                          ₹{(item.subtotal || 0).toLocaleString("en-IN")}
+                          â‚¹{(item.subtotal || 0).toLocaleString("en-IN")}
                         </td>
                       </tr>
                     ))}
@@ -252,7 +252,7 @@ export function DraftPurchasePage() {
                     {(po.payments || []).map((p, i: number) => (
                       <div key={i} className="flex justify-between items-center bg-muted/40 rounded-lg px-3 py-2 text-sm border border-border/40">
                         <span className="text-muted-foreground">{p.method}</span>
-                        <span className="font-bold text-success">₹{p.amount.toLocaleString("en-IN")}</span>
+                        <span className="font-bold text-success">â‚¹{p.amount.toLocaleString("en-IN")}</span>
                       </div>
                     ))}
                   </div>
@@ -275,29 +275,29 @@ export function DraftPurchasePage() {
                 </div>
                 <div className="px-4 py-3 space-y-0">
                   {[
-                    { label: "MRP", value: `₹${(po.mrp || 0).toLocaleString("en-IN")}`, bold: false },
+                    { label: "MRP", value: `â‚¹${(po.mrp || 0).toLocaleString("en-IN")}`, bold: false },
                     {
                       label: po.discountType === "amount"
-                        ? `Total Discount (₹${(po.discountValue ?? po.discountAmt ?? 0).toLocaleString("en-IN")})`
+                        ? `Total Discount (â‚¹${(po.discountValue ?? po.discountAmt ?? 0).toLocaleString("en-IN")})`
                         : `Total Discount (${po.discountPct || 0}%)`,
-                      value: (po.discountAmt || 0) > 0 ? `-₹${(po.discountAmt || 0).toLocaleString("en-IN")}` : "—",
+                      value: (po.discountAmt || 0) > 0 ? `-â‚¹${(po.discountAmt || 0).toLocaleString("en-IN")}` : "â€”",
                       bold: false,
                       red: (po.discountAmt || 0) > 0,
                     },
                     {
                       label: `Total GST INC (${po.gstPct || 0}%)`,
-                      value: `₹${(po.gstAmt || 0).toLocaleString("en-IN")}`,
+                      value: `â‚¹${(po.gstAmt || 0).toLocaleString("en-IN")}`,
                       bold: false,
                     },
                     {
                       label: "Other Charges",
-                      value: `₹${(po.otherCharges || 0).toLocaleString("en-IN")}`,
+                      value: `â‚¹${(po.otherCharges || 0).toLocaleString("en-IN")}`,
                       bold: false,
                     },
-                    { label: "Grand Total", value: `₹${(po.grandTotal || 0).toLocaleString("en-IN")}`, bold: true, divider: true },
+                    { label: "Grand Total", value: `â‚¹${(po.grandTotal || 0).toLocaleString("en-IN")}`, bold: true, divider: true },
                     {
                       label: "Paid",
-                      value: `₹${(po.totalPaid || 0).toLocaleString("en-IN")}`,
+                      value: `â‚¹${(po.totalPaid || 0).toLocaleString("en-IN")}`,
                       bold: false,
                       green: true,
                     },
@@ -317,7 +317,7 @@ export function DraftPurchasePage() {
                   <div className="mt-2 flex justify-between items-center bg-muted/50 rounded-lg px-3 py-2.5 border border-border/50">
                     <span className="text-sm font-bold">Due Payment</span>
                     <span className={`text-sm font-bold ${(po.duePayment || 0) > 0 ? "text-destructive" : "text-success"}`}>
-                      ₹{(po.duePayment || 0).toLocaleString("en-IN")}
+                      â‚¹{(po.duePayment || 0).toLocaleString("en-IN")}
                     </span>
                   </div>
                 </div>
@@ -327,7 +327,7 @@ export function DraftPurchasePage() {
             {/* Status footer */}
             <div className="flex items-center gap-2 text-xs text-muted-foreground border-t border-border/40 pt-4">
               <Clock className="h-3.5 w-3.5" />
-              <span>Draft saved on {po.orderDate} • Status: <strong>{po.deliveryStatus}</strong></span>
+              <span>Draft saved on {po.orderDate} â€¢ Status: <strong>{po.deliveryStatus}</strong></span>
             </div>
           </div>
         </CardContent>
@@ -368,7 +368,7 @@ export function DraftPurchasePage() {
 
       {/* Share Dialog */}
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Share2 className="h-4 w-4 text-primary" />
@@ -419,7 +419,7 @@ export function DraftPurchasePage() {
                   variant="outline"
                   className="gap-1.5 text-xs cursor-pointer"
                   onClick={() => {
-                    const msg = `Draft PO ${po.id} — Supplier: ${po.supplierName} — Total: ₹${(po.grandTotal || 0).toLocaleString("en-IN")} — Status: ${po.deliveryStatus}`;
+                    const msg = `Draft PO ${po.id} â€” Supplier: ${po.supplierName} â€” Total: â‚¹${(po.grandTotal || 0).toLocaleString("en-IN")} â€” Status: ${po.deliveryStatus}`;
                     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`);
                   }}
                 >
@@ -449,7 +449,7 @@ export function DraftPurchasePage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Grand Total</span>
-                <span className="font-bold text-primary">₹{(po.grandTotal || 0).toLocaleString("en-IN")}</span>
+                <span className="font-bold text-primary">â‚¹{(po.grandTotal || 0).toLocaleString("en-IN")}</span>
               </div>
             </div>
           </div>
@@ -458,3 +458,4 @@ export function DraftPurchasePage() {
     </AppShell>
   );
 }
+

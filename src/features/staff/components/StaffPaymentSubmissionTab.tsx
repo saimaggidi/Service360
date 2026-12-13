@@ -101,7 +101,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
 
   const handleSaveCollection = async () => {
     if (submitTotal <= 0) {
-      toast.error("Please enter a valid Cash or UPI amount greater than ₹0.");
+      toast.error("Please enter a valid Cash or UPI amount greater than â‚¹0.");
       return;
     }
     if (submitTotal > submissionSummary.totalPending) {
@@ -189,8 +189,8 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
       key: "shortfallReason",
       header: "Reason / Remarks",
       cell: (r) => (
-        <div className="max-w-[200px] text-xs text-muted-foreground truncate" title={[r.shortfallReason, r.settlementNotes].filter(Boolean).join(" — ")}>
-          {r.shortfallReason || r.settlementNotes || "—"}
+        <div className="max-w-[200px] text-xs text-muted-foreground truncate" title={[r.shortfallReason, r.settlementNotes].filter(Boolean).join(" â€” ")}>
+          {r.shortfallReason || r.settlementNotes || "â€”"}
         </div>
       ),
     },
@@ -270,7 +270,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
       ) : isLoadingSubmissions ? (
         <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          <span>Loading service cash submissions…</span>
+          <span>Loading service cash submissionsâ€¦</span>
         </div>
       ) : (
         <DataTable
@@ -282,7 +282,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
 
       {/* Dialog for Settle / Submit Payout */}
       <Dialog open={isSettleOpen} onOpenChange={setIsSettleOpen}>
-        <DialogContent className="max-w-lg bg-background max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg bg-background max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-slate-800">Settle / Submit Payout</DialogTitle>
           </DialogHeader>
@@ -321,7 +321,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
                       }
                     }}
                   />
-                  <span>Cash Submitted (₹)</span>
+                  <span>Cash Submitted (â‚¹)</span>
                 </label>
                 <Input
                   type="number"
@@ -351,7 +351,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
                       }
                     }}
                   />
-                  <span>PhonePe / UPI (₹)</span>
+                  <span>PhonePe / UPI (â‚¹)</span>
                 </label>
                 <Input
                   type="number"
@@ -435,3 +435,4 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
     </>
   );
 }
+
