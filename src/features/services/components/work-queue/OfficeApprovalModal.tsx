@@ -75,6 +75,11 @@ export function OfficeApprovalModal({
     setRejectReason("");
     setDirectOfficeRef("");
     setDirectOfficeMode("UPI");
+    setShortfallReason(
+      item.shortfallReason && SHORTFALL_REASONS.includes(item.shortfallReason)
+        ? item.shortfallReason
+        : SHORTFALL_REASONS[0],
+    );
 
     if (totalBill === 0 && prevPaid === 0 && currentCustomerDue === 0) {
       setChannel("amc_warranty_zero");
@@ -87,12 +92,9 @@ export function OfficeApprovalModal({
         Number(item.officeVerifiedCash || 0) > 0
           ? Number(item.officeVerifiedCash)
           : Number(item.cashHandedOver || 0);
-      setOfficeVerifiedCash(String(preVerified > 0 ? preVerified : techCollected));
+      setOfficeVerifiedCash(String(preVerified > 0 ? Math.min(preVerified, techCollected) : techCollected));
       setDirectOfficeAmount("0");
       setCustomerDueCollected("0");
-      if (item.shortfallReason && SHORTFALL_REASONS.includes(item.shortfallReason)) {
-        setShortfallReason(item.shortfallReason);
-      }
     } else {
       setChannel("direct_office");
       setOfficeVerifiedCash("0");
@@ -101,7 +103,9 @@ export function OfficeApprovalModal({
     }
   }, [item, open, totalBill, prevPaid, currentCustomerDue, techCollected]);
 
-  const parsedVerifiedCash = Math.max(0, Number(officeVerifiedCash) || 0);
+  const rawVerifiedCash = Math.max(0, Number(officeVerifiedCash) || 0);
+  const parsedVerifiedCash =
+    techCollected > 0 ? Math.min(rawVerifiedCash, techCollected) : rawVerifiedCash;
   const parsedDirectOffice = Math.max(0, Number(directOfficeAmount) || 0);
   const parsedDueCollected = Math.max(0, Number(customerDueCollected) || 0);
 

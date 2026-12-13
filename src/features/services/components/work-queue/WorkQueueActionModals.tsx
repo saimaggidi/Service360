@@ -141,8 +141,12 @@ export function WorkQueueRescheduleModal({
   onSubmit,
 }: RescheduleModalProps) {
   const todayIst = new Date(Date.now() + 19800 * 1000).toISOString().slice(0, 10);
+  const normalizedInitialDate =
+    initialScheduledDate && /^\d{4}-\d{2}-\d{2}/.test(initialScheduledDate)
+      ? initialScheduledDate.slice(0, 10)
+      : todayIst;
   const [techId, setTechId] = useState(initialTechnicianId ?? "");
-  const [date, setDate] = useState(() => initialScheduledDate || todayIst);
+  const [date, setDate] = useState(() => normalizedInitialDate);
   const [slot, setSlot] = useState(() => initialTimeSlot || TIME_SLOTS[0]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -150,14 +154,14 @@ export function WorkQueueRescheduleModal({
   useEffect(() => {
     if (!open) return;
     setTechId(initialTechnicianId ?? "");
-    setDate(initialScheduledDate || todayIst);
+    setDate(normalizedInitialDate);
     setSlot(
       initialTimeSlot && TIME_SLOTS.includes(initialTimeSlot)
         ? initialTimeSlot
         : TIME_SLOTS[0],
     );
     setNotes("");
-  }, [open, initialTechnicianId, initialScheduledDate, initialTimeSlot, todayIst]);
+  }, [open, initialTechnicianId, normalizedInitialDate, initialTimeSlot]);
 
   const handleConfirm = async () => {
     if (!date || !slot) return;
