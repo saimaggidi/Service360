@@ -186,6 +186,7 @@ export interface LeadQuotationItem {
   amount?: number;
   totalAmount?: number;
   date?: string;
+  quoteDate?: number;
   createdAt?: number | string;
   status?: string;
   [key: string]: unknown;

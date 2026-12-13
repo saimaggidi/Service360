@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -116,25 +116,54 @@ interface RescheduleModalProps {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   count: number;
-  onSubmit: (scheduledDate: string, timeSlot: string, notes: string) => Promise<void>;
+  fieldAgents: StaffOption[];
+  initialTechnicianId?: string;
+  initialTechnicianName?: string;
+  initialScheduledDate?: string;
+  initialTimeSlot?: string;
+  onSubmit: (
+    scheduledDate: string,
+    timeSlot: string,
+    notes: string,
+    technicianId?: string,
+  ) => Promise<void>;
 }
 
 export function WorkQueueRescheduleModal({
   open,
   onOpenChange,
   count,
+  fieldAgents,
+  initialTechnicianId,
+  initialTechnicianName,
+  initialScheduledDate,
+  initialTimeSlot,
   onSubmit,
 }: RescheduleModalProps) {
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [slot, setSlot] = useState(TIME_SLOTS[0]);
+  const todayIst = new Date(Date.now() + 19800 * 1000).toISOString().slice(0, 10);
+  const [techId, setTechId] = useState(initialTechnicianId ?? "");
+  const [date, setDate] = useState(() => initialScheduledDate || todayIst);
+  const [slot, setSlot] = useState(() => initialTimeSlot || TIME_SLOTS[0]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setTechId(initialTechnicianId ?? "");
+    setDate(initialScheduledDate || todayIst);
+    setSlot(
+      initialTimeSlot && TIME_SLOTS.includes(initialTimeSlot)
+        ? initialTimeSlot
+        : TIME_SLOTS[0],
+    );
+    setNotes("");
+  }, [open, initialTechnicianId, initialScheduledDate, initialTimeSlot, todayIst]);
 
   const handleConfirm = async () => {
     if (!date || !slot) return;
     setSaving(true);
     try {
-      await onSubmit(date, slot, notes);
+      await onSubmit(date, slot, notes, techId || undefined);
       setNotes("");
       onOpenChange(false);
     } finally {
@@ -148,10 +177,25 @@ export function WorkQueueRescheduleModal({
         <DialogHeader>
           <DialogTitle>Reschedule Service Calls</DialogTitle>
           <DialogDescription>
-            Update scheduled date and slot for {count} selected call(s).
+            Update technician, scheduled date, and time slot for {count} selected call(s).
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Technician</Label>
+            <Select value={techId} onValueChange={setTechId}>
+              <SelectTrigger>
+                <SelectValue placeholder={initialTechnicianName || "Select field agent"} />
+              </SelectTrigger>
+              <SelectContent>
+                {fieldAgents.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="space-y-1">
             <Label className="text-xs font-semibold">New Scheduled Date</Label>
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />

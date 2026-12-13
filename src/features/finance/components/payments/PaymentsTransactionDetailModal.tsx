@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
-import { formatDisplayDateTime } from "@/lib/date-utils";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import type { OrgUnifiedTransaction } from "@/types/payment.types";
 import { formatInrAmount } from "../../utils/payment-calculations";
@@ -252,6 +252,31 @@ export function PaymentsTransactionDetailModal({
           ) : null}
 
           {/* Service Agent Cash Handover & Office Submission */}
+          {isServicePayment && (
+            <div className="grid grid-cols-2 gap-3 rounded-xl border bg-muted/20 p-3 text-xs">
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                  Service Done / Payment Updated
+                </div>
+                <div className="mt-0.5 font-semibold text-foreground">
+                  {formatDisplayDate(
+                    transaction.serviceCompletedDate || transaction.transactionDate,
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
+                  Scheduled Date
+                </div>
+                <div className="mt-0.5 font-semibold text-foreground">
+                  {transaction.serviceScheduledDate
+                    ? formatDisplayDate(transaction.serviceScheduledDate)
+                    : "—"}
+                </div>
+              </div>
+            </div>
+          )}
+
           {transaction.agentHandover && (
             <div
               className={cn(

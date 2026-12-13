@@ -1159,10 +1159,6 @@ export function PaymentsPage() {
                             tx.remainingDue !== null &&
                             tx.remainingDue > 0;
                           const datePart = formatDisplayDate(tx.transactionDate);
-                          const fullDateTime = formatDisplayDateTime(tx.transactionDate);
-                          const timePart = fullDateTime.includes(",")
-                            ? fullDateTime.split(",").slice(1).join(",").trim()
-                            : "";
                           return (
                             <tr
                               key={tx.id}
@@ -1173,11 +1169,6 @@ export function PaymentsPage() {
                                 <div className="text-xs font-medium text-foreground">
                                   {datePart}
                                 </div>
-                                {timePart && (
-                                  <div className="text-[11px] text-muted-foreground">
-                                    {timePart}
-                                  </div>
-                                )}
                               </td>
                               <td className="px-3 py-2.5">
                                 <div className="font-mono text-xs font-bold text-primary max-w-[140px] truncate">

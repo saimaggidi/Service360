@@ -388,6 +388,8 @@ export interface OrgUnifiedTransaction {
   remainingDue?: number | null;
   documentStatus?: "Paid" | "Partially Paid" | "Due" | "Completed" | "Reversed" | "Pending";
   serviceRequestId?: string | null;
+  serviceScheduledDate?: string | null;
+  serviceCompletedDate?: string | null;
   agentHandover?: ServiceAgentHandover | null;
   channelSplit?: Array<{ channel: NormalizedPaymentChannel; amount: number }> | null;
 }

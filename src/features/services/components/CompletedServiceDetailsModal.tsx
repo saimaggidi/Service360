@@ -431,13 +431,13 @@ export function CompletedServiceDetailsModal({
                   <span className="font-mono font-semibold text-foreground">{complaintRef || "Direct Call"}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-muted-foreground block">Service Date</span>
+                  <span className="text-[10px] text-muted-foreground block">Scheduled Date</span>
                   <span className="font-semibold text-foreground">
                     {serviceRequest.scheduledDate ? formatDisplayDate(serviceRequest.scheduledDate) : "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-muted-foreground block">Completion Date</span>
+                  <span className="text-[10px] text-muted-foreground block">Service Done / Closed Date</span>
                   <span className="font-semibold text-foreground">
                     {serviceRequest.completedDate ? formatDisplayDate(serviceRequest.completedDate) : "—"}
                   </span>

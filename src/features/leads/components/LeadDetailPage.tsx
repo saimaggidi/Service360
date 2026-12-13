@@ -1661,12 +1661,19 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         lead.quotations.map((qt: LeadQuotationItem | string, idx: number) => {
                           const quoteObj = typeof qt === "object" && qt !== null ? qt : null;
                           const quoteId = typeof qt === "string" ? qt : (quoteObj?.quotationNumber || quoteObj?.id || `QT-${idx + 1}`);
+                          const quoteRouteId = quoteObj?.id || quoteId;
                           const quoteAmount = quoteObj ? (quoteObj.amount ?? quoteObj.totalAmount ?? currentDealValue) : currentDealValue;
-                          const quoteDate = quoteObj?.date || (quoteObj?.createdAt ? String(quoteObj.createdAt) : "Recent");
+                          const quoteDate = quoteObj?.date
+                            ? formatLeadDate(quoteObj.date)
+                            : quoteObj?.quoteDate
+                              ? formatLeadDate(Number(quoteObj.quoteDate))
+                              : quoteObj?.createdAt
+                                ? formatLeadDate(quoteObj.createdAt)
+                                : "Recent";
                           const quoteStatus = quoteObj?.status || "Shared";
 
                           return (
-                            <div key={quoteId} className="rounded-lg border p-3 flex justify-between items-center bg-card shadow-xs hover:bg-muted/5 transition-colors">
+                            <div key={quoteRouteId} className="rounded-lg border p-3 flex justify-between items-center bg-card shadow-xs hover:bg-muted/5 transition-colors">
                               <div className="space-y-0.5">
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-bold text-foreground">{quoteId}</span>
@@ -1679,7 +1686,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
 
                               <div className="text-right">
                                 <div className="text-xs font-extrabold text-foreground">₹ {Number(quoteAmount).toLocaleString("en-IN")}</div>
-                                <Link to="/quotations/$id" params={{ id: quoteId }} className="text-[9px] text-primary font-semibold hover:underline flex items-center gap-0.5 justify-end mt-0.5">
+                                <Link to="/quotations/$id" params={{ id: quoteRouteId }} className="text-[9px] text-primary font-semibold hover:underline flex items-center gap-0.5 justify-end mt-0.5">
                                   View Quote
                                   <ExternalLink className="h-2.5 w-2.5" />
                                 </Link>
@@ -1733,6 +1740,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         { label: "Calls", value: "call" },
                         { label: "Follow-ups", value: "follow_up" },
                         { label: "Status Changes", value: "status_change" },
+                        { label: "Quotations", value: "quotation" },
                         { label: "Commercial", value: "deal_value_change" },
                         { label: "Products", value: "product_change" },
                         { label: "System", value: "system" },
@@ -1786,6 +1794,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                             const isNote = typeLower.includes("note");
                             const isFollowUp = typeLower.includes("follow");
                             const isStatus = typeLower.includes("status");
+                            const isQuotation = typeLower.includes("quotation");
                             const isProductOrDeal =
                               typeLower.includes("product") ||
                               typeLower.includes("deal") ||
@@ -1813,8 +1822,9 @@ export function LeadDetailPage({ id }: { id?: string }) {
                                     isNote && "border-amber-500/30 text-amber-600 bg-amber-50/50 dark:bg-amber-950/30",
                                     isFollowUp && "border-purple-500/30 text-purple-600 bg-purple-50/50 dark:bg-purple-950/30",
                                     isStatus && "border-emerald-500/30 text-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/30",
+                                    isQuotation && "border-amber-500/30 text-amber-600 bg-amber-50/50 dark:bg-amber-950/30",
                                     isProductOrDeal && "border-indigo-500/30 text-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30",
-                                    !isCall && !isNote && !isFollowUp && !isStatus && !isProductOrDeal && "border-primary/20 text-primary"
+                                    !isCall && !isNote && !isFollowUp && !isStatus && !isQuotation && !isProductOrDeal && "border-primary/20 text-primary"
                                   )}
                                 >
                                   {isCall ? (
@@ -1825,6 +1835,8 @@ export function LeadDetailPage({ id }: { id?: string }) {
                                     <Calendar className="h-3 w-3" />
                                   ) : isStatus ? (
                                     <UserCheck className="h-3 w-3" />
+                                  ) : isQuotation ? (
+                                    <FileText className="h-3 w-3" />
                                   ) : isProductOrDeal ? (
                                     <Coins className="h-3 w-3" />
                                   ) : (

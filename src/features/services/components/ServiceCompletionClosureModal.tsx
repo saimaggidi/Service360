@@ -103,7 +103,7 @@ export function ServiceCompletionClosureModal({
   const [billType, setBillType] = useState<"manual" | "system">("manual");
   const [manualBillNo, setManualBillNo] = useState<string>("");
   const [manualBillDate, setManualBillDate] = useState<string>(() =>
-    new Date().toISOString().split("T")[0]
+    new Date(Date.now() + 19800 * 1000).toISOString().split("T")[0]
   );
   const [billFile, setBillFile] = useState<File | null>(null);
   const [billFilePreview, setBillFilePreview] = useState<string | null>(null);
@@ -179,8 +179,7 @@ export function ServiceCompletionClosureModal({
       setManualBillNo(isEditMode ? serviceRequest.manualBillNumber || "" : "");
       setManualBillDate(
         (isEditMode ? serviceRequest.billDate || serviceRequest.completedDate : null) ||
-          serviceRequest.scheduledDate ||
-          new Date().toISOString().split("T")[0]
+          new Date(Date.now() + 19800 * 1000).toISOString().split("T")[0]
       );
       setBillFile(null);
       setBillFilePreview(isEditMode ? serviceRequest.billScanUrl || null : null);
