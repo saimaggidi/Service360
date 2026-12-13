@@ -312,15 +312,31 @@ export function ServiceCompletionClosureModal({
 
             setRegisteredProducts(prods);
 
+            const effectiveProdId =
+              serviceRequest.customerProductId || (prods.length === 1 ? prods[0].id : "");
             if (!serviceRequest.customerProductId && prods.length === 1) {
               setSelectedProductId(prods[0].id);
             }
 
-            const activeContract = amcs.find((c) => c.status === "Active") || null;
+            const todayIso = new Date().toISOString().slice(0, 10);
+            const isPaidServiceRequest =
+              serviceRequest.serviceType === "Paid Service" ||
+              serviceRequest.serviceType === "Out-of-Warranty";
+
+            // Only associate an AMC contract when the service request is an AMC call AND matches this exact product & is not expired
+            const activeContract =
+              !isPaidServiceRequest && serviceRequest.serviceType === "AMC" && effectiveProdId
+                ? amcs.find(
+                    (c) =>
+                      c.customerProductId === effectiveProdId &&
+                      (c.status === "Active" || c.status === "Expiring") &&
+                      (!c.endDate || c.endDate.slice(0, 10) >= todayIso)
+                  ) || null
+                : null;
             setActiveAmcContract(activeContract);
 
             const hasActiveAmc = Boolean(activeContract);
-            const hasCoverage = isAmcOrWarrantyType || hasActiveAmc;
+            const hasCoverage = !isPaidServiceRequest && (isAmcOrWarrantyType || hasActiveAmc);
 
             setHasActiveAmcOrWarranty(hasCoverage);
             if (!isEditMode) {

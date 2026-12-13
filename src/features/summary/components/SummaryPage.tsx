@@ -90,7 +90,8 @@ function getSummaryStatusTone(raw: string): StatusTone {
     s.includes("expiring") ||
     s.includes("pending") ||
     s.includes("due follow-up") ||
-    s.includes("technician")
+    s.includes("technician") ||
+    s.includes("existing product")
   ) {
     return "warning";
   }

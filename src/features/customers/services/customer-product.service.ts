@@ -5,6 +5,8 @@ import type {
   UpdateCustomerProductInput,
   CustomerProductListResult,
   ListCustomerProductsParams,
+  ServiceScheduleQuery,
+  ServiceScheduleResponse,
 } from "@/types/customer-product.types";
 
 function unwrapResponse<T>(res: T | { data: T }): T {
@@ -33,6 +35,10 @@ export interface CustomerProductServiceOption {
   amcStatus: string | null;
   amcStartDate: string | null;
   amcEndDate: string | null;
+  amcTotalVisits?: number;
+  amcCompletedVisits?: number;
+  warrantyTotalVisits?: number;
+  warrantyCompletedVisits?: number;
 }
 
 export interface CustomerProductSummaryItem {
@@ -70,6 +76,9 @@ export interface CustomerProductSummaryItem {
   installationTechnicianName?: string | null;
   installationNote?: string | null;
   firstServiceDate?: string | null;
+  serviceIntervalMonths?: number | null;
+  lastServiceDate?: string | null;
+  openServiceDate?: string | null;
   notes?: string | null;
 }
 
@@ -182,6 +191,33 @@ class CustomerProductService {
    */
   async delete(id: string): Promise<{ success: boolean }> {
     return apiClient.delete<{ success: boolean }>(`/api/customer-products/${id}`);
+  }
+
+  /**
+   * Fetches product-level service schedule (AMC, Warranty, Paid, Pending/Missed)
+   * GET /api/customer-products/service-schedule
+   */
+  async getServiceSchedule(params?: ServiceScheduleQuery): Promise<ServiceScheduleResponse> {
+    const queryParams: Record<string, string | number | boolean | undefined> = {
+      tab: params?.tab,
+      search: params?.search || undefined,
+      zoneId: params?.zoneId || undefined,
+      area: params?.area || undefined,
+      productName: params?.productName || undefined,
+      categoryId: params?.categoryId || undefined,
+      customerTypeId: params?.customerTypeId || undefined,
+      duePeriod: params?.duePeriod,
+      fromDate: params?.fromDate || undefined,
+      toDate: params?.toDate || undefined,
+      page: params?.page,
+      limit: params?.limit,
+      exportAll: params?.exportAll,
+    };
+    const res = await apiClient.get<ServiceScheduleResponse | { data: ServiceScheduleResponse }>(
+      "/api/customer-products/service-schedule",
+      queryParams
+    );
+    return unwrapResponse(res);
   }
 }
 

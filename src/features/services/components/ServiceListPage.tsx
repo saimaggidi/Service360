@@ -1,21 +1,19 @@
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { PaginationBar } from "@/components/data-primitives";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
-  StatusBadge,
-  StatCard,
-  type StatusTone,
-  EntityCell,
-  IdCell,
-  ActionCell,
-  FilterToggleButton,
-  FilterExpandablePanel,
-  FilterField,
-} from "@/components/shared";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -23,1056 +21,891 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PaginationBar } from "@/components/data-primitives";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { toast } from "sonner";
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { cn } from "@/lib/utils";
-import { staffService } from "@/features/staff/services/staff.service";
-import type { StaffOption } from "@/types/staff.types";
-import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+  StatusBadge,
+  StatCard,
+  type StatusTone,
+  EntityCell,
+  FilterToggleButton,
+  FilterExpandablePanel,
+  FilterField,
+} from "@/components/shared";
+import { customerProductService } from "@/features/customers/services/customer-product.service";
+import { exportServiceSchedulePdf } from "@/features/services/utils/service-schedule-pdf";
 import type {
-  CustomerServiceRequest,
-  CustomerServiceRequestStats,
-  SchedulePeriodFilter,
-} from "@/types/customer-service-request.types";
-import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
-import { ServiceRequestViewDialog } from "./ServiceRequestViewDialog";
+  CoverageTag,
+  ServiceDueStatus,
+  ServiceScheduleDuePeriod,
+  ServiceScheduleItem,
+  ServiceScheduleResponse,
+  ServiceScheduleTab,
+} from "@/types/customer-product.types";
+import { toast } from "sonner";
 import {
   Search,
-  Clock,
-  CheckCircle2,
+  Download,
+  Plus,
   Wrench,
   ShieldCheck,
-  Wallet,
   BadgeCheck,
-  ChevronLeft,
-  ChevronRight,
-  Play,
-  List,
-  LayoutGrid,
-  Map as MapIcon,
-  MapPin,
-  Phone,
+  Wallet,
+  AlertTriangle,
   CalendarClock,
-  ExternalLink,
-  UserRound,
   Loader2,
-  Check,
+  X,
 } from "lucide-react";
 
-/* ─────────────────── Tone helpers ─────────────────── */
-const statusTone: Record<string, StatusTone> = {
-  Scheduled: "warning",
-  Assigned: "info",
-  "In Progress": "primary",
-  Completed: "success",
-  Cancelled: "muted",
-};
-
-const serviceTypeTone: Record<string, StatusTone> = {
+const coverageTone: Record<CoverageTag, StatusTone> = {
   AMC: "success",
-  "Paid Service": "info",
-  Warranty: "primary",
-  "Out-of-Warranty": "warning",
+  Warranty: "info",
+  Paid: "warning",
 };
 
-const priorityTone: Record<string, StatusTone> = {
-  Critical: "destructive",
-  High: "destructive",
-  Medium: "warning",
-  Low: "muted",
+const dueTone: Record<ServiceDueStatus, StatusTone> = {
+  Overdue: "destructive",
+  "Due Today": "warning",
+  "Due Soon": "info",
+  Upcoming: "muted",
+  "Not Scheduled": "muted",
 };
 
-const statusPinColor: Record<string, string> = {
-  Scheduled: "#f59e0b",
-  Assigned: "#3b82f6",
-  "In Progress": "#8b5cf6",
-  Completed: "#22c55e",
-  Cancelled: "#94a3b8",
-};
-
-/* ─────────────────── Date helper ─────────────────── */
-function getDateLabel(dateStr?: string | null): string {
-  if (!dateStr) return "N/A";
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const date = new Date(dateStr);
-  date.setHours(0, 0, 0, 0);
-  const diffDays = Math.round(
-    (date.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-  );
-  if (diffDays < 0) return "Overdue";
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Tomorrow";
-
-  // Align with ISO calendar week (Sunday as end of week) matching backend queries
-  const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-  const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
-  const endOfWeekDays = daysUntilSunday;
-  const nextWeekEndDays = daysUntilSunday + 7;
-
-  if (diffDays <= endOfWeekDays) return "This Week";
-  if (diffDays <= nextWeekEndDays) return "Next Week";
-  if (diffDays <= 30) return "This Month";
-  return "Later";
+function formatDisplayDate(iso?: string | null): string {
+  if (!iso) return "—";
+  const parts = iso.slice(0, 10).split("-");
+  if (parts.length !== 3) return iso;
+  const dt = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
-/* ─────────────────── Deterministic Map Pin Coordinates ─────────────────── */
-function getMapCoords(id: string): { x: number; y: number } {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = (hash << 5) - hash + id.charCodeAt(i);
-    hash |= 0;
-  }
-  const x = 12 + Math.abs(hash % 76);
-  const y = 14 + Math.abs((hash >> 3) % 72);
-  return { x, y };
+function formatDueDaysLabel(daysUntilDue: number | null): string {
+  if (daysUntilDue === null) return "No schedule set";
+  if (daysUntilDue < 0) return `${Math.abs(daysUntilDue)}d overdue`;
+  if (daysUntilDue === 0) return "Due today";
+  if (daysUntilDue === 1) return "Due tomorrow";
+  return `In ${daysUntilDue} days`;
 }
-
-type ViewMode = "list" | "card" | "map";
 
 export function ServiceListPage() {
   const router = useRouter();
 
-  // Live Server Data States
-  const [services, setServices] = useState<CustomerServiceRequest[]>([]);
-  const [stats, setStats] = useState<CustomerServiceRequestStats | null>(null);
-  const [overview, setOverview] = useState<{
-    total: number;
-    scheduled: number;
-    inProgress: number;
-    completed: number;
-  } | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isStatsLoading, setIsStatsLoading] = useState<boolean>(true);
+  const [activeTab, setActiveTab] = useState<ServiceScheduleTab>("all");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // Pagination & Filtering
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [scheduleFilter, setScheduleFilter] = useState("all");
-  const [customDate, setCustomDate] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
+  const [zoneId, setZoneId] = useState<string>("all");
+  const [area, setArea] = useState<string>("all");
+  const [productName, setProductName] = useState<string>("all");
+  const [categoryId, setCategoryId] = useState<string>("all");
+  const [customerTypeId, setCustomerTypeId] = useState<string>("all");
+  const [duePeriod, setDuePeriod] = useState<ServiceScheduleDuePeriod>("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [totalItems, setTotalItems] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
+  const [data, setData] = useState<ServiceScheduleResponse | null>(null);
+  const [missedModalRow, setMissedModalRow] = useState<ServiceScheduleItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // View & Tab Mode
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
-  const [serviceTab, setServiceTab] = useState<
-    "all" | "unassigned" | "assigned" | "cancelled" | "next_day_cancelled"
-  >("all");
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-  // Popup & Details state
-  const [selectedService, setSelectedService] =
-    useState<CustomerServiceRequest | null>(null);
-  const [isPopupOpen, setIsPopupOpen] = useState(false);
-  const [hoveredPin, setHoveredPin] = useState<string | null>(null);
+  const buildQueryParams = useCallback(
+    (exportAll = false) => ({
+      tab: activeTab,
+      search: debouncedSearch || undefined,
+      zoneId: zoneId !== "all" ? zoneId : undefined,
+      area: area !== "all" ? area : undefined,
+      productName: productName !== "all" ? productName : undefined,
+      categoryId: categoryId !== "all" ? categoryId : undefined,
+      customerTypeId: customerTypeId !== "all" ? customerTypeId : undefined,
+      duePeriod,
+      fromDate: duePeriod === "custom" && fromDate ? fromDate : undefined,
+      toDate: duePeriod === "custom" && toDate ? toDate : undefined,
+      page: exportAll ? 1 : currentPage,
+      limit: exportAll ? 200 : pageSize,
+      exportAll,
+    }),
+    [
+      activeTab,
+      debouncedSearch,
+      zoneId,
+      area,
+      productName,
+      categoryId,
+      customerTypeId,
+      duePeriod,
+      fromDate,
+      toDate,
+      currentPage,
+      pageSize,
+    ],
+  );
 
-  // Office Closure Modal State
-  const [isClosureModalOpen, setIsClosureModalOpen] = useState(false);
-  const [closureTargetService, setClosureTargetService] =
-    useState<CustomerServiceRequest | null>(null);
-
-  const [fieldAgentOptions, setFieldAgentOptions] = useState<StaffOption[]>([]);
-
-  // Fetch KPI Stats & Overview
-  const fetchStats = useCallback(async () => {
+  const loadSchedule = useCallback(async () => {
+    setIsLoading(true);
     try {
-      setIsStatsLoading(true);
-      const [statsRes, overviewRes] = await Promise.allSettled([
-        customerServiceRequestService.getStats(),
-        customerServiceRequestService.getOverview(),
-      ]);
-      if (statsRes.status === "fulfilled") {
-        setStats(statsRes.value);
-      }
-      if (overviewRes.status === "fulfilled") {
-        setOverview(overviewRes.value);
-      }
-    } catch (err: unknown) {
-      console.warn("[ServiceListPage] Failed to load service stats:", err);
-    } finally {
-      setIsStatsLoading(false);
-    }
-  }, []);
-
-  // Fetch Services List
-  const fetchServices = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const schedulePeriodMap: Record<string, SchedulePeriodFilter> = {
-        Today: "today",
-        Tomorrow: "tomorrow",
-        "This Week": "this_week",
-        "Next Week": "next_week",
-        Overdue: "overdue",
-      };
-      const schedulePeriod =
-        scheduleFilter !== "all" && scheduleFilter !== "Custom Date"
-          ? schedulePeriodMap[scheduleFilter]
-          : undefined;
-
-      const res = await customerServiceRequestService.list({
-        search: q.trim() || undefined,
-        status: statusFilter !== "all" ? statusFilter : undefined,
-        serviceType: typeFilter !== "all" ? typeFilter : undefined,
-        tab: serviceTab !== "all" ? serviceTab : undefined,
-        schedulePeriod,
-        scheduledDate:
-          scheduleFilter === "Custom Date" && customDate
-            ? customDate
-            : undefined,
-        page: currentPage,
-        limit: pageSize,
-      });
-
-      setServices(res.items || []);
-      setTotalItems(res.pagination?.totalCount ?? res.items.length);
-      setTotalPages(res.pagination?.totalPages ?? 1);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error("Failed to load service requests: " + msg);
-      setServices([]);
+      const res = await customerProductService.getServiceSchedule(buildQueryParams(false));
+      setData(res);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load service schedule";
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
-  }, [
-    q,
-    statusFilter,
-    typeFilter,
-    serviceTab,
-    scheduleFilter,
-    customDate,
-    currentPage,
-    pageSize,
-  ]);
+  }, [buildQueryParams]);
 
-  // Load field agents for technician dropdown
   useEffect(() => {
-    let isMounted = true;
-    async function loadAgents() {
-      try {
-        const agents = await staffService.getFieldAgents();
-        if (isMounted) {
-          setFieldAgentOptions(agents);
-        }
-      } catch (err: unknown) {
-        console.warn("[ServiceListPage] Failed to load field agents:", err);
-      }
-    }
-    void loadAgents();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    void loadSchedule();
+  }, [loadSchedule]);
 
-  // Initial stats fetch
-  useEffect(() => {
-    void fetchStats();
-  }, [fetchStats]);
+  const availableAreas = useMemo(() => {
+    const allAreas = data?.filterOptions.areas ?? [];
+    if (zoneId === "all") return allAreas;
+    return allAreas.filter((a) => !a.zoneId || a.zoneId === zoneId);
+  }, [data?.filterOptions.areas, zoneId]);
 
-  // Debounced search / filter fetch
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      void fetchServices();
-    }, 250);
-    return () => clearTimeout(handler);
-  }, [fetchServices]);
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (zoneId !== "all") count += 1;
+    if (area !== "all") count += 1;
+    if (productName !== "all") count += 1;
+    if (categoryId !== "all") count += 1;
+    if (customerTypeId !== "all") count += 1;
+    if (duePeriod !== "all") count += 1;
+    return count;
+  }, [zoneId, area, productName, categoryId, customerTypeId, duePeriod]);
 
-  // Reset pagination when primary filter changes
-  useEffect(() => {
+  const clearAllFilters = () => {
+    setSearchInput("");
+    setDebouncedSearch("");
+    setZoneId("all");
+    setArea("all");
+    setProductName("all");
+    setCategoryId("all");
+    setCustomerTypeId("all");
+    setDuePeriod("all");
+    setFromDate("");
+    setToDate("");
     setCurrentPage(1);
-  }, [q, statusFilter, typeFilter, scheduleFilter, customDate, serviceTab]);
-
-  // Filter count for badge
-  const activeFilterCount =
-    (statusFilter !== "all" ? 1 : 0) +
-    (typeFilter !== "all" ? 1 : 0) +
-    (scheduleFilter !== "all" ? 1 : 0);
-
-  // Action: Launch Complete & Close Modal
-  const handleOpenClosureModal = (item: CustomerServiceRequest) => {
-    setClosureTargetService(item);
-    setIsClosureModalOpen(true);
-    setIsPopupOpen(false);
   };
 
-  const openPopup = (s: CustomerServiceRequest) => {
-    setSelectedService(s);
-    setIsPopupOpen(true);
+  const handleZoneChange = (val: string) => {
+    setZoneId(val);
+    setArea("all");
+    setCurrentPage(1);
   };
 
-  const activePage = Math.min(currentPage, totalPages);
-  const startIndex = (activePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
+  const handleExportPdf = async () => {
+    setIsExporting(true);
+    try {
+      const fullRes = await customerProductService.getServiceSchedule(buildQueryParams(true));
+      const exportItems =
+        selectedIds.size > 0
+          ? fullRes.items.filter((item) => selectedIds.has(item.customerProductId))
+          : fullRes.items;
+
+      if (exportItems.length === 0) {
+        toast.error("No matching rows selected to export");
+        return;
+      }
+
+      const tabLabels: Record<ServiceScheduleTab, string> = {
+        all: "All Customer Products",
+        amc: "AMC Covered Products",
+        warranty: "Warranty Products",
+        paid: "Paid Service Customers",
+        pending: "Pending / Missed Services",
+      };
+      const chips: string[] = [`Tab: ${tabLabels[activeTab]}`];
+      if (selectedIds.size > 0) chips.push(`Selected: ${exportItems.length} item(s)`);
+      if (debouncedSearch) chips.push(`Search: "${debouncedSearch}"`);
+      if (zoneId !== "all") {
+        const zLabel = data?.filterOptions.zones.find((z) => z.value === zoneId)?.label ?? zoneId;
+        chips.push(`Zone: ${zLabel}`);
+      }
+      if (area !== "all") chips.push(`Area: ${area}`);
+      if (productName !== "all") chips.push(`Product: ${productName}`);
+      if (categoryId !== "all") {
+        const cLabel =
+          data?.filterOptions.categories.find((c) => c.value === categoryId)?.label ?? categoryId;
+        chips.push(`Category: ${cLabel}`);
+      }
+      if (customerTypeId !== "all") {
+        const tLabel =
+          data?.filterOptions.customerTypes.find((t) => t.value === customerTypeId)?.label ??
+          customerTypeId;
+        chips.push(`Customer Type: ${tLabel}`);
+      }
+      if (duePeriod !== "all") chips.push(`Due Window: ${duePeriod.replace(/_/g, " ")}`);
+
+      exportServiceSchedulePdf(exportItems, {
+        title: `Service List — ${tabLabels[activeTab]}`,
+        activeFilters: chips,
+        totalCount: fullRes.pagination.total,
+      });
+      toast.success(`Downloaded PDF with ${exportItems.length} record(s)`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to export PDF";
+      toast.error(message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleScheduleService = (row: ServiceScheduleItem) => {
+    router.navigate({
+      to: "/customers/$id/new-service",
+      params: { id: row.customerId },
+      search: {
+        customerProductId: row.customerProductId,
+        lockProduct: true,
+        productName: row.productName,
+        serialNumber: row.serialNumber ?? undefined,
+      },
+    });
+  };
+
+  const tabCounts = data?.tabCounts ?? {
+    all: 0,
+    amc: 0,
+    warranty: 0,
+    paid: 0,
+    pending: 0,
+  };
+  const items = data?.items ?? [];
+  const totalItems = data?.pagination.total ?? 0;
+
+  const visibleIds = useMemo(() => items.map((i) => i.customerProductId), [items]);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+  const someVisibleSelected =
+    visibleIds.some((id) => selectedIds.has(id)) && !allVisibleSelected;
+
+  const toggleSelectAllVisible = (checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of visibleIds) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectRow = (id: string, checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
 
   return (
     <AppShell
       title="Service List"
+      subtitle="Track every customer product's service limit, past service given or missed status, and upcoming service due dates."
       actions={
-        <Button
-          size="sm"
-          className="h-9 gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-sm"
-          onClick={() => router.navigate({ to: "/services/new" })}
-        >
-          <CalendarClock className="h-4 w-4" /> Schedule New Service
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={handleExportPdf}
+            disabled={isExporting || isLoading}
+          >
+            {isExporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            {selectedIds.size > 0 ? `Export Selected PDF (${selectedIds.size})` : "Export PDF"}
+          </Button>
+          <Button
+            size="sm"
+            className="gap-1.5"
+            onClick={() => router.navigate({ to: "/services/new" })}
+          >
+            <Plus className="h-4 w-4" />
+            New Service
+          </Button>
+        </div>
       }
     >
-      {/* ── Stat Cards ── */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard
-          label="Total Services"
-          value={isStatsLoading ? "…" : String(overview ? overview.total : 0)}
-          icon={Wrench}
-          tone="primary"
-        />
-        <StatCard
-          label="Scheduled"
-          value={isStatsLoading ? "…" : String(overview ? overview.scheduled : 0)}
-          icon={Clock}
-          tone="info"
-        />
-        <StatCard
-          label="In Progress"
-          value={isStatsLoading ? "…" : String(overview ? overview.inProgress : 0)}
-          icon={Play}
-          tone="warning"
-        />
-        <StatCard
-          label="Completed"
-          value={isStatsLoading ? "…" : String(overview ? overview.completed : 0)}
-          icon={CheckCircle2}
-          tone="success"
-        />
-      </div>
-
-      {/* ── Service Type Breakdown ── */}
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-success/10 text-success">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-sm text-muted-foreground">AMC Services</div>
-              <div className="text-xl font-bold">
-                {stats ? stats.byType.amc : 0}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-info/10 text-info">
-              <Wallet className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-sm text-muted-foreground">Paid Services</div>
-              <div className="text-xl font-bold">
-                {stats ? stats.byType.paidService : 0}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-              <BadgeCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-sm text-muted-foreground">
-                Warranty Services
-              </div>
-              <div className="text-xl font-bold">
-                {stats ? stats.byType.warranty : 0}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* ── Navigation Tabs ── */}
-      <div className="mt-4">
-        <Tabs
-          value={serviceTab}
-          onValueChange={(val) =>
-            setServiceTab(
-              val as
-                | "all"
-                | "unassigned"
-                | "assigned"
-                | "cancelled"
-                | "next_day_cancelled",
-            )
-          }
+      {/* KPI Strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <button
+          type="button"
+          className="text-left cursor-pointer"
+          onClick={() => {
+            setActiveTab("all");
+            setCurrentPage(1);
+          }}
         >
-          <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted border-b sm:border-0 border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
-            <TabsTrigger
-              value="all"
-              className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0"
-            >
-              All ({stats ? stats.total : 0})
+          <StatCard label="All Products" value={String(tabCounts.all)} icon={Wrench} />
+        </button>
+        <button
+          type="button"
+          className="text-left cursor-pointer"
+          onClick={() => {
+            setActiveTab("amc");
+            setCurrentPage(1);
+          }}
+        >
+          <StatCard label="AMC Covered" value={String(tabCounts.amc)} icon={ShieldCheck} tone="success" />
+        </button>
+        <button
+          type="button"
+          className="text-left cursor-pointer"
+          onClick={() => {
+            setActiveTab("warranty");
+            setCurrentPage(1);
+          }}
+        >
+          <StatCard label="Under Warranty" value={String(tabCounts.warranty)} icon={BadgeCheck} tone="info" />
+        </button>
+        <button
+          type="button"
+          className="text-left cursor-pointer"
+          onClick={() => {
+            setActiveTab("paid");
+            setCurrentPage(1);
+          }}
+        >
+          <StatCard label="Paid Customers" value={String(tabCounts.paid)} icon={Wallet} tone="warning" />
+        </button>
+        <button
+          type="button"
+          className="text-left cursor-pointer"
+          onClick={() => {
+            setActiveTab("pending");
+            setCurrentPage(1);
+          }}
+        >
+          <StatCard
+            label="Pending / Missed"
+            value={String(tabCounts.pending)}
+            icon={AlertTriangle}
+            tone="destructive"
+          />
+        </button>
+      </div>
+
+      {/* Coverage & Pending Tabs */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => {
+            setActiveTab(val as ServiceScheduleTab);
+            setCurrentPage(1);
+          }}
+        >
+          <TabsList className="h-auto flex-wrap gap-1 bg-muted/60 p-1">
+            <TabsTrigger value="all" className="gap-1.5 text-xs">
+              All Products
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] font-semibold">
+                {tabCounts.all}
+              </span>
             </TabsTrigger>
-            <TabsTrigger
-              value="unassigned"
-              className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0"
-            >
-              Unassigned ({stats ? stats.unassigned : 0})
+            <TabsTrigger value="amc" className="gap-1.5 text-xs">
+              AMC
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] font-semibold">
+                {tabCounts.amc}
+              </span>
             </TabsTrigger>
-            <TabsTrigger
-              value="assigned"
-              className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0"
-            >
-              Assigned ({stats ? stats.assigned : 0})
+            <TabsTrigger value="warranty" className="gap-1.5 text-xs">
+              Warranty
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] font-semibold">
+                {tabCounts.warranty}
+              </span>
             </TabsTrigger>
-            <TabsTrigger
-              value="cancelled"
-              className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0"
-            >
-              Cancelled ({stats ? stats.cancelled : 0})
+            <TabsTrigger value="paid" className="gap-1.5 text-xs">
+              Paid Customers
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] font-semibold">
+                {tabCounts.paid}
+              </span>
             </TabsTrigger>
-            <TabsTrigger
-              value="next_day_cancelled"
-              className="font-semibold text-xs py-2 cursor-pointer transition-all shrink-0"
-            >
-              Next-Day Cancelled ({stats ? stats.nextDayCancelledCount : 0})
+            <TabsTrigger value="pending" className="gap-1.5 text-xs">
+              Pending / Missed
+              <span className="rounded-full bg-destructive/15 text-destructive px-1.5 py-0.5 text-[10px] font-semibold">
+                {tabCounts.pending}
+              </span>
             </TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
 
-      {/* ── Search + Filters + View Toggle ── */}
+      {/* Search & Multi-Filter Bar */}
       <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search request #, customer, phone, product or technician…"
-              className="h-10 rounded-full border-border/70 pl-9"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search customer, phone, code, product, serial #..."
+              className="h-10 rounded-full border-border pl-9"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <FilterToggleButton
-              isOpen={showFilters}
-              onToggle={() => setShowFilters(!showFilters)}
+              isOpen={filtersOpen}
+              onToggle={() => setFiltersOpen((prev) => !prev)}
               activeCount={activeFilterCount}
             />
-
-            {/* View Mode Toggle */}
-            <div className="flex items-center rounded-lg border border-border/70 bg-muted/30 p-0.5">
-              {[
-                { key: "list" as ViewMode, icon: List, label: "List" },
-                { key: "card" as ViewMode, icon: LayoutGrid, label: "Card" },
-                { key: "map" as ViewMode, icon: MapIcon, label: "Map" },
-              ].map((v) => (
+            {(activeFilterCount > 0 || debouncedSearch) && (
+              <Button variant="ghost" size="sm" onClick={clearAllFilters} className="gap-1 text-xs">
+                <X className="h-3.5 w-3.5" />
+                Clear all
+              </Button>
+            )}
+            {selectedIds.size > 0 && (
+              <div className="flex items-center gap-2 rounded-md border bg-primary/5 px-2.5 py-1 text-xs">
+                <span className="font-semibold text-primary">
+                  {selectedIds.size} selected
+                </span>
                 <button
-                  key={v.key}
                   type="button"
-                  onClick={() => setViewMode(v.key)}
-                  className={cn(
-                    "flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                    viewMode === v.key
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+                  onClick={() => setSelectedIds(new Set())}
+                  className="text-muted-foreground hover:text-foreground underline cursor-pointer"
                 >
-                  <v.icon className="h-3.5 w-3.5" />
-                  {v.label}
+                  Clear
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Expandable Filter Panel */}
         <FilterExpandablePanel
-          isOpen={showFilters}
-          activeCount={activeFilterCount}
+          isOpen={filtersOpen}
           cols={3}
-          onReset={() => {
-            setStatusFilter("all");
-            setTypeFilter("all");
-            setScheduleFilter("all");
-            setCustomDate("");
-          }}
-          customDateRange={
-            scheduleFilter === "Custom Date" && (
-              <div className="flex-1 min-w-[140px]">
-                <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">
-                  Custom Date
-                </label>
-                <Input
-                  type="date"
-                  value={customDate}
-                  onChange={(e) => setCustomDate(e.target.value)}
-                  className="h-9 w-full bg-background text-xs"
-                />
-              </div>
-            )
-          }
+          activeCount={activeFilterCount}
+          onReset={clearAllFilters}
         >
-          <FilterField label="Status">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="Scheduled">Scheduled</SelectItem>
-                <SelectItem value="Assigned">Assigned</SelectItem>
-                <SelectItem value="In Progress">In Progress</SelectItem>
-                <SelectItem value="Completed">Completed</SelectItem>
-                <SelectItem value="Cancelled">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
-          </FilterField>
+            <FilterField label="Zone">
+              <Select value={zoneId} onValueChange={handleZoneChange}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Zones" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Zones</SelectItem>
+                  {(data?.filterOptions.zones ?? []).map((z) => (
+                    <SelectItem key={z.value} value={z.value}>
+                      {z.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
 
-          <FilterField label="Service Type">
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Service Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
-                <SelectItem value="AMC">AMC</SelectItem>
-                <SelectItem value="Paid Service">Paid Service</SelectItem>
-                <SelectItem value="Warranty">Warranty</SelectItem>
-                <SelectItem value="Out-of-Warranty">Out-of-Warranty</SelectItem>
-              </SelectContent>
-            </Select>
-          </FilterField>
+            <FilterField label="Area">
+              <Select
+                value={area}
+                onValueChange={(val) => {
+                  setArea(val);
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All Areas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Areas</SelectItem>
+                  {availableAreas.map((a) => (
+                    <SelectItem key={a.value} value={a.value}>
+                      {a.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
 
-          <FilterField label="Schedule Period">
-            <Select value={scheduleFilter} onValueChange={setScheduleFilter}>
-              <SelectTrigger className="h-9 w-full bg-background text-xs">
-                <SelectValue placeholder="Schedule" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Schedules</SelectItem>
-                <SelectItem value="Today">
-                  Today ({stats ? stats.todayCount : 0})
-                </SelectItem>
-                <SelectItem value="Tomorrow">
-                  Tomorrow ({stats ? stats.tomorrowCount : 0})
-                </SelectItem>
-                <SelectItem value="This Week">This Week</SelectItem>
-                <SelectItem value="Next Week">
-                  Next Week ({stats ? stats.nextWeekCount : 0})
-                </SelectItem>
-                <SelectItem value="Overdue">
-                  Overdue ({stats ? stats.overdueCount : 0})
-                </SelectItem>
-                <SelectItem value="Custom Date">Custom Date</SelectItem>
-              </SelectContent>
-            </Select>
-          </FilterField>
+            <FilterField label="Product">
+              <Select
+                value={productName}
+                onValueChange={(val) => {
+                  setProductName(val);
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All Products" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Products</SelectItem>
+                  {(data?.filterOptions.products ?? []).map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+
+            <FilterField label="Customer Category">
+              <Select
+                value={categoryId}
+                onValueChange={(val) => {
+                  setCategoryId(val);
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All Categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Categories</SelectItem>
+                  {(data?.filterOptions.categories ?? []).map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+
+            <FilterField label="Customer Type">
+              <Select
+                value={customerTypeId}
+                onValueChange={(val) => {
+                  setCustomerTypeId(val);
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All Customer Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Customer Types</SelectItem>
+                  {(data?.filterOptions.customerTypes ?? []).map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+
+            <FilterField label="Service Due Window">
+              <Select
+                value={duePeriod}
+                onValueChange={(val) => {
+                  setDuePeriod(val as ServiceScheduleDuePeriod);
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All Dates" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Dates</SelectItem>
+                  <SelectItem value="overdue">Overdue Only</SelectItem>
+                  <SelectItem value="today">Due Today</SelectItem>
+                  <SelectItem value="this_week">Due This Week (7d)</SelectItem>
+                  <SelectItem value="this_month">Due This Month</SelectItem>
+                  <SelectItem value="last_month">Last Month Due</SelectItem>
+                  <SelectItem value="custom">Custom Date Range</SelectItem>
+                </SelectContent>
+              </Select>
+            </FilterField>
+
+            {duePeriod === "custom" && (
+              <>
+                <FilterField label="From Due Date">
+                  <Input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => {
+                      setFromDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </FilterField>
+                <FilterField label="To Due Date">
+                  <Input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => {
+                      setToDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </FilterField>
+              </>
+            )}
         </FilterExpandablePanel>
       </div>
 
-      {/* ── LIST VIEW ── */}
-      {viewMode === "list" && (
-        <Card className="mt-4 overflow-hidden border border-border/70 rounded-xl bg-card shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground font-medium tracking-wide">
-                  <th className="px-4 py-3 font-medium">Sl. No.</th>
-                  <th className="px-4 py-3 font-medium">Request #</th>
-                  <th className="px-4 py-3 font-medium">Customer</th>
-                  <th className="px-4 py-3 font-medium">Product / Category</th>
-                  <th className="px-4 py-3 font-medium">Service Type</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Priority</th>
-                  <th className="px-4 py-3 font-medium">Scheduled</th>
-                  <th className="px-4 py-3 font-medium">Technician</th>
-                  <th className="px-4 py-3 font-medium text-right">Action</th>
+      {/* Main Product Service Table */}
+      <Card className="mt-4 border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border/70 bg-muted/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="w-10 px-3 py-3 text-center">
+                  <Checkbox
+                    checked={
+                      allVisibleSelected
+                        ? true
+                        : someVisibleSelected
+                          ? "indeterminate"
+                          : false
+                    }
+                    onCheckedChange={(checked) => toggleSelectAllVisible(checked === true)}
+                    aria-label="Select all visible rows"
+                  />
+                </th>
+                <th className="px-4 py-3 text-left">Customer &amp; Location</th>
+                <th className="px-4 py-3 text-left">Product &amp; Serial</th>
+                <th className="px-4 py-3 text-left">Coverage Tag</th>
+                <th className="px-4 py-3 text-left">Service Limit</th>
+                <th className="px-4 py-3 text-left">Last Service</th>
+                <th className="px-4 py-3 text-left">Upcoming Due</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center gap-2">
+                      <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                      <span className="text-xs font-medium">Loading product service schedule...</span>
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  <tr>
-                    <td
-                      colSpan={10}
-                      className="p-12 text-center text-muted-foreground"
-                    >
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                        <span className="text-xs font-semibold">
-                          Loading live service requests...
-                        </span>
-                      </div>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground text-xs">
+                    No customer products found matching the selected filters.
+                  </td>
+                </tr>
+              ) : (
+                items.map((row) => (
+                  <tr
+                    key={row.customerProductId}
+                    className="hover:bg-muted/30 transition-colors"
+                  >
+                    <td className="px-3 py-3 align-top text-center">
+                      <Checkbox
+                        checked={selectedIds.has(row.customerProductId)}
+                        onCheckedChange={(checked) =>
+                          toggleSelectRow(row.customerProductId, checked === true)
+                        }
+                        aria-label={`Select ${row.customerName} - ${row.productName}`}
+                      />
                     </td>
-                  </tr>
-                ) : services.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={10}
-                      className="p-12 text-center text-muted-foreground"
-                    >
-                      <div className="flex flex-col items-center justify-center gap-1.5">
-                        <Wrench className="h-7 w-7 text-muted-foreground/60 mb-1" />
-                        <span className="text-sm font-bold text-foreground">
-                          No service requests found
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          Try adjusting search filters or schedule a new service
-                          request.
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  services.map((s, idx) => {
-                    const dateLabel = getDateLabel(s.scheduledDate);
-                    const isUnassigned =
-                      !s.technicianId || s.status === "Scheduled";
-                    return (
-                      <tr
-                        key={s.serviceRequestId}
-                        className="border-b last:border-0 hover:bg-muted/10 transition-colors"
-                      >
-                        <td className="px-4 py-3 text-muted-foreground font-mono text-xs">
-                          {startIndex + idx + 1}
-                        </td>
-                        <td className="px-4 py-3">
-                          <IdCell id={s.requestNumber} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <EntityCell
-                            title={
-                              s.customerName ||
-                              (s.isGuest ? "Guest Customer" : "Customer")
+                    <td className="px-4 py-3 align-top">
+                      <EntityCell
+                        title={
+                          <button
+                            type="button"
+                            className="text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
+                            onClick={() =>
+                              router.navigate({
+                                to: "/customers/$id",
+                                params: { id: row.customerId },
+                              })
                             }
-                            subtitle={s.customerPhone || "Phone N/A"}
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <EntityCell
-                            title={s.productName || s.serviceCategory}
-                            subtitle={s.serviceLocation || "On-site"}
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={serviceTypeTone[s.serviceType] || "default"}
                           >
-                            {s.serviceType}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge tone={statusTone[s.status] || "default"}>
-                            {s.status}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge
-                            tone={priorityTone[s.priority] || "default"}
-                          >
-                            {s.priority}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-4 py-3 text-xs">
-                          <div className="tabular-nums font-medium text-foreground">
-                            {new Date(s.scheduledDate).toLocaleDateString(
-                              "en-IN",
-                              {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              },
-                            )}
-                          </div>
-                          <div
-                            className={cn(
-                              "text-[11px] font-medium mt-0.5",
-                              dateLabel === "Today" || dateLabel === "Overdue"
-                                ? "text-destructive font-bold"
-                                : dateLabel === "Tomorrow"
-                                  ? "text-amber-600 dark:text-amber-400 font-semibold"
-                                  : "text-muted-foreground",
-                            )}
-                          >
-                            {dateLabel}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-xs">
-                          {isUnassigned ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                              Unassigned
-                            </span>
-                          ) : (
-                            <div className="flex items-center gap-1.5">
-                              <div className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary/10 text-primary text-[10px] font-bold">
-                                {(s.technicianName || "TA")
-                                  .split(" ")
-                                  .map((n) => n[0])
-                                  .join("")}
-                              </div>
-                              <span className="font-semibold text-foreground">
-                                {s.technicianName}
-                              </span>
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {s.status !== "Completed" &&
-                              s.status !== "Cancelled" && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 px-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
-                                  onClick={() => handleOpenClosureModal(s)}
-                                >
-                                  <Check className="h-3 w-3 mr-1" /> Complete
-                                </Button>
-                              )}
-                            <ActionCell onView={() => openPopup(s)} />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination */}
-          <PaginationBar
-            currentPage={activePage}
-            pageSize={pageSize}
-            totalItems={totalItems}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={setPageSize}
-          />
-        </Card>
-      )}
-
-      {/* ── CARD VIEW ── */}
-      {viewMode === "card" && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {isLoading ? (
-            <div className="col-span-full p-12 text-center text-muted-foreground flex flex-col items-center justify-center gap-2">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="text-xs font-semibold">
-                Loading live service requests...
-              </span>
-            </div>
-          ) : services.length === 0 ? (
-            <div className="col-span-full p-12 text-center text-muted-foreground">
-              No services found matching your filters.
-            </div>
-          ) : (
-            services.map((s) => {
-              const dateLabel = getDateLabel(s.scheduledDate);
-              const isUnassigned = !s.technicianId || s.status === "Scheduled";
-              return (
-                <Card
-                  key={s.serviceRequestId}
-                  className="border-border/70 shadow-[var(--shadow-elegant)] hover:shadow-md transition-shadow cursor-pointer"
-                  onClick={() => openPopup(s)}
-                >
-                  <CardContent className="p-4 space-y-3">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="text-xs font-semibold text-primary">
-                          {s.requestNumber}
-                        </div>
-                        <div className="font-bold text-foreground mt-0.5">
-                          {s.customerName ||
-                            (s.isGuest ? "Guest Customer" : "Customer")}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {s.serviceLocation || "On-site"}
-                        </div>
+                            {row.customerName}
+                          </button>
+                        }
+                        subtitle={`${row.customerPhone} · ${row.zoneName} / ${row.area}`}
+                      />
+                      <div className="mt-1 text-[11px] text-muted-foreground">
+                        {row.categoryName} · {row.customerTypeName} ({row.customerSegment})
                       </div>
-                      <StatusBadge tone={statusTone[s.status] || "default"}>
-                        {s.status}
+                    </td>
+
+                    <td className="px-4 py-3 align-top">
+                      <div className="font-semibold text-foreground">{row.productName}</div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        {row.serialNumber ? `SN: ${row.serialNumber}` : "No Serial"}
+                        {row.productType === "existing" ? " · Existing Product" : ""}
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3 align-top">
+                      <StatusBadge tone={coverageTone[row.coverageTag]}>
+                        {row.coverageTag}
                       </StatusBadge>
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {s.productName || s.serviceCategory}
-                    </div>
-                    <div className="flex items-center gap-4 text-xs">
-                      <StatusBadge
-                        tone={serviceTypeTone[s.serviceType] || "default"}
-                      >
-                        {s.serviceType}
-                      </StatusBadge>
-                      <StatusBadge tone={priorityTone[s.priority] || "default"}>
-                        {s.priority}
-                      </StatusBadge>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-border/40 pt-2">
-                      {isUnassigned ? (
-                        <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-                          Technician Unassigned
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <div className="grid h-5 w-5 place-items-center rounded-full bg-muted text-muted-foreground text-[9px] font-bold">
-                            {(s.technicianName || "TA")
-                              .split(" ")
-                              .map((n) => n[0])
-                              .join("")}
-                          </div>
-                          <span className="text-xs font-medium">
-                            {s.technicianName}
-                          </span>
+                      {row.coverageTag === "AMC" && row.amcEndDate && (
+                        <div className="mt-1 text-[11px] text-muted-foreground">
+                          Ends {formatDisplayDate(row.amcEndDate)}
                         </div>
                       )}
-                      <div className="text-right">
-                        <div className="text-xs tabular-nums font-medium">
-                          {new Date(s.scheduledDate).toLocaleDateString(
-                            "en-IN",
-                            {
-                              day: "2-digit",
-                              month: "short",
-                            },
+                      {row.coverageTag === "Warranty" && row.warrantyEndDate && (
+                        <div className="mt-1 text-[11px] text-muted-foreground">
+                          Till {formatDisplayDate(row.warrantyEndDate)}
+                        </div>
+                      )}
+                      {row.expiredEntitlementNote && (
+                        <div className="mt-1 text-[10px] font-medium text-destructive">
+                          {row.expiredEntitlementNote}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3 align-top text-xs">
+                      <div className="font-medium text-foreground">{row.serviceLimitLabel}</div>
+                      {row.amcPlanName && (
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          {row.amcPlanName}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3 align-top">
+                      {row.lastServiceDate ? (
+                        <>
+                          <div className="text-xs font-medium text-foreground">
+                            {formatDisplayDate(row.lastServiceDate)}
+                          </div>
+                          {row.lastServiceNumber && (
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                              {row.lastServiceNumber}
+                            </div>
                           )}
-                        </div>
-                        <div
-                          className={cn(
-                            "text-[10px] font-semibold",
-                            dateLabel === "Today" || dateLabel === "Overdue"
-                              ? "text-destructive font-bold"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {dateLabel}
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
-        </div>
-      )}
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">No prior service</span>
+                      )}
+                    </td>
 
-      {viewMode === "card" && (
-        <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
-          <PaginationBar
-            currentPage={activePage}
-            pageSize={pageSize}
-            totalItems={totalItems}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={setPageSize}
-          />
-        </Card>
-      )}
-
-      {/* ── MAP VIEW ── */}
-      {viewMode === "map" && (
-        <Card className="mt-4 border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden bg-card">
-          <div className="relative w-full" style={{ paddingBottom: "60%" }}>
-            <div className="absolute inset-0 bg-gradient-to-br from-[#e8f4f8] via-[#f0f4e8] to-[#e8e4f0] dark:from-[#1a1f2e] dark:via-[#1e2a1f] dark:to-[#251e2e]">
-              <div className="absolute inset-0 opacity-[0.08] [background-image:linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [background-size:30px_30px]" />
-              <svg
-                className="absolute inset-0 w-full h-full"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-              >
-                <path
-                  d="M 5 20 Q 25 18, 50 20 T 95 22"
-                  stroke="var(--border)"
-                  strokeWidth="0.4"
-                  fill="none"
-                  strokeOpacity="0.5"
-                />
-                <path
-                  d="M 5 50 Q 30 48, 55 52 T 95 50"
-                  stroke="var(--border)"
-                  strokeWidth="0.4"
-                  fill="none"
-                  strokeOpacity="0.5"
-                />
-                <path
-                  d="M 5 80 Q 35 78, 60 82 T 95 80"
-                  stroke="var(--border)"
-                  strokeWidth="0.4"
-                  fill="none"
-                  strokeOpacity="0.5"
-                />
-                <path
-                  d="M 20 5 Q 18 30, 22 55 T 20 95"
-                  stroke="var(--border)"
-                  strokeWidth="0.4"
-                  fill="none"
-                  strokeOpacity="0.5"
-                />
-                <path
-                  d="M 50 5 Q 52 25, 48 50 T 52 95"
-                  stroke="var(--border)"
-                  strokeWidth="0.4"
-                  fill="none"
-                  strokeOpacity="0.5"
-                />
-                <path
-                  d="M 80 5 Q 78 35, 82 60 T 78 95"
-                  stroke="var(--border)"
-                  strokeWidth="0.4"
-                  fill="none"
-                  strokeOpacity="0.5"
-                />
-              </svg>
-
-              {/* Service Pins */}
-              {services.map((s) => {
-                const coords = getMapCoords(s.serviceRequestId);
-                const isHovered = hoveredPin === s.serviceRequestId;
-                const pinColor = statusPinColor[s.status] || "#3b82f6";
-                return (
-                  <div
-                    key={s.serviceRequestId}
-                    className="absolute cursor-pointer"
-                    style={{
-                      left: `${coords.x}%`,
-                      top: `${coords.y}%`,
-                      transform: "translate(-50%, -100%)",
-                      zIndex: isHovered ? 50 : 10,
-                    }}
-                    onClick={() => openPopup(s)}
-                    onMouseEnter={() => setHoveredPin(s.serviceRequestId)}
-                    onMouseLeave={() => setHoveredPin(null)}
-                  >
-                    {(s.status === "Scheduled" ||
-                      s.status === "In Progress") && (
-                      <div
-                        className="absolute bottom-0 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full animate-ping"
-                        style={{ backgroundColor: pinColor, opacity: 0.25 }}
-                      />
-                    )}
-                    <div
-                      className="relative transition-transform duration-200"
-                      style={{
-                        transform: isHovered ? "scale(1.3)" : "scale(1)",
-                      }}
-                    >
-                      <svg
-                        width="24"
-                        height="32"
-                        viewBox="0 0 28 36"
-                        fill="none"
-                      >
-                        <path
-                          d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.268 21.732 0 14 0z"
-                          fill={pinColor}
-                          stroke="white"
-                          strokeWidth="1.5"
-                        />
-                        <circle
-                          cx="14"
-                          cy="13"
-                          r="5"
-                          fill="white"
-                          fillOpacity="0.9"
-                        />
-                      </svg>
-                    </div>
-                    {isHovered && (
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 min-w-[170px] rounded-lg border bg-card/95 px-3 py-2 backdrop-blur shadow-xl text-left pointer-events-none z-50">
-                        <div className="text-[11px] font-bold text-foreground truncate">
-                          {s.customerName ||
-                            (s.isGuest ? "Guest Customer" : "Customer")}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {s.productName || s.serviceCategory} •{" "}
-                          {s.serviceLocation}
-                        </div>
-                        <div className="flex items-center gap-1 mt-1">
-                          <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: pinColor }}
-                          />
-                          <span
-                            className="text-[9px] font-bold"
-                            style={{ color: pinColor }}
+                    <td className="px-4 py-3 align-top">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <StatusBadge tone={dueTone[row.dueStatus]}>{row.dueStatus}</StatusBadge>
+                        {row.missedCyclesCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setMissedModalRow(row)}
+                            className="cursor-pointer"
+                            title="View unresolved missed service cycles"
                           >
-                            {s.status}
-                          </span>
-                          <span className="text-[9px] text-muted-foreground ml-1">
-                            • {s.technicianName || "Unassigned"}
-                          </span>
-                        </div>
+                            <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+                              Missed ({row.missedCyclesCount})
+                            </Badge>
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                      <div className="mt-1 text-xs font-medium text-foreground">
+                        {row.nextServiceDate ? formatDisplayDate(row.nextServiceDate) : "—"}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {formatDueDaysLabel(row.daysUntilDue)}
+                        {row.openServiceNumber ? ` · Open: ${row.openServiceNumber}` : ""}
+                        {activeTab === "pending" && row.missedCyclesCount > 0
+                          ? ` · ${row.missedCyclesCount} cycle${row.missedCyclesCount > 1 ? "s" : ""} missed`
+                          : ""}
+                      </div>
+                    </td>
 
-              {/* Legend */}
-              <div className="absolute bottom-3 left-3 rounded-lg border bg-card/90 px-3 py-2 backdrop-blur shadow-md">
-                <div className="text-[9px] font-black uppercase tracking-wider text-muted-foreground mb-1">
-                  Service Status
-                </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1">
-                  {Object.entries(statusPinColor).map(([status, color]) => (
-                    <div key={status} className="flex items-center gap-1">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: color }}
-                      />
-                      <span className="text-[9px] font-semibold text-foreground/70">
-                        {status}
-                      </span>
+                    <td className="px-4 py-3 align-top text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1 text-xs"
+                        onClick={() => handleScheduleService(row)}
+                      >
+                        <CalendarClock className="h-3.5 w-3.5" />
+                        Schedule
+                      </Button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <PaginationBar
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={totalItems}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+        />
+      </Card>
+
+      <Dialog
+        open={Boolean(missedModalRow)}
+        onOpenChange={(open) => {
+          if (!open) setMissedModalRow(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Unresolved Missed Services</DialogTitle>
+            <DialogDescription>
+              {missedModalRow?.customerName} · {missedModalRow?.productName}
+              {missedModalRow?.lastServiceDate
+                ? ` (Last completed: ${formatDisplayDate(missedModalRow.lastServiceDate)})`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2 max-h-72 overflow-y-auto">
+            {(missedModalRow?.missedCycleDates ?? []).length === 0 ? (
+              <p className="text-xs text-muted-foreground">No unresolved missed service dates.</p>
+            ) : (
+              (missedModalRow?.missedCycleDates ?? []).map((dt, idx) => (
+                <div
+                  key={`${dt}-${idx}`}
+                  className="flex items-center justify-between rounded-lg border bg-destructive/5 px-3 py-2 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold text-foreground">
+                      Missed Cycle #{idx + 1}
                     </div>
-                  ))}
+                    <div className="text-[11px] text-muted-foreground">
+                      Due date: {formatDisplayDate(dt)}
+                    </div>
+                  </div>
+                  <Badge variant="destructive" className="text-[10px]">
+                    Unresolved
+                  </Badge>
                 </div>
-              </div>
-              <div className="absolute top-3 right-3 rounded-lg border bg-card/90 px-3 py-2 backdrop-blur shadow-md">
-                <div className="text-[10px] text-muted-foreground">
-                  Service Locations
-                </div>
-                <div className="text-sm font-black text-foreground">
-                  {services.length} Displayed Calls
-                </div>
-              </div>
-            </div>
+              ))
+            )}
           </div>
-        </Card>
-      )}
-
-      {/* ── SERVICE REQUEST VIEW & WORKFLOW DIALOG ── */}
-      <ServiceRequestViewDialog
-        open={isPopupOpen}
-        onOpenChange={setIsPopupOpen}
-        serviceRequest={selectedService}
-        technicians={fieldAgentOptions}
-        onServiceUpdated={setSelectedService}
-        onMutated={() => {
-          void fetchServices();
-          void fetchStats();
-        }}
-        onViewCustomerProfile={(customerId) => {
-          router.navigate({ to: `/customers/${customerId}` });
-        }}
-      />
-
-      {/* ── SERVICE COMPLETION & OFFICE CLOSURE MODAL ── */}
-      <ServiceCompletionClosureModal
-        open={isClosureModalOpen}
-        onOpenChange={setIsClosureModalOpen}
-        serviceRequest={closureTargetService}
-        onSuccess={() => {
-          void fetchServices();
-          void fetchStats();
-        }}
-      />
+          <div className="flex justify-end gap-2 pt-2 border-t">
+            <Button variant="outline" size="sm" onClick={() => setMissedModalRow(null)}>
+              Close
+            </Button>
+            {missedModalRow && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  const target = missedModalRow;
+                  setMissedModalRow(null);
+                  handleScheduleService(target);
+                }}
+              >
+                Schedule Service
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
