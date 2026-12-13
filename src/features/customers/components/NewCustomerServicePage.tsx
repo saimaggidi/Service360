@@ -1,4 +1,4 @@
-import { useRouter, useLoaderData } from "@tanstack/react-router";
+import { useRouter, useLoaderData, useSearch, useParams } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -83,9 +83,18 @@ function getInitials(name: string): string {
 export function NewCustomerServicePage() {
   const router = useRouter();
   const loaderData = useLoaderData({ strict: false }) as { customer?: ExtendedCustomer } | undefined;
+  const routeParams = useParams({ strict: false }) as { id?: string } | undefined;
+  const searchParams = useSearch({ strict: false }) as {
+    customerProductId?: string;
+    lockProduct?: boolean;
+    productName?: string;
+    serialNumber?: string;
+  };
+  const preselectedProductId = searchParams?.customerProductId;
+  const isProductLocked = Boolean(searchParams?.lockProduct && preselectedProductId);
   const baseCustomer = loaderData?.customer;
   const fallbackCustomer: ExtendedCustomer = {
-    id: "unknown",
+    id: routeParams?.id || "unknown",
     name: "Customer Profile",
     contact: "Primary Contact",
     phone: "+91 98450 00000",
@@ -159,22 +168,38 @@ export function NewCustomerServicePage() {
 
       const todayStr = new Date().toISOString().slice(0, 10);
 
-      // 1. Check Active Warranty
+      // 1. Check Active Warranty (expiry date strictly takes priority over unused visits)
+      const isWarrantyDateValid =
+        !prod.warrantyEndDate || prod.warrantyEndDate.slice(0, 10) >= todayStr;
       const isWarrantyActive =
-        prod.warrantyStatus === "Active" ||
-        Boolean(prod.warrantyEndDate && prod.warrantyEndDate >= todayStr && (!prod.warrantyStartDate || prod.warrantyStartDate <= todayStr));
+        isWarrantyDateValid &&
+        (prod.warrantyStatus === "Active" ||
+          Boolean(
+            prod.warrantyEndDate &&
+              prod.warrantyEndDate.slice(0, 10) >= todayStr &&
+              (!prod.warrantyStartDate || prod.warrantyStartDate.slice(0, 10) <= todayStr)
+          ));
+      const isWarrantyExpired =
+        prod.warrantyStatus === "Expired" ||
+        Boolean(prod.warrantyEndDate && prod.warrantyEndDate.slice(0, 10) < todayStr);
 
-      // 2. Check Active AMC Contract (case-insensitive status, excluding cancelled/expired, bounded by contract dates)
+      // 2. Check Active AMC Contract (expiry date strictly takes priority over unused visits)
       const normalizedAmcStatus = (prod.amcStatus || "").trim().toLowerCase();
       const isWithinAmcDates =
-        (!prod.amcStartDate || prod.amcStartDate <= todayStr) &&
-        (!prod.amcEndDate || prod.amcEndDate >= todayStr);
+        (!prod.amcStartDate || prod.amcStartDate.slice(0, 10) <= todayStr) &&
+        (!prod.amcEndDate || prod.amcEndDate.slice(0, 10) >= todayStr);
       const isAmcActive =
         Boolean(prod.amcContractNumber) &&
         normalizedAmcStatus !== "cancelled" &&
         normalizedAmcStatus !== "expired" &&
         isWithinAmcDates &&
-        (normalizedAmcStatus === "active" || Boolean(prod.amcStartDate && prod.amcEndDate));
+        (normalizedAmcStatus === "active" ||
+          normalizedAmcStatus === "expiring" ||
+          Boolean(prod.amcStartDate && prod.amcEndDate));
+      const isAmcExpired =
+        Boolean(prod.amcContractNumber) &&
+        (normalizedAmcStatus === "expired" ||
+          Boolean(prod.amcEndDate && prod.amcEndDate.slice(0, 10) < todayStr));
 
       // Scenario A: Product has Active Warranty AND AMC
       if (isWarrantyActive && isAmcActive) {
@@ -215,15 +240,43 @@ export function NewCustomerServicePage() {
         return;
       }
 
-      // Scenario D: Product has No AMC and No Warranty
-      // "In case the product have no AMC, no warranty: In this scenario only see paid service"
+      // Scenario D: Product has No Active AMC and No Active Warranty (including Expired contracts)
+      const expiredReasons: string[] = [];
+      if (isAmcExpired) {
+        const unusedAmc = Math.max(0, Number(prod.amcTotalVisits || 0) - Number(prod.amcCompletedVisits || 0));
+        expiredReasons.push(
+          unusedAmc > 0
+            ? `AMC #${prod.amcContractNumber} expired on ${prod.amcEndDate} (${unusedAmc} unused visit${unusedAmc > 1 ? "s" : ""} expired)`
+            : `AMC #${prod.amcContractNumber} expired on ${prod.amcEndDate}`
+        );
+      }
+      if (isWarrantyExpired) {
+        const unusedWarr = Math.max(0, Number(prod.warrantyTotalVisits || 0) - Number(prod.warrantyCompletedVisits || 0));
+        expiredReasons.push(
+          unusedWarr > 0
+            ? `Warranty expired on ${prod.warrantyEndDate} (${unusedWarr} unused service${unusedWarr > 1 ? "s" : ""} expired)`
+            : `Warranty expired on ${prod.warrantyEndDate}`
+        );
+      }
+      const expiredLabel =
+        isAmcExpired && isWarrantyExpired
+          ? "Warranty & AMC Expired — Paid Service"
+          : isAmcExpired
+            ? "AMC Expired — Paid Service"
+            : isWarrantyExpired
+              ? "Warranty Expired — Paid Service"
+              : "Out of Warranty / No Active AMC";
+
       setAvailableCoverageTypes(["Paid Service"]);
       setServiceType("Paid Service");
       setPriority("Medium");
       setCoverageInfo({
-        label: "Out of Warranty / No Active AMC",
+        label: expiredLabel,
         tone: "out-of-warranty",
-        reason: "No active manufacturer warranty or AMC contract found for this product. Standard paid service rates apply.",
+        reason:
+          expiredReasons.length > 0
+            ? `${expiredReasons.join(" · ")}. Post-expiry services are chargeable as Paid Service.`
+            : "No active manufacturer warranty or AMC contract found for this product. Standard paid service rates apply.",
       });
     },
     []
@@ -284,9 +337,12 @@ export function NewCustomerServicePage() {
 
         // Initialize Selected Product & Evaluate Coverage
         if (prods.length > 0) {
-          const firstProdId = prods[0].id;
-          setSelectedProductId(firstProdId);
-          evaluateCoverage(firstProdId, prods);
+          const matchedProd = preselectedProductId
+            ? prods.find((p) => p.id === preselectedProductId)
+            : undefined;
+          const initialProdId = matchedProd ? matchedProd.id : prods[0].id;
+          setSelectedProductId(initialProdId);
+          evaluateCoverage(initialProdId, prods);
         } else {
           setAvailableCoverageTypes(["Paid Service"]);
           setServiceType("Paid Service");
@@ -308,7 +364,7 @@ export function NewCustomerServicePage() {
     return () => {
       isMounted = false;
     };
-  }, [customer.id, evaluateCoverage]);
+  }, [customer.id, evaluateCoverage, preselectedProductId]);
 
   // Handle product selection change
   const handleProductChange = (productId: string) => {
@@ -475,26 +531,47 @@ export function NewCustomerServicePage() {
                     <div>
                       <label className="text-xs font-semibold text-foreground flex items-center justify-between mb-1.5">
                         <span>Select Registered Product <span className="text-destructive font-bold">*</span></span>
+                        {isProductLocked && (
+                          <Badge variant="secondary" className="text-[10px] font-semibold">
+                            Locked to selected product
+                          </Badge>
+                        )}
                       </label>
-                      <Select
-                        value={selectedProductId}
-                        onValueChange={handleProductChange}
-                        disabled={isLoadingData || products.length === 0}
-                      >
-                        <SelectTrigger className="h-10 text-sm bg-background">
-                          <SelectValue placeholder={isLoadingData ? "Loading products..." : products.length === 0 ? "No products registered" : "Select Product"} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {products.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                              {p.productName} {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
-                            </SelectItem>
-                          ))}
-                          {products.length === 0 && (
-                            <SelectItem value="manual-asset">General Equipment / Asset</SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
+                      {isProductLocked ? (
+                        (() => {
+                          const matched = products.find((p) => p.id === (selectedProductId || preselectedProductId));
+                          const pName = matched?.productName || searchParams?.productName || "Selected Product";
+                          const pSerial = matched?.serialNumber || searchParams?.serialNumber;
+                          const displayValue = pSerial ? `${pName} (S/N: ${pSerial})` : pName;
+                          return (
+                            <Input
+                              readOnly
+                              value={displayValue}
+                              className="h-10 text-sm bg-muted/40 font-medium text-foreground cursor-not-allowed"
+                            />
+                          );
+                        })()
+                      ) : (
+                        <Select
+                          value={selectedProductId}
+                          onValueChange={handleProductChange}
+                          disabled={isLoadingData || products.length === 0}
+                        >
+                          <SelectTrigger className="h-10 text-sm bg-background">
+                            <SelectValue placeholder={isLoadingData ? "Loading products..." : products.length === 0 ? "No products registered" : "Select Product"} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {products.map((p) => (
+                              <SelectItem key={p.id} value={p.id}>
+                                {p.productName} {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
+                              </SelectItem>
+                            ))}
+                            {products.length === 0 && (
+                              <SelectItem value="manual-asset">General Equipment / Asset</SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      )}
                       {coverageInfo.reason && (
                         <p className="text-[11px] text-muted-foreground mt-1 italic">
                           ℹ️ {coverageInfo.reason}

@@ -626,6 +626,23 @@ export function CustomerDetailPage() {
           ? "No Warranty"
           : (cp.warrantyEndDate ? (new Date(cp.warrantyEndDate) >= new Date() ? "Active" : "Expired") : "No Warranty");
 
+        const intervalLabel =
+          cp.serviceIntervalMonths && cp.serviceIntervalMonths > 0
+            ? `Every ${cp.serviceIntervalMonths} Months`
+            : isNoWarranty
+              ? "Not Configured"
+              : (cp.warrantyTimeline || "—");
+
+        let computedNextService = cp.openServiceDate || cp.firstServiceDate || "—";
+        if (!cp.openServiceDate && cp.lastServiceDate && cp.serviceIntervalMonths && cp.serviceIntervalMonths > 0) {
+          const [y, m, d] = cp.lastServiceDate.slice(0, 10).split("-").map(Number);
+          if (y && m && d) {
+            computedNextService = new Date(Date.UTC(y, m - 1 + cp.serviceIntervalMonths, d))
+              .toISOString()
+              .slice(0, 10);
+          }
+        }
+
         return {
           id: cp.id,
           raw: cp,
@@ -650,10 +667,12 @@ export function CustomerDetailPage() {
           referenceBy: "—",
           warrantyCode: isNoWarranty ? "—" : (cp.warrantyCode || "—"),
           warrantyTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || "—"),
-          serviceTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || "—"),
+          serviceTimeline: intervalLabel,
           warrantyStartDate: isNoWarranty ? "—" : (cp.warrantyStartDate || "—"),
           warrantyEndDate: isNoWarranty ? "—" : (cp.warrantyEndDate || "—"),
-          firstServiceDate: "—",
+          firstServiceDate: cp.firstServiceDate || "—",
+          lastServiceDate: cp.lastServiceDate || "—",
+          nextServiceDate: computedNextService !== "—" ? computedNextService : undefined,
           additionalRemark: "—",
           notes: "—",
           installationDate: "—",
@@ -1614,6 +1633,9 @@ export function CustomerDetailPage() {
   const [selectedProductIndex, setSelectedProductIndex] = useState<number | null>(null);
   const [setupProduct, setSetupProduct] = useState<CustomerProduct | CustomerProductSummaryItem | null>(null);
   const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
+  const [editServiceIntervalMonths, setEditServiceIntervalMonths] = useState<string>("none");
+  const [editNextServiceDate, setEditNextServiceDate] = useState<string>("");
+  const [isSavingTimeline, setIsSavingTimeline] = useState<boolean>(false);
 
   const openProductSetupModal = (rawProduct: CustomerProduct | CustomerProductSummaryItem) => {
     setSetupProduct(rawProduct);
@@ -1658,12 +1680,30 @@ export function CustomerDetailPage() {
       serviceOnType: serviceOnType ?? undefined,
     });
     setSelectedProductIndex(index);
+    setEditServiceIntervalMonths(
+      p.raw?.serviceIntervalMonths && p.raw.serviceIntervalMonths > 0
+        ? String(p.raw.serviceIntervalMonths)
+        : "none",
+    );
+    const initialNextDate =
+      p.nextServiceDate && /^\d{4}-\d{2}-\d{2}/.test(p.nextServiceDate)
+        ? p.nextServiceDate.slice(0, 10)
+        : p.firstServiceDate && /^\d{4}-\d{2}-\d{2}/.test(p.firstServiceDate)
+          ? p.firstServiceDate.slice(0, 10)
+          : "";
+    setEditNextServiceDate(initialNextDate);
     setIsProductDetailsOpen(true);
 
     if (p.id) {
       customerProductService
         .getById(p.id)
         .then((full) => {
+          if (full.serviceIntervalMonths && full.serviceIntervalMonths > 0) {
+            setEditServiceIntervalMonths(String(full.serviceIntervalMonths));
+          }
+          if (full.firstServiceDate && /^\d{4}-\d{2}-\d{2}/.test(full.firstServiceDate)) {
+            setEditNextServiceDate((prev) => prev || full.firstServiceDate!.slice(0, 10));
+          }
           setSelectedProductDetails((curr) => {
             if (!curr || curr.id !== full.id) return curr;
             return {
@@ -3888,11 +3928,11 @@ export function CustomerDetailPage() {
 
                     const serviceOnType = prodAmc.hasAmc
                       ? (prodAmc.latest?.planCoverage || `AMC • ${prodAmc.latest?.planName || prodAmc.status}`)
-                      : (pWarrantyEndDate !== "—" ? "Warranty Coverage" : "No Warranty");
+                      : (pWarrantyEndDate !== "—" ? "Warranty Coverage" : "Paid Service");
 
                     const serviceBadgeText = prodAmc.hasAmc
                       ? `AMC • ${prodAmc.status.toUpperCase()}`
-                      : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "NO AMC");
+                      : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "PAID SERVICE");
 
                     return (
                       <Card key={i} className="overflow-hidden border border-border/70 shadow-[var(--shadow-elegant)] flex flex-col bg-card hover:shadow-md transition-shadow">
@@ -4017,6 +4057,20 @@ export function CustomerDetailPage() {
                               <div>
                                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Coverage</div>
                                 <div className="text-xs font-semibold text-foreground mt-0.5">{serviceOnType}</div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Service Timeline</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">
+                                  {p.serviceTimeline && p.serviceTimeline !== "—" ? p.serviceTimeline : "Not Configured"}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Next Service</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">
+                                  {p.nextServiceDate && p.nextServiceDate !== "—"
+                                    ? formatDate(p.nextServiceDate)
+                                    : (p.firstServiceDate && p.firstServiceDate !== "—" ? formatDate(p.firstServiceDate) : "—")}
+                                </div>
                               </div>
                               <div className="flex items-end justify-start">
                                 <span className={cn(
@@ -8642,6 +8696,128 @@ export function CustomerDetailPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Editable Paid Service Timeline (for Expired Warranty, Expired AMC, or Paid Service) */}
+                  {(() => {
+                    const hasActiveAmc =
+                      selectedProductDetails.amcStatus === "Active" ||
+                      selectedProductDetails.amcStatus === "Expiring";
+                    const hasActiveWarranty = selectedProductDetails.warranty === "Active";
+                    if (hasActiveAmc || hasActiveWarranty || !selectedProductDetails.id) return null;
+
+                    const coverageLabel =
+                      selectedProductDetails.amcStatus === "Expired"
+                        ? "AMC Expired — Paid Service"
+                        : selectedProductDetails.warranty === "Expired"
+                          ? "Warranty Expired — Paid Service"
+                          : "Paid Service Product";
+
+                    return (
+                      <div className="pt-4 border-t border-border/70 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h5 className="font-bold text-sm text-foreground uppercase tracking-wide">
+                              Paid Service Timeline
+                            </h5>
+                            <p className="text-[11px] text-muted-foreground">
+                              {coverageLabel} · Updates Customer Profile &amp; Service List
+                            </p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-xs font-semibold text-foreground">
+                              Service Timeline
+                            </label>
+                            <Select
+                              value={editServiceIntervalMonths}
+                              onValueChange={setEditServiceIntervalMonths}
+                            >
+                              <SelectTrigger className="h-9 text-xs bg-background">
+                                <SelectValue placeholder="Select Service Timeline" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="none">None / Not Scheduled</SelectItem>
+                                <SelectItem value="3">Every 3 Months (4 Services / Year)</SelectItem>
+                                <SelectItem value="4">Every 4 Months (3 Services / Year)</SelectItem>
+                                <SelectItem value="6">Every 6 Months (2 Services / Year)</SelectItem>
+                                <SelectItem value="12">Every 12 Months (1 Service / Year)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-semibold text-foreground">
+                              Next Service Date
+                            </label>
+                            <Input
+                              type="date"
+                              value={editNextServiceDate}
+                              onChange={(e) => setEditNextServiceDate(e.target.value)}
+                              className="h-9 text-xs bg-background"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isSavingTimeline}
+                            onClick={async () => {
+                              const parsedInterval =
+                                editServiceIntervalMonths !== "none"
+                                  ? Number(editServiceIntervalMonths)
+                                  : null;
+                              setIsSavingTimeline(true);
+                              try {
+                                await customerProductService.update(selectedProductDetails.id, {
+                                  serviceIntervalMonths:
+                                    parsedInterval && parsedInterval > 0 ? parsedInterval : null,
+                                  firstServiceDate: editNextServiceDate || null,
+                                });
+                                const newLabel =
+                                  parsedInterval && parsedInterval > 0
+                                    ? `Every ${parsedInterval} Months`
+                                    : "Not Configured";
+                                setSelectedProductDetails((curr) =>
+                                  curr
+                                    ? {
+                                        ...curr,
+                                        serviceTimeline: newLabel,
+                                        firstServiceDate: editNextServiceDate || "—",
+                                        nextServiceDate: editNextServiceDate || undefined,
+                                        raw: curr.raw
+                                          ? {
+                                              ...curr.raw,
+                                              serviceIntervalMonths: parsedInterval,
+                                              firstServiceDate: editNextServiceDate || null,
+                                            }
+                                          : curr.raw,
+                                      }
+                                    : curr,
+                                );
+                                await loadCustomerProducts();
+                                toast.success("Service timeline updated");
+                              } catch (err: unknown) {
+                                toast.error(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Failed to update service timeline",
+                                );
+                              } finally {
+                                setIsSavingTimeline(false);
+                              }
+                            }}
+                            className="h-8 text-xs font-semibold"
+                          >
+                            {isSavingTimeline ? (
+                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                            ) : null}
+                            Save Timeline
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Installation Details */}
                   {(selectedProductDetails.installationDate || selectedProductDetails.serviceAgent) && (

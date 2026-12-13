@@ -315,7 +315,14 @@ export function CompleteProductSetupModal({
       }
       finalRegStatus = "Completed";
       if (installationRequired) {
-        finalInstStatus = "Completed";
+        // Keep installationStatus as Pending when technician is assigned so Service Management -> Assigned receives the installation call,
+        // unless the user explicitly marked installationStatus === "Completed".
+        finalInstStatus =
+          installationStatus === "Completed"
+            ? "Completed"
+            : technicianId
+              ? "Pending"
+              : "Completed";
       } else {
         finalInstStatus = "Not Required";
       }
@@ -350,7 +357,7 @@ export function CompleteProductSetupModal({
         warrantyTimeline: warrantyTimeline === "None" ? "None" : (warrantyTimeline || null),
         warrantyStartDate: warrantyTimeline === "None" ? null : (warrantyStartDate || null),
         warrantyEndDate: warrantyTimeline === "None" ? null : (warrantyEndDate || null),
-        firstServiceDate: warrantyTimeline === "None" ? null : (firstServiceDate || null),
+        firstServiceDate: firstServiceDate || null,
         registrationStatus: finalRegStatus,
         status: calculatedOverallStatus,
         notes: notes.trim() || null,

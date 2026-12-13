@@ -165,7 +165,7 @@ export function ClosureStep1Verification({
             Applicable Coverage Check
             {checkingCoverage && <Loader2 className="h-3 w-3 animate-spin" />}
           </span>
-          {(serviceRequest.serviceType === "AMC" || activeAmcContract) && (
+          {serviceRequest.serviceType === "AMC" && (
             <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white font-bold gap-1">
               <ShieldCheck className="h-3.5 w-3.5" />
               Active AMC Contract {activeAmcContract ? `(#${activeAmcContract.contractNumber})` : ""}
@@ -177,7 +177,7 @@ export function ClosureStep1Verification({
               Active Manufacturer Warranty
             </Badge>
           )}
-          {serviceRequest.serviceType !== "AMC" && !activeAmcContract && serviceRequest.serviceType !== "Warranty" && (
+          {serviceRequest.serviceType !== "AMC" && serviceRequest.serviceType !== "Warranty" && (
             <Badge variant="outline" className="text-amber-800 border-amber-300 bg-amber-50 font-bold">
               Chargeable Paid Service
             </Badge>
@@ -185,7 +185,7 @@ export function ClosureStep1Verification({
         </div>
 
         <div className="text-foreground/90 leading-relaxed text-xs">
-          {(serviceRequest.serviceType === "AMC" || activeAmcContract) && (
+          {serviceRequest.serviceType === "AMC" && (
             <p>
               This service is conducted under an active <strong>Annual Maintenance Contract (AMC)</strong>.
               Routine preventive inspection & basic labour are <strong>100% covered (₹0)</strong>. Consumable
@@ -199,7 +199,7 @@ export function ClosureStep1Verification({
               warranty terms remain billable.
             </p>
           )}
-          {serviceRequest.serviceType !== "AMC" && !activeAmcContract && serviceRequest.serviceType !== "Warranty" && (
+          {serviceRequest.serviceType !== "AMC" && serviceRequest.serviceType !== "Warranty" && (
             <p>
               This is a <strong>Paid Service call</strong>. Standard diagnostic fees, labour charges, and all
               installed spare parts are billable to the customer.

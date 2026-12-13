@@ -64,6 +64,7 @@ export interface CustomerProduct {
   warrantyEndDate: string | null;
   warrantyStatus?: string | null;
   firstServiceDate: string | null;
+  serviceIntervalMonths?: number | null;
   installationRequired: boolean;
   installationDate: string | null;
   installationTimeSlot: string | null;
@@ -105,6 +106,7 @@ export interface CreateCustomerProductInput {
   warrantyStartDate?: string | null;
   warrantyEndDate?: string | null;
   firstServiceDate?: string | null;
+  serviceIntervalMonths?: number | null;
   installationRequired?: boolean;
   installationDate?: string | null;
   installationTimeSlot?: string | null;
@@ -138,4 +140,106 @@ export interface ListCustomerProductsParams {
   productType?: CustomerProductType;
   search?: string;
   status?: string;
+}
+
+export type ServiceScheduleTab = "all" | "amc" | "warranty" | "paid" | "pending";
+export type ServiceScheduleDuePeriod =
+  | "all"
+  | "overdue"
+  | "today"
+  | "this_week"
+  | "this_month"
+  | "last_month"
+  | "custom";
+
+export type CoverageTag = "AMC" | "Warranty" | "Paid";
+export type PastServiceStatus = "Given" | "Missed" | "Not Taken" | "Initial Due";
+export type ServiceDueStatus = "Overdue" | "Due Today" | "Due Soon" | "Upcoming" | "Not Scheduled";
+
+export interface ServiceScheduleQuery {
+  tab?: ServiceScheduleTab;
+  search?: string;
+  zoneId?: string;
+  area?: string;
+  productName?: string;
+  categoryId?: string;
+  customerTypeId?: string;
+  duePeriod?: ServiceScheduleDuePeriod;
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  limit?: number;
+  exportAll?: boolean;
+}
+
+export interface ServiceScheduleItem {
+  customerProductId: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress?: string | null;
+  customerSegment: string;
+  zoneId: string | null;
+  zoneName: string;
+  area: string;
+  categoryId: string | null;
+  categoryName: string;
+  customerTypeId: string | null;
+  customerTypeName: string;
+  productId: string | null;
+  productType: CustomerProductType;
+  productName: string;
+  brand: string | null;
+  modelName: string | null;
+  serialNumber: string | null;
+  coverageTag: CoverageTag;
+  amcContractNumber: string | null;
+  amcPlanName: string | null;
+  amcEndDate: string | null;
+  warrantyEndDate: string | null;
+  intervalMonths: number | null;
+  serviceLimitLabel: string;
+  lastServiceDate: string | null;
+  lastServiceNumber: string | null;
+  pastServiceStatus: PastServiceStatus;
+  nextServiceDate: string | null;
+  openServiceNumber: string | null;
+  openServiceStatus: string | null;
+  dueStatus: ServiceDueStatus;
+  daysUntilDue: number | null;
+  missedCyclesCount: number;
+  missedCycleDates: string[];
+  expiredEntitlementNote: string | null;
+  isPendingMissed: boolean;
+}
+
+export interface ServiceScheduleFilterOption {
+  value: string;
+  label: string;
+  zoneId?: string | null;
+}
+
+export interface ServiceScheduleResponse {
+  items: ServiceScheduleItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  tabCounts: {
+    all: number;
+    amc: number;
+    warranty: number;
+    paid: number;
+    pending: number;
+  };
+  filterOptions: {
+    zones: ServiceScheduleFilterOption[];
+    areas: ServiceScheduleFilterOption[];
+    products: ServiceScheduleFilterOption[];
+    categories: ServiceScheduleFilterOption[];
+    customerTypes: ServiceScheduleFilterOption[];
+  };
 }

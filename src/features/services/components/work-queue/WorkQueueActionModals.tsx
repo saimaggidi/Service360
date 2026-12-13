@@ -1,0 +1,196 @@
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import type { StaffOption } from "@/types/staff.types";
+
+const TIME_SLOTS = [
+  "Morning (09:00 - 12:00)",
+  "Afternoon (12:00 - 16:00)",
+  "Evening (16:00 - 19:00)",
+];
+
+interface AssignModalProps {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  count: number;
+  mode: "assign" | "reassign";
+  fieldAgents: StaffOption[];
+  onSubmit: (technicianId: string, notes: string) => Promise<void>;
+}
+
+export function WorkQueueAssignModal({
+  open,
+  onOpenChange,
+  count,
+  mode,
+  fieldAgents,
+  onSubmit,
+}: AssignModalProps) {
+  const [techId, setTechId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleConfirm = async () => {
+    if (!techId) return;
+    setSaving(true);
+    try {
+      await onSubmit(techId, notes);
+      setTechId("");
+      setNotes("");
+      onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {mode === "reassign" ? "Reassign Technician" : "Assign Technician"}
+          </DialogTitle>
+          <DialogDescription>
+            Allocate a field technician for {count} selected service call(s).
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Technician</Label>
+            <Select value={techId} onValueChange={setTechId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select field agent" />
+              </SelectTrigger>
+              <SelectContent>
+                {fieldAgents.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Notes (optional)</Label>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Assignment instructions…"
+              rows={2}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="button" disabled={!techId || saving} onClick={() => void handleConfirm()}>
+            {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+            Confirm
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface RescheduleModalProps {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  count: number;
+  onSubmit: (scheduledDate: string, timeSlot: string, notes: string) => Promise<void>;
+}
+
+export function WorkQueueRescheduleModal({
+  open,
+  onOpenChange,
+  count,
+  onSubmit,
+}: RescheduleModalProps) {
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [slot, setSlot] = useState(TIME_SLOTS[0]);
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleConfirm = async () => {
+    if (!date || !slot) return;
+    setSaving(true);
+    try {
+      await onSubmit(date, slot, notes);
+      setNotes("");
+      onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Reschedule Service Calls</DialogTitle>
+          <DialogDescription>
+            Update scheduled date and slot for {count} selected call(s).
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">New Scheduled Date</Label>
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Time Slot</Label>
+            <Select value={slot} onValueChange={setSlot}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TIME_SLOTS.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Reason (optional)</Label>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Customer requested reschedule…"
+              rows={2}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="button" disabled={!date || saving} onClick={() => void handleConfirm()}>
+            {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+            Reschedule
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

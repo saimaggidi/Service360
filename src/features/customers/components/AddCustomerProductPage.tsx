@@ -543,6 +543,12 @@ export function AddCustomerProductPage() {
   const [existingSerialNo, setExistingSerialNo] = useState(
     getDraftValue("existingSerialNo", "")
   );
+  const [existingServiceIntervalMonths, setExistingServiceIntervalMonths] = useState<string>(
+    getDraftValue("existingServiceIntervalMonths", "none")
+  );
+  const [existingNextServiceDate, setExistingNextServiceDate] = useState<string>(
+    getDraftValue("existingNextServiceDate", "")
+  );
   const [existingRemark, setExistingRemark] = useState(
     getDraftValue("existingRemark", "")
   );
@@ -1014,6 +1020,11 @@ export function AddCustomerProductPage() {
       return;
     }
 
+    const parsedInterval =
+      existingServiceIntervalMonths && existingServiceIntervalMonths !== "none"
+        ? Number(existingServiceIntervalMonths)
+        : null;
+
     try {
       setIsSubmitting(true);
       await customerProductService.create({
@@ -1025,6 +1036,8 @@ export function AddCustomerProductPage() {
         purchaseYear: purchaseYear || "2024",
         purchaseDate: `${purchaseYear || "2024"}-01-01`,
         serialNumber: existingSerialNo.trim() || undefined,
+        serviceIntervalMonths: parsedInterval && parsedInterval > 0 ? parsedInterval : null,
+        firstServiceDate: existingNextServiceDate || null,
         notes: existingRemark.trim() || undefined,
         registrationStatus: "Completed",
         installationStatus: "Not Required",
@@ -1032,17 +1045,22 @@ export function AddCustomerProductPage() {
         status: "Completed",
       });
 
+      const intervalLabel =
+        parsedInterval && parsedInterval > 0 ? `Every ${parsedInterval} Months` : "Not Configured";
+
       const newProduct = {
         name: `${brand} ${modelName}`,
         qty: 1,
         purchase: `${purchaseYear}-01-01`,
-        warranty: "Active",
+        warranty: "Paid Service",
         amc: "No",
         serialNo: existingSerialNo,
         warrantyCode: "—",
-        warrantyStartDate: `${purchaseYear}-01-01`,
+        warrantyTimeline: "No Warranty",
+        serviceTimeline: intervalLabel,
+        warrantyStartDate: "—",
         warrantyEndDate: "—",
-        firstServiceDate: "—",
+        firstServiceDate: existingNextServiceDate || "—",
         additionalRemark: existingRemark,
         installationDate: "—",
         timeSlot: "—",
@@ -1098,6 +1116,8 @@ export function AddCustomerProductPage() {
       modelName,
       purchaseYear,
       existingSerialNo,
+      existingServiceIntervalMonths,
+      existingNextServiceDate,
       existingRemark,
       notes,
       appliedPayments,
@@ -2266,6 +2286,35 @@ export function AddCustomerProductPage() {
                         placeholder="Enter Serial Number (if available)"
                         value={existingSerialNo}
                         onChange={(e) => setExistingSerialNo(e.target.value)}
+                        className="bg-background"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-sm font-semibold text-foreground">Service Timeline</label>
+                      <Select
+                        value={existingServiceIntervalMonths}
+                        onValueChange={setExistingServiceIntervalMonths}
+                      >
+                        <SelectTrigger className="bg-background">
+                          <SelectValue placeholder="Select Service Timeline" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">None / Not Scheduled</SelectItem>
+                          <SelectItem value="3">Every 3 Months (4 Services / Year)</SelectItem>
+                          <SelectItem value="4">Every 4 Months (3 Services / Year)</SelectItem>
+                          <SelectItem value="6">Every 6 Months (2 Services / Year)</SelectItem>
+                          <SelectItem value="12">Every 12 Months (1 Service / Year)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-sm font-semibold text-foreground">Next Service Date</label>
+                      <Input
+                        type="date"
+                        value={existingNextServiceDate}
+                        onChange={(e) => setExistingNextServiceDate(e.target.value)}
                         className="bg-background"
                       />
                     </div>
