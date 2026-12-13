@@ -420,11 +420,11 @@ export function getProductAmcSummary(
       history: [],
       status: "No AMC",
       remainingVisits: 0,
-      durationText: "—",
+      durationText: "â€”",
     };
   }
 
-  const cleanSerial = serialNo && serialNo !== "—" ? serialNo.trim().toLowerCase() : null;
+  const cleanSerial = serialNo && serialNo !== "â€”" ? serialNo.trim().toLowerCase() : null;
 
   // Match by customerProductId or fallback to serialNumber
   const matched = contracts.filter((c) => {
@@ -440,7 +440,7 @@ export function getProductAmcSummary(
       history: [],
       status: "No AMC",
       remainingVisits: 0,
-      durationText: "—",
+      durationText: "â€”",
     };
   }
 
@@ -633,9 +633,9 @@ export function CustomerDetailPage() {
             ? `Every ${cp.serviceIntervalMonths} Months`
             : isNoWarranty
               ? "Not Configured"
-              : (cp.warrantyTimeline || "—");
+              : (cp.warrantyTimeline || "â€”");
 
-        let computedNextService = cp.openServiceDate || cp.firstServiceDate || "—";
+        let computedNextService = cp.openServiceDate || cp.firstServiceDate || "â€”";
         if (!cp.openServiceDate && cp.lastServiceDate && cp.serviceIntervalMonths && cp.serviceIntervalMonths > 0) {
           const [y, m, d] = cp.lastServiceDate.slice(0, 10).split("-").map(Number);
           if (y && m && d) {
@@ -653,36 +653,36 @@ export function CustomerDetailPage() {
           modelName: cp.modelName,
           qty: cp.quantity || 1,
           price: cp.price || 0,
-          sku: cp.sku || cp.serialNumber || "—",
+          sku: cp.sku || cp.serialNumber || "â€”",
           invoiceNumber: cp.invoiceNumber || null,
-          purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
-          purchaseDate: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "—"),
+          purchase: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "â€”"),
+          purchaseDate: cp.purchaseDate || (cp.purchaseYear ? `${cp.purchaseYear}-01-01` : "â€”"),
           warranty: warrantyStatusText,
           amc: cp.amcStatus === "Active" ? "Yes" : "No",
-          serialNo: cp.serialNumber || cp.sku || "—",
+          serialNo: cp.serialNumber || cp.sku || "â€”",
           serialNumber: cp.serialNumber || null,
           status: cp.installationStatus || "Pending Setup",
           installationStatus: cp.installationStatus || "Pending",
           registrationStatus: cp.registrationStatus || (cp.serialNumber ? "Completed" : "Pending"),
           installationRequired: cp.installationRequired ?? true,
           unitIndex: 1,
-          referenceBy: "—",
-          warrantyCode: isNoWarranty ? "—" : (cp.warrantyCode || "—"),
-          warrantyTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || "—"),
+          referenceBy: "â€”",
+          warrantyCode: isNoWarranty ? "â€”" : (cp.warrantyCode || "â€”"),
+          warrantyTimeline: isNoWarranty ? "No Warranty" : (cp.warrantyTimeline || "â€”"),
           serviceTimeline: intervalLabel,
-          warrantyStartDate: isNoWarranty ? "—" : (cp.warrantyStartDate || "—"),
-          warrantyEndDate: isNoWarranty ? "—" : (cp.warrantyEndDate || "—"),
-          firstServiceDate: cp.firstServiceDate || "—",
-          lastServiceDate: cp.lastServiceDate || "—",
-          nextServiceDate: computedNextService !== "—" ? computedNextService : undefined,
-          additionalRemark: "—",
-          notes: "—",
-          installationDate: "—",
-          timeSlot: "—",
-          serviceAgent: "—",
-          serviceNote: "—",
+          warrantyStartDate: isNoWarranty ? "â€”" : (cp.warrantyStartDate || "â€”"),
+          warrantyEndDate: isNoWarranty ? "â€”" : (cp.warrantyEndDate || "â€”"),
+          firstServiceDate: cp.firstServiceDate || "â€”",
+          lastServiceDate: cp.lastServiceDate || "â€”",
+          nextServiceDate: computedNextService !== "â€”" ? computedNextService : undefined,
+          additionalRemark: "â€”",
+          notes: "â€”",
+          installationDate: "â€”",
+          timeSlot: "â€”",
+          serviceAgent: "â€”",
+          serviceNote: "â€”",
           exchangeName: "",
-          offerPrice: cp.price ? `₹${Number(cp.price).toLocaleString("en-IN")}` : "",
+          offerPrice: cp.price ? `â‚¹${Number(cp.price).toLocaleString("en-IN")}` : "",
           image: cp.imageUrl,
           productType: cp.productType,
           amcStatus: cp.amcStatus,
@@ -743,8 +743,8 @@ export function CustomerDetailPage() {
           id: inv.invoiceNumber || inv.id,
           customer: inv.customerName || customer.name,
           date: formatDateISO(inv.invoiceDate) || formatDateISO(new Date()),
-          dueDate: formatDateISO(inv.dueDate, "—"),
-          due: formatDateISO(inv.dueDate, "—"),
+          dueDate: formatDateISO(inv.dueDate, "â€”"),
+          due: formatDateISO(inv.dueDate, "â€”"),
           amount: grandTotal,
           paid: amountPaid,
           balanceDue,
@@ -964,7 +964,7 @@ export function CustomerDetailPage() {
       id: asset.mediaId,
       name: asset.originalName || "Customer_Document",
       type: asset.category || (asset.contentType === "application/pdf" ? "PDF Document" : "Image Document"),
-      uploadDate: asset.createdDate ? formatDisplayDateTime(asset.createdDate) : "—",
+      uploadDate: asset.createdDate ? formatDisplayDateTime(asset.createdDate) : "â€”",
       fileSize,
       fileUrl: asset.url,
       contentType: asset.contentType || "application/octet-stream",
@@ -1668,15 +1668,15 @@ export function CustomerDetailPage() {
       p.warrantyTimeline === "No Warranty" ||
       p.warrantyTimeline === "None" ||
       !p.warrantyEndDate ||
-      p.warrantyEndDate === "—";
+      p.warrantyEndDate === "â€”";
     setSelectedProductDetails({
       ...p,
       serialNo,
       purchase,
-      warrantyCode: isNoWarr ? "—" : (p.warrantyCode && p.warrantyCode !== "—" ? p.warrantyCode : "—"),
-      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "—"),
-      warrantyStartDate: !isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "—" ? p.warrantyStartDate : "—",
-      warrantyEndDate: !isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "—" ? p.warrantyEndDate : "—",
+      warrantyCode: isNoWarr ? "â€”" : (p.warrantyCode && p.warrantyCode !== "â€”" ? p.warrantyCode : "â€”"),
+      warrantyTimeline: isNoWarr ? "No Warranty" : (p.warrantyTimeline || "â€”"),
+      warrantyStartDate: !isNoWarr && p.warrantyStartDate && p.warrantyStartDate !== "â€”" ? p.warrantyStartDate : "â€”",
+      warrantyEndDate: !isNoWarr && p.warrantyEndDate && p.warrantyEndDate !== "â€”" ? p.warrantyEndDate : "â€”",
       completedServicesCount,
       lastServiceDate,
       serviceOnType: serviceOnType ?? undefined,
@@ -1711,14 +1711,14 @@ export function CustomerDetailPage() {
             return {
               ...curr,
               raw: { ...curr.raw, ...full },
-              referenceBy: full.referenceBy || curr.referenceBy || "—",
+              referenceBy: full.referenceBy || curr.referenceBy || "â€”",
               unitIndex: full.unitIndex ?? curr.unitIndex,
-              installationDate: full.installationDate || curr.installationDate || "—",
-              timeSlot: full.installationTimeSlot || curr.timeSlot || "—",
-              serviceAgent: full.installationTechnicianName || curr.serviceAgent || "—",
-              serviceNote: full.installationNote || curr.serviceNote || "—",
-              firstServiceDate: full.firstServiceDate || curr.firstServiceDate || "—",
-              notes: full.notes || curr.notes || "—",
+              installationDate: full.installationDate || curr.installationDate || "â€”",
+              timeSlot: full.installationTimeSlot || curr.timeSlot || "â€”",
+              serviceAgent: full.installationTechnicianName || curr.serviceAgent || "â€”",
+              serviceNote: full.installationNote || curr.serviceNote || "â€”",
+              firstServiceDate: full.firstServiceDate || curr.firstServiceDate || "â€”",
+              notes: full.notes || curr.notes || "â€”",
             };
           });
         })
@@ -1965,7 +1965,7 @@ export function CustomerDetailPage() {
         type: "Preventive Maintenance (Warranty)",
         priority: "Low",
         scheduled: "2026-12-15 10:00",
-        tech: "— (Unassigned)",
+        tech: "â€” (Unassigned)",
         status: "Pending",
         remarks: "Upcoming scheduled general service and filter checkup under product warranty."
       },
@@ -1988,8 +1988,8 @@ export function CustomerDetailPage() {
         id: s.id,
         type: s.type,
         priority: s.priority || "Normal",
-        scheduled: s.scheduled || "—",
-        tech: s.tech || "—",
+        scheduled: s.scheduled || "â€”",
+        tech: s.tech || "â€”",
         status: s.status,
         remarks: s.remarks || "Routine AMC service.",
       }));
@@ -2002,7 +2002,7 @@ export function CustomerDetailPage() {
         type: `${v.serviceType} (${c.planName || "AMC"})`,
         priority: "Normal",
         scheduled: v.scheduledDate,
-        tech: v.technicianName || "—",
+        tech: v.technicianName || "â€”",
         status: v.status,
         remarks:
           v.completionNotes ||
@@ -2017,19 +2017,19 @@ export function CustomerDetailPage() {
   const isDummyOrUuidCode = (val?: string | null): boolean =>
     !val ||
     val.trim() === "" ||
-    val.trim() === "—" ||
+    val.trim() === "â€”" ||
     /^SPT-C?\d+$/i.test(val.trim()) ||
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 
   const isRawUuid = (val?: string | null): boolean => isDummyOrUuidCode(val);
 
   const getCleanPartCode = (p?: { partCode?: string | null; sku?: string | null; partId?: string | null; code?: string | null } | null): string => {
-    if (!p) return "—";
+    if (!p) return "â€”";
     if (p.partCode && !isDummyOrUuidCode(p.partCode)) return p.partCode.trim();
     if (p.sku && !isDummyOrUuidCode(p.sku)) return p.sku.trim();
     if (p.code && !isDummyOrUuidCode(p.code)) return p.code.trim();
     if (p.partId && !isDummyOrUuidCode(p.partId)) return p.partId.trim();
-    return "—";
+    return "â€”";
   };
 
   const [customerPartsList, setCustomerPartsList] = useState<CustomerSparePartViewModel[]>([]);
@@ -2079,7 +2079,7 @@ export function CustomerDetailPage() {
           customerCategory: "Onboarded" as const,
           customerName: customer.name,
           customerPhone: customer.phone,
-          customerAddress: customer.address || "—",
+          customerAddress: customer.address || "â€”",
           partName: sp.partName,
           partCategory: sp.partCategory || "General",
           quantity: sp.quantity || 1,
@@ -2094,7 +2094,7 @@ export function CustomerDetailPage() {
           parentProductName: sp.parentProductName || null,
           warrantyMonths: sp.warrantyMonths || null,
           saleDate: sp.saleDate || new Date().toISOString().split("T")[0],
-          replacementDueDate: sp.replacementDueDate || "—",
+          replacementDueDate: sp.replacementDueDate || "â€”",
           status: sp.status || (isMapped ? "Included with Product" : "Installed"),
           notes: sp.notes || "",
           isIndividualSaleWithoutProfile: false,
@@ -2283,7 +2283,7 @@ export function CustomerDetailPage() {
         customerCategory: "Onboarded" as const,
         customerName: customer.name,
         customerPhone: customer.phone,
-        customerAddress: customer.address || "—",
+        customerAddress: customer.address || "â€”",
         partName: created.partName,
         partCategory: created.partCategory,
         quantity: created.quantity,
@@ -2292,7 +2292,7 @@ export function CustomerDetailPage() {
         salePrice: created.unitPrice,
         totalPrice: created.totalPrice,
         saleDate: created.saleDate,
-        replacementDueDate: created.replacementDueDate || "—",
+        replacementDueDate: created.replacementDueDate || "â€”",
         status: created.status,
         notes: created.notes || "",
         isIndividualSaleWithoutProfile: false,
@@ -2345,7 +2345,7 @@ export function CustomerDetailPage() {
               salePrice: Number(editPartForm.unitPrice),
               unitPrice: Number(editPartForm.unitPrice),
               totalPrice: Number(editPartForm.unitPrice) * Number(editPartForm.quantity),
-              replacementDueDate: editPartForm.replacementDueDate || "—",
+              replacementDueDate: editPartForm.replacementDueDate || "â€”",
               status: editPartForm.status,
               notes: editPartForm.notes,
             }
@@ -2585,7 +2585,7 @@ export function CustomerDetailPage() {
         const items: SalesOrderItemInput[] = [
           {
             itemType: "service",
-            itemName: `${amc.planName || "Annual Maintenance Contract"} — ${amc.productName || "Equipment Coverage"} (${amc.contractNumber})`,
+            itemName: `${amc.planName || "Annual Maintenance Contract"} â€” ${amc.productName || "Equipment Coverage"} (${amc.contractNumber})`,
             sku: amc.contractNumber,
             hsn: "9987",
             quantity: 1,
@@ -2787,7 +2787,7 @@ export function CustomerDetailPage() {
             : (target as CustomerInvoiceViewModel).rawInvoiceId ||
               (target as CustomerInvoiceViewModel).id;
 
-        if (queryId && queryId !== "—") {
+        if (queryId && queryId !== "â€”") {
           const directOrder = await salesService.getOrderById(queryId);
           if (directOrder) {
             setSelectedInvoiceOrder(directOrder);
@@ -2958,7 +2958,7 @@ export function CustomerDetailPage() {
                   </Badge>
                   {isGuest ? (
                     <Badge variant="outline" className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 text-xs font-bold px-2.5 py-0.5">
-                      ⚡ Guest Customer
+                      âš¡ Guest Customer
                     </Badge>
                   ) : (
                     <span
@@ -2969,7 +2969,7 @@ export function CustomerDetailPage() {
                           : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
                       )}
                     >
-                      {customer.customerSegment === "B2B" ? "🏢 B2B Commercial" : "👤 B2C Individual"}
+                      {customer.customerSegment === "B2B" ? "ðŸ¢ B2B Commercial" : "ðŸ‘¤ B2C Individual"}
                     </span>
                   )}
                   <StatusBadge tone={customer.status === "VIP" ? "warning" : customer.status === "Inactive" ? "muted" : customer.status === "Blacklisted" || customer.status === "Blocked" ? "destructive" : "success"}>
@@ -3130,7 +3130,7 @@ export function CustomerDetailPage() {
           value={
             overviewLoading && !overviewData
               ? "Loading..."
-              : `₹${Number(overviewData?.lifetimeValue ?? totalLifetimeValue ?? 0).toLocaleString("en-IN")}`
+              : `â‚¹${Number(overviewData?.lifetimeValue ?? totalLifetimeValue ?? 0).toLocaleString("en-IN")}`
           }
           hint="Net Sales (After Returns & Credit Notes)"
           icon={Coins}
@@ -3146,7 +3146,7 @@ export function CustomerDetailPage() {
             value={
               overviewLoading && !overviewData
                 ? "Loading..."
-                : `₹${Number(overviewData?.duePayments ?? totalPendingDue).toLocaleString("en-IN")}`
+                : `â‚¹${Number(overviewData?.duePayments ?? totalPendingDue).toLocaleString("en-IN")}`
             }
             hint={
               Number(overviewData?.duePayments ?? totalPendingDue) > 0
@@ -3297,7 +3297,7 @@ export function CustomerDetailPage() {
                                     )}
                                   </div>
                                   <span className="text-xs text-muted-foreground">
-                                    {item.createdDate ? formatDisplayDateTime(item.createdDate) : "—"}
+                                    {item.createdDate ? formatDisplayDateTime(item.createdDate) : "â€”"}
                                   </span>
                                 </div>
                                 <p className="text-xs text-muted-foreground leading-relaxed">{item.description}</p>
@@ -3533,7 +3533,7 @@ export function CustomerDetailPage() {
                       <div>
                         <span className="text-muted-foreground text-[11px] block">Derived PAN Number:</span>
                         <span className="font-mono font-semibold text-foreground text-xs">
-                          {derivedPan || "—"}
+                          {derivedPan || "â€”"}
                         </span>
                       </div>
                       <div>
@@ -3723,7 +3723,7 @@ export function CustomerDetailPage() {
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground text-[11px]">Zone & Area:</span>
                         <span className="font-medium text-foreground">
-                          {[customer.operationalDetails?.zone || customer.zone, customer.addressDetails?.mainArea || customer.area].filter(Boolean).join(" · ") || "—"}
+                          {[customer.operationalDetails?.zone || customer.zone, customer.addressDetails?.mainArea || customer.area].filter(Boolean).join(" Â· ") || "â€”"}
                         </span>
                       </div>
                       {customer.updatedAt && (
@@ -3839,7 +3839,7 @@ export function CustomerDetailPage() {
                   {!collapsedSections.upcoming && (
                     <CardContent className="space-y-2 text-sm p-3.5 pt-3 animate-in fade-in-50 duration-200">
                       {[
-                        { icon: CalendarClock, text: "AMC visit · Scheduled", tone: "info" },
+                        { icon: CalendarClock, text: "AMC visit Â· Scheduled", tone: "info" },
                         { icon: Receipt, text: "Pending invoice clearance window", tone: "warning" },
                         { icon: ShieldCheck, text: "Annual contract renewal check", tone: "primary" },
                       ].map((u, i) => (
@@ -3899,9 +3899,9 @@ export function CustomerDetailPage() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
                   {productList.map((p, i: number) => {
-                    const pPurchase = (p.purchase && p.purchase !== "—") ? p.purchase : (p.purchaseDate && p.purchaseDate !== "—" ? p.purchaseDate : "—");
-                    const pWarrantyEndDate = (p.warrantyEndDate && p.warrantyEndDate !== "—") ? p.warrantyEndDate : "—";
-                    const pSerialNo = p.serialNo && p.serialNo !== "—" ? p.serialNo : (p.serialNumber || "—");
+                    const pPurchase = (p.purchase && p.purchase !== "â€”") ? p.purchase : (p.purchaseDate && p.purchaseDate !== "â€”" ? p.purchaseDate : "â€”");
+                    const pWarrantyEndDate = (p.warrantyEndDate && p.warrantyEndDate !== "â€”") ? p.warrantyEndDate : "â€”";
+                    const pSerialNo = p.serialNo && p.serialNo !== "â€”" ? p.serialNo : (p.serialNumber || "â€”");
 
                     const setupStatus = computeOverallSetupStatus(p.installationStatus, p.registrationStatus, p.installationRequired);
                     const isPendingSetup = setupStatus !== "Completed" && setupStatus !== "Active";
@@ -3912,7 +3912,7 @@ export function CustomerDetailPage() {
                     ).length || 0;
                     const lastServiceDate = serviceList.filter(
                       (s) => s.status === "Completed"
-                    )[0]?.scheduled?.split(" ")[0] || "—";
+                    )[0]?.scheduled?.split(" ")[0] || "â€”";
 
                     const prodAmc = p.amcStatus
                       ? {
@@ -3926,12 +3926,12 @@ export function CustomerDetailPage() {
                       : getProductAmcSummary(p.id, customerAmcContracts, pSerialNo);
 
                     const serviceOnType = prodAmc.hasAmc
-                      ? (prodAmc.latest?.planCoverage || `AMC • ${prodAmc.latest?.planName || prodAmc.status}`)
-                      : (pWarrantyEndDate !== "—" ? "Warranty Coverage" : "Paid Service");
+                      ? (prodAmc.latest?.planCoverage || `AMC â€¢ ${prodAmc.latest?.planName || prodAmc.status}`)
+                      : (pWarrantyEndDate !== "â€”" ? "Warranty Coverage" : "Paid Service");
 
                     const serviceBadgeText = prodAmc.hasAmc
-                      ? `AMC • ${prodAmc.status.toUpperCase()}`
-                      : (pWarrantyEndDate !== "—" ? `WARRANTY • ${formatDate(pWarrantyEndDate).toUpperCase()}` : "PAID SERVICE");
+                      ? `AMC â€¢ ${prodAmc.status.toUpperCase()}`
+                      : (pWarrantyEndDate !== "â€”" ? `WARRANTY â€¢ ${formatDate(pWarrantyEndDate).toUpperCase()}` : "PAID SERVICE");
 
                     return (
                       <Card key={i} className="overflow-hidden border border-border/70 shadow-[var(--shadow-elegant)] flex flex-col bg-card hover:shadow-md transition-shadow">
@@ -3977,7 +3977,7 @@ export function CustomerDetailPage() {
                                 prodAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
                               )}>
                                 <ShieldCheck className="h-3 w-3 shrink-0" />
-                                AMC • {prodAmc.status}
+                                AMC â€¢ {prodAmc.status}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full border shadow-sm bg-muted/80 text-muted-foreground border-border">
@@ -4005,10 +4005,10 @@ export function CustomerDetailPage() {
                                 </Badge>
                                 {p.price > 0 && (
                                   <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                                    ₹{Number(p.price).toLocaleString("en-IN")}
+                                    â‚¹{Number(p.price).toLocaleString("en-IN")}
                                   </span>
                                 )}
-                                {p.sku && p.sku !== "—" && (
+                                {p.sku && p.sku !== "â€”" && (
                                   <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono text-muted-foreground">
                                     SKU: {p.sku}
                                   </Badge>
@@ -4042,7 +4042,7 @@ export function CustomerDetailPage() {
                               <div>
                                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Warranty Ends</div>
                                 <div className="text-xs font-semibold text-foreground mt-0.5">
-                                  {p.warrantyEndDate && p.warrantyEndDate !== "—" ? formatDate(p.warrantyEndDate) : "No Warranty"}
+                                  {p.warrantyEndDate && p.warrantyEndDate !== "â€”" ? formatDate(p.warrantyEndDate) : "No Warranty"}
                                 </div>
                               </div>
                               <div>
@@ -4051,7 +4051,7 @@ export function CustomerDetailPage() {
                               </div>
                               <div>
                                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Last Service</div>
-                                <div className="text-xs font-semibold text-foreground mt-0.5">{lastServiceDate !== "—" ? formatDate(lastServiceDate) : "None"}</div>
+                                <div className="text-xs font-semibold text-foreground mt-0.5">{lastServiceDate !== "â€”" ? formatDate(lastServiceDate) : "None"}</div>
                               </div>
                               <div>
                                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Coverage</div>
@@ -4060,15 +4060,15 @@ export function CustomerDetailPage() {
                               <div>
                                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Service Timeline</div>
                                 <div className="text-xs font-semibold text-foreground mt-0.5">
-                                  {p.serviceTimeline && p.serviceTimeline !== "—" ? p.serviceTimeline : "Not Configured"}
+                                  {p.serviceTimeline && p.serviceTimeline !== "â€”" ? p.serviceTimeline : "Not Configured"}
                                 </div>
                               </div>
                               <div>
                                 <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Next Service</div>
                                 <div className="text-xs font-semibold text-foreground mt-0.5">
-                                  {p.nextServiceDate && p.nextServiceDate !== "—"
+                                  {p.nextServiceDate && p.nextServiceDate !== "â€”"
                                     ? formatDate(p.nextServiceDate)
-                                    : (p.firstServiceDate && p.firstServiceDate !== "—" ? formatDate(p.firstServiceDate) : "—")}
+                                    : (p.firstServiceDate && p.firstServiceDate !== "â€”" ? formatDate(p.firstServiceDate) : "â€”")}
                                 </div>
                               </div>
                               <div className="flex items-end justify-start">
@@ -4243,19 +4243,19 @@ export function CustomerDetailPage() {
                               </span>
                             </td>
                             <td className="px-4 py-3">{inv.date}</td>
-                            <td className="px-4 py-3 font-semibold text-right">₹{Number(inv.amount || 0).toLocaleString("en-IN")}</td>
-                            <td className="px-4 py-3 text-right text-emerald-600">₹{Number(inv.paid || 0).toLocaleString("en-IN")}</td>
+                            <td className="px-4 py-3 font-semibold text-right">â‚¹{Number(inv.amount || 0).toLocaleString("en-IN")}</td>
+                            <td className="px-4 py-3 text-right text-emerald-600">â‚¹{Number(inv.paid || 0).toLocaleString("en-IN")}</td>
                             <td className="px-4 py-3 text-destructive font-medium text-right">
-                              ₹{Number(Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0))).toLocaleString("en-IN")}
+                              â‚¹{Number(Math.max(0, Number(inv.amount || 0) - Number(inv.paid || 0))).toLocaleString("en-IN")}
                             </td>
                             <td className="px-4 py-3 text-xs">
                               <div className="flex items-center gap-1.5">
                                 <span className="font-semibold text-foreground">
-                                  {inv.dueDate && inv.dueDate !== "—" ? formatDisplayDate(inv.dueDate) : (inv.due && inv.due !== "—" ? formatDisplayDate(inv.due) : "—")}
+                                  {inv.dueDate && inv.dueDate !== "â€”" ? formatDisplayDate(inv.dueDate) : (inv.due && inv.due !== "â€”" ? formatDisplayDate(inv.due) : "â€”")}
                                 </span>
                                 {(() => {
-                                  const dueVal = inv.dueDate && inv.dueDate !== "—" ? inv.dueDate : inv.due;
-                                  if (!dueVal || dueVal === "—" || inv.status === "Paid") return null;
+                                  const dueVal = inv.dueDate && inv.dueDate !== "â€”" ? inv.dueDate : inv.due;
+                                  if (!dueVal || dueVal === "â€”" || inv.status === "Paid") return null;
                                   if (inv.status === "Overdue") {
                                     return (
                                       <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
@@ -4398,28 +4398,28 @@ export function CustomerDetailPage() {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Total Billed</div>
-                      <div className="mt-1 text-xl font-bold text-foreground">₹{totalBilled.toLocaleString("en-IN")}</div>
+                      <div className="mt-1 text-xl font-bold text-foreground">â‚¹{totalBilled.toLocaleString("en-IN")}</div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">{invoiceList.length} invoice(s)</div>
                     </div>
                     <div className="rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Amount Received</div>
-                      <div className="mt-1 text-xl font-bold text-emerald-600">₹{totalPaid.toLocaleString("en-IN")}</div>
+                      <div className="mt-1 text-xl font-bold text-emerald-600">â‚¹{totalPaid.toLocaleString("en-IN")}</div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">
                         {receivedDueInvoices.length} due invoice(s) received
                       </div>
                     </div>
                     <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-destructive/70">Pending Balance</div>
-                      <div className="mt-1 text-xl font-bold text-destructive">₹{totalPending.toLocaleString("en-IN")}</div>
+                      <div className="mt-1 text-xl font-bold text-destructive">â‚¹{totalPending.toLocaleString("en-IN")}</div>
                       <div className="text-[11px] text-destructive/70 mt-0.5">{pendingInvoices.length} pending due invoice(s)</div>
                     </div>
                     <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 shadow-[var(--shadow-elegant)]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Advance &amp; Credit Notes</div>
                       <div className="mt-1 text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                        ₹{totalAvailableAdvanceCredit.toLocaleString("en-IN")}
+                        â‚¹{totalAvailableAdvanceCredit.toLocaleString("en-IN")}
                       </div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">
-                        CN: ₹{creditNoteAvailableAmount.toLocaleString("en-IN")} ({creditNotesSummary?.activeCreditNotesCount || 0} active) · Adv: ₹{unallocatedAdvanceAmount.toLocaleString("en-IN")}
+                        CN: â‚¹{creditNoteAvailableAmount.toLocaleString("en-IN")} ({creditNotesSummary?.activeCreditNotesCount || 0} active) Â· Adv: â‚¹{unallocatedAdvanceAmount.toLocaleString("en-IN")}
                       </div>
                     </div>
                   </div>
@@ -4589,11 +4589,11 @@ export function CustomerDetailPage() {
                                     <td className="px-5 py-3 text-xs">
                                       <div className="flex items-center gap-1.5">
                                         <span className="font-semibold text-foreground">
-                                          {inv.dueDate && inv.dueDate !== "—" ? formatDisplayDate(inv.dueDate) : (inv.due && inv.due !== "—" ? formatDisplayDate(inv.due) : "—")}
+                                          {inv.dueDate && inv.dueDate !== "â€”" ? formatDisplayDate(inv.dueDate) : (inv.due && inv.due !== "â€”" ? formatDisplayDate(inv.due) : "â€”")}
                                         </span>
                                         {(() => {
-                                          const dueVal = inv.dueDate && inv.dueDate !== "—" ? inv.dueDate : inv.due;
-                                          if (!dueVal || dueVal === "—" || isCleared) return null;
+                                          const dueVal = inv.dueDate && inv.dueDate !== "â€”" ? inv.dueDate : inv.due;
+                                          if (!dueVal || dueVal === "â€”" || isCleared) return null;
                                           if (inv.status === "Overdue") {
                                             return (
                                               <span className="inline-flex items-center rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-black text-destructive uppercase tracking-wider border border-destructive/20 animate-pulse">
@@ -4636,11 +4636,11 @@ export function CustomerDetailPage() {
                                                   {inv.id}
                                                 </span>
                                               </div>
-                                              {(inv.dueDate && inv.dueDate !== "—") || (inv.due && inv.due !== "—") ? (
+                                              {(inv.dueDate && inv.dueDate !== "â€”") || (inv.due && inv.due !== "â€”") ? (
                                                 <div className="text-[11px] text-muted-foreground">
                                                   Promised Due Date:{" "}
                                                   <span className="font-semibold text-foreground">
-                                                    {inv.dueDate && inv.dueDate !== "—"
+                                                    {inv.dueDate && inv.dueDate !== "â€”"
                                                       ? formatDisplayDate(inv.dueDate)
                                                       : formatDisplayDate(inv.due)}
                                                   </span>
@@ -4660,11 +4660,11 @@ export function CustomerDetailPage() {
                                         )}
                                       </div>
                                     </td>
-                                    <td className="px-5 py-3 text-right font-semibold">₹{Number(inv.amount || 0).toLocaleString("en-IN")}</td>
-                                    <td className="px-5 py-3 text-right text-emerald-600 font-semibold">₹{Number(inv.paid || 0).toLocaleString("en-IN")}</td>
+                                    <td className="px-5 py-3 text-right font-semibold">â‚¹{Number(inv.amount || 0).toLocaleString("en-IN")}</td>
+                                    <td className="px-5 py-3 text-right text-emerald-600 font-semibold">â‚¹{Number(inv.paid || 0).toLocaleString("en-IN")}</td>
                                     <td className="px-5 py-3 text-right">
                                       <span className={cn("font-bold", isCleared ? "text-emerald-600" : "text-destructive")}>
-                                        ₹{balance.toLocaleString("en-IN")}
+                                        â‚¹{balance.toLocaleString("en-IN")}
                                       </span>
                                     </td>
                                     <td className="px-5 py-3">
@@ -4740,10 +4740,10 @@ export function CustomerDetailPage() {
                                   Total ({displayedDueInvoices.length} {displayedDueInvoices.length === 1 ? "invoice" : "invoices"})
                                 </td>
                                 <td className="px-5 py-3 text-right">
-                                  ₹{displayedDueInvoices.reduce((s: number, i) => s + Number(i.amount || 0), 0).toLocaleString("en-IN")}
+                                  â‚¹{displayedDueInvoices.reduce((s: number, i) => s + Number(i.amount || 0), 0).toLocaleString("en-IN")}
                                 </td>
                                 <td className="px-5 py-3 text-right text-emerald-600">
-                                  ₹{displayedDueInvoices.reduce((s: number, i) => s + Number(i.paid || 0), 0).toLocaleString("en-IN")}
+                                  â‚¹{displayedDueInvoices.reduce((s: number, i) => s + Number(i.paid || 0), 0).toLocaleString("en-IN")}
                                 </td>
                                 <td className={cn(
                                   "px-5 py-3 text-right font-black",
@@ -4751,7 +4751,7 @@ export function CustomerDetailPage() {
                                     ? "text-destructive"
                                     : "text-emerald-600"
                                 )}>
-                                  ₹{displayedDueInvoices.reduce((s: number, i) => s + Math.max(0, Number(i.amount || 0) - Number(i.paid || 0)), 0).toLocaleString("en-IN")}
+                                  â‚¹{displayedDueInvoices.reduce((s: number, i) => s + Math.max(0, Number(i.amount || 0) - Number(i.paid || 0)), 0).toLocaleString("en-IN")}
                                 </td>
                                 <td colSpan={2} />
                               </tr>
@@ -4815,7 +4815,7 @@ export function CustomerDetailPage() {
                   Amount Received
                 </div>
                 <div className="mt-1 text-lg font-bold text-foreground">
-                  ₹{creditNoteTotalAmount.toLocaleString("en-IN")}
+                  â‚¹{creditNoteTotalAmount.toLocaleString("en-IN")}
                 </div>
               </Card>
               <Card className="border-border/70 p-3.5">
@@ -4823,7 +4823,7 @@ export function CustomerDetailPage() {
                   Amount Refunded
                 </div>
                 <div className="mt-1 text-lg font-bold text-amber-700 dark:text-amber-400">
-                  ₹{(creditNotesSummary?.totalRefundedAmount ?? 0).toLocaleString("en-IN")}
+                  â‚¹{(creditNotesSummary?.totalRefundedAmount ?? 0).toLocaleString("en-IN")}
                 </div>
               </Card>
               <Card className="border-border/70 p-3.5">
@@ -4831,7 +4831,7 @@ export function CustomerDetailPage() {
                   Available Refundable
                 </div>
                 <div className="mt-1 text-lg font-bold text-emerald-700 dark:text-emerald-400">
-                  ₹{creditNoteAvailableAmount.toLocaleString("en-IN")}
+                  â‚¹{creditNoteAvailableAmount.toLocaleString("en-IN")}
                 </div>
               </Card>
               <Card className="border-border/70 p-3.5">
@@ -4839,7 +4839,7 @@ export function CustomerDetailPage() {
                   Remaining / Unsettled
                 </div>
                 <div className="mt-1 text-lg font-bold text-destructive">
-                  ₹{(creditNotesSummary?.totalUnsettledAmount ?? 0).toLocaleString("en-IN")}
+                  â‚¹{(creditNotesSummary?.totalUnsettledAmount ?? 0).toLocaleString("en-IN")}
                 </div>
               </Card>
             </div>
@@ -4858,7 +4858,7 @@ export function CustomerDetailPage() {
                       onClick={() => setPayToCustomerModalOpen(true)}
                     >
                       <Banknote className="h-3.5 w-3.5" />
-                      Pay to Customer (₹{advanceSummary!.eligibleAdvanceBalance.toLocaleString("en-IN")})
+                      Pay to Customer (â‚¹{advanceSummary!.eligibleAdvanceBalance.toLocaleString("en-IN")})
                     </Button>
                   )}
                   <Button
@@ -4956,19 +4956,19 @@ export function CustomerDetailPage() {
                                   )}
                                 </td>
                                 <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                                  ₹{cnNote.grandTotal.toLocaleString("en-IN")}
+                                  â‚¹{cnNote.grandTotal.toLocaleString("en-IN")}
                                 </td>
                                 <td className="px-4 py-3 text-right font-semibold text-foreground tabular-nums">
-                                  ₹{cnNote.creditAmount.toLocaleString("en-IN")}
+                                  â‚¹{cnNote.creditAmount.toLocaleString("en-IN")}
                                 </td>
                                 <td className="px-4 py-3 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                                  ₹{(cnNote.refundedAmount || 0).toLocaleString("en-IN")}
+                                  â‚¹{(cnNote.refundedAmount || 0).toLocaleString("en-IN")}
                                 </td>
                                 <td className="px-4 py-3 text-right font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                                  ₹{cnNote.remainingCredit.toLocaleString("en-IN")}
+                                  â‚¹{cnNote.remainingCredit.toLocaleString("en-IN")}
                                 </td>
                                 <td className="px-4 py-3 text-right font-semibold text-destructive tabular-nums">
-                                  ₹{(cnNote.remainingUnsettledAmount || 0).toLocaleString("en-IN")}
+                                  â‚¹{(cnNote.remainingUnsettledAmount || 0).toLocaleString("en-IN")}
                                 </td>
                                 <td className="px-4 py-3">
                                   <div className="flex flex-col gap-1">
@@ -4994,7 +4994,7 @@ export function CustomerDetailPage() {
                                     {(cnNote.status === "Refund Issued" || cnNote.status === "Refunded") && (
                                       <span className="text-[10px] text-muted-foreground">
                                         {(cnNote.retainedAdvanceAmount || 0) > 0
-                                          ? `₹${(cnNote.refundedAmount || 0).toLocaleString("en-IN")} given · ₹${(cnNote.retainedAdvanceAmount || 0).toLocaleString("en-IN")} → Advance`
+                                          ? `â‚¹${(cnNote.refundedAmount || 0).toLocaleString("en-IN")} given Â· â‚¹${(cnNote.retainedAdvanceAmount || 0).toLocaleString("en-IN")} â†’ Advance`
                                           : "100% Refund Issued"}
                                       </span>
                                     )}
@@ -5128,13 +5128,13 @@ export function CustomerDetailPage() {
                                             )}
                                             {rfd.retainedToAdvanceAmount > 0 && (
                                               <span className="text-sky-700 dark:text-sky-400">
-                                                Retained to Advance: ₹{rfd.retainedToAdvanceAmount.toLocaleString("en-IN")}
+                                                Retained to Advance: â‚¹{rfd.retainedToAdvanceAmount.toLocaleString("en-IN")}
                                               </span>
                                             )}
                                           </div>
                                           <div className="flex items-center gap-2">
                                             <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                                              ₹{rfd.refundAmount.toLocaleString("en-IN")}
+                                              â‚¹{rfd.refundAmount.toLocaleString("en-IN")}
                                             </span>
                                             <Button
                                               size="sm"
@@ -5174,25 +5174,25 @@ export function CustomerDetailPage() {
                     Available Eligible Customer Advance Balance
                   </div>
                   <div className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-400">
-                    ₹{(advanceSummary?.eligibleAdvanceBalance ?? 0).toLocaleString("en-IN")}
+                    â‚¹{(advanceSummary?.eligibleAdvanceBalance ?? 0).toLocaleString("en-IN")}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
                     <span>
                       Direct Credit Notes:{" "}
                       <strong className="text-foreground">
-                        ₹{(advanceSummary?.breakdown.directCreditNotesBalance ?? 0).toLocaleString("en-IN")}
+                        â‚¹{(advanceSummary?.breakdown.directCreditNotesBalance ?? 0).toLocaleString("en-IN")}
                       </strong>
                     </span>
                     <span>
                       Retained from Product CNs:{" "}
                       <strong className="text-foreground">
-                        ₹{(advanceSummary?.breakdown.retainedFromProductCnsBalance ?? 0).toLocaleString("en-IN")}
+                        â‚¹{(advanceSummary?.breakdown.retainedFromProductCnsBalance ?? 0).toLocaleString("en-IN")}
                       </strong>
                     </span>
                     <span>
                       Unallocated Receipts:{" "}
                       <strong className="text-foreground">
-                        ₹{(advanceSummary?.breakdown.unallocatedPaymentsBalance ?? 0).toLocaleString("en-IN")}
+                        â‚¹{(advanceSummary?.breakdown.unallocatedPaymentsBalance ?? 0).toLocaleString("en-IN")}
                       </strong>
                     </span>
                   </div>
@@ -5212,7 +5212,7 @@ export function CustomerDetailPage() {
               <div className="flex items-start gap-2.5 rounded-lg border border-amber-400/60 bg-amber-50/70 p-3.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <strong>Product-Linked Credit Notes Excluded:</strong> ₹
+                  <strong>Product-Linked Credit Notes Excluded:</strong> â‚¹
                   {advanceSummary!.lockedProductCreditBalance.toLocaleString("en-IN")} across{" "}
                   {advanceSummary!.lockedProductCreditNotes.length} active product-based credit
                   note(s) remains linked to its original product/order and cannot be refunded
@@ -5290,13 +5290,13 @@ export function CustomerDetailPage() {
                                 : "text-emerald-700 dark:text-emerald-400"
                             )}
                           >
-                            ₹{rfd.refundAmount.toLocaleString("en-IN")}
+                            â‚¹{rfd.refundAmount.toLocaleString("en-IN")}
                           </td>
                           <td className="px-4 py-3 text-right text-xs tabular-nums">
-                            ₹{rfd.retainedToAdvanceAmount.toLocaleString("en-IN")}
+                            â‚¹{rfd.retainedToAdvanceAmount.toLocaleString("en-IN")}
                           </td>
                           <td className="px-4 py-3 text-right text-xs tabular-nums">
-                            ₹{rfd.eligibleAfter.toLocaleString("en-IN")}
+                            â‚¹{rfd.eligibleAfter.toLocaleString("en-IN")}
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge
@@ -5453,7 +5453,7 @@ export function CustomerDetailPage() {
                 <DialogTitle>Reverse Refund {reversingRefund?.code}?</DialogTitle>
                 <DialogDescription>
                   {reversingRefund
-                    ? `This will reverse the ₹${reversingRefund.refundAmount.toLocaleString("en-IN")} payout and restore the Credit Note / Advance balance.`
+                    ? `This will reverse the â‚¹${reversingRefund.refundAmount.toLocaleString("en-IN")} payout and restore the Credit Note / Advance balance.`
                     : ""}
                 </DialogDescription>
               </DialogHeader>
@@ -5514,7 +5514,7 @@ export function CustomerDetailPage() {
                 <DialogTitle>Apply Credit Note to Pending Invoice</DialogTitle>
                 <DialogDescription>
                   {applyingCreditNote
-                    ? `Adjust ${applyingCreditNote.code} (Available: ₹${applyingCreditNote.remainingCredit.toLocaleString("en-IN")}) against an unpaid invoice.`
+                    ? `Adjust ${applyingCreditNote.code} (Available: â‚¹${applyingCreditNote.remainingCredit.toLocaleString("en-IN")}) against an unpaid invoice.`
                     : ""}
                 </DialogDescription>
               </DialogHeader>
@@ -5541,14 +5541,14 @@ export function CustomerDetailPage() {
                           .filter((inv) => Boolean(inv.rawInvoiceId))
                           .map((inv) => (
                             <SelectItem key={inv.rawInvoiceId!} value={inv.rawInvoiceId!}>
-                              {inv.invoiceNumber} — Due ₹{inv.balanceDue.toLocaleString("en-IN")}
+                              {inv.invoiceNumber} â€” Due â‚¹{inv.balanceDue.toLocaleString("en-IN")}
                             </SelectItem>
                           ))}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <Label>Amount to Apply (₹)</Label>
+                    <Label>Amount to Apply (â‚¹)</Label>
                     <Input
                       type="number"
                       min={0}
@@ -5581,7 +5581,7 @@ export function CustomerDetailPage() {
                         }
                       );
                       toast.success(
-                        `Applied ₹${res.appliedAmount.toLocaleString("en-IN")} from ${applyingCreditNote.code} to ${res.invoiceNumber}!`
+                        `Applied â‚¹${res.appliedAmount.toLocaleString("en-IN")} from ${applyingCreditNote.code} to ${res.invoiceNumber}!`
                       );
                       setApplyingCreditNote(null);
                       await Promise.all([
@@ -5709,7 +5709,7 @@ export function CustomerDetailPage() {
                 open={!!selectedServiceDetailsPopup}
                 onOpenChange={(open) => !open && setSelectedServiceDetailsPopup(null)}
               >
-                <DialogContent className="sm:max-w-lg p-5 bg-card border-border max-h-[85vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-lg p-4 sm:p-5 bg-card border-border max-h-[88dvh] sm:max-h-[85dvh] overflow-y-auto">
                   {selectedServiceDetailsPopup && (() => {
                     const s = selectedServiceDetailsPopup;
                     const isCompleted = s.status === "Completed";
@@ -5734,7 +5734,7 @@ export function CustomerDetailPage() {
                         <DialogHeader>
                           <div className="flex justify-between items-start">
                             <DialogTitle className="text-base font-bold text-foreground">
-                              Service Call Details — {s.id}
+                              Service Call Details â€” {s.id}
                             </DialogTitle>
                             <StatusBadge tone={s.status === "Completed" ? "success" : "info"}>
                               {s.status}
@@ -5785,7 +5785,7 @@ export function CustomerDetailPage() {
                             </div>
                             <div>
                               <span className="text-muted-foreground font-medium block">Work Completed</span>
-                              <span className="font-semibold text-foreground">{isCompleted ? endWorkTime : "—"}</span>
+                              <span className="font-semibold text-foreground">{isCompleted ? endWorkTime : "â€”"}</span>
                             </div>
                             <div className="col-span-2 border-t pt-2 mt-1 flex justify-between items-center">
                               <span className="text-muted-foreground font-medium">Total Working Duration:</span>
@@ -5805,7 +5805,7 @@ export function CustomerDetailPage() {
                             <div className="flex justify-between items-start">
                               <div>
                                 <span className="text-muted-foreground font-medium block">Coordinates</span>
-                                <span className="font-mono text-foreground font-semibold">12.9716° N, 77.5946° E</span>
+                                <span className="font-mono text-foreground font-semibold">12.9716Â° N, 77.5946Â° E</span>
                               </div>
                               <Button
                                 variant="outline"
@@ -5842,7 +5842,7 @@ export function CustomerDetailPage() {
                                       id: linkedInvoice,
                                       customer: customer.name,
                                       date: baseDate,
-                                      dueDate: "—",
+                                      dueDate: "â€”",
                                       amount: billedAmount,
                                       paid: billedAmount,
                                       balanceDue: 0,
@@ -5856,7 +5856,7 @@ export function CustomerDetailPage() {
                                       itemDetails: `Service Visit ${selectedServiceDetailsPopup?.id || ""}`,
                                       attachmentUrl: null,
                                       attachmentName: null,
-                                      due: "—"
+                                      due: "â€”"
                                     };
                                     setSelectedServiceDetailsPopup(null);
                                     handleViewSalesInvoice(matchingInv, "invoice");
@@ -5874,7 +5874,7 @@ export function CustomerDetailPage() {
                             </div>
                             <div className="border-t pt-2 mt-1">
                               <span className="text-muted-foreground font-medium block">Amount Collected On-site</span>
-                              <span className="font-bold text-emerald-600">₹{amountCollected.toLocaleString("en-IN")}</span>
+                              <span className="font-bold text-emerald-600">â‚¹{amountCollected.toLocaleString("en-IN")}</span>
                             </div>
                             <div className="border-t pt-2 mt-1">
                               <span className="text-muted-foreground font-medium block">Collection Channel</span>
@@ -5916,10 +5916,10 @@ export function CustomerDetailPage() {
                               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 animate-pulse" /> Quality Checklist & Remarks
                             </h4>
                             <div className="grid grid-cols-2 gap-1.5 text-muted-foreground">
-                              <div className="flex items-center gap-1">✅ TDS Metering Checked</div>
-                              <div className="flex items-center gap-1">✅ Sediment Prefilter Cleaned</div>
-                              <div className="flex items-center gap-1">✅ Output TDS Verified</div>
-                              <div className="flex items-center gap-1">✅ Pressure Pump Checked</div>
+                              <div className="flex items-center gap-1">âœ… TDS Metering Checked</div>
+                              <div className="flex items-center gap-1">âœ… Sediment Prefilter Cleaned</div>
+                              <div className="flex items-center gap-1">âœ… Output TDS Verified</div>
+                              <div className="flex items-center gap-1">âœ… Pressure Pump Checked</div>
                             </div>
                             <div className="border-t pt-2 mt-2 space-y-1">
                               <span className="text-muted-foreground font-medium block">Client Feedback Note</span>
@@ -6003,10 +6003,10 @@ export function CustomerDetailPage() {
 
               {/* Edit / Update Spare Part Dialog */}
               <Dialog open={isEditPartDialogOpen} onOpenChange={setIsEditPartDialogOpen}>
-                <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                <DialogContent className="sm:max-w-md p-4 sm:p-5 bg-card border-border">
                   <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
-                      Update Spare Part — {editingPart?.partName}
+                      Update Spare Part â€” {editingPart?.partName}
                     </DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
                       Update replacement schedule, status, or notes for {editingPart?.id}.
@@ -6035,7 +6035,7 @@ export function CustomerDetailPage() {
                         />
                       </div>
                       <div>
-                        <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                        <Label className="text-xs font-semibold mb-1 block">Unit Price (â‚¹)</Label>
                         <Input
                           type="number"
                           min={0}
@@ -6203,17 +6203,17 @@ export function CustomerDetailPage() {
                               </div>
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">
-                              {p.saleDate ? formatDisplayDate(p.saleDate) : "—"}
+                              {p.saleDate ? formatDisplayDate(p.saleDate) : "â€”"}
                             </td>
                             <td className="px-4 py-3 font-medium">
-                              {p.replacementDueDate && p.replacementDueDate !== "—" ? (
+                              {p.replacementDueDate && p.replacementDueDate !== "â€”" ? (
                                 <div className="space-y-0.5">
                                   <span className="text-foreground font-semibold">
                                     {formatDisplayDate(p.replacementDueDate)}
                                   </span>
                                   {new Date(p.replacementDueDate) <= new Date() ? (
                                     <span className="block text-[10px] font-bold text-rose-600 dark:text-rose-400">
-                                      ⚠️ Replacement Overdue
+                                      âš ï¸ Replacement Overdue
                                     </span>
                                   ) : (
                                     <span className="block text-[10px] text-muted-foreground">
@@ -6222,23 +6222,23 @@ export function CustomerDetailPage() {
                                   )}
                                 </div>
                               ) : (
-                                <span className="text-muted-foreground">—</span>
+                                <span className="text-muted-foreground">â€”</span>
                               )}
                             </td>
                             <td className="px-4 py-3 font-extrabold text-slate-800 dark:text-slate-100 text-right">
                               {p.unitPrice === null || p.salePrice === null || p.mappingType === "PRODUCT_MAPPED" ? (
                                 <div className="flex flex-col items-end gap-1">
-                                  <span className="text-muted-foreground text-sm font-semibold">—</span>
+                                  <span className="text-muted-foreground text-sm font-semibold">â€”</span>
                                   <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-400">
                                     Included with Equipment
                                   </Badge>
                                 </div>
                               ) : (
                                 <div>
-                                  ₹{Number(p.salePrice || p.unitPrice || 0).toLocaleString("en-IN")}
+                                  â‚¹{Number(p.salePrice || p.unitPrice || 0).toLocaleString("en-IN")}
                                   {Number(p.quantity) > 1 && (
                                     <span className="text-[10px] text-muted-foreground font-normal block">
-                                      Total: ₹{Number(p.totalPrice || ((p.salePrice || p.unitPrice || 0) * p.quantity)).toLocaleString("en-IN")}
+                                      Total: â‚¹{Number(p.totalPrice || ((p.salePrice || p.unitPrice || 0) * p.quantity)).toLocaleString("en-IN")}
                                     </span>
                                   )}
                                 </div>
@@ -6280,7 +6280,7 @@ export function CustomerDetailPage() {
                                       partCategory: p.partCategory || "Filters",
                                       quantity: Number(p.quantity) || 1,
                                       unitPrice: Number(p.salePrice ?? p.unitPrice ?? 0),
-                                      replacementDueDate: p.replacementDueDate !== "—" ? p.replacementDueDate : "",
+                                      replacementDueDate: p.replacementDueDate !== "â€”" ? p.replacementDueDate : "",
                                       status: (p.status as ReplacementStatus) || "Installed",
                                       notes: p.notes || "",
                                     });
@@ -6313,7 +6313,7 @@ export function CustomerDetailPage() {
                 open={!!selectedPartDetails}
                 onOpenChange={(open) => !open && setSelectedPartDetails(null)}
               >
-                <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                <DialogContent className="sm:max-w-md p-4 sm:p-5 bg-card border-border">
                   <DialogHeader>
                     <DialogTitle>Spare Part Record Details</DialogTitle>
                     <DialogDescription>
@@ -6349,11 +6349,11 @@ export function CustomerDetailPage() {
                         <span className="text-muted-foreground block font-medium">Price Paid</span>
                         {selectedPartDetails?.unitPrice === null || selectedPartDetails?.mappingType === "PRODUCT_MAPPED" ? (
                           <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            — <span className="text-xs text-muted-foreground font-normal">(Included with Product)</span>
+                            â€” <span className="text-xs text-muted-foreground font-normal">(Included with Product)</span>
                           </span>
                         ) : (
                           <span className="font-bold text-slate-900 dark:text-slate-100">
-                            ₹{Number(selectedPartDetails?.salePrice || selectedPartDetails?.unitPrice || 0).toLocaleString("en-IN")}
+                            â‚¹{Number(selectedPartDetails?.salePrice || selectedPartDetails?.unitPrice || 0).toLocaleString("en-IN")}
                           </span>
                         )}
                       </div>
@@ -6375,7 +6375,7 @@ export function CustomerDetailPage() {
                             {selectedPartDetails.invoiceNumber}
                           </Link>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-muted-foreground">â€”</span>
                         )}
                       </div>
                       <div>
@@ -6440,7 +6440,7 @@ export function CustomerDetailPage() {
 
               {/* Add Spare Part Dialog */}
               <Dialog open={isAddPartDialogOpen} onOpenChange={setIsAddPartDialogOpen}>
-                <DialogContent className="sm:max-w-lg p-5 bg-card border-border">
+                <DialogContent className="sm:max-w-lg p-4 sm:p-5 bg-card border-border">
                   <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
                       Register Customer Spare Part
@@ -6504,7 +6504,7 @@ export function CustomerDetailPage() {
                         />
                       </div>
                       <div>
-                        <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                        <Label className="text-xs font-semibold mb-1 block">Unit Price (â‚¹)</Label>
                         <Input
                           type="number"
                           min={0}
@@ -6580,10 +6580,10 @@ export function CustomerDetailPage() {
 
               {/* Edit / Update Spare Part Dialog */}
               <Dialog open={isEditPartDialogOpen} onOpenChange={setIsEditPartDialogOpen}>
-                <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+                <DialogContent className="sm:max-w-md p-4 sm:p-5 bg-card border-border">
                   <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
-                      Update Spare Part — {editingPart?.partName}
+                      Update Spare Part â€” {editingPart?.partName}
                     </DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
                       Update replacement schedule, status, or notes for {editingPart?.id}.
@@ -6612,7 +6612,7 @@ export function CustomerDetailPage() {
                         />
                       </div>
                       <div>
-                        <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                        <Label className="text-xs font-semibold mb-1 block">Unit Price (â‚¹)</Label>
                         <Input
                           type="number"
                           min={0}
@@ -6715,11 +6715,11 @@ export function CustomerDetailPage() {
                         <tr key={a.amcContractId || a.contractNumber || i} className="border-b last:border-0 hover:bg-muted/10">
                           <td className="px-4 py-3 font-mono text-primary font-bold">{a.contractNumber}</td>
                           <td className="px-4 py-3 font-bold text-slate-900">{a.planName || "Standard AMC"}</td>
-                          <td className="px-4 py-3 text-slate-600">{a.productName || "—"}</td>
+                          <td className="px-4 py-3 text-slate-600">{a.productName || "â€”"}</td>
                           <td className="px-4 py-3">{a.startDate}</td>
                           <td className="px-4 py-3">{a.endDate}</td>
                           <td className="px-4 py-3 font-extrabold text-slate-800 text-right">
-                            ₹{Number(a.grandTotal ?? 0).toLocaleString("en-IN")}
+                            â‚¹{Number(a.grandTotal ?? 0).toLocaleString("en-IN")}
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge
@@ -6790,7 +6790,7 @@ export function CustomerDetailPage() {
                             </span>
                           </td>
                           <td className="px-4 py-3 text-muted-foreground">{s.scheduled}</td>
-                          <td className="px-4 py-3 font-medium">{s.tech || "—"}</td>
+                          <td className="px-4 py-3 font-medium">{s.tech || "â€”"}</td>
                           <td className="px-4 py-3">
                             <StatusBadge
                               tone={
@@ -7100,9 +7100,9 @@ export function CustomerDetailPage() {
                                         {cmp.priority || "Medium"}
                                       </span>
                                     </td>
-                                    <td className="p-3 text-foreground font-medium">{cmp.assignedTech || "—"}</td>
+                                    <td className="p-3 text-foreground font-medium">{cmp.assignedTech || "â€”"}</td>
                                     <td className="p-3 text-muted-foreground">
-                                      {cmp.assignedDate ? `${cmp.assignedDate} · ${cmp.timeSlot || cmp.assignedTime || "Standard Slot"}` : "—"}
+                                      {cmp.assignedDate ? `${cmp.assignedDate} Â· ${cmp.timeSlot || cmp.assignedTime || "Standard Slot"}` : "â€”"}
                                     </td>
                                     <td className="p-3">
                                       <StatusBadge
@@ -7166,7 +7166,7 @@ export function CustomerDetailPage() {
                                               <div className="flex flex-wrap items-center gap-2">
                                                 <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5">
                                                   <Clock className="h-4 w-4 text-muted-foreground" />
-                                                  Complaint Tracking Timeline — {cmp.id}
+                                                  Complaint Tracking Timeline â€” {cmp.id}
                                                 </CardTitle>
                                                 {cmp.serviceRequestNumber && (
                                                   <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 font-mono text-[10px] font-bold px-1.5 py-0 shadow-2xs">
@@ -7460,11 +7460,11 @@ export function CustomerDetailPage() {
 
                 {/* Edit Complaint Details Dialog Modal */}
                 <Dialog open={!!editingComplaint} onOpenChange={(open) => !open && setEditingComplaint(null)}>
-                  <DialogContent className="max-w-xl">
+                  <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
                       <DialogTitle className="flex items-center gap-2 text-base font-bold">
                         <Pencil className="h-4 w-4 text-primary" />
-                        Edit Complaint Details — {editingComplaint?.id}
+                        Edit Complaint Details â€” {editingComplaint?.id}
                       </DialogTitle>
                       <DialogDescription className="text-xs text-muted-foreground">
                         Update agent assignment, scheduled date and time slot, priority level, status, or description remarks.
@@ -7670,7 +7670,7 @@ export function CustomerDetailPage() {
                     {exchangeList.map((ex) => {
                       const displayDate = ex.createdDate
                         ? formatDisplayDate(new Date(ex.createdDate * 1000).toISOString())
-                        : "—";
+                        : "â€”";
 
                       const statusTone: StatusTone =
                         ex.status === "Received"
@@ -7716,7 +7716,7 @@ export function CustomerDetailPage() {
                                 </h4>
                                 {(ex.brand || ex.modelNumber) && (
                                   <p className="text-[11px] text-muted-foreground truncate">
-                                    {[ex.brand, ex.modelNumber].filter(Boolean).join(" · ")}
+                                    {[ex.brand, ex.modelNumber].filter(Boolean).join(" Â· ")}
                                   </p>
                                 )}
                               </div>
@@ -7733,7 +7733,7 @@ export function CustomerDetailPage() {
                                 Trade-in Value
                               </span>
                               <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
-                                ₹ {Number(ex.offerPrice || 0).toLocaleString("en-IN")}
+                                â‚¹ {Number(ex.offerPrice || 0).toLocaleString("en-IN")}
                               </span>
                             </div>
                             <div>
@@ -7892,7 +7892,7 @@ export function CustomerDetailPage() {
 
             {/* Upload Document Modal */}
             <Dialog open={isUploadDocOpen} onOpenChange={setIsUploadDocOpen}>
-              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+              <DialogContent className="sm:max-w-md p-4 sm:p-5 bg-card border-border">
                 <DialogHeader>
                   <DialogTitle className="text-base font-bold text-foreground">Upload Customer Document</DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
@@ -7962,10 +7962,10 @@ export function CustomerDetailPage() {
 
             {/* View Uploaded Documents Gallery Modal */}
             <Dialog open={isViewAllDocsOpen} onOpenChange={setIsViewAllDocsOpen}>
-              <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col p-0 overflow-hidden bg-card border-border">
+              <DialogContent className="sm:max-w-3xl max-h-[88dvh] sm:max-h-[85dvh] flex flex-col p-0 overflow-hidden bg-card border-border">
                 <div className="p-4 border-b bg-muted/20">
                   <DialogTitle className="text-base font-bold text-foreground">
-                    Uploaded Documents — {customer.name}
+                    Uploaded Documents â€” {customer.name}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
                     All documents attached during customer registration and profile updates.
@@ -7978,7 +7978,7 @@ export function CustomerDetailPage() {
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-foreground truncate">{doc.name}</p>
                           <p className="text-[11px] text-muted-foreground">
-                            {doc.type} · {doc.fileSize} · {doc.uploadDate}
+                            {doc.type} Â· {doc.fileSize} Â· {doc.uploadDate}
                           </p>
                         </div>
                         <Badge variant="outline" className="text-[10px] shrink-0">
@@ -8021,10 +8021,10 @@ export function CustomerDetailPage() {
                     <div className="p-4 border-b shrink-0 flex justify-between items-center bg-muted/20">
                       <div>
                         <DialogTitle className="text-sm font-bold text-foreground">
-                          Document Viewer — {selectedViewDoc.name}
+                          Document Viewer â€” {selectedViewDoc.name}
                         </DialogTitle>
                         <span className="text-[10px] text-muted-foreground font-mono">
-                          Uploaded by {selectedViewDoc.uploadedBy} · {selectedViewDoc.uploadDate} · {selectedViewDoc.fileSize}
+                          Uploaded by {selectedViewDoc.uploadedBy} Â· {selectedViewDoc.uploadDate} Â· {selectedViewDoc.fileSize}
                         </span>
                       </div>
                       <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-0 text-[10px]">
@@ -8086,10 +8086,10 @@ export function CustomerDetailPage() {
 
             {/* Edit / Update Spare Part Dialog */}
             <Dialog open={isEditPartDialogOpen} onOpenChange={setIsEditPartDialogOpen}>
-              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+              <DialogContent className="sm:max-w-md p-4 sm:p-5 bg-card border-border">
                 <DialogHeader>
                   <DialogTitle className="text-base font-bold text-foreground">
-                    Update Spare Part — {editingPart?.partName}
+                    Update Spare Part â€” {editingPart?.partName}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground">
                     Update replacement schedule, status, or notes for {editingPart?.id}.
@@ -8118,7 +8118,7 @@ export function CustomerDetailPage() {
                       />
                     </div>
                     <div>
-                      <Label className="text-xs font-semibold mb-1 block">Unit Price (₹)</Label>
+                      <Label className="text-xs font-semibold mb-1 block">Unit Price (â‚¹)</Label>
                       <Input
                         type="number"
                         min={0}
@@ -8258,16 +8258,16 @@ export function CustomerDetailPage() {
                 <div className="grid grid-cols-3 gap-4 p-4 rounded-lg bg-muted/20 border text-xs">
                   <div>
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Invoiced (Debits)</span>
-                    <span className="text-base font-bold text-foreground">₹{Number(ledgerSummary?.totalBilled || 0).toLocaleString("en-IN")}</span>
+                    <span className="text-base font-bold text-foreground">â‚¹{Number(ledgerSummary?.totalBilled || 0).toLocaleString("en-IN")}</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold">Total Cleared (Credits)</span>
-                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">₹{Number(ledgerSummary?.totalSettled || 0).toLocaleString("en-IN")}</span>
+                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">â‚¹{Number(ledgerSummary?.totalSettled || 0).toLocaleString("en-IN")}</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px] uppercase font-bold">Current Balance Due</span>
                     <span className={`text-base font-bold ${(ledgerSummary?.balance || 0) > 0 ? "text-destructive" : "text-emerald-600"}`}>
-                      ₹{Number(ledgerSummary?.balance || 0).toLocaleString("en-IN")}
+                      â‚¹{Number(ledgerSummary?.balance || 0).toLocaleString("en-IN")}
                     </span>
                   </div>
                 </div>
@@ -8280,22 +8280,22 @@ export function CustomerDetailPage() {
                       </span>
                       {Number(ledgerData?.summary?.totalUnallocatedAdvance || 0) > 0 && (
                         <span>
-                          Payment Advance: <strong>₹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                          Payment Advance: <strong>â‚¹{Number(ledgerData?.summary?.totalUnallocatedAdvance || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
                         </span>
                       )}
                       {creditNoteAvailableAmount > 0 && (
                         <span>
-                          Credit Notes Available: <strong>₹{creditNoteAvailableAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                          Credit Notes Available: <strong>â‚¹{creditNoteAvailableAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
                         </span>
                       )}
                       {creditNoteTotalAmount > 0 && creditNoteAvailableAmount === 0 && (
                         <span>
-                          Credit Notes Utilized: <strong>₹{creditNoteTotalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                          Credit Notes Utilized: <strong>â‚¹{creditNoteTotalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
                         </span>
                       )}
                     </div>
                     <span className="font-bold">
-                      Total Available: ₹{totalAvailableAdvanceCredit.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      Total Available: â‚¹{totalAvailableAdvanceCredit.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                 )}
@@ -8363,13 +8363,13 @@ export function CustomerDetailPage() {
                           </td>
                           <td className="px-4 py-3 text-xs text-foreground/80 truncate max-w-[240px]">{r.description}</td>
                           <td className="px-4 py-3 text-right font-bold text-rose-600">
-                            {r.debit > 0 ? `₹${Number(r.debit || 0).toLocaleString("en-IN")}` : "—"}
+                            {r.debit > 0 ? `â‚¹${Number(r.debit || 0).toLocaleString("en-IN")}` : "â€”"}
                           </td>
                           <td className="px-4 py-3 text-right font-bold text-emerald-600">
-                            {r.credit > 0 ? `₹${Number(r.credit || 0).toLocaleString("en-IN")}` : "—"}
+                            {r.credit > 0 ? `â‚¹${Number(r.credit || 0).toLocaleString("en-IN")}` : "â€”"}
                           </td>
                           <td className="px-4 py-3 text-right font-extrabold text-foreground">
-                            ₹{Number(r.runningBalance || 0).toLocaleString("en-IN")}
+                            â‚¹{Number(r.runningBalance || 0).toLocaleString("en-IN")}
                           </td>
                         </tr>
                       ))}
@@ -8472,11 +8472,11 @@ export function CustomerDetailPage() {
                               )}
                               <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2">
                                 <span>By {note.createdByName || "Staff"}</span>
-                                <span>·</span>
+                                <span>Â·</span>
                                 <span>Created {formatDisplayDateTime(note.createdDate)}</span>
                                 {note.updatedDate && note.updatedDate !== note.createdDate && (
                                   <>
-                                    <span>·</span>
+                                    <span>Â·</span>
                                     <span>Updated {formatDisplayDateTime(note.updatedDate)}</span>
                                   </>
                                 )}
@@ -8518,7 +8518,7 @@ export function CustomerDetailPage() {
 
             {/* Edit Note Modal */}
             <Dialog open={!!editingNote} onOpenChange={(open) => !open && setEditingNote(null)}>
-              <DialogContent className="sm:max-w-md p-5 bg-card border-border">
+              <DialogContent className="sm:max-w-md p-4 sm:p-5 bg-card border-border">
                 <DialogHeader>
                   <DialogTitle className="text-base font-bold text-foreground">Edit Customer Note</DialogTitle>
                 </DialogHeader>
@@ -8558,7 +8558,7 @@ export function CustomerDetailPage() {
 
       {/* Product Details & Registration Modal */}
       <Dialog open={isProductDetailsOpen} onOpenChange={setIsProductDetailsOpen}>
-        <DialogContent className="max-w-4xl border-border bg-card max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogContent className="sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[90dvh] flex flex-col p-0 overflow-hidden">
           <div className="p-6 pb-4 border-b border-border/50 shrink-0">
             <DialogHeader>
               <div className="flex items-center justify-between pr-6">
@@ -8575,7 +8575,7 @@ export function CustomerDetailPage() {
                     selectedProductAmc.status === "Upcoming" && "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
                     selectedProductAmc.status === "Cancelled" && "bg-muted text-muted-foreground border-border"
                   )}>
-                    AMC • {selectedProductAmc.status}
+                    AMC â€¢ {selectedProductAmc.status}
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="text-[11px] font-semibold text-muted-foreground border-border">
@@ -8614,23 +8614,23 @@ export function CustomerDetailPage() {
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Reference By</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {(selectedProductDetails.referenceBy && selectedProductDetails.referenceBy !== "—")
+                        {(selectedProductDetails.referenceBy && selectedProductDetails.referenceBy !== "â€”")
                           ? selectedProductDetails.referenceBy
-                          : (selectedProductDetails.raw?.referenceBy || "—")}
+                          : (selectedProductDetails.raw?.referenceBy || "â€”")}
                       </span>
                     </div>
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Code</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {selectedProductDetails.warrantyCode && selectedProductDetails.warrantyCode !== "—" ? selectedProductDetails.warrantyCode : "—"}
+                        {selectedProductDetails.warrantyCode && selectedProductDetails.warrantyCode !== "â€”" ? selectedProductDetails.warrantyCode : "â€”"}
                       </span>
                     </div>
                     <div>
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Warranty Timeline</span>
                       <span className="text-sm font-bold text-foreground mt-1 block">
-                        {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "—" && selectedProductDetails.warrantyTimeline !== "None")
+                        {(selectedProductDetails.warrantyTimeline && selectedProductDetails.warrantyTimeline !== "â€”" && selectedProductDetails.warrantyTimeline !== "None")
                           ? selectedProductDetails.warrantyTimeline
-                          : ((selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "—" && selectedProductDetails.serviceTimeline !== "None")
+                          : ((selectedProductDetails.serviceTimeline && selectedProductDetails.serviceTimeline !== "â€”" && selectedProductDetails.serviceTimeline !== "None")
                               ? selectedProductDetails.serviceTimeline
                               : "No Warranty")}
                       </span>
@@ -8642,9 +8642,9 @@ export function CustomerDetailPage() {
                         selectedProductDetails.warrantyTimeline !== "No Warranty" &&
                         selectedProductDetails.warranty !== "No Warranty" &&
                         selectedProductDetails.warrantyStartDate &&
-                        selectedProductDetails.warrantyStartDate !== "—"
+                        selectedProductDetails.warrantyStartDate !== "â€”"
                           ? formatDate(selectedProductDetails.warrantyStartDate)
-                          : "—"}
+                          : "â€”"}
                       </span>
                     </div>
                     <div>
@@ -8654,17 +8654,17 @@ export function CustomerDetailPage() {
                         selectedProductDetails.warrantyTimeline !== "No Warranty" &&
                         selectedProductDetails.warranty !== "No Warranty" &&
                         selectedProductDetails.warrantyEndDate &&
-                        selectedProductDetails.warrantyEndDate !== "—"
+                        selectedProductDetails.warrantyEndDate !== "â€”"
                           ? formatDate(selectedProductDetails.warrantyEndDate)
-                          : "—"}
+                          : "â€”"}
                       </span>
                     </div>
                     <div className="col-span-2">
                       <span className="text-xs font-semibold text-muted-foreground block uppercase tracking-wider">Additional Remark</span>
                       <span className="text-sm font-medium text-foreground mt-1 block max-h-16 overflow-y-auto whitespace-pre-wrap">
-                        {selectedProductDetails.additionalRemark && selectedProductDetails.additionalRemark !== "—"
+                        {selectedProductDetails.additionalRemark && selectedProductDetails.additionalRemark !== "â€”"
                           ? selectedProductDetails.additionalRemark
-                          : (selectedProductDetails.notes && selectedProductDetails.notes !== "—" ? selectedProductDetails.notes : "—")}
+                          : (selectedProductDetails.notes && selectedProductDetails.notes !== "â€”" ? selectedProductDetails.notes : "â€”")}
                       </span>
                     </div>
                   </div>
@@ -8690,7 +8690,7 @@ export function CustomerDetailPage() {
                         <span className="text-xs font-bold text-foreground block mt-1">
                           {selectedProductDetails.nextServiceDate
                             ? formatDate(selectedProductDetails.nextServiceDate)
-                            : (selectedProductDetails.firstServiceDate && selectedProductDetails.firstServiceDate !== "—" ? formatDate(selectedProductDetails.firstServiceDate) : "—")}
+                            : (selectedProductDetails.firstServiceDate && selectedProductDetails.firstServiceDate !== "â€”" ? formatDate(selectedProductDetails.firstServiceDate) : "â€”")}
                         </span>
                       </div>
                     </div>
@@ -8706,9 +8706,9 @@ export function CustomerDetailPage() {
 
                     const coverageLabel =
                       selectedProductDetails.amcStatus === "Expired"
-                        ? "AMC Expired — Paid Service"
+                        ? "AMC Expired â€” Paid Service"
                         : selectedProductDetails.warranty === "Expired"
-                          ? "Warranty Expired — Paid Service"
+                          ? "Warranty Expired â€” Paid Service"
                           : "Paid Service Product";
 
                     return (
@@ -8719,7 +8719,7 @@ export function CustomerDetailPage() {
                               Paid Service Timeline
                             </h5>
                             <p className="text-[11px] text-muted-foreground">
-                              {coverageLabel} · Updates Customer Profile &amp; Service List
+                              {coverageLabel} Â· Updates Customer Profile &amp; Service List
                             </p>
                           </div>
                         </div>
@@ -8782,7 +8782,7 @@ export function CustomerDetailPage() {
                                     ? {
                                         ...curr,
                                         serviceTimeline: newLabel,
-                                        firstServiceDate: editNextServiceDate || "—",
+                                        firstServiceDate: editNextServiceDate || "â€”",
                                         nextServiceDate: editNextServiceDate || undefined,
                                         raw: curr.raw
                                           ? {
@@ -8829,11 +8829,11 @@ export function CustomerDetailPage() {
                         </div>
                         <div>
                           <span className="text-muted-foreground mr-1">Time Slot:</span>
-                          <span className="font-semibold text-foreground">{selectedProductDetails.timeSlot || "—"}</span>
+                          <span className="font-semibold text-foreground">{selectedProductDetails.timeSlot || "â€”"}</span>
                         </div>
                         <div>
                           <span className="text-muted-foreground mr-1">Agent:</span>
-                          <span className="font-semibold text-foreground">{selectedProductDetails.serviceAgent || "—"}</span>
+                          <span className="font-semibold text-foreground">{selectedProductDetails.serviceAgent || "â€”"}</span>
                         </div>
                         {selectedProductDetails.serviceNote && (
                           <div className="col-span-2">
@@ -8940,7 +8940,7 @@ export function CustomerDetailPage() {
                           <div>
                             <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">Contract Amount</span>
                             <span className="font-bold text-slate-900 dark:text-slate-100 mt-0.5 block">
-                              ₹{Number(selectedProductAmc.latest.grandTotal || 0).toLocaleString("en-IN")}
+                              â‚¹{Number(selectedProductAmc.latest.grandTotal || 0).toLocaleString("en-IN")}
                             </span>
                           </div>
                           <div className="col-span-2 sm:col-span-3">
@@ -9038,7 +9038,7 @@ export function CustomerDetailPage() {
                                 >
                                   <div className="flex items-center gap-2">
                                     <span className="font-mono font-medium text-foreground">{hist.contractNumber}</span>
-                                    <span>·</span>
+                                    <span>Â·</span>
                                     <span>{hist.planName || "AMC"}</span>
                                   </div>
                                   <div className="flex items-center gap-3">
@@ -9046,7 +9046,7 @@ export function CustomerDetailPage() {
                                     <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
                                       {hist.status}
                                     </Badge>
-                                    <span className="font-semibold text-foreground">₹{Number(hist.grandTotal || 0).toLocaleString("en-IN")}</span>
+                                    <span className="font-semibold text-foreground">â‚¹{Number(hist.grandTotal || 0).toLocaleString("en-IN")}</span>
                                   </div>
                                 </div>
                               ))}
@@ -9195,9 +9195,9 @@ export function CustomerDetailPage() {
                       </svg>
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono">
-                      {selectedProductDetails.serialNo && selectedProductDetails.serialNo !== "—"
+                      {selectedProductDetails.serialNo && selectedProductDetails.serialNo !== "â€”"
                         ? selectedProductDetails.serialNo
-                        : (selectedProductDetails.serialNumber || "—")}
+                        : (selectedProductDetails.serialNumber || "â€”")}
                     </span>
                   </div>
                 </div>
@@ -9248,7 +9248,7 @@ export function CustomerDetailPage() {
 
       {/* Sales Invoice Document Modal (Reusing standard SalesInvoiceDocumentCard from Billing) */}
       <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
-        <DialogContent className="max-w-4xl border-border bg-card max-h-[92vh] flex flex-col p-0 overflow-hidden shadow-2xl">
+        <DialogContent className="sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden shadow-2xl">
           {/* Modal Header & Actions Bar */}
           <div className="p-4 border-b flex justify-between items-center bg-muted/20 shrink-0 no-print gap-3">
             <div className="flex items-center gap-2">
@@ -9263,7 +9263,7 @@ export function CustomerDetailPage() {
                   </span>
                 </DialogTitle>
                 <p className="text-xs text-muted-foreground">
-                  Customer Profile Statement • {customer.name}
+                  Customer Profile Statement â€¢ {customer.name}
                 </p>
               </div>
             </div>
@@ -9432,7 +9432,7 @@ export function CustomerDetailPage() {
                   </span>
                 </div>
 
-                {/* WhatsApp Reminder — only for Expired */}
+                {/* WhatsApp Reminder â€” only for Expired */}
                 {viewWarranty.status === "Expired" && (
                   <div className="bg-green-50 border border-green-200 rounded-lg p-3 space-y-2">
                     <div className="flex items-center justify-between">
@@ -9444,7 +9444,7 @@ export function CustomerDetailPage() {
                       </span>
                       <span className="text-[9px] font-black text-green-700 bg-green-100 px-1.5 py-0.5 rounded uppercase">Direct API</span>
                     </div>
-                    <p className="text-[10px] text-slate-500">Pre-fills customer name, product & expiry — opens WhatsApp chat instantly.</p>
+                    <p className="text-[10px] text-slate-500">Pre-fills customer name, product & expiry â€” opens WhatsApp chat instantly.</p>
                     <Button
                       size="sm"
                       variant="outline"
@@ -9488,7 +9488,7 @@ export function CustomerDetailPage() {
 
       {/* Profile Photo Full Size Preview Dialog */}
       <Dialog open={isPhotoPreviewOpen} onOpenChange={setIsPhotoPreviewOpen}>
-        <DialogContent className="max-w-lg p-1 bg-black border-none overflow-hidden rounded-xl">
+        <DialogContent className="sm:max-w-lg p-1 bg-black border-none overflow-hidden rounded-2xl sm:rounded-xl">
           <DialogTitle className="sr-only">Customer Profile Photo</DialogTitle>
           <div className="relative flex items-center justify-center bg-zinc-950 min-h-[300px] rounded-xl">
             {customer.profileImage ? (
@@ -9519,7 +9519,7 @@ export function CustomerDetailPage() {
 
       {/* Exchange Image Viewer Dialog */}
       <Dialog open={Boolean(viewExchangeImage)} onOpenChange={(open) => !open && setViewExchangeImage(null)}>
-        <DialogContent className="max-w-xl">
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <ArrowLeftRight className="h-4 w-4 text-primary" />
@@ -9634,3 +9634,4 @@ export function CustomerDetailPage() {
     </AppShell>
   );
 }
+

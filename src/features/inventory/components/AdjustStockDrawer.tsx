@@ -56,10 +56,10 @@ export function AdjustStockDrawer({
 }: AdjustStockDrawerProps) {
   const currentStock = Number(item?.stock ?? 0);
   const uom = item?.uom || item?.unit || "PCS";
-  const itemCode = item?.code || item?.id || "—";
+  const itemCode = item?.code || item?.id || "â€”";
   const itemName = item?.name || "Product";
-  const itemSku = item?.sku && item?.sku !== "—" ? item.sku : "—";
-  const itemBrand = item?.brand && item?.brand !== "—" ? item.brand : "—";
+  const itemSku = item?.sku && item?.sku !== "â€”" ? item.sku : "â€”";
+  const itemBrand = item?.brand && item?.brand !== "â€”" ? item.brand : "â€”";
 
   // Form state
   const [damagedQtyStr, setDamagedQtyStr] = useState<string>("");
@@ -554,7 +554,7 @@ export function AdjustStockDrawer({
 
       {/* Confirmation Dialog */}
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent className="max-w-md">
+        <AlertDialogContent className="sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-foreground">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
@@ -613,3 +613,4 @@ export function AdjustStockDrawer({
     </>
   );
 }
+

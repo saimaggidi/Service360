@@ -303,7 +303,7 @@ export function LeadsPage() {
       "Phone",
       "Lead Source",
       "Product Interest",
-      "Estimated Value (₹)",
+      "Estimated Value (â‚¹)",
       "Next Follow-up",
       "Status",
     ];
@@ -772,11 +772,11 @@ export function LeadsPage() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="font-semibold text-foreground">
-                          {r.productsSummary || (r.products && r.products.length > 0 ? r.products.map(p => p.productName || p.productId).join(", ") : "—")}
+                          {r.productsSummary || (r.products && r.products.length > 0 ? r.products.map(p => p.productName || p.productId).join(", ") : "â€”")}
                         </div>
                         <div className="flex items-center gap-2 mt-1">
                           <span className="inline-flex items-center text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                            Est: ₹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
+                            Est: â‚¹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
                           </span>
                         </div>
                       </td>
@@ -786,7 +786,7 @@ export function LeadsPage() {
                             {formatDisplayDate(r.nextFollowUpAt)}
                           </span>
                         ) : (
-                          "—"
+                          "â€”"
                         )}
                       </td>
                       <td className="px-4 py-4">
@@ -836,13 +836,13 @@ export function LeadsPage() {
                       <div className="space-y-1.5 text-xs text-muted-foreground">
                         <div>
                           <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Product Interest</span>
-                          <span className="font-medium text-foreground">{r.productsSummary || "—"}</span>
+                          <span className="font-medium text-foreground">{r.productsSummary || "â€”"}</span>
                         </div>
                         <div className="flex items-center justify-between pt-1 border-t border-dashed border-border/60">
                           <div>
                             <span className="font-bold text-muted-foreground block text-[9px] uppercase tracking-wider">Est. Deal Value</span>
                             <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                              ₹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
+                              â‚¹{(r.estimatedValue || r.catalogMrp || 0).toLocaleString("en-IN")}
                             </span>
                           </div>
                           <div className="text-right">
@@ -966,7 +966,7 @@ export function LeadsPage() {
 
       {/* Public Lead Form Link Dialog */}
       <Dialog open={leadFormDialogOpen} onOpenChange={setLeadFormDialogOpen}>
-        <DialogContent className="max-w-md bg-card border-border">
+        <DialogContent className="sm:max-w-md bg-card border-border">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-foreground font-bold">
               <FileSpreadsheet className="h-5 w-5 text-primary animate-pulse" />
@@ -1031,3 +1031,4 @@ export function LeadsPage() {
     </AppShell>
   );
 }
+

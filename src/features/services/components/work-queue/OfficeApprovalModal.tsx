@@ -163,22 +163,22 @@ export function OfficeApprovalModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] flex flex-col overflow-hidden p-0">
-        <DialogHeader className="px-6 pt-5 pb-3 border-b shrink-0">
-          <DialogTitle className="flex items-center gap-2">
+      <DialogContent className="sm:max-w-lg max-h-[88dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden p-0">
+        <DialogHeader className="px-4 pt-3 pb-3 sm:px-6 sm:pt-5 border-b shrink-0 pr-10">
+          <DialogTitle className="flex flex-wrap items-center gap-2">
             <span>Office Verification &amp; Approval</span>
             <Badge variant="outline" className="font-mono text-xs">
               {item.srNumber}
             </Badge>
           </DialogTitle>
           <DialogDescription>
-            {item.customerName} · {item.equipment || item.serviceCategory} · Tech:{" "}
+            {item.customerName} Â· {item.equipment || item.serviceCategory} Â· Tech:{" "}
             <strong>{item.technicianName || "Unassigned"}</strong>
           </DialogDescription>
         </DialogHeader>
 
         {/* Action Mode Switch */}
-        <div className="flex gap-2 border-b px-6 py-3 shrink-0">
+        <div className="flex flex-wrap gap-2 border-b px-4 py-2.5 sm:px-6 sm:py-3 shrink-0">
           <Button
             type="button"
             size="sm"
@@ -202,7 +202,7 @@ export function OfficeApprovalModal({
         </div>
 
         {mode === "reject" ? (
-          <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-6 space-y-3">
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
               Returning this service call to <strong>Assigned</strong> lets the technician revisit
               and complete the pending work.
@@ -233,23 +233,23 @@ export function OfficeApprovalModal({
           </div>
         ) : (
           <>
-          <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-6 space-y-4">
             {/* Financial Snapshot */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-lg border bg-muted/30 p-2.5 text-center text-xs">
               <div>
                 <div className="text-[10px] uppercase text-muted-foreground">Bill</div>
-                <div className="font-bold">₹{totalBill.toLocaleString("en-IN")}</div>
+                <div className="font-bold">â‚¹{totalBill.toLocaleString("en-IN")}</div>
               </div>
               <div>
                 <div className="text-[10px] uppercase text-muted-foreground">Cust Paid</div>
                 <div className="font-bold text-foreground">
-                  ₹{prevPaid.toLocaleString("en-IN")}
+                  â‚¹{prevPaid.toLocaleString("en-IN")}
                 </div>
               </div>
               <div>
                 <div className="text-[10px] uppercase text-muted-foreground">Paid to Office</div>
                 <div className="font-bold text-emerald-600 dark:text-emerald-400">
-                  ₹{(
+                  â‚¹{(
                     (Number(item.officeVerifiedCash || 0) > 0
                       ? Number(item.officeVerifiedCash)
                       : Number(item.cashHandedOver || 0)) + prevDirect
@@ -259,13 +259,13 @@ export function OfficeApprovalModal({
               <div>
                 <div className="text-[10px] uppercase text-muted-foreground">Tech Pending</div>
                 <div className="font-bold text-amber-600 dark:text-amber-400">
-                  ₹{Math.max(Number(item.cashShortfall || 0), shortfall).toLocaleString("en-IN")}
+                  â‚¹{Math.max(Number(item.cashShortfall || 0), shortfall).toLocaleString("en-IN")}
                 </div>
               </div>
               <div>
                 <div className="text-[10px] uppercase text-muted-foreground">Cust Due</div>
                 <div className="font-bold text-destructive">
-                  ₹{currentCustomerDue.toLocaleString("en-IN")}
+                  â‚¹{currentCustomerDue.toLocaleString("en-IN")}
                 </div>
               </div>
             </div>
@@ -299,7 +299,7 @@ export function OfficeApprovalModal({
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 <div>
                   <div className="font-semibold">
-                    ₹0 Bill ({item.warrantyType} Service)
+                    â‚¹0 Bill ({item.warrantyType} Service)
                   </div>
                   <div className="mt-0.5 text-[11px] opacity-90">
                     Confirm that the service work was completed properly to move this call to Work
@@ -323,7 +323,7 @@ export function OfficeApprovalModal({
                         Technician Cash Handover
                       </SelectItem>
                       <SelectItem value="direct_office">
-                        Direct Payment to Office Account (Tech ₹0)
+                        Direct Payment to Office Account (Tech â‚¹0)
                       </SelectItem>
                       <SelectItem value="mixed">
                         Mixed (Tech Handover + Direct Office / Due Collection)
@@ -336,7 +336,7 @@ export function OfficeApprovalModal({
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <Label className="text-xs font-semibold">
-                        Handed Over to Office (₹)
+                        Handed Over to Office (â‚¹)
                       </Label>
                       <Input
                         type="number"
@@ -349,7 +349,7 @@ export function OfficeApprovalModal({
                     {currentCustomerDue > 0 && (
                       <div className="space-y-1">
                         <Label className="text-xs font-semibold">
-                          Customer Due Collected (₹)
+                          Customer Due Collected (â‚¹)
                         </Label>
                         <Input
                           type="number"
@@ -368,7 +368,7 @@ export function OfficeApprovalModal({
                     <div className="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-200">
                       <AlertTriangle className="h-4 w-4 text-amber-600" />
                       <span>
-                        ₹{shortfall.toLocaleString("en-IN")} Shortfall will be added to{" "}
+                        â‚¹{shortfall.toLocaleString("en-IN")} Shortfall will be added to{" "}
                         {item.technicianName || "Technician"}&apos;s Staff Profile
                       </span>
                     </div>
@@ -390,7 +390,7 @@ export function OfficeApprovalModal({
                 {(channel === "direct_office" || channel === "mixed") && (
                   <div className="grid grid-cols-3 gap-2">
                     <div className="space-y-1">
-                      <Label className="text-xs font-semibold">Direct Office (₹)</Label>
+                      <Label className="text-xs font-semibold">Direct Office (â‚¹)</Label>
                       <Input
                         type="number"
                         min={0}
@@ -425,8 +425,8 @@ export function OfficeApprovalModal({
 
                 {remainingDueAfter > 0 && (
                   <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                    Remaining Customer Due: <strong>₹{remainingDueAfter.toLocaleString("en-IN")}</strong>{" "}
-                    — this call will stay in <strong>Pending Approval</strong> under Customer Due
+                    Remaining Customer Due: <strong>â‚¹{remainingDueAfter.toLocaleString("en-IN")}</strong>{" "}
+                    â€” this call will stay in <strong>Pending Approval</strong> under Customer Due
                     until settled.
                   </div>
                 )}
@@ -444,7 +444,7 @@ export function OfficeApprovalModal({
             </div>
           </div>
 
-            <DialogFooter className="px-6 py-3 border-t shrink-0 bg-background">
+            <DialogFooter className="px-4 py-3 sm:px-6 border-t shrink-0 bg-background">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
@@ -463,3 +463,4 @@ export function OfficeApprovalModal({
     </Dialog>
   );
 }
+

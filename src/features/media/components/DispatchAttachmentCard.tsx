@@ -153,7 +153,7 @@ export function DispatchAttachmentViewer({
       <Card className="border-border/70 shadow-2xs no-print">
         <CardContent className="p-4 flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-          <span>Loading {title.toLowerCase()}…</span>
+          <span>Loading {title.toLowerCase()}â€¦</span>
         </CardContent>
       </Card>
     );
@@ -241,7 +241,7 @@ export function DispatchAttachmentViewer({
         </Button>
 
         <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-sm font-bold">
                 <Paperclip className="h-4 w-4 text-primary" />
@@ -271,3 +271,4 @@ export function DispatchAttachmentViewer({
     </Card>
   );
 }
+

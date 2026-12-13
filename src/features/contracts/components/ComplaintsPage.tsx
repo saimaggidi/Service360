@@ -55,8 +55,8 @@ export function formatAvgResolution(
   overview: { avgResolutionHours: number } | null,
   isLoading: boolean
 ): string {
-  if (isLoading && !overview) return "…";
-  if (!overview) return "—";
+  if (isLoading && !overview) return "â€¦";
+  if (!overview) return "â€”";
   return `${overview.avgResolutionHours} hrs`;
 }
 
@@ -535,7 +535,7 @@ export function ComplaintsPage() {
           <div className="relative min-w-[240px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search complaints, customer or agent…"
+              placeholder="Search complaints, customer or agentâ€¦"
               className="h-10 rounded-full border-border pl-9"
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -612,14 +612,14 @@ export function ComplaintsPage() {
                       <User className="h-3 w-3 text-muted-foreground shrink-0" />
                       <strong>{c.customer}</strong> {c.customerPhone ? `(${c.customerPhone})` : ""}
                     </span>
-                    <span>·</span>
+                    <span>Â·</span>
                     <span className="flex items-center gap-1">
                       <Users className="h-3 w-3 text-muted-foreground shrink-0" />
                       Assigned to <strong className="text-foreground">{c.assignee}</strong>
                     </span>
                     {c.scheduledDate && (
                       <>
-                        <span>·</span>
+                        <span>Â·</span>
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3 text-muted-foreground shrink-0" />
                           Visit: <strong className="text-foreground">{c.scheduledDate} {c.timeSlot ? `(${c.timeSlot})` : ""}</strong>
@@ -797,7 +797,7 @@ export function ComplaintsPage() {
 
       {/* Complaint Details View & Edit Dialog Modal */}
       <Dialog open={!!detailComplaint} onOpenChange={(v) => !v && setDetailComplaint(null)}>
-        <DialogContent className="sm:max-w-md bg-card border-border overflow-y-auto max-h-[90vh]">
+        <DialogContent className="sm:max-w-md bg-card border-border overflow-y-auto max-h-[88dvh] sm:max-h-[90dvh]">
           <DialogHeader className="pb-3 border-b">
             <div className="flex justify-between items-center pr-6">
               <DialogTitle className="font-black text-base text-foreground flex items-center gap-1.5">
@@ -1014,7 +1014,7 @@ export function ComplaintsPage() {
                         <span className="font-bold text-slate-500 uppercase tracking-wide text-[10px] block">Created Date & Time</span>
                         <span className="font-semibold text-slate-700 mt-0.5 flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          {detailComplaint.raised || detailComplaint.createdDate || "—"}
+                          {detailComplaint.raised || detailComplaint.createdDate || "â€”"}
                         </span>
                       </div>
                       <div>
@@ -1028,7 +1028,7 @@ export function ComplaintsPage() {
                         <span className="font-semibold text-slate-700 mt-0.5 flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                           {detailComplaint.scheduledDate
-                            ? `${detailComplaint.scheduledDate} · ${detailComplaint.timeSlot || "Standard Slot"}`
+                            ? `${detailComplaint.scheduledDate} Â· ${detailComplaint.timeSlot || "Standard Slot"}`
                             : "Not Scheduled"}
                         </span>
                       </div>
@@ -1081,7 +1081,7 @@ export function ComplaintsPage() {
                               <span className="text-slate-500 block text-[10px]">Invoice / Status</span>
                               <span className="font-mono font-bold text-slate-800">
                                 {linkedServiceInvoice
-                                  ? `${linkedServiceInvoice.invoiceNumber} · ${linkedServiceInvoice.status}`
+                                  ? `${linkedServiceInvoice.invoiceNumber} Â· ${linkedServiceInvoice.status}`
                                   : linkedServiceRequest.manualBillNumber || "Service Closure Record"}
                               </span>
                             </div>
@@ -1220,3 +1220,4 @@ export function ComplaintsPage() {
     </AppShell>
   );
 }
+

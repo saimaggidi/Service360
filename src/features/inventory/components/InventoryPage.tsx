@@ -270,24 +270,24 @@ export function InventoryPage() {
         id: r.id,
         code,
         name: r.name,
-        brand: m.brand || m.brandName || "—",
+        brand: m.brand || m.brandName || "â€”",
         brandId: m.brandId || "",
-        category: m.category || m.categoryName || "—",
+        category: m.category || m.categoryName || "â€”",
         categoryId: m.categoryId || "",
-        sku: m.sku || (r.code && !r.code.startsWith("PRD-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "—",
+        sku: m.sku || (r.code && !r.code.startsWith("PRD-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "â€”",
         mrp: Number(m.mrp || 0),
         price: Number(m.price || m.sellPrice || 0),
         cost: Number(m.cost || 0),
-        tax: m.tax || "—",
+        tax: m.tax || "â€”",
         taxId: m.taxId || "",
         taxRate: Number(m.taxRate || 0),
-        uom: m.uom && m.uom !== "—" ? m.uom : m.unit && m.unit !== "—" ? m.unit : (units?.find((u) => u.id === m.unitId)?.name || "PCS"),
+        uom: m.uom && m.uom !== "â€”" ? m.uom : m.unit && m.unit !== "â€”" ? m.unit : (units?.find((u) => u.id === m.unitId)?.name || "PCS"),
         unitId: m.unitId || "",
         hsn: m.hsn || "",
         warranty: m.warranty || "",
         warrantyId: m.warrantyId || "",
         warrantyMonths: Number(m.warrantyMonths || 0),
-        warrantyType: m.warrantyType || "—",
+        warrantyType: m.warrantyType || "â€”",
         warrantyTypeId: m.warrantyTypeId || "",
         stock,
         reorder,
@@ -304,8 +304,8 @@ export function InventoryPage() {
         referralCommissionEnabled: m.referralCommissionEnabled !== undefined ? Boolean(m.referralCommissionEnabled) : true,
         referralRewardType: m.referralRewardType || "Fixed Amount",
         referralRewardValue: Number(m.referralRewardValue || 0),
-        color: colorName || colorHex || "—",
-        colorName: colorName || "—",
+        color: colorName || colorHex || "â€”",
+        colorName: colorName || "â€”",
         colorHex: colorHex || (colorName.startsWith("#") ? colorName : ""),
         colorId: colorId || "",
         colorCode: colorCode || "",
@@ -338,9 +338,9 @@ export function InventoryPage() {
         id: r.id,
         code,
         name: r.name,
-        parentProduct: m.parentProduct || m.productName || m.compatibleProduct || "—",
+        parentProduct: m.parentProduct || m.productName || m.compatibleProduct || "â€”",
         productId: m.productId || "",
-        sku: m.sku || (r.code && !r.code.startsWith("SPR-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "—",
+        sku: m.sku || (r.code && !r.code.startsWith("SPR-") && !r.code.match(/^[0-9a-f]{8}/i) ? r.code : "") || "â€”",
         price: Number(m.price || m.sellPrice || m.sell || 0),
         cost: Number(m.cost || 0),
         mrp: Number(m.mrp || 0),
@@ -353,15 +353,15 @@ export function InventoryPage() {
         negativeStockAllowed: Boolean(m.negativeStockAllowed ?? m.allowNegative),
         barcode: m.barcode || "",
         barcodeOption: m.barcodeOption || "auto",
-        uom: m.uom && m.uom !== "—" ? m.uom : m.unit && m.unit !== "—" ? m.unit : (units?.find((u) => u.id === m.unitId)?.name || "PCS"),
+        uom: m.uom && m.uom !== "â€”" ? m.uom : m.unit && m.unit !== "â€”" ? m.unit : (units?.find((u) => u.id === m.unitId)?.name || "PCS"),
         unitId: m.unitId || "",
-        tax: m.tax || "—",
+        tax: m.tax || "â€”",
         taxId: m.taxId || "",
         taxRate: Number(m.taxRate || 0),
         hsn: m.hsn || "",
-        category: m.category || m.categoryName || "—",
+        category: m.category || m.categoryName || "â€”",
         categoryId: m.categoryId || "",
-        brand: m.brand || m.brandName || "—",
+        brand: m.brand || m.brandName || "â€”",
         brandId: m.brandId || "",
         image: m.image || r.images?.[0] || "",
         description: r.description || m.description || "",
@@ -369,8 +369,8 @@ export function InventoryPage() {
         renewalMonths: m.renewalMonths || "",
         renewalType: m.renewalType || "",
         status,
-        color: colorName || colorHex || "—",
-        colorName: colorName || "—",
+        color: colorName || colorHex || "â€”",
+        colorName: colorName || "â€”",
         colorHex: colorHex || (colorName.startsWith("#") ? colorName : ""),
         colorId: colorId || "",
         colorCode: colorCode || "",
@@ -412,10 +412,10 @@ export function InventoryPage() {
     const list = categories && categories.length > 0 ? categories.map((c) => c.name) : [];
     const set = new Set<string>(list);
     products.forEach((p) => {
-      if (p.category && p.category !== "—") set.add(p.category);
+      if (p.category && p.category !== "â€”") set.add(p.category);
     });
     spareParts.forEach((s) => {
-      if (s.category && s.category !== "—") set.add(s.category);
+      if (s.category && s.category !== "â€”") set.add(s.category);
     });
     return Array.from(set).filter(Boolean);
   }, [categories, products, spareParts]);
@@ -424,10 +424,10 @@ export function InventoryPage() {
     const list = brands && brands.length > 0 ? brands.map((b) => b.name) : [];
     const set = new Set<string>(list);
     products.forEach((p) => {
-      if (p.brand && p.brand !== "—") set.add(p.brand);
+      if (p.brand && p.brand !== "â€”") set.add(p.brand);
     });
     spareParts.forEach((s) => {
-      if (s.brand && s.brand !== "—") set.add(s.brand);
+      if (s.brand && s.brand !== "â€”") set.add(s.brand);
     });
     return Array.from(set).filter(Boolean);
   }, [brands, products, spareParts]);
@@ -558,7 +558,7 @@ export function InventoryPage() {
                 <span className="font-medium truncate text-foreground group-hover:text-primary transition-colors">{r.name}</span>
                 {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
               </div>
-              {r.sku && r.sku !== "—" && (
+              {r.sku && r.sku !== "â€”" && (
                 <div className="text-[11px] text-muted-foreground font-mono">{r.sku}</div>
               )}
             </div>
@@ -568,7 +568,7 @@ export function InventoryPage() {
       {
         key: "brand",
         header: "Brand",
-        cell: (r) => <span className="font-medium text-foreground">{r.brand || "—"}</span>,
+        cell: (r) => <span className="font-medium text-foreground">{r.brand || "â€”"}</span>,
       },
       {
         key: "stock",
@@ -588,7 +588,7 @@ export function InventoryPage() {
                 )}
                 title={`Store Stock: ${r.stock} ${r.uom || ""}`}
               >
-                {r.stock ?? "—"} {r.uom && r.uom !== "—" ? r.uom : ""} (Store)
+                {r.stock ?? "â€”"} {r.uom && r.uom !== "â€”" ? r.uom : ""} (Store)
               </span>
             </div>
             {Number(r.fieldStock) > 0 ? (
@@ -611,11 +611,11 @@ export function InventoryPage() {
         cell: (r) => (
           <div className="text-right tabular-nums text-sm">
             <div>
-              {r.price > 0 ? `₹${Number(r.price).toLocaleString("en-IN")}` : "—"}
+              {r.price > 0 ? `â‚¹${Number(r.price).toLocaleString("en-IN")}` : "â€”"}
             </div>
             {r.mrp > 0 && r.mrp > r.price ? (
               <div className="text-xs text-muted-foreground line-through">
-                ₹{Number(r.mrp).toLocaleString("en-IN")}
+                â‚¹{Number(r.mrp).toLocaleString("en-IN")}
               </div>
             ) : null}
           </div>
@@ -838,7 +838,7 @@ export function InventoryPage() {
     if (type === "product") {
       const prod = item as CatalogProductItem;
       const duplicatedName = `${prod.name} (Copy)`;
-      const duplicatedSku = prod.sku && prod.sku !== "—" ? `${prod.sku}-copy` : "";
+      const duplicatedSku = prod.sku && prod.sku !== "â€”" ? `${prod.sku}-copy` : "";
       await createProduct({
         name: duplicatedName,
         code: duplicatedSku,
@@ -859,7 +859,7 @@ export function InventoryPage() {
     } else if (type === "spare") {
       const spare = item as CatalogSpareItem;
       const duplicatedName = `${spare.name} (Copy)`;
-      const duplicatedSku = spare.sku && spare.sku !== "—" ? `${spare.sku}-copy` : "";
+      const duplicatedSku = spare.sku && spare.sku !== "â€”" ? `${spare.sku}-copy` : "";
       await createSpare({
         name: duplicatedName,
         code: duplicatedSku,
@@ -940,9 +940,9 @@ export function InventoryPage() {
         ? overview.inventoryValue
         : products.reduce((sum, p) => sum + Number(p.cost || p.price || 0) * Number(p.stock || 0), 0) +
           spareParts.reduce((sum, s) => sum + Number(s.cost || s.price || 0) * Number(s.stock || 0), 0);
-    if (total >= 10000000) return `₹${(total / 10000000).toFixed(1)} Cr`;
-    if (total >= 100000) return `₹${(total / 100000).toFixed(1)} L`;
-    return `₹${total.toLocaleString("en-IN")}`;
+    if (total >= 10000000) return `â‚¹${(total / 10000000).toFixed(1)} Cr`;
+    if (total >= 100000) return `â‚¹${(total / 100000).toFixed(1)} L`;
+    return `â‚¹${total.toLocaleString("en-IN")}`;
   }, [overview, products, spareParts]);
 
   const lowStockCount = useMemo(() => {
@@ -1174,7 +1174,7 @@ export function InventoryPage() {
                             <span>{r.name}</span>
                             {r.isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px] font-bold">DEFAULT</Badge>}
                           </div>
-                          {r.sku && r.sku !== "—" && (
+                          {r.sku && r.sku !== "â€”" && (
                             <div className="text-xs text-muted-foreground font-mono">{r.sku}</div>
                           )}
                         </div>
@@ -1184,7 +1184,7 @@ export function InventoryPage() {
                   {
                     key: "brand",
                     header: "Brand",
-                    cell: (r) => <span className="font-medium text-foreground">{r.brand || "—"}</span>,
+                    cell: (r) => <span className="font-medium text-foreground">{r.brand || "â€”"}</span>,
                   },
                   {
                     key: "stock",
@@ -1203,7 +1203,7 @@ export function InventoryPage() {
                               : "text-foreground"
                           )}
                         >
-                          {r.stock} {r.uom && r.uom !== "—" ? r.uom : ""}
+                          {r.stock} {r.uom && r.uom !== "â€”" ? r.uom : ""}
                         </span>
                       </div>
                     ),
@@ -1216,12 +1216,12 @@ export function InventoryPage() {
                       <div className="text-right">
                         <div className="font-bold text-primary">
                           {r.price > 0
-                            ? `₹${Number(r.price).toLocaleString("en-IN")}`
-                            : "—"}
+                            ? `â‚¹${Number(r.price).toLocaleString("en-IN")}`
+                            : "â€”"}
                         </div>
                         {r.mrp > 0 && r.mrp !== r.price ? (
                           <div className="text-xs text-muted-foreground line-through">
-                            ₹{Number(r.mrp).toLocaleString("en-IN")}
+                            â‚¹{Number(r.mrp).toLocaleString("en-IN")}
                           </div>
                         ) : null}
                       </div>
@@ -1273,8 +1273,8 @@ export function InventoryPage() {
                         <h3 className="font-bold text-sm leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">{p.name}</h3>
                         <div className="text-xs text-muted-foreground font-mono">
                           <span className="font-semibold text-foreground/80">{p.code}</span>
-                          {p.sku && p.sku !== "—" ? ` · SKU: ${p.sku}` : ""}
-                          {p.category ? ` · ${p.category}` : ""}
+                          {p.sku && p.sku !== "â€”" ? ` Â· SKU: ${p.sku}` : ""}
+                          {p.category ? ` Â· ${p.category}` : ""}
                         </div>
                       </div>
                       <div className="mt-4 pt-3 border-t flex items-end justify-between">
@@ -1284,9 +1284,9 @@ export function InventoryPage() {
                         </div>
                         <div className="text-right">
                           <div className="text-[10px] uppercase text-muted-foreground tracking-wider font-semibold">MRP / Sell</div>
-                          <div className="text-sm font-bold text-primary">₹{p.price.toLocaleString("en-IN")}</div>
+                          <div className="text-sm font-bold text-primary">â‚¹{p.price.toLocaleString("en-IN")}</div>
                           {p.mrp && p.mrp > p.price ? (
-                            <div className="text-[10px] text-muted-foreground line-through">₹{p.mrp.toLocaleString("en-IN")}</div>
+                            <div className="text-[10px] text-muted-foreground line-through">â‚¹{p.mrp.toLocaleString("en-IN")}</div>
                           ) : null}
                         </div>
                       </div>
@@ -1465,14 +1465,14 @@ export function InventoryPage() {
                           </div>
                         </div>
                         <div className="grid grid-cols-3 gap-2 text-xs">
-                          <MetaTile label="Parent" value={s.parentProduct || s.brand || "—"} />
+                          <MetaTile label="Parent" value={s.parentProduct || s.brand || "â€”"} />
                           <MetaTile label="MRP / Sell" value={formatMoney(s.price)} tone="primary" />
                           <MetaTile
                             label="Stock"
                             value={
                               s.fieldStock > 0
                                 ? `${s.storeStock} (+${s.fieldStock} field)`
-                                : `${s.stock ?? "—"} ${s.uom && s.uom !== "—" ? s.uom : ""}`.trim()
+                                : `${s.stock ?? "â€”"} ${s.uom && s.uom !== "â€”" ? s.uom : ""}`.trim()
                             }
                             tone={Number(s.stock) <= Number(s.reorder) ? "warning" : "muted"}
                           />
@@ -1597,7 +1597,7 @@ export function InventoryPage() {
                     align: "right",
                     cell: (r) => (
                       <span className="font-bold text-primary">
-                        ₹{Number(r.labor ?? r.price ?? 0).toLocaleString("en-IN")}
+                        â‚¹{Number(r.labor ?? r.price ?? 0).toLocaleString("en-IN")}
                       </span>
                     ),
                   },
@@ -1654,7 +1654,7 @@ export function InventoryPage() {
                         </StatusBadge>
                       </div>
 
-                      {svc.category && svc.category !== "—" && (
+                      {svc.category && svc.category !== "â€”" && (
                         <div className="text-xs text-muted-foreground">
                           Category: <span className="font-medium text-foreground">{svc.category}</span>
                         </div>
@@ -1664,7 +1664,7 @@ export function InventoryPage() {
                     <div className="mt-2 border-t bg-muted/20 px-4 py-3 flex items-center justify-between">
                       <div className="text-xs uppercase text-muted-foreground tracking-wider font-semibold">Service Price</div>
                       <div className="text-base font-bold text-primary">
-                        ₹{Number(svc.labor ?? svc.price ?? 0).toLocaleString("en-IN")}
+                        â‚¹{Number(svc.labor ?? svc.price ?? 0).toLocaleString("en-IN")}
                       </div>
                     </div>
                   </Card>
@@ -1753,7 +1753,7 @@ export function InventoryPage() {
                       {paginatedExchangeItems.map((ex) => {
                         const displayDate = ex.createdDate
                           ? formatDisplayDate(new Date(ex.createdDate * 1000).toISOString())
-                          : "—";
+                          : "â€”";
 
                         const statusTone: StatusTone =
                           ex.status === "Received"
@@ -1795,8 +1795,8 @@ export function InventoryPage() {
                               {(ex.brand || ex.modelNumber || ex.serialNumber) && (
                                 <div className="text-[11px] text-muted-foreground flex gap-1.5 flex-wrap mt-0.5">
                                   {ex.brand && <span>Brand: {ex.brand}</span>}
-                                  {ex.modelNumber && <span>· Mod: {ex.modelNumber}</span>}
-                                  {ex.serialNumber && <span className="font-mono">· S/N: {ex.serialNumber}</span>}
+                                  {ex.modelNumber && <span>Â· Mod: {ex.modelNumber}</span>}
+                                  {ex.serialNumber && <span className="font-mono">Â· S/N: {ex.serialNumber}</span>}
                                 </div>
                               )}
                               {ex.notes && (
@@ -1812,10 +1812,10 @@ export function InventoryPage() {
                               )}
                             </td>
                             <td className="py-3 px-4 font-mono font-semibold text-primary">
-                              {ex.invoiceNumber || "—"}
+                              {ex.invoiceNumber || "â€”"}
                             </td>
                             <td className="py-3 px-4 font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
-                              ₹ {Number(ex.offerPrice || 0).toLocaleString("en-IN")}
+                              â‚¹ {Number(ex.offerPrice || 0).toLocaleString("en-IN")}
                             </td>
                             <td className="py-3 px-4 text-muted-foreground">{displayDate}</td>
                             <td className="py-3 px-4">
@@ -1897,11 +1897,11 @@ export function InventoryPage() {
 
       {/* Update Exchange Product Status Dialog */}
       <Dialog open={isStatusDialogOpen} onOpenChange={setIsStatusDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Update Exchange Product Status</DialogTitle>
             <DialogDescription>
-              {selectedExchangeItem?.exchangeProductName} (Invoice: {selectedExchangeItem?.invoiceNumber || "—"})
+              {selectedExchangeItem?.exchangeProductName} (Invoice: {selectedExchangeItem?.invoiceNumber || "â€”"})
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -1956,7 +1956,7 @@ export function InventoryPage() {
 
       {/* View Exchange Photo Preview Dialog */}
       <Dialog open={!!viewExchangeImage} onOpenChange={(open) => !open && setViewExchangeImage(null)}>
-        <DialogContent className="max-w-lg p-3">
+        <DialogContent className="sm:max-w-lg p-3">
           <DialogHeader className="p-2 pb-0">
             <DialogTitle className="text-sm font-semibold truncate">
               {viewExchangeImage?.title || "Exchange Product Photo"}
@@ -1976,3 +1976,4 @@ export function InventoryPage() {
     </AppShell>
   );
 }
+

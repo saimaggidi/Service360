@@ -151,7 +151,7 @@ export function WorkQueueBoardView({
                       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                         <Clock className="h-3 w-3" />
                         <span>
-                          {formatDisplayDate(item.scheduledDate)} · {item.scheduledSlot}
+                          {formatDisplayDate(item.scheduledDate)} Â· {item.scheduledSlot}
                         </span>
                       </div>
                       {item.overdue && item.overdueLabel && (
@@ -175,7 +175,7 @@ export function WorkQueueBoardView({
       </div>
 
       <Dialog open={Boolean(pendingMove)} onOpenChange={(o) => !o && setPendingMove(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Confirm Status Change</DialogTitle>
             <DialogDescription>
@@ -233,3 +233,4 @@ export function WorkQueueBoardView({
     </>
   );
 }
+

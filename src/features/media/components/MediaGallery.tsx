@@ -80,7 +80,7 @@ export function MediaGallery({
       )}
 
       <Dialog open={openIndex !== null} onOpenChange={(o) => !o && setOpenIndex(null)}>
-        <DialogContent className="max-w-4xl p-2 sm:p-4">
+        <DialogContent className="sm:max-w-4xl p-2 sm:p-4">
           <DialogTitle className="sr-only">
             Image {openIndex !== null ? openIndex + 1 : 0} of {count}
           </DialogTitle>
@@ -137,3 +137,4 @@ export function MediaGallery({
     </Card>
   );
 }
+

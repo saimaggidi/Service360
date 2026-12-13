@@ -55,7 +55,7 @@ export const InvoicePaymentHistoryDrawer: React.FC<InvoicePaymentHistoryDrawerPr
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto p-4 sm:p-6">
+        <DialogContent className="sm:max-w-xl max-h-[88dvh] sm:max-h-[85dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader className="pb-3 border-b">
             <div className="flex items-center gap-2">
               <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">
@@ -127,7 +127,7 @@ export const InvoicePaymentHistoryDrawer: React.FC<InvoicePaymentHistoryDrawerPr
                         )}
                       </div>
                       <span className={`text-sm font-bold ${item.status === 'Reversed' ? 'line-through text-muted-foreground' : 'text-emerald-600'}`}>
-                        ₹{item.allocatedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        â‚¹{item.allocatedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
 
@@ -158,7 +158,7 @@ export const InvoicePaymentHistoryDrawer: React.FC<InvoicePaymentHistoryDrawerPr
 
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-[11px] text-muted-foreground">
-                        Balance after: <strong>₹{item.newBalanceDue.toLocaleString('en-IN')}</strong>
+                        Balance after: <strong>â‚¹{item.newBalanceDue.toLocaleString('en-IN')}</strong>
                       </span>
                       <Button
                         size="sm"
@@ -189,3 +189,4 @@ export const InvoicePaymentHistoryDrawer: React.FC<InvoicePaymentHistoryDrawerPr
     </>
   );
 };
+
