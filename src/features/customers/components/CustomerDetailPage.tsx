@@ -1,7 +1,9 @@
 import { Link, notFound, useRouter, useLoaderData } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { StatusBadge, StatCard, type StatusTone } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
+import { usePersistedViewState } from "@/lib/navigation-history";
 import {
   serviceCalls as mockServiceCalls,
   warranties,
@@ -1729,7 +1731,10 @@ export function CustomerDetailPage() {
   const router = useRouter();
 
   // Controlled active tab state
-  const [activeTab, setActiveTab] = useState("timeline");
+  const [activeTab, setActiveTab] = usePersistedViewState(
+    `customer-detail:tab:${baseCustomer?.id || "default"}`,
+    "timeline",
+  );
 
   useEffect(() => {
     if (activeTab !== "notes" || !customer?.id || customer.id === "unknown") return;
@@ -2877,13 +2882,7 @@ export function CustomerDetailPage() {
   return (
     <AppShell>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/customers"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to customers
-        </Link>
+        <BackButton fallbackTo="/customers" variant="link" label="Back to customers" />
 
         <div className="flex flex-wrap items-center gap-2">
           {isGuest ? (
@@ -3125,7 +3124,7 @@ export function CustomerDetailPage() {
       </Card>
 
       {/* Top Stat Cards */}
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
         <StatCard
           label="Lifetime Value"
           value={

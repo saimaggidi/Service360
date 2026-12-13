@@ -1,6 +1,7 @@
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1360,14 +1361,13 @@ export function NewQuotationPage() {
     <AppShell
       title={
         <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: isEditMode && (editingQuotationId || quotationIdToEdit) ? `/quotations/${editingQuotationCode || editingQuotationId || quotationIdToEdit}` : "/quotations" })}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          <BackButton
+            fallbackTo={
+              isEditMode && (editingQuotationId || quotationIdToEdit)
+                ? `/quotations/${editingQuotationCode || editingQuotationId || quotationIdToEdit}`
+                : "/quotations"
+            }
+          />
           <div className="flex items-center gap-2">
             <span className="font-bold tracking-tight">
               {isEditMode ? "Edit Quotation / Estimate" : "Create Quotation / Estimate"}

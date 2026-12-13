@@ -1,6 +1,7 @@
 import { Link, useRouter, useParams } from "@tanstack/react-router";
 import { useState, useMemo, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { StatusBadge, type StatusTone, AddDrawer, Field } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -692,13 +693,7 @@ export function UserDetailPage() {
   return (
     <AppShell>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/users"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to users & roles
-        </Link>
+        <BackButton fallbackTo="/users" variant="link" label="Back to users & roles" />
       </div>
 
       {/* hero */}

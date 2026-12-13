@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { BackButton } from "@/components/shared";
 import {
   ArrowLeft,
   Printer,
@@ -468,12 +469,7 @@ export function InvoiceDetailPage() {
           <p className="text-sm text-muted-foreground">
             No sales invoice record found for ID / reference <strong>"{invoiceId}"</strong>.
           </p>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/billing">
-              <ArrowLeft className="h-4 w-4 mr-1.5" />
-              Return to Invoices List
-            </Link>
-          </Button>
+          <BackButton fallbackTo="/billing" variant="outline" label="Return to Invoices List" />
         </div>
       </AppShell>
     );
@@ -485,13 +481,7 @@ export function InvoiceDetailPage() {
         {/* Top Navigation & Action Bar matching View Quotation header */}
         <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/20 backdrop-blur-sm p-4 rounded-2xl border shadow-sm no-print">
           <div className="flex items-center gap-3">
-            <Link
-              to="/billing"
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-sm bg-background"
-              title="Back to Invoices"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+            <BackButton fallbackTo="/billing" title="Back to previous page" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-black tracking-tight text-foreground">View Sales Invoice</h1>

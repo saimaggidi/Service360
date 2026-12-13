@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { getTransactionEditRoute } from "@/lib/invoice-edit-route";
 import { getActiveUser } from "@/lib/permissions";
+import { usePersistedViewState } from "@/lib/navigation-history";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
@@ -134,13 +135,13 @@ function getChannelIcon(channel: NormalizedPaymentChannel) {
 export function PaymentsPage() {
   const router = useRouter();
   const currentUser = getActiveUser();
-  const [activeTab, setActiveTab] = useState<ActiveTab>("transactions");
-  const [viewMode, setViewMode] = useState<ViewMode>("table");
+  const [activeTab, setActiveTab] = usePersistedViewState<ActiveTab>("payments:activeTab", "transactions");
+  const [viewMode, setViewMode] = usePersistedViewState<ViewMode>("payments:viewMode", "table");
   const [showFilters, setShowFilters] = useState(false);
   const [todayBreakdownOpen, setTodayBreakdownOpen] = useState(false);
 
   // Date bounds
-  const [datePreset, setDatePreset] = useState<PaymentsDatePreset>("today");
+  const [datePreset, setDatePreset] = usePersistedViewState<PaymentsDatePreset>("payments:datePreset", "today");
   const [customFromDate, setCustomFromDate] = useState("");
   const [customToDate, setCustomToDate] = useState("");
   const resolvedDates = useMemo(
@@ -152,7 +153,7 @@ export function PaymentsPage() {
     Boolean(customFromDate && customToDate && customFromDate > customToDate);
 
   // Transactions query filters
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInput, setSearchInput] = usePersistedViewState("payments:search", "");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [directionFilter, setDirectionFilter] = useState<
     "all" | OrgTransactionDirection

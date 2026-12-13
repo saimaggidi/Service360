@@ -1,6 +1,7 @@
 import { Link, useRouter, useParams } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -359,11 +360,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
           <h2 className="text-lg font-bold text-foreground">Failed to load Lead</h2>
           <p className="text-xs text-muted-foreground">{error}</p>
           <div className="flex items-center justify-center gap-3 pt-2">
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/leads">
-                <ArrowLeft className="h-3.5 w-3.5 mr-1.5" /> Back to Leads
-              </Link>
-            </Button>
+            <BackButton fallbackTo="/leads" variant="outline" label="Back to Leads" />
             <Button size="sm" onClick={() => refetch()} className="gap-1.5">
               <RefreshCw className="h-3.5 w-3.5" /> Retry
             </Button>
@@ -771,13 +768,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
         {/* Navigation & Header */}
         <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-card p-4 rounded-xl border border-border/80 shadow-xs">
           <div className="flex items-center gap-3">
-            <Link
-              to="/leads"
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-xs bg-background cursor-pointer"
-              title="Back to Leads list"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+            <BackButton fallbackTo="/leads" title="Back to previous page" />
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-2xl font-black tracking-tight text-foreground">{lead.customerName}</h1>
@@ -894,7 +885,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                         isSelected && "font-bold bg-muted/50"
                       )}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: st.color || "#3B82F6" }}
@@ -910,7 +901,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
             </Select>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Button
               variant="outline"
               size="sm"
@@ -1143,7 +1134,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                 onClick={() => setIsProductsOpen((prev) => !prev)}
                 className="bg-muted/40 border-b py-3 px-4 flex flex-row items-center justify-between cursor-pointer select-none hover:bg-muted/60 transition-colors"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <CardTitle className="text-sm font-bold flex items-center gap-2">
                     <FileText className="h-4 w-4 text-primary" />
                     Product Interest & MRP
@@ -1373,11 +1364,11 @@ export function LeadDetailPage({ id }: { id?: string }) {
           <div className="md:col-span-2 space-y-6">
 
             {/* Two-Tab Selection Bar */}
-            <div className="inline-flex rounded-lg border bg-muted p-1 text-sm font-medium w-full shadow-xs">
+            <div className="inline-flex rounded-lg border bg-muted p-1 text-sm font-medium w-full max-w-full overflow-x-auto flex-nowrap shadow-xs">
               <button
                 type="button"
                 onClick={() => setWorkspaceTab("actions")}
-                className={`rounded-md py-2.5 flex-1 text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
+                className={`rounded-md py-2.5 px-3 flex-1 whitespace-nowrap text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
                   workspaceTab === "actions"
                     ? "bg-card text-foreground shadow-xs font-extrabold"
                     : "text-muted-foreground hover:text-foreground font-semibold"
@@ -1389,7 +1380,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
               <button
                 type="button"
                 onClick={() => setWorkspaceTab("history")}
-                className={`rounded-md py-2.5 flex-1 text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
+                className={`rounded-md py-2.5 px-3 flex-1 whitespace-nowrap text-center transition-all cursor-pointer text-xs flex items-center justify-center gap-2 ${
                   workspaceTab === "history"
                     ? "bg-card text-foreground shadow-xs font-extrabold"
                     : "text-muted-foreground hover:text-foreground font-semibold"
@@ -1508,7 +1499,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                       <div className="space-y-3 pt-2">
                         <div className="flex items-center gap-3">
                           <label className="text-xs font-bold text-foreground">Did the call happen successfully?</label>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <input
                               type="checkbox"
                               id="callHappenedCheck"
@@ -1675,7 +1666,7 @@ export function LeadDetailPage({ id }: { id?: string }) {
                           return (
                             <div key={quoteRouteId} className="rounded-lg border p-3 flex justify-between items-center bg-card shadow-xs hover:bg-muted/5 transition-colors">
                               <div className="space-y-0.5">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                                   <span className="text-xs font-bold text-foreground">{quoteId}</span>
                                   <Badge variant="secondary" className="text-[9px] font-bold bg-muted text-muted-foreground py-0">
                                     {quoteStatus}

@@ -44,6 +44,7 @@ import {
   FilterField,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
+import { usePersistedViewState } from "@/lib/navigation-history";
 
 function getStatusTone(statusName?: string): "success" | "destructive" | "warning" | "muted" | "info" {
   if (!statusName) return "info";
@@ -69,13 +70,13 @@ export function QuotationsPage() {
   const [loading, setLoading] = useState(true);
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = usePersistedViewState("quotations:page", 1);
   const [pageSize, setPageSize] = useState(10);
 
   // Filters and search state
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = usePersistedViewState("quotations:status", "all");
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [datePreset, setDatePreset] = useState("all");

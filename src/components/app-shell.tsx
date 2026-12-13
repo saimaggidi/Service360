@@ -169,8 +169,8 @@ function AppSidebar() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border">
-        <div className="flex items-center gap-2.5 px-2 py-2">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-white p-1.5 shadow-xs">
+        <div className="flex items-center gap-2.5 px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          <div className="grid h-9 w-9 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 shrink-0 place-items-center rounded-md bg-white p-1.5 shadow-xs">
             <img
               src="/brand/vyavast-icon.png"
               alt="VYAVAST"

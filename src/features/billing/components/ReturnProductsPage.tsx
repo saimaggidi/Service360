@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Link, useParams, useRouter, useLoaderData } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -371,12 +372,7 @@ export function ReturnProductsPage() {
           <p className="text-sm text-muted-foreground">
             Could not find sales order record for reference "{invoiceId}".
           </p>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/billing">
-              <ArrowLeft className="h-4 w-4 mr-1.5" />
-              Return to Invoices
-            </Link>
-          </Button>
+          <BackButton fallbackTo="/billing" variant="outline" label="Return to Invoices" />
         </div>
       </AppShell>
     );
@@ -429,14 +425,7 @@ export function ReturnProductsPage() {
     <AppShell
       title={
         <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => router.navigate({ to: "/billing/$id", params: { id: order.code || order.id } })}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          <BackButton fallbackTo={`/billing/${order.code || order.id}`} />
           <span className="font-bold tracking-tight">
             Process Product Return
           </span>

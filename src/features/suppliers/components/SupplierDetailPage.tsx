@@ -1,6 +1,7 @@
 import { useRouter, useParams, Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { Field, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -479,13 +480,7 @@ export function SupplierDetailPage() {
     <AppShell>
       {/* Top back navigation matching Customer Profile */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/suppliers"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back to suppliers
-        </Link>
+        <BackButton fallbackTo="/suppliers" variant="link" label="Back to suppliers" />
       </div>
 
       {/* Profile header card matching Customer Profile */}
@@ -626,7 +621,7 @@ export function SupplierDetailPage() {
 
       {/* Detailed Profile Tabs */}
       <Tabs defaultValue="pos" className="mt-4">
-        <TabsList className="w-full sm:w-auto justify-start sm:justify-center overflow-x-auto sm:overflow-x-visible flex-nowrap sm:flex-wrap scrollbar-none bg-transparent sm:bg-muted/40 border-b sm:border border-border/60 h-auto sm:h-9 p-0 sm:p-1 shrink-0 gap-1.5 sm:gap-0">
+        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 bg-muted/40 border border-border/60 p-1 gap-1">
           <TabsTrigger value="pos" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <FileText className="h-4 w-4" />
             Purchase Orders ({supplierPOs.length})

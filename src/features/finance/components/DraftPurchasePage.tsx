@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BackButton } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
@@ -66,10 +67,7 @@ export function DraftPurchasePage() {
         <div className="flex flex-col items-center justify-center h-64 gap-4 text-muted-foreground">
           <FileText className="h-12 w-12 opacity-30" />
           <p className="text-sm">No draft purchase order found.</p>
-          <Button variant="outline" onClick={() => router.navigate({ to: "/purchase" })}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Purchase Orders
-          </Button>
+          <BackButton fallbackTo="/purchase" variant="outline" label="Back to Purchase Orders" />
         </div>
       </AppShell>
     );
@@ -136,15 +134,7 @@ export function DraftPurchasePage() {
     >
       {/* Back */}
       <div className="mb-5">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1.5 text-muted-foreground -ml-1 cursor-pointer"
-          onClick={() => router.navigate({ to: "/purchase" })}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Purchase Orders
-        </Button>
+        <BackButton fallbackTo="/purchase" variant="link" label="Back to Purchase Orders" />
       </div>
 
       {/* ── Invoice card (printable area) ── */}
@@ -345,14 +335,7 @@ export function DraftPurchasePage() {
 
       {/* Bottom actions */}
       <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-border/50">
-        <Button
-          variant="ghost"
-          className="gap-2 text-muted-foreground cursor-pointer"
-          onClick={() => router.navigate({ to: "/purchase" })}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Purchase Orders
-        </Button>
+        <BackButton fallbackTo="/purchase" variant="link" label="Back to Purchase Orders" />
 
         <div className="flex items-center gap-3">
           <Button

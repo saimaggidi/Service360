@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/data-primitives";
-import { BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared";
+import { BalanceDueModal, BackButton, type BalanceDueConfirmData } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -726,20 +726,18 @@ export function NewAMCPage() {
     <AppShell
       title={
         <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
-            onClick={() => {
-              if (activeStep === 2) {
-                setActiveStep(1);
-              } else {
-                router.navigate({ to: "/amc" });
-              }
-            }}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          {activeStep === 2 ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full border border-border/70 hover:bg-muted cursor-pointer shrink-0"
+              onClick={() => setActiveStep(1)}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          ) : (
+            <BackButton fallbackTo="/amc" />
+          )}
           <span className="font-bold tracking-tight">
             {activeStep === 1 ? "Configure New AMC Plan" : "AMC Service Invoice"}
           </span>

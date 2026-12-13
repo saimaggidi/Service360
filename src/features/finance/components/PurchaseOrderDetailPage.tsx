@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
+import { BackButton } from "@/components/shared";
 import { ArrowLeft, Printer, Download, Loader2, Share2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { useCompanyBranding } from "@/features/settings";
@@ -111,12 +112,7 @@ export function PurchaseOrderDetailPage() {
           <p className="text-sm text-muted-foreground">
             No purchase order voucher found for reference <strong>"{poId}"</strong>.
           </p>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/purchase">
-              <ArrowLeft className="h-4 w-4 mr-1.5" />
-              Return to Purchase & Procurement
-            </Link>
-          </Button>
+          <BackButton fallbackTo="/purchase" variant="outline" label="Return to Purchase & Procurement" />
         </div>
       </AppShell>
     );
@@ -128,13 +124,7 @@ export function PurchaseOrderDetailPage() {
         {/* Top Navigation & Action Bar matching View Quotation header */}
         <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-4 bg-muted/20 backdrop-blur-sm p-4 rounded-2xl border shadow-sm no-print">
           <div className="flex items-center gap-3">
-            <Link
-              to="/purchase"
-              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border shadow-sm bg-background"
-              title="Back to Purchase Orders"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+            <BackButton fallbackTo="/purchase" title="Back to previous page" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-black tracking-tight text-foreground">View Purchase Order</h1>
