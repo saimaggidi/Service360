@@ -152,6 +152,23 @@ class StaffService {
   }
 
   /**
+   * GET /api/staff/options?staffType=Office%20%2F%20Sales%20Staff
+   * Fetches lightweight dropdown options exclusively for Office / Sales Staff.
+   * Defensively filters out any non-Office/Sales-Staff records from the response.
+   */
+  public async getOfficeSalesStaff(params?: {
+    search?: string;
+    roleId?: string;
+  }): Promise<StaffOption[]> {
+    const options = await this.getOptions({
+      staffType: "Office / Sales Staff",
+      search: params?.search,
+      roleId: params?.roleId,
+    });
+    return options.filter((s) => s.staffType === "Office / Sales Staff");
+  }
+
+  /**
    * GET /api/staff?staffType=Field%20Agent
    * Fetches full staff profile list filtered strictly to Field Agents
    */

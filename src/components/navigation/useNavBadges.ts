@@ -12,7 +12,7 @@ export function useNavBadges(enabled: boolean): NavBadgeMap {
   const [badges, setBadges] = useState<NavBadgeMap>({});
 
   useEffect(() => {
-    if (!enabled || !hasPermission("view_stock")) {
+    if (!enabled || !hasPermission("services:view")) {
       setBadges({});
       return;
     }
