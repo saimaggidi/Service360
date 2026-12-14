@@ -187,7 +187,7 @@ export interface QuotationQueryParams {
   productId?: string;
   quoteDateFrom?: number;
   quoteDateTo?: number;
-  sortBy?: "code" | "customerName" | "quoteDate" | "validUntil" | "grandTotal" | "createdAt";
+  sortBy?: "code" | "customerName" | "quoteDate" | "grandTotal" | "createdAt";
   sortOrder?: "asc" | "desc";
   [key: string]: string | number | undefined;
 }

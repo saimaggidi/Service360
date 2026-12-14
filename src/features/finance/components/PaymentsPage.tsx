@@ -41,6 +41,10 @@ import {
   FilterToggleButton,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import {
@@ -171,6 +175,7 @@ export function PaymentsPage() {
   >("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
 
   // Dues filters
   const [duesStatusFilter, setDuesStatusFilter] =
@@ -271,7 +276,7 @@ export function PaymentsPage() {
         toDate: resolvedDates.toDate,
         page,
         limit: pageSize,
-        sortOrder: "desc",
+        sortOrder: sortOrder ?? "desc",
       });
       setTxPage(res);
     } catch (err: unknown) {
@@ -293,6 +298,7 @@ export function PaymentsPage() {
     resolvedDates.toDate,
     page,
     pageSize,
+    sortOrder,
   ]);
 
   const loadLedger = useCallback(async () => {
@@ -436,6 +442,7 @@ export function PaymentsPage() {
     setDatePreset("all");
     setCustomFromDate("");
     setCustomToDate("");
+    setSortOrder(null);
     setPage(1);
   };
 
@@ -509,6 +516,17 @@ export function PaymentsPage() {
         },
       });
     }
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Date & Time",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortOrder(null);
+          setPage(1);
+        },
+      });
+    }
     return chips;
   }, [
     directionFilter,
@@ -519,7 +537,15 @@ export function PaymentsPage() {
     datePreset,
     customFromDate,
     customToDate,
+    sortOrder,
   ]);
+
+  const sortedTransactions = useMemo(() => {
+    if (!sortOrder) return txPage.data;
+    return [...txPage.data].sort((a, b) =>
+      compareSortValues(a.transactionDate, b.transactionDate, sortOrder, "date"),
+    );
+  }, [txPage.data, sortOrder]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -1219,7 +1245,18 @@ export function PaymentsPage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                          <th className="px-4 py-3 font-semibold">Date &amp; Time</th>
+                          <th className="px-4 py-3 font-semibold">
+                            <TableSortHeader
+                              label="Date & Time"
+                              sortKey="transactionDate"
+                              activeSortBy={sortOrder ? "transactionDate" : null}
+                              activeSortOrder={sortOrder}
+                              onSort={(_k, order) => {
+                                setSortOrder(order);
+                                setPage(1);
+                              }}
+                            />
+                          </th>
                           <th className="px-4 py-3 font-semibold">Ref. / Invoice No.</th>
                           <th className="px-4 py-3 font-semibold">Customer / Supplier</th>
                           <th className="px-4 py-3 font-semibold">Transaction Type</th>
@@ -1231,7 +1268,7 @@ export function PaymentsPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/50">
-                        {txPage.data.map((tx) => {
+                        {sortedTransactions.map((tx) => {
                           const isCredit = tx.direction === "Credit";
                           const displayStatus = tx.documentStatus ?? tx.status;
                           const docStatusTone =
@@ -1419,7 +1456,7 @@ export function PaymentsPage() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 lg:grid-cols-3">
-                    {txPage.data.map((tx) => {
+                    {sortedTransactions.map((tx) => {
                       const isCredit = tx.direction === "Credit";
                       return (
                         <Card

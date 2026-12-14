@@ -22,7 +22,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, TableSortHeader, getSortChipLabel, compareSortValues, type TableSortOrder, type ActiveFilterChipItem } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { checkAccess } from "@/lib/permissions";
@@ -86,6 +86,7 @@ export function PurchasePage() {
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [poView, setPoView] = useState<"table" | "card">("table");
 
@@ -104,6 +105,7 @@ export function PurchasePage() {
     setSupplierFilter("all");
     setStatusFilter("all");
     setPaymentFilter("all");
+    setSortOrder(null);
     setPoPage(1);
   };
 
@@ -156,8 +158,19 @@ export function PurchasePage() {
         },
       });
     }
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Date",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortOrder(null);
+          setPoPage(1);
+        },
+      });
+    }
     return chips;
-  }, [supplierFilter, statusFilter, paymentFilter, suppliers]);
+  }, [supplierFilter, statusFilter, paymentFilter, sortOrder, suppliers]);
 
   /**
    * Load data from GET /api/purchase-orders
@@ -174,6 +187,8 @@ export function PurchasePage() {
           search: searchQuery.trim() || undefined,
           status: statusFilter !== "all" ? statusFilter : undefined,
           supplierId: supplierFilter !== "all" ? supplierFilter : undefined,
+          sortBy: sortOrder ? "poDate" : undefined,
+          sortOrder: sortOrder ?? undefined,
         }),
         purchaseService.getOverview(),
       ]);
@@ -193,7 +208,7 @@ export function PurchasePage() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [poPage, poPageSize, searchQuery, statusFilter, supplierFilter]);
+  }, [poPage, poPageSize, searchQuery, statusFilter, supplierFilter, sortOrder]);
 
   useEffect(() => {
     loadData();
@@ -258,6 +273,12 @@ export function PurchasePage() {
   const poStartIndex = (poActivePage - 1) * poPageSize;
   const poEndIndex = Math.min(poStartIndex + poPageSize, poTotalItems);
   const poPaginated = filteredPOs.length > poPageSize ? filteredPOs.slice(poStartIndex, poEndIndex) : filteredPOs;
+  const sortedPoPaginated = useMemo(() => {
+    if (!sortOrder) return poPaginated;
+    return [...poPaginated].sort((a, b) =>
+      compareSortValues(a.orderDate, b.orderDate, sortOrder, "date"),
+    );
+  }, [poPaginated, sortOrder]);
 
   return (
     <AppShell
@@ -469,7 +490,18 @@ export function PurchasePage() {
                     <th className="px-4 py-3 font-semibold">SL.No.</th>
                     <th className="px-4 py-3 font-semibold">PO #</th>
                     <th className="px-4 py-3 font-semibold">Supplier</th>
-                    <th className="px-4 py-3 font-semibold">Date</th>
+                    <th className="px-4 py-3 font-semibold">
+                      <TableSortHeader
+                        label="Date"
+                        sortKey="orderDate"
+                        activeSortBy={sortOrder ? "orderDate" : null}
+                        activeSortOrder={sortOrder}
+                        onSort={(_k, order) => {
+                          setSortOrder(order);
+                          setPoPage(1);
+                        }}
+                      />
+                    </th>
                     <th className="px-4 py-3 text-right font-semibold">Amount</th>
                     <th className="px-4 py-3 text-right font-semibold">Paid</th>
                     <th className="px-4 py-3 text-right font-semibold">Balance</th>
@@ -493,7 +525,7 @@ export function PurchasePage() {
                       </td>
                     </tr>
                   ) : (
-                    poPaginated.map((o, idx) => {
+                    sortedPoPaginated.map((o, idx) => {
                       const serialNo = String((poActivePage - 1) * poPageSize + idx + 1).padStart(2, "0");
                       const dateDisplay = o.orderDate ? formatDisplayDate(o.orderDate) : "—";
                       const paidAmount = o.totalPaid ?? o.amountPaid ?? 0;

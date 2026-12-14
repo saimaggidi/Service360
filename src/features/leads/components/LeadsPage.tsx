@@ -61,6 +61,10 @@ import {
   FilterField,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { BulkUploadValidationDialog } from "./BulkUploadValidationDialog";
@@ -112,6 +116,9 @@ export function LeadsPage() {
     setStartDate,
     endDate,
     setEndDate,
+    setSortBy,
+    sortOrder,
+    setSortOrder,
     sources,
     statuses,
     products,
@@ -198,6 +205,8 @@ export function LeadsPage() {
     setDatePreset("all");
     setStartDate("");
     setEndDate("");
+    setSortBy(null);
+    setSortOrder(null);
     setPage(1);
   };
 
@@ -279,6 +288,19 @@ export function LeadsPage() {
       });
     }
 
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Next Follow-up",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+          setPage(1);
+        },
+      });
+    }
+
     return chips;
   }, [
     datePreset,
@@ -287,6 +309,7 @@ export function LeadsPage() {
     statusFilter,
     sourceFilter,
     productFilter,
+    sortOrder,
     statuses,
     sources,
     products,
@@ -298,6 +321,13 @@ export function LeadsPage() {
     setProductFilter,
     setPage,
   ]);
+
+  const sortedLeads = useMemo(() => {
+    if (!sortOrder) return leads;
+    return [...leads].sort((a, b) =>
+      compareSortValues(a.nextFollowUpAt, b.nextFollowUpAt, sortOrder, "date")
+    );
+  }, [leads, sortOrder]);
 
   const totalLeadsCount = overview?.totalLeads ?? totalElements;
 
@@ -837,13 +867,25 @@ export function LeadsPage() {
                     <th className="px-4 py-3">Customer</th>
                     <th className="px-4 py-3">Source</th>
                     <th className="px-4 py-3">Product Info & Est. Value</th>
-                    <th className="px-4 py-3">Next Follow-up</th>
+                    <th className="px-4 py-3">
+                      <TableSortHeader
+                        label="Next Follow-up"
+                        sortKey="nextFollowUpAt"
+                        activeSortBy={sortOrder ? "nextFollowUpAt" : null}
+                        activeSortOrder={sortOrder}
+                        onSort={(_key, order) => {
+                          setSortBy("nextFollowUpAt");
+                          setSortOrder(order);
+                          setPage(1);
+                        }}
+                      />
+                    </th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {leads.map((r, idx) => (
+                  {sortedLeads.map((r, idx) => (
                     <tr key={r.id || idx} className="border-b last:border-0 align-top hover:bg-muted/30 transition-colors">
                       <td className="px-4 py-4 font-mono text-xs text-muted-foreground">
                         {r.code || r.id || `#${idx + 1}`}

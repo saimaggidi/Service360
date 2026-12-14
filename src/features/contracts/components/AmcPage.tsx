@@ -35,7 +35,7 @@ import {
   CheckCircle2,
   RefreshCw,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, type ActiveFilterChipItem } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, TableSortHeader, getSortChipLabel, compareSortValues, type TableSortOrder, type ActiveFilterChipItem } from "@/components/shared";
 import { amcContractService } from "@/features/contracts/services/amc-contract.service";
 import type { CustomerAmcContractItem, AmcServiceVisit } from "@/types/amc-contract.types";
 
@@ -86,6 +86,8 @@ export function AmcPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<"startDate" | "endDate" | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -104,6 +106,8 @@ export function AmcPage() {
     setPeriodFilter("all");
     setCustomStart("");
     setCustomEnd("");
+    setSortBy(null);
+    setSortOrder(null);
     setCurrentPage(1);
   };
 
@@ -133,8 +137,19 @@ export function AmcPage() {
         },
       });
     }
+    if (sortBy && sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: sortBy === "startDate" ? "Start Date" : "Expiry Date",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+        },
+      });
+    }
     return chips;
-  }, [statusFilter, periodFilter, customStart, customEnd]);
+  }, [statusFilter, periodFilter, customStart, customEnd, sortBy, sortOrder]);
 
   // Fetch live AMC contracts from backend API
   useEffect(() => {
@@ -292,11 +307,18 @@ export function AmcPage() {
     });
   }, [contracts, searchTerm, statusFilter, periodFilter, customStart, customEnd]);
 
+  const sortedRows = useMemo(() => {
+    if (!sortBy || !sortOrder) return filteredRows;
+    return [...filteredRows].sort((a, b) =>
+      compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
+    );
+  }, [filteredRows, sortBy, sortOrder]);
+
   // Pagination bounds
   const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, filteredRows.length);
-  const paginatedRows = useMemo(() => filteredRows.slice(startIndex, endIndex), [filteredRows, startIndex, endIndex]);
-  const totalPages = Math.ceil(filteredRows.length / pageSize) || 1;
+  const endIndex = Math.min(startIndex + pageSize, sortedRows.length);
+  const paginatedRows = useMemo(() => sortedRows.slice(startIndex, endIndex), [sortedRows, startIndex, endIndex]);
+  const totalPages = Math.ceil(sortedRows.length / pageSize) || 1;
 
   // Flattened upcoming service visits across all contracts
   const upcomingVisits = useMemo(() => {
@@ -640,8 +662,32 @@ export function AmcPage() {
                     <th className="p-4">Covered Product</th>
                     <th className="p-4">Plan</th>
                     <th className="p-4 text-center">Visits</th>
-                    <th className="p-4">Start Date</th>
-                    <th className="p-4">Expiry Date</th>
+                    <th className="p-4">
+                      <TableSortHeader
+                        label="Start Date"
+                        sortKey="startDate"
+                        activeSortBy={sortBy}
+                        activeSortOrder={sortOrder}
+                        onSort={(key, order) => {
+                          setSortBy(key as "startDate" | "endDate");
+                          setSortOrder(order);
+                          setCurrentPage(1);
+                        }}
+                      />
+                    </th>
+                    <th className="p-4">
+                      <TableSortHeader
+                        label="Expiry Date"
+                        sortKey="endDate"
+                        activeSortBy={sortBy}
+                        activeSortOrder={sortOrder}
+                        onSort={(key, order) => {
+                          setSortBy(key as "startDate" | "endDate");
+                          setSortOrder(order);
+                          setCurrentPage(1);
+                        }}
+                      />
+                    </th>
                     <th className="p-4 text-right">Days Left</th>
                     <th className="p-4 text-center">Status</th>
                     <th className="p-4 w-20 text-center">Action</th>

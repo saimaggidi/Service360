@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge } from "@/components/data-primitives";
+import { ActiveFilterChips, getSortChipLabel } from "@/components/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -405,6 +406,20 @@ export function ServicesPage() {
           onGroupByTechnicianChange={wq.setGroupByTechnician}
         />
 
+        {wq.sortBy === "scheduledDate" && (
+          <ActiveFilterChips
+            chips={[
+              {
+                id: "scheduleSort",
+                label: "Schedule",
+                value: getSortChipLabel(wq.sortOrder, "date"),
+                onRemove: () => wq.setSort("default", "asc"),
+              },
+            ]}
+            onClearAll={() => wq.setSort("default", "asc")}
+          />
+        )}
+
         {wq.error && (
           <div className="flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
             <span>{wq.error}</span>
@@ -502,7 +517,9 @@ export function ServicesPage() {
             totalPages={wq.totalPages}
             onPageChange={wq.setPage}
             sortBy={wq.sortBy}
+            sortOrder={wq.sortOrder}
             onToggleSort={wq.toggleSort}
+            onSetSort={wq.setSort}
             groupByTechnician={wq.groupByTechnician}
             canSettleOrReopen={canSettleOrReopen}
             onOpenSr={(item) => void handleOpenWorkQueueSr(item)}

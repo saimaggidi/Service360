@@ -16,6 +16,10 @@ import {
   FilterField,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
@@ -46,6 +50,7 @@ export function BillingPage() {
   const router = useRouter();
 
   const [orders, setOrders] = useState<SalesOrderListDto[]>([]);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [overview, setOverview] = useState<{
     totalOrders: number;
     totalInvoiced: number;
@@ -83,6 +88,8 @@ export function BillingPage() {
             status: statusFilter === "all" ? undefined : statusFilter,
             orderDateFrom: fromSec,
             orderDateTo: toSec,
+            sortBy: sortOrder ? "orderDate" : undefined,
+            sortOrder: sortOrder ?? undefined,
           }),
           salesService.getOverview(),
         ]);
@@ -114,7 +121,7 @@ export function BillingPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, searchQuery, statusFilter, dateFilter, startDate, endDate]);
+  }, [currentPage, pageSize, searchQuery, statusFilter, dateFilter, startDate, endDate, sortOrder]);
 
   // Reset to page 1 whenever search query or filters change
   useEffect(() => {
@@ -130,6 +137,7 @@ export function BillingPage() {
     setDateFilter("all");
     setStartDate("");
     setEndDate("");
+    setSortOrder(null);
   };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
@@ -154,8 +162,31 @@ export function BillingPage() {
         },
       });
     }
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Date",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortOrder(null);
+          setCurrentPage(1);
+        },
+      });
+    }
     return chips;
-  }, [statusFilter, dateFilter, startDate, endDate]);
+  }, [statusFilter, dateFilter, startDate, endDate, sortOrder]);
+
+  const sortedOrders = useMemo(() => {
+    if (!sortOrder) return orders;
+    return [...orders].sort((a, b) =>
+      compareSortValues(
+        a.orderDate ? a.orderDate * 1000 : 0,
+        b.orderDate ? b.orderDate * 1000 : 0,
+        sortOrder,
+        "date"
+      )
+    );
+  }, [orders, sortOrder]);
 
   // Stats from GET /api/sales-orders/overview with fallback to current result
   const totalInvoiced = overview?.totalInvoiced ?? orders.reduce((s, r) => s + (r.grandTotal || 0), 0);
@@ -312,7 +343,18 @@ export function BillingPage() {
                 <th className="px-4 py-3 font-semibold">SL.No.</th>
                 <th className="px-4 py-3 font-semibold">Invoice #</th>
                 <th className="px-4 py-3 font-semibold">Customer</th>
-                <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-4 py-3 font-semibold">
+                  <TableSortHeader
+                    label="Date"
+                    sortKey="orderDate"
+                    activeSortBy={sortOrder ? "orderDate" : null}
+                    activeSortOrder={sortOrder}
+                    onSort={(_key, order) => {
+                      setSortOrder(order);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </th>
                 <th className="px-4 py-3 text-right font-semibold">Amount</th>
                 <th className="px-4 py-3 text-right font-semibold">Paid</th>
                 <th className="px-4 py-3 text-right font-semibold">Balance</th>
@@ -336,7 +378,7 @@ export function BillingPage() {
                   </td>
                 </tr>
               ) : (
-                orders.map((r, idx) => {
+                sortedOrders.map((r, idx) => {
                   const serialNo = String((currentPage - 1) * pageSize + idx + 1).padStart(2, "0");
                   const dateDisplay = r.orderDate ? formatDisplayDate(r.orderDate * 1000) : "—";
                   return (
