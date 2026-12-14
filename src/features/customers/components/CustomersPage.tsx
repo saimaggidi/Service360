@@ -192,20 +192,27 @@ export function CustomersPage() {
     return fetchCustomers();
   }, [fetchCustomers]);
 
-  // Fetch customer statistics from GET /api/customers/overview
+  // Fetch customer & guest statistics in parallel on mount / refresh
   const fetchStats = useCallback(() => {
     let isCurrent = true;
-    customerService
-      .getOverview()
-      .then((data) => {
-        if (isCurrent) {
-          setOverview(data);
-        }
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
+    void Promise.allSettled([
+      customerService.getOverview(),
+      customerService.getGuestOverview(),
+    ]).then(([regRes, guestRes]) => {
+      if (!isCurrent) return;
+      if (regRes.status === "fulfilled") {
+        setOverview(regRes.value);
+      } else {
+        const msg = regRes.reason instanceof Error ? regRes.reason.message : String(regRes.reason);
         console.warn("[CustomersPage] Failed to load customer overview:", msg);
-      });
+      }
+      if (guestRes.status === "fulfilled") {
+        setGuestOverview(guestRes.value);
+      } else {
+        const msg = guestRes.reason instanceof Error ? guestRes.reason.message : String(guestRes.reason);
+        console.warn("[CustomersPage] Failed to load guest overview:", msg);
+      }
+    });
     return () => {
       isCurrent = false;
     };
@@ -214,23 +221,6 @@ export function CustomersPage() {
   useEffect(() => {
     return fetchStats();
   }, [fetchStats]);
-
-  useEffect(() => {
-    if (customerTypeTab !== "guest") return;
-    let isCurrent = true;
-    customerService
-      .getGuestOverview()
-      .then((data) => {
-        if (isCurrent) setGuestOverview(data);
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn("[CustomersPage] Failed to load guest overview:", msg);
-      });
-    return () => {
-      isCurrent = false;
-    };
-  }, [customerTypeTab]);
 
   const activeFilterCount =
     (zoneFilter !== "All" ? 1 : 0) +
