@@ -569,13 +569,13 @@ export function UsersPage() {
         <TabsContent value="users" className="mt-4 space-y-4">
           <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative min-w-[240px] flex-1">
+              <div className="relative w-full sm:max-w-xs shrink-0">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder="Search staff by name or email..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-10 rounded-full border-border pl-9"
+                  className="h-10 rounded-full border-border/70 pl-9 text-xs"
                 />
               </div>
               <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -989,18 +989,18 @@ export function UsersPage() {
           setTempPermissions(null);
         }
       }}>
-        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l">
+        <SheetContent hideCloseButton className="w-full sm:max-w-2xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l">
           {selectedRoleForPermissions && tempPermissions && (
             <>
               {/* Drawer Header */}
-              <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between">
+              <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between gap-3">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: selectedRoleForPermissions.color }}>
                     Security Access Config
                   </div>
                   <h2 className="text-lg font-bold mt-0.5">Permissions Matrix · {selectedRoleForPermissions.name}</h2>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 shrink-0">
                   <Button variant="outline" size="sm" onClick={() => setSelectedRoleForPermissions(null)}>Cancel</Button>
                   <Button size="sm" onClick={handleSavePermissions}>Save Matrix</Button>
                 </div>

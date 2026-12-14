@@ -21,7 +21,7 @@ import type { MasterLookupItem } from "../hooks/useLeads";
 import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
 import { toSafeDate } from "@/lib/date-utils";
 import { toast } from "sonner";
-import { Check, Loader2, UserPlus } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface LeadFormDrawerProps {
@@ -294,21 +294,16 @@ export function LeadFormDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-lg md:max-w-xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l shadow-2xl">
-        {/* Sticky Header with Actions */}
-        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-              <UserPlus className="h-4.5 w-4.5" />
+      <SheetContent hideCloseButton className="w-full sm:max-w-2xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l shadow-2xl">
+        {/* Sticky Header matching Add New Product Drawer */}
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              New · Lead
             </div>
-            <div>
-              <h2 className="text-base font-bold text-foreground">Add New Lead</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Register a new customer inquiry and follow-up timeline.
-              </p>
-            </div>
+            <h2 className="mt-1 text-lg font-bold text-foreground">Add New Lead</h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
@@ -341,8 +336,16 @@ export function LeadFormDrawer({
           </div>
         </div>
 
-        {/* Clean, Uniform Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 flex-1 overflow-y-auto">
+        {/* Grouped Card Form Body matching CatalogFormDrawer */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 flex-1 overflow-y-auto bg-muted/15">
+          {/* Section 1: Lead Identity & Contact */}
+          <div className="rounded-xl border border-border/70 bg-card p-5 space-y-4 shadow-2xs">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Lead identity</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Customer contact details, source and follow-up status
+              </p>
+            </div>
           {/* Customer Name */}
           <Field label="Customer Name" required>
             <Input
@@ -401,7 +404,7 @@ export function LeadFormDrawer({
                 <SelectContent className="max-h-56">
                   {statuses.map((st) => (
                     <SelectItem key={st.id} value={st.id} className="cursor-pointer text-sm">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         {st.color && (
                           <span
                             className="h-2 w-2 rounded-full shrink-0"
@@ -451,6 +454,16 @@ export function LeadFormDrawer({
               required
             />
           </Field>
+          </div>
+
+          {/* Section 2: Product Interest & Valuation */}
+          <div className="rounded-xl border border-border/70 bg-card p-5 space-y-4 shadow-2xs">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Product interest &amp; valuation</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Interested products, scheduled follow-up and estimated deal value
+              </p>
+            </div>
 
           {/* Product Interest & Next Follow-up Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -533,6 +546,17 @@ export function LeadFormDrawer({
             </Field>
           </div>
 
+          </div>
+
+          {/* Section 3: Notes & Remarks */}
+          <div className="rounded-xl border border-border/70 bg-card p-5 space-y-4 shadow-2xs">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Notes &amp; remarks</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Customer requirements, inquiry notes or special instructions
+              </p>
+            </div>
+
           {/* Initial Note / Remarks */}
           <Field label="Initial Note / Remarks">
             <Textarea
@@ -543,6 +567,7 @@ export function LeadFormDrawer({
               className="resize-none text-sm bg-background leading-relaxed"
             />
           </Field>
+          </div>
         </form>
       </SheetContent>
     </Sheet>

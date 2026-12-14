@@ -454,13 +454,13 @@ export function ServiceListPage() {
       {/* Search & Multi-Filter Bar */}
       <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative min-w-[240px] flex-1">
+          <div className="relative w-full sm:max-w-xs shrink-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search customer, phone, code, product, serial #..."
-              className="h-10 rounded-full border-border pl-9"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs"
             />
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">

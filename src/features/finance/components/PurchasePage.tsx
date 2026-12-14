@@ -13,7 +13,6 @@ import {
   Plus,
   Search,
   Eye,
-  Pencil,
   Coins,
   ChevronLeft,
   ChevronRight,
@@ -281,7 +280,7 @@ export function PurchasePage() {
         {/* Filter Section */}
         <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative min-w-[240px] flex-1">
+            <div className="relative w-full sm:max-w-xs shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchQuery}
@@ -526,22 +525,6 @@ export function PurchasePage() {
                                   <Eye className="h-3.5 w-3.5" />
                                   View
                                 </Link>
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  purchaseService.saveToLocalCache(o);
-                                  router.navigate({
-                                    to: "/purchase/new",
-                                    search: { editId: o.id || o.orderNo || o.code },
-                                  });
-                                }}
-                                className="h-8 text-xs font-semibold gap-1 cursor-pointer"
-                                title="Edit Purchase Order"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                                Edit
                               </Button>
                             </div>
                           </td>

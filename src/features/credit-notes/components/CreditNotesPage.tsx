@@ -376,7 +376,7 @@ export function CreditNotesPage() {
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder="Search credit notes, customer or phone…"
-                  className="h-10 rounded-full border-border/70 bg-background pl-9"
+                  className="h-10 rounded-full border-border/70 bg-background pl-9 text-xs"
                 />
               </div>
 
@@ -729,21 +729,39 @@ export function CreditNotesPage() {
 
       {/* Detail Sheet */}
       <Sheet open={!!detail} onOpenChange={(v) => { if (!v) setDetail(null); }}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetContent
+          hideCloseButton
+          className="w-full sm:max-w-2xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l shadow-2xl"
+        >
           {detail && (
             <>
-              <SheetHeader>
-                <SheetTitle className="flex items-center gap-2 font-mono">
-                  {detail.code}
-                  <StatusBadge tone={tone(detail.status)}>{detail.status}</StatusBadge>
-                </SheetTitle>
-                <SheetDescription>
-                  {detail.customerName}
-                  {detail.customerPhone ? ` · ${detail.customerPhone}` : ""}
-                </SheetDescription>
-              </SheetHeader>
+              <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
+                      {detail.code}
+                    </span>
+                    <StatusBadge tone={tone(detail.status)}>{detail.status}</StatusBadge>
+                  </div>
+                  <h2 className="mt-1 text-lg font-bold text-foreground truncate">
+                    {detail.customerName}
+                    {detail.customerPhone ? ` · ${detail.customerPhone}` : ""}
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDetail(null)}
+                    className="cursor-pointer h-8 text-xs font-medium"
+                  >
+                    Close
+                  </Button>
+                </div>
+              </div>
 
-              <div className="space-y-4 px-4 pb-6">
+              <div className="p-6 space-y-5 flex-1 overflow-y-auto bg-muted/15">
                 {detailLoading && (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -751,7 +769,7 @@ export function CreditNotesPage() {
                   </div>
                 )}
 
-                <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-4 text-sm">
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/70 bg-card p-5 text-sm shadow-2xs">
                   <Field k="Date" v={formatDisplayDate(detail.issueDate)} />
                   <Field
                     k="Type"

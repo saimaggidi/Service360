@@ -178,36 +178,23 @@ export function PurchaseOrderDetailPage() {
               Print
             </Button>
 
-            {po.deliveryStatus?.toLowerCase() !== "completed" ? (
-              <Button
-                variant="default"
-                size="sm"
-                asChild
-                className="gap-1.5 cursor-pointer text-xs font-semibold"
+            <Button
+              variant="default"
+              size="sm"
+              asChild
+              className="gap-1.5 cursor-pointer text-xs font-semibold"
+            >
+              <Link
+                to="/purchase/new"
+                search={{
+                  id: po.id,
+                  editId: po.id,
+                }}
               >
-                <Link
-                  to="/purchase/new"
-                  search={{
-                    id: po.id,
-                    editId: po.id,
-                  }}
-                >
-                  <Pencil className="h-4 w-4" />
-                  Edit Order
-                </Link>
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled
-                className="gap-1.5 opacity-60 cursor-not-allowed text-xs font-semibold"
-                title="Completed purchase orders cannot be edited"
-              >
-                <Pencil className="h-4 w-4 text-muted-foreground" />
-                Edit Locked (Completed)
-              </Button>
-            )}
+                <Pencil className="h-4 w-4" />
+                Edit Order
+              </Link>
+            </Button>
           </div>
         </div>
 

@@ -530,9 +530,9 @@ export function CatalogFormDrawer({
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full sm:max-w-3xl overflow-y-auto p-0 bg-background border-l">
+      <SheetContent hideCloseButton className="w-full sm:max-w-3xl overflow-y-auto p-0 bg-background border-l">
         {/* Sticky Header matching Masters Drawer */}
-        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur flex justify-between items-center">
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur flex justify-between items-center gap-3">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               {isEdit ? "Edit" : "New"} ·{" "}
@@ -554,7 +554,7 @@ export function CatalogFormDrawer({
                   }`}
             </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button variant="outline" size="sm" onClick={onClose}>
               Cancel
             </Button>
@@ -567,7 +567,7 @@ export function CatalogFormDrawer({
         <div className="px-6 py-5">
           {isProductish ? (
             <Tabs defaultValue="basics">
-              <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+              <TabsList className="w-full justify-start sm:justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
                 <TabsTrigger value="basics">Basics</TabsTrigger>
                 <TabsTrigger value="media">Images</TabsTrigger>
                 {type === "product" && (
@@ -765,7 +765,7 @@ export function CatalogFormDrawer({
                             <SelectItem value="__NONE__">— None —</SelectItem>
                             {colors.map((c) => (
                               <SelectItem key={c.id || c.name} value={c.name}>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 shrink-0">
                                   {c.color && (
                                     <span
                                       className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"
@@ -957,7 +957,7 @@ export function CatalogFormDrawer({
                             <SelectItem value="__NONE__">— None —</SelectItem>
                             {colors.map((c) => (
                               <SelectItem key={c.id || c.name} value={c.name}>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 shrink-0">
                                   {c.color && (
                                     <span
                                       className="h-2.5 w-2.5 rounded-full border border-border/80 shadow-xs shrink-0"

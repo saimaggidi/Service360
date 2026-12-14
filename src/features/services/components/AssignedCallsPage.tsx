@@ -146,7 +146,7 @@ export function AssignedCallsPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search calls by ID, customer, tech..."
-                  className="h-10 rounded-full border-border/70 pl-9"
+                  className="h-10 rounded-full border-border/70 pl-9 text-xs"
                 />
               </div>
 

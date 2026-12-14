@@ -532,11 +532,11 @@ export function ComplaintsPage() {
       {/* Search and Expandable Filter Controls */}
       <div className="mt-5 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative min-w-[240px] flex-1">
+          <div className="relative w-full sm:max-w-xs shrink-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search complaints, customer or agent…"
-              className="h-10 rounded-full border-border pl-9"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />

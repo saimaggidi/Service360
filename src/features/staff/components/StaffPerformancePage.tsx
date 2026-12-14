@@ -445,52 +445,52 @@ export function StaffPerformancePage() {
         </div>
 
         {/* Filter & Search Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { key: "all", label: "All Staff" },
-                { key: "Field Agent", label: `Field Agents (${data?.kpis.fieldAgentCount ?? 0})` },
-                {
-                  key: "Office / Sales Staff",
-                  label: `Office / Sales Staff (${data?.kpis.officeSalesCount ?? 0})`,
-                },
-              ] as Array<{ key: StaffTypeFilter; label: string }>
-            ).map((opt) => (
-              <Button
-                key={opt.key}
-                type="button"
-                size="sm"
-                variant={staffTypeFilter === opt.key ? "default" : "outline"}
-                onClick={() => setStaffTypeFilter(opt.key)}
-                className="h-8 cursor-pointer text-xs"
-              >
-                {opt.label}
-              </Button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative w-64">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+        <div className="rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full lg:max-w-xs shrink-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name, code, role…"
-                className="h-8 pl-8 text-xs"
+                className="h-10 rounded-full border-border/70 pl-9 text-xs"
               />
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => void loadPerformance()}
-              disabled={loading}
-              className="h-8 w-8 cursor-pointer"
-              title="Refresh"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            </Button>
+
+            <div className="flex flex-wrap items-center gap-2 justify-end">
+              {(
+                [
+                  { key: "all", label: "All Staff" },
+                  { key: "Field Agent", label: `Field Agents (${data?.kpis.fieldAgentCount ?? 0})` },
+                  {
+                    key: "Office / Sales Staff",
+                    label: `Office / Sales Staff (${data?.kpis.officeSalesCount ?? 0})`,
+                  },
+                ] as Array<{ key: StaffTypeFilter; label: string }>
+              ).map((opt) => (
+                <Button
+                  key={opt.key}
+                  type="button"
+                  size="sm"
+                  variant={staffTypeFilter === opt.key ? "default" : "outline"}
+                  onClick={() => setStaffTypeFilter(opt.key)}
+                  className="h-8 cursor-pointer text-xs"
+                >
+                  {opt.label}
+                </Button>
+              ))}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => void loadPerformance()}
+                disabled={loading}
+                className="h-8 w-8 cursor-pointer"
+                title="Refresh"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              </Button>
+            </div>
           </div>
         </div>
 

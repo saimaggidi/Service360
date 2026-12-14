@@ -830,7 +830,7 @@ export function PaymentsPage() {
         <TabsContent value="transactions" className="space-y-4 mt-0">
           <div className="rounded-xl border border-border/70 bg-card p-3 shadow-[var(--shadow-elegant)] space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative min-w-[230px] flex-1">
+              <div className="relative w-full sm:max-w-xs shrink-0">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={searchInput}

@@ -433,7 +433,7 @@ export function LeadsPage() {
                 setPage(1);
               }}
               placeholder="Search customer, phone, code..."
-              className="h-10 rounded-full border-border/70 pl-9 bg-background"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
             />
           </div>
 

@@ -334,7 +334,7 @@ export function ReportViewer({
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search rows…"
-              className="h-10 rounded-full border-border/70 bg-background pl-9"
+              className="h-10 rounded-full border-border/70 bg-background pl-9 text-xs"
             />
           </div>
 

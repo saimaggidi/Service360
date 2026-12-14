@@ -477,7 +477,7 @@ export function GstFilingView() {
       {activeTab !== "bundles" && (
         <div className="rounded-xl border border-border/70 bg-card p-3 shadow-[var(--shadow-elegant)]">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 sm:max-w-sm">
+            <div className="relative w-full sm:max-w-xs shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
@@ -486,7 +486,7 @@ export function GstFilingView() {
                   setPage(1);
                 }}
                 placeholder="Search invoice #, customer, GSTIN, phone…"
-                className="h-10 rounded-full border-border/70 bg-background pl-9"
+                className="h-10 rounded-full border-border/70 bg-background pl-9 text-xs"
               />
             </div>
 

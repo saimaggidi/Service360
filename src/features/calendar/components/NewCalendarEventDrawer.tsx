@@ -302,30 +302,44 @@ export function NewCalendarEventDrawer({
         if (!nextOpen) resetForm();
       }}
     >
-      <SheetContent className="flex w-full flex-col overflow-hidden p-0 sm:max-w-xl">
-        {/* Sticky Header */}
-        <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="flex flex-wrap items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-primary" />
-            <span>
+      <SheetContent
+        hideCloseButton
+        className="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl h-full bg-background border-l shadow-2xl"
+      >
+        {/* Sticky Header matching LeadFormDrawer */}
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {editingEvent ? "Edit · Calendar Event" : "New · Calendar Event"}
+              </span>
+              {effectiveCategory && (
+                <StatusBadge tone="info">{effectiveCategory}</StatusBadge>
+              )}
+            </div>
+            <h2 className="mt-1 text-lg font-bold text-foreground">
               {editingEvent ? "Edit Calendar Event" : "Schedule Calendar Event"}
-            </span>
-            {effectiveCategory && (
-              <StatusBadge tone="info">{effectiveCategory}</StatusBadge>
-            )}
-          </SheetTitle>
-          <SheetDescription>
-            Add a new service visit, customer meeting, or technician task to the
-            dispatch grid.
-          </SheetDescription>
-        </SheetHeader>
+            </h2>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              className="cursor-pointer h-8 text-xs font-medium"
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
 
         {/* Scrollable Form Body */}
         <form
           onSubmit={handleSubmit}
           className="flex flex-1 flex-col overflow-hidden"
         >
-          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 bg-muted/15">
             {/* Section 1: Event & Assignment */}
             <Card className="border-border/70 shadow-xs">
               <CardHeader className="border-b bg-muted/20 px-4 py-3">

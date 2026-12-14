@@ -387,13 +387,13 @@ export function ServicePartsTrackerPage() {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="mt-4 space-y-3">
+      <div className="mt-4 rounded-xl border bg-card p-3 shadow-[var(--shadow-elegant)] border-border/70 space-y-3">
         <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center">
-          <div className="relative flex-1 max-w-md w-full">
+          <div className="relative w-full sm:max-w-xs shrink-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search part, product, customer, phone, invoice #, or SR #..."
-              className="pl-9 bg-card border-border/70"
+              className="h-10 rounded-full border-border/70 bg-background pl-9 text-xs"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />

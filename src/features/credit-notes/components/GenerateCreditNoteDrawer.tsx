@@ -986,26 +986,44 @@ export function GenerateCreditNoteDrawer({
 
   return (
     <Sheet open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
-      <SheetContent className="w-full overflow-y-auto p-0 sm:max-w-3xl">
-        <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="flex items-center gap-2">
-            <ReceiptText className="h-5 w-5 text-primary" />
-            {isEditMode ? "Edit Credit Note" : "Generate Credit Note"}
-            {isEditMode && creditNoteToEdit && (
-              <Badge variant="outline" className="font-mono text-xs">
-                {creditNoteToEdit.code}
-              </Badge>
-            )}
-          </SheetTitle>
-          <SheetDescription>
-            {isEditMode
-              ? "Update the customer, products, or advance credit using the same 4-step workflow."
-              : "Capture the customer, products and advance credit, then convert to an invoice."}
-          </SheetDescription>
-        </SheetHeader>
+      <SheetContent
+        hideCloseButton
+        className="w-full overflow-y-auto p-0 sm:max-w-3xl flex flex-col h-full bg-background border-l shadow-2xl"
+      >
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {isEditMode ? "Edit · Credit Note" : "New · Credit Note"}
+              </span>
+              {isEditMode && creditNoteToEdit && (
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  {creditNoteToEdit.code}
+                </Badge>
+              )}
+            </div>
+            <h2 className="mt-1 text-lg font-bold text-foreground">
+              {isEditMode ? "Edit Credit Note" : "Generate Credit Note"}
+            </h2>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                onOpenChange(false);
+                reset();
+              }}
+              className="cursor-pointer h-8 text-xs font-medium"
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
 
         {/* stepper */}
-        <div className="flex items-center gap-2 border-b bg-muted/30 px-6 py-3">
+        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/30 px-6 py-3">
           {steps.map((s, i) => {
             const canJump =
               isEditMode && !issued && !loadingEditDetails && i !== step && canReachStep(i);
@@ -1049,7 +1067,7 @@ export function GenerateCreditNoteDrawer({
           })}
         </div>
 
-        <div className="space-y-4 px-6 py-5">
+        <div className="flex-1 overflow-y-auto space-y-5 px-6 py-5 bg-muted/15">
           {loadingEditDetails && (
             <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />

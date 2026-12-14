@@ -59,42 +59,44 @@ export function WorkQueueFilterBar({
   return (
     <div className="space-y-2.5 rounded-xl border border-border/70 bg-card p-3 shadow-[var(--shadow-elegant)]">
       {/* Row 1: Search + Filter Toggle Button (matches existing UI pattern) */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-xs shrink-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={filters.search}
             onChange={(e) => onChange((p) => ({ ...p, search: e.target.value }))}
             placeholder="Search SR#, customer, technician, equipment, phone…"
-            className="h-9 rounded-full border-border/70 pl-9 text-xs"
+            className="h-10 rounded-full border-border/70 pl-9 text-xs"
           />
         </div>
 
-        <Button
-          type="button"
-          variant={filtersOpen || nonSearchFilterCount > 0 ? "default" : "outline"}
-          size="sm"
-          onClick={() => setFiltersOpen((o) => !o)}
-          className="h-9 cursor-pointer gap-1.5 text-xs"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          Filters
-          {nonSearchFilterCount > 0 && (
-            <Badge variant="secondary" className="h-4 px-1 text-[10px]">
-              {nonSearchFilterCount}
-            </Badge>
-          )}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 justify-end">
+          <Button
+            type="button"
+            variant={filtersOpen || nonSearchFilterCount > 0 ? "default" : "outline"}
+            size="sm"
+            onClick={() => setFiltersOpen((o) => !o)}
+            className="h-9 cursor-pointer gap-1.5 text-xs"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters
+            {nonSearchFilterCount > 0 && (
+              <Badge variant="secondary" className="h-4 px-1 text-[10px]">
+                {nonSearchFilterCount}
+              </Badge>
+            )}
+          </Button>
 
-        {tab === "pending_payment" && (
-          <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs font-medium">
-            <Switch
-              checked={groupByTechnician}
-              onCheckedChange={onGroupByTechnicianChange}
-            />
-            <span>Group by Technician</span>
-          </label>
-        )}
+          {tab === "pending_payment" && (
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+              <Switch
+                checked={groupByTechnician}
+                onCheckedChange={onGroupByTechnicianChange}
+              />
+              <span>Group by Technician</span>
+            </label>
+          )}
+        </div>
       </div>
 
       {/* Collapsible Filter Panel */}
