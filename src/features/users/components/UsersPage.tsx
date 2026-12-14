@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { hasPermission } from "@/lib/permissions";
 import { usersService, type ApiUserDto } from "../services/users.service";
 import {
   securityRolesService,
@@ -102,6 +103,8 @@ function mapApiUser(u: ApiUserDto): UserRow {
 }
 
 export function UsersPage() {
+  const canManageUsers = hasPermission("users:manage");
+  const canManageRoles = hasPermission("roles:manage");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [roles, setRoles] = useState<SecurityRoleItem[]>([]);
   const [catalog, setCatalog] = useState<PermissionCatalogItem[]>([]);
@@ -367,12 +370,13 @@ export function UsersPage() {
       subtitle="Configure enterprise workspace logins, security roles, and micro-level RBAC permissions matrices"
       actions={
         <div className="flex items-center gap-2">
-          {activeTab === "users" ? (
+          {activeTab === "users" && canManageUsers && (
             <Button size="sm" onClick={() => setIsAddingUser(true)} className="cursor-pointer">
               <Plus className="h-4 w-4 mr-1.5" />
               Add User
             </Button>
-          ) : (
+          )}
+          {activeTab === "roles" && canManageRoles && (
             <Button size="sm" onClick={() => setIsAddingRole(true)} className="cursor-pointer">
               <Plus className="h-4 w-4 mr-1.5" />
               Add Custom Role
@@ -518,6 +522,9 @@ export function UsersPage() {
                   key: "action",
                   header: "Action",
                   cell: (row: UserRow) => {
+                    if (!canManageUsers) {
+                      return <span className="text-xs text-muted-foreground">—</span>;
+                    }
                     const isAdminUser =
                       row.securityRoleCode === "ADMINISTRATOR" || row.role === "Administrator";
                     const actions = isAdminUser
@@ -605,7 +612,7 @@ export function UsersPage() {
                         {r.permissions.length} Active Permissions
                       </span>
                       <div className="flex items-center gap-1.5">
-                        {!r.isPermanent && (
+                        {canManageRoles && !r.isPermanent && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -616,15 +623,17 @@ export function UsersPage() {
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         )}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 gap-1.5 hover:bg-muted font-medium text-xs cursor-pointer"
-                          onClick={() => handleOpenPermissions(r)}
-                        >
-                          <Lock className="h-3 w-3" />
-                          Permissions
-                        </Button>
+                        {canManageRoles && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 hover:bg-muted font-medium text-xs cursor-pointer"
+                            onClick={() => handleOpenPermissions(r)}
+                          >
+                            <Lock className="h-3 w-3" />
+                            Permissions
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </CardContent>

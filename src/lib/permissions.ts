@@ -57,15 +57,16 @@ export type PermissionKey =
 export type { UserSession };
 
 const defaultUser: UserSession = {
-  id: "USR-001",
-  userId: "USR-001",
-  name: "Anand Krishnan",
-  firstName: "Anand",
-  lastName: "Krishnan",
-  email: "anand.k@service360.in",
-  role: "Administrator",
-  branch: "BLR-Main",
-  organizationName: "Service360 Systems",
+  id: "",
+  userId: "",
+  name: "Guest",
+  firstName: "Guest",
+  lastName: "",
+  email: "",
+  role: "Unassigned",
+  branch: "",
+  organizationName: "",
+  securityRole: null,
   permissions: [],
 };
 
@@ -93,22 +94,14 @@ export function setActiveUser(user: UserSession) {
 export function isAdministrator(): boolean {
   if (typeof window === "undefined") return true;
   const active = getActiveUser();
-  return (
-    active.securityRole?.code === "ADMINISTRATOR" ||
-    active.role === "Administrator" ||
-    active.role === "Admin"
-  );
+  return active.securityRole?.code === "ADMINISTRATOR";
 }
 
 export function hasPermission(permission: PermissionKey): boolean {
   if (typeof window === "undefined") return true;
   const activeUser = getActiveUser();
 
-  if (
-    activeUser.securityRole?.code === "ADMINISTRATOR" ||
-    activeUser.role === "Administrator" ||
-    activeUser.role === "Admin"
-  ) {
+  if (activeUser.securityRole?.code === "ADMINISTRATOR") {
     return true;
   }
 

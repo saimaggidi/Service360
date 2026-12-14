@@ -62,7 +62,7 @@ class AuthService {
     const derivedFirstName = user.firstName || nameParts[0] || "";
     const derivedLastName = user.lastName || nameParts.slice(1).join(" ") || "";
 
-    const roleName = user.securityRole?.name || "Administrator";
+    const roleName = user.securityRole?.name || "Unassigned";
     const userSession: UserSession = {
       id: user.userId || `USR-${Date.now()}`,
       userId: user.userId,
