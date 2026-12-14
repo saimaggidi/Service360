@@ -537,7 +537,25 @@ export function InvoiceDetailPage() {
               Print
             </Button>
 
-            {order.status === "Completed" ? (
+            <Button
+              variant={order.status === "Completed" ? "outline" : "default"}
+              size="sm"
+              asChild
+              className="gap-1.5 cursor-pointer text-xs font-semibold"
+            >
+              <Link
+                to="/billing/new"
+                search={{
+                  id: order.id,
+                  editId: order.id,
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                Edit Invoice
+              </Link>
+            </Button>
+
+            {order.status === "Completed" && (
               <Button
                 variant="default"
                 size="sm"
@@ -550,24 +568,6 @@ export function InvoiceDetailPage() {
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Return Products
-                </Link>
-              </Button>
-            ) : (
-              <Button
-                variant="default"
-                size="sm"
-                asChild
-                className="gap-1.5 cursor-pointer text-xs font-semibold"
-              >
-                <Link
-                  to="/billing/new"
-                  search={{
-                    id: order.id,
-                    editId: order.id,
-                  }}
-                >
-                  <Pencil className="h-4 w-4" />
-                  Edit Invoice
                 </Link>
               </Button>
             )}

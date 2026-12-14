@@ -459,24 +459,39 @@ export function NewFollowUpDrawer({
         if (!nextOpen) resetForm();
       }}
     >
-      <SheetContent className="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl">
-        {/* Sticky Header (matching GenerateCreditNoteDrawer) */}
-        <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="flex flex-wrap items-center gap-2">
-            <PhoneCall className="h-5 w-5 text-primary" />
-            <span>New Follow-up Call</span>
-            <StatusBadge tone={sourceBadge.tone}>
-              {sourceBadge.label}
-            </StatusBadge>
-          </SheetTitle>
-          <SheetDescription>
-            Search a Lead or Onboarded Customer by phone or name, or type a new
-            contact directly for manual entry.
-          </SheetDescription>
-        </SheetHeader>
+      <SheetContent
+        hideCloseButton
+        className="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl h-full bg-background border-l shadow-2xl"
+      >
+        {/* Sticky Header matching LeadFormDrawer */}
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                New · Follow-up Call
+              </span>
+              <StatusBadge tone={sourceBadge.tone}>
+                {sourceBadge.label}
+              </StatusBadge>
+            </div>
+            <h2 className="mt-1 text-lg font-bold text-foreground">New Follow-up Call</h2>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => onOpenChange(false)}
+              className="cursor-pointer h-8 text-xs font-medium"
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 bg-muted/15">
           {/* Section 1: Contact & Source Identification */}
           <Card className="border-border/70 shadow-xs">
             <CardHeader className="border-b bg-muted/20 px-4 py-3">

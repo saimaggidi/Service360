@@ -267,16 +267,16 @@ export function CatalogViewDrawer({
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0 bg-background border-l">
+      <SheetContent hideCloseButton className="w-full sm:max-w-2xl overflow-y-auto p-0 bg-background border-l">
         {/* Header Tools */}
-        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur flex justify-between items-center">
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur flex justify-between items-center gap-3">
           <button
             onClick={onClose}
             className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground font-medium cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" /> Back to List
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button size="sm" onClick={() => onEdit(item)}>
               <Pencil className="h-3.5 w-3.5" /> Edit
             </Button>
@@ -326,7 +326,7 @@ export function CatalogViewDrawer({
               </div>
             )}
             <div className="flex-1">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <h2 className="text-xl font-bold text-foreground leading-tight">
                   {item.name}
                 </h2>
@@ -1044,7 +1044,7 @@ export function CatalogViewDrawer({
                             className="p-3 border text-xs space-y-2"
                           >
                             <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 shrink-0">
                                 <Badge
                                   variant="outline"
                                   className={cn(

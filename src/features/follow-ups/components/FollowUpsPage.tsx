@@ -450,7 +450,7 @@ export function FollowUpsPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search by customer, phone, ID..."
-              className="h-10 rounded-full border-border/70 pl-9"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs"
             />
           </div>
 

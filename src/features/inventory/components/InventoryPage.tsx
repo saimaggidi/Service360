@@ -1028,7 +1028,7 @@ export function InventoryPage() {
 
       <div className="mt-4">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+          <TabsList className="w-full justify-start sm:justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="spare">Spare Parts</TabsTrigger>
             <TabsTrigger value="pricing">Service & Pricing</TabsTrigger>
@@ -1044,7 +1044,7 @@ export function InventoryPage() {
                     value={productQuery}
                     onChange={(e) => setProductQuery(e.target.value)}
                     placeholder="Search products by name, SKU..."
-                    className="h-10 rounded-full border-border/70 pl-9"
+                    className="h-10 rounded-full border-border/70 pl-9 text-xs"
                   />
                 </div>
 
@@ -1306,7 +1306,7 @@ export function InventoryPage() {
                     value={spareQuery}
                     onChange={(e) => setSpareQuery(e.target.value)}
                     placeholder="Search spare parts by name, SKU..."
-                    className="h-10 rounded-full border-border/70 pl-9"
+                    className="h-10 rounded-full border-border/70 pl-9 text-xs"
                   />
                 </div>
 
@@ -1520,7 +1520,7 @@ export function InventoryPage() {
                     value={serviceQuery}
                     onChange={(e) => setServiceQuery(e.target.value)}
                     placeholder="Search services by name, code..."
-                    className="h-10 rounded-full border-border/70 pl-9"
+                    className="h-10 rounded-full border-border/70 pl-9 text-xs"
                   />
                 </div>
 

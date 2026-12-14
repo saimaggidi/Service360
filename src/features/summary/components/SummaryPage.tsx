@@ -252,13 +252,13 @@ export function SummaryPage() {
             )}
           </div>
 
-          <div className="relative w-full sm:w-72 print:hidden">
+          <div className="relative w-full sm:max-w-xs shrink-0 print:hidden">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter current summary…"
-              className="h-9 rounded-full border-border/70 bg-background pl-9 text-xs"
+              className="h-10 rounded-full border-border/70 bg-background pl-9 text-xs"
             />
           </div>
         </div>
@@ -339,7 +339,7 @@ export function SummaryPage() {
                   ) : (
                     <div className="max-h-96 overflow-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="sticky top-0 z-10 bg-muted/40">
+                        <thead className="sticky top-0 z-10 bg-muted">
                           <tr className="border-b text-[11px] uppercase tracking-wide text-muted-foreground">
                             <th className="px-3.5 py-2.5 font-semibold">#</th>
                             {sec.columns.map((col) => (

@@ -1636,9 +1636,9 @@ function MasterViewSheet({
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0">
+      <SheetContent hideCloseButton className="w-full sm:max-w-2xl overflow-y-auto p-0">
         <div className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
-          <div className="flex items-center justify-between px-6 py-4">
+          <div className="flex items-center justify-between gap-3 px-6 py-4">
             <button onClick={onClose} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-4 w-4" /> Back to {shortName(master)}
             </button>
@@ -2244,9 +2244,9 @@ function MasterFormSheet({ open, master, row, onClose, onSave }: {
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && !submitting && onClose()}>
-      <SheetContent className="w-full sm:max-w-3xl overflow-y-auto p-0">
+      <SheetContent hideCloseButton className="w-full sm:max-w-3xl overflow-y-auto p-0">
         <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {isEdit ? "Edit" : "New"} · {master.name}

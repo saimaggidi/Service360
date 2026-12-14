@@ -313,10 +313,10 @@ export function ExpenseClaimDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-2xl md:max-w-3xl overflow-y-auto p-0 z-50 bg-background border-l shadow-2xl">
+      <SheetContent hideCloseButton className="w-full sm:max-w-2xl md:max-w-3xl overflow-y-auto p-0 z-50 bg-background border-l shadow-2xl">
         {/* Sticky Header matching SupplierFormDrawer */}
         <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {isEditMode ? "EDIT · EXPENSE CLAIM" : "NEW · EXPENSE CLAIM"}
@@ -325,7 +325,7 @@ export function ExpenseClaimDrawer({
                 {isEditMode ? `Edit Expense Claim (${initialData?.code || initialData?.id})` : "New Expense Claim"}
               </SheetTitle>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"

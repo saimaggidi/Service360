@@ -141,35 +141,70 @@ export function AddReferralDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-lg overflow-y-auto p-0 flex flex-col">
-        <SheetHeader className="px-6 py-4 border-b bg-muted/20">
-          <div className="flex items-center justify-between gap-3 pr-6">
-            <div className="flex items-center gap-2.5">
-              <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                <Gift className="h-4 w-4" />
-              </div>
-              <div>
-                <SheetTitle className="text-base font-bold">
-                  {isEdit ? "Edit Referral Profile" : "Add Referral Profile"}
-                </SheetTitle>
-                <SheetDescription className="text-xs">
-                  {isEdit
-                    ? `Updating ${initialReferral?.code || "referral"}`
-                    : "Active referrals appear in Lead Source dropdowns across Leads, Customers & Sales."}
-                </SheetDescription>
-              </div>
+      <SheetContent
+        hideCloseButton
+        className="w-full sm:max-w-2xl overflow-y-auto p-0 flex flex-col h-full bg-background border-l shadow-2xl"
+      >
+        <div className="sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur shrink-0 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {isEdit ? "Edit · Referral Profile" : "New · Referral Profile"}
+              </span>
+              <StatusBadge tone={status === "Active" ? "success" : "muted"}>
+                {status}
+              </StatusBadge>
             </div>
-            <StatusBadge tone={status === "Active" ? "success" : "muted"}>
-              {status}
-            </StatusBadge>
+            <h2 className="mt-1 text-lg font-bold text-foreground">
+              {isEdit ? "Edit Referral Profile" : "Add Referral Profile"}
+            </h2>
           </div>
-        </SheetHeader>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={isSubmitting}
+              className="cursor-pointer h-8 text-xs font-medium"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="referral-profile-form"
+              size="sm"
+              disabled={isSubmitting}
+              className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs h-8 text-xs px-3.5"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Saving...
+                </>
+              ) : isEdit ? (
+                "Update Referral"
+              ) : (
+                "Create Referral"
+              )}
+            </Button>
+          </div>
+        </div>
 
         <form
+          id="referral-profile-form"
           onSubmit={handleSubmit}
-          className="flex-1 flex flex-col justify-between p-6 space-y-5"
+          className="flex-1 overflow-y-auto p-6 space-y-5 bg-muted/15"
         >
-          <div className="space-y-4">
+          <div className="rounded-xl border border-border/70 bg-card p-5 space-y-4 shadow-2xs">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Referral details</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {isEdit
+                  ? `Updating ${initialReferral?.code || "referral"}`
+                  : "Active referrals appear in Lead Source dropdowns across Leads, Customers & Sales."}
+              </p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="ref-name" className="text-xs font-semibold">
@@ -315,29 +350,6 @@ export function AddReferralDrawer({
                 onChange={(e) => setRemarks(e.target.value)}
               />
             </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-4 border-t">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Saving...
-                </>
-              ) : isEdit ? (
-                "Update Referral"
-              ) : (
-                "Create Referral"
-              )}
-            </Button>
           </div>
         </form>
       </SheetContent>

@@ -24,7 +24,6 @@ import {
   CheckCircle,
   Plus,
   Eye,
-  Pencil,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -181,7 +180,7 @@ export function BillingPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search customer, invoice # or phone…"
-              className="h-10 rounded-full border-border/70 pl-9 bg-background"
+              className="h-10 rounded-full border-border/70 pl-9 text-xs bg-background"
             />
           </div>
 
@@ -368,21 +367,6 @@ export function BillingPage() {
                               <Eye className="h-3.5 w-3.5" />
                               View
                             </Link>
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              router.navigate({
-                                to: "/billing/new",
-                                search: { editId: r.id || r.code },
-                              })
-                            }
-                            className="h-8 text-xs font-semibold gap-1 cursor-pointer"
-                            title="Edit Invoice"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Edit
                           </Button>
                         </div>
                       </td>
