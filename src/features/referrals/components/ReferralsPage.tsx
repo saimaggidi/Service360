@@ -7,6 +7,10 @@ import {
   FilterField,
   FilterToggleButton,
   ActiveFilterChips,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
@@ -65,6 +69,7 @@ export function ReferralsPage() {
   } = useReferrals();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [editingReferral, setEditingReferral] = useState<ReferralDto | null>(
     null,
   );
@@ -78,17 +83,25 @@ export function ReferralsPage() {
   }, [referrals.length, filters.search, filters.status, filters.category]);
 
   const paginatedReferrals = useMemo(() => {
-    const totalPages = Math.ceil(referrals.length / pageSize) || 1;
+    const source = sortOrder
+      ? [...referrals].sort((a, b) =>
+          compareSortValues(a.createdDate, b.createdDate, sortOrder, "date")
+        )
+      : referrals;
+    const totalPages = Math.ceil(source.length / pageSize) || 1;
     const activePage = Math.min(currentPage, totalPages);
     const start = (activePage - 1) * pageSize;
-    return referrals.slice(start, start + pageSize);
-  }, [referrals, currentPage, pageSize]);
+    return source.slice(start, start + pageSize);
+  }, [referrals, currentPage, pageSize, sortOrder]);
 
   const activeFilterCount =
     (filters.status && filters.status !== "all" ? 1 : 0) +
     (filters.category ? 1 : 0);
 
-  const handleResetFilters = () => setFilters({ search: filters.search, status: "all" });
+  const handleResetFilters = () => {
+    setFilters({ search: filters.search, status: "all" });
+    setSortOrder(null);
+  };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
     const chips: ActiveFilterChipItem[] = [];
@@ -108,8 +121,16 @@ export function ReferralsPage() {
         onRemove: () => setFilters((prev) => ({ ...prev, category: undefined })),
       });
     }
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Created",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => setSortOrder(null),
+      });
+    }
     return chips;
-  }, [filters.status, filters.category]);
+  }, [filters.status, filters.category, sortOrder]);
 
   const handleOpenCreate = () => {
     setEditingReferral(null);
@@ -322,7 +343,18 @@ export function ReferralsPage() {
                     <th className="px-4 py-3 font-semibold text-right">Business</th>
                     <th className="px-4 py-3 font-semibold text-right">Commission</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 font-semibold">Created</th>
+                    <th className="px-4 py-3 font-semibold">
+                      <TableSortHeader
+                        label="Created"
+                        sortKey="createdAt"
+                        activeSortBy={sortOrder ? "createdAt" : null}
+                        activeSortOrder={sortOrder}
+                        onSort={(_key, order) => {
+                          setSortOrder(order);
+                          setCurrentPage(1);
+                        }}
+                      />
+                    </th>
                     <th className="px-4 py-3 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>

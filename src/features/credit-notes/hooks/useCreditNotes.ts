@@ -56,6 +56,8 @@ export function useCreditNotes(initialParams?: CreditNoteListParams) {
   const issueDateTo = initialParams?.issueDateTo;
   const page = initialParams?.page;
   const limit = initialParams?.limit;
+  const sortBy = initialParams?.sortBy;
+  const sortOrder = initialParams?.sortOrder;
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -69,6 +71,8 @@ export function useCreditNotes(initialParams?: CreditNoteListParams) {
         customerId,
         issueDateFrom,
         issueDateTo,
+        sortBy,
+        sortOrder,
       };
       const [listRes, overviewRes] = await Promise.all([
         creditNoteService.list({ ...baseParams, page: page ?? 1 }),
@@ -104,7 +108,7 @@ export function useCreditNotes(initialParams?: CreditNoteListParams) {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, search, status, tab, customerId, issueDateFrom, issueDateTo]);
+  }, [page, limit, search, status, tab, customerId, issueDateFrom, issueDateTo, sortBy, sortOrder]);
 
   useEffect(() => {
     void refresh();

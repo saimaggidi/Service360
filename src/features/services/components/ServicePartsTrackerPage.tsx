@@ -14,6 +14,10 @@ import {
   FilterField,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import {
@@ -126,6 +130,8 @@ export function ServicePartsTrackerPage() {
 
   // Date Filters
   const [dateFilterType, setDateFilterType] = useState("all");
+  const [sortBy, setSortBy] = useState<"saleDate" | "replacementDueDate" | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [customFromDate, setCustomFromDate] = useState("");
   const [customToDate, setCustomToDate] = useState("");
 
@@ -190,6 +196,8 @@ export function ServicePartsTrackerPage() {
     setDateFilterType("all");
     setCustomFromDate("");
     setCustomToDate("");
+    setSortBy(null);
+    setSortOrder(null);
   };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
@@ -230,8 +238,19 @@ export function ServicePartsTrackerPage() {
         },
       });
     }
+    if (sortBy && sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: sortBy === "saleDate" ? "Sale / Install Date" : "Replacement Due",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+        },
+      });
+    }
     return chips;
-  }, [customerTypeFilter, sourceFilter, statusFilter, dateFilterType, customFromDate, customToDate]);
+  }, [customerTypeFilter, sourceFilter, statusFilter, dateFilterType, customFromDate, customToDate, sortBy, sortOrder]);
 
   // Counts
   const counts = useMemo(() => {
@@ -291,7 +310,7 @@ export function ServicePartsTrackerPage() {
   // Filtered
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return records.filter((r) => {
+    const matched = records.filter((r) => {
       const isGuestOrWalkin =
         r.customerType === "Walk-in" || r.customerType === "Service Guest" || !r.customerId;
 
@@ -327,7 +346,11 @@ export function ServicePartsTrackerPage() {
 
       return matchesType && matchesSource && matchesSearch && matchesStatus && matchesDate;
     });
-  }, [records, customerTypeFilter, sourceFilter, q, statusFilter, matchesDateRange]);
+    if (!sortBy || !sortOrder) return matched;
+    return [...matched].sort((a, b) =>
+      compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
+    );
+  }, [records, customerTypeFilter, sourceFilter, q, statusFilter, matchesDateRange, sortBy, sortOrder]);
 
   const totalItems = filtered.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -634,8 +657,32 @@ export function ServicePartsTrackerPage() {
                   <th className="px-4 py-3">Customer / Buyer</th>
                   <th className="px-4 py-3">Spare Part & Product Mapping</th>
                   <th className="px-4 py-3 text-right">Price</th>
-                  <th className="px-4 py-3">Sale / Install Date</th>
-                  <th className="px-4 py-3">Replacement Due</th>
+                  <th className="px-4 py-3">
+                    <TableSortHeader
+                      label="Sale / Install Date"
+                      sortKey="saleDate"
+                      activeSortBy={sortBy}
+                      activeSortOrder={sortOrder}
+                      onSort={(key, order) => {
+                        setSortBy(key as "saleDate" | "replacementDueDate");
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
+                  <th className="px-4 py-3">
+                    <TableSortHeader
+                      label="Replacement Due"
+                      sortKey="replacementDueDate"
+                      activeSortBy={sortBy}
+                      activeSortOrder={sortOrder}
+                      onSort={(key, order) => {
+                        setSortBy(key as "saleDate" | "replacementDueDate");
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>

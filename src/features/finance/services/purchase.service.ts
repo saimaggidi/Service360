@@ -141,6 +141,8 @@ class PurchaseService {
       ...(params?.supplierId && params.supplierId !== "all" ? { supplierId: params.supplierId } : {}),
       ...(params?.startDate ? { startDate: params.startDate } : {}),
       ...(params?.endDate ? { endDate: params.endDate } : {}),
+      ...(params?.sortBy ? { sortBy: params.sortBy } : {}),
+      ...(params?.sortOrder ? { sortOrder: params.sortOrder } : {}),
     };
 
     try {

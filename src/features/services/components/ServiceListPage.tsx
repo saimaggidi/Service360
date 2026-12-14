@@ -32,6 +32,10 @@ import {
   FilterField,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
@@ -111,6 +115,8 @@ export function ServiceListPage() {
   const [duePeriod, setDuePeriod] = useState<ServiceScheduleDuePeriod>("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [sortBy, setSortBy] = useState<"lastServiceDate" | "nextServiceDate" | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -143,6 +149,8 @@ export function ServiceListPage() {
       page: exportAll ? 1 : currentPage,
       limit: exportAll ? 200 : pageSize,
       exportAll,
+      sortBy: sortBy ?? undefined,
+      sortOrder: sortOrder ?? undefined,
     }),
     [
       activeTab,
@@ -157,6 +165,8 @@ export function ServiceListPage() {
       toDate,
       currentPage,
       pageSize,
+      sortBy,
+      sortOrder,
     ],
   );
 
@@ -205,6 +215,8 @@ export function ServiceListPage() {
     setDuePeriod("all");
     setFromDate("");
     setToDate("");
+    setSortBy(null);
+    setSortOrder(null);
     setCurrentPage(1);
   };
 
@@ -290,6 +302,18 @@ export function ServiceListPage() {
         },
       });
     }
+    if (sortBy && sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: sortBy === "lastServiceDate" ? "Last Service" : "Upcoming Due",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+          setCurrentPage(1);
+        },
+      });
+    }
     return chips;
   }, [
     zoneId,
@@ -300,6 +324,8 @@ export function ServiceListPage() {
     duePeriod,
     fromDate,
     toDate,
+    sortBy,
+    sortOrder,
     data?.filterOptions,
   ]);
 
@@ -388,6 +414,13 @@ export function ServiceListPage() {
   };
   const items = data?.items ?? [];
   const totalItems = data?.pagination.total ?? 0;
+
+  const sortedItems = useMemo(() => {
+    if (!sortBy || !sortOrder) return items;
+    return [...items].sort((a, b) =>
+      compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
+    );
+  }, [items, sortBy, sortOrder]);
 
   const visibleIds = useMemo(() => items.map((i) => i.customerProductId), [items]);
   const allVisibleSelected =
@@ -775,8 +808,32 @@ export function ServiceListPage() {
                 <th className="px-4 py-3 text-left">Product &amp; Serial</th>
                 <th className="px-4 py-3 text-left">Coverage Tag</th>
                 <th className="px-4 py-3 text-left">Service Limit</th>
-                <th className="px-4 py-3 text-left">Last Service</th>
-                <th className="px-4 py-3 text-left">Upcoming Due</th>
+                <th className="px-4 py-3 text-left">
+                  <TableSortHeader
+                    label="Last Service"
+                    sortKey="lastServiceDate"
+                    activeSortBy={sortBy}
+                    activeSortOrder={sortOrder}
+                    onSort={(key, order) => {
+                      setSortBy(key as "lastServiceDate" | "nextServiceDate");
+                      setSortOrder(order);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </th>
+                <th className="px-4 py-3 text-left">
+                  <TableSortHeader
+                    label="Upcoming Due"
+                    sortKey="nextServiceDate"
+                    activeSortBy={sortBy}
+                    activeSortOrder={sortOrder}
+                    onSort={(key, order) => {
+                      setSortBy(key as "lastServiceDate" | "nextServiceDate");
+                      setSortOrder(order);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </th>
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
@@ -797,7 +854,7 @@ export function ServiceListPage() {
                   </td>
                 </tr>
               ) : (
-                items.map((row) => (
+                sortedItems.map((row) => (
                   <tr
                     key={row.customerProductId}
                     className="hover:bg-muted/30 transition-colors"

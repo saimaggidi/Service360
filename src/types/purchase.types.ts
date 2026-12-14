@@ -164,6 +164,8 @@ export interface PurchaseOrderQueryParams {
   supplierId?: string;
   startDate?: string;
   endDate?: string;
+  sortBy?: "createdAt" | "poDate" | "code" | "grandTotal" | "supplierName";
+  sortOrder?: "asc" | "desc";
 }
 
 /**

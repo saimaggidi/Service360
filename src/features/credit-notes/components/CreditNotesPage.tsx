@@ -9,6 +9,10 @@ import {
   FilterToggleButton,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
@@ -161,6 +165,7 @@ export function CreditNotesPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [isIssuingId, setIsIssuingId] = useState<string | null>(null);
   const [isDeletingDraftId, setIsDeletingDraftId] = useState<string | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
 
   const {
     creditNotes,
@@ -168,7 +173,11 @@ export function CreditNotesPage() {
     loading,
     error,
     refresh,
-  } = useCreditNotes({ limit: 100 });
+  } = useCreditNotes({
+    limit: 100,
+    sortBy: sortOrder ? "issueDate" : undefined,
+    sortOrder: sortOrder ?? undefined,
+  });
 
   useEffect(() => {
     if (!routeEditId || loading || handledEditIdRef.current === routeEditId) return;
@@ -277,6 +286,7 @@ export function CreditNotesPage() {
     setDateFilter("all");
     setStartDate("");
     setEndDate("");
+    setSortOrder(null);
   };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
@@ -301,8 +311,16 @@ export function CreditNotesPage() {
         },
       });
     }
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Date",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => setSortOrder(null),
+      });
+    }
     return chips;
-  }, [statusFilter, dateFilter, startDate, endDate]);
+  }, [statusFilter, dateFilter, startDate, endDate, sortOrder]);
 
   const rows = creditNotes.filter((c) => {
     const query = q.trim().toLowerCase();
@@ -315,6 +333,13 @@ export function CreditNotesPage() {
     const matchesDate = matchesCreditNoteDate(c.issueDate, dateFilter, startDate, endDate);
     return matchesSearch && matchesStatus && matchesDate;
   });
+
+  const sortedRows = useMemo(() => {
+    if (!sortOrder) return rows;
+    return [...rows].sort((a, b) =>
+      compareSortValues(a.issueDate, b.issueDate, sortOrder, "date")
+    );
+  }, [rows, sortOrder]);
 
   const advanceHeldRows = creditNotes.filter(
     (c) =>
@@ -527,7 +552,7 @@ export function CreditNotesPage() {
             </Card>
           ) : (
             <DataTable
-              rows={rows}
+              rows={sortedRows}
               onRowClick={(r) => void handleOpenDetail(r)}
               hideCheckbox={true}
               showSlNo={true}
@@ -574,7 +599,15 @@ export function CreditNotesPage() {
                 },
                 {
                   key: "date",
-                  header: "Date",
+                  header: (
+                    <TableSortHeader
+                      label="Date"
+                      sortKey="issueDate"
+                      activeSortBy={sortOrder ? "issueDate" : null}
+                      activeSortOrder={sortOrder}
+                      onSort={(_key, order) => setSortOrder(order)}
+                    />
+                  ),
                   cell: (r) => (
                     <span className="tabular-nums text-xs text-muted-foreground">
                       {formatDisplayDate(r.issueDate)}

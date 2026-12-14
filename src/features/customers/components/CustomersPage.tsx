@@ -49,6 +49,8 @@ import {
   FilterExpandablePanel,
   FilterField,
   ActiveFilterChips,
+  TableSortHeader,
+  getSortChipLabel,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
@@ -64,6 +66,7 @@ export function CustomersPage() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [zoneFilter, setZoneFilter] = useState("All");
   const [productFilter, setProductFilter] = useState("All");
+  const [createdSortOrder, setCreatedSortOrder] = useState<"asc" | "desc" | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [customerTypeTab, setCustomerTypeTab] = useState<"registered" | "guest">("registered");
@@ -168,6 +171,8 @@ export function CustomersPage() {
         tagId: statusFilter !== "All" ? statusFilter : undefined,
         productId: productFilter !== "All" ? productFilter : undefined,
         isGuest: customerTypeTab === "guest",
+        sortBy: createdSortOrder ? "createdAt" : undefined,
+        sortOrder: createdSortOrder ?? undefined,
       })
       .then((res) => {
         if (!isCancelled) {
@@ -186,7 +191,7 @@ export function CustomersPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, productFilter, customerTypeTab]);
+  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, productFilter, customerTypeTab, createdSortOrder]);
 
   useEffect(() => {
     return fetchCustomers();
@@ -231,6 +236,7 @@ export function CustomersPage() {
     setZoneFilter("All");
     setStatusFilter("All");
     setProductFilter("All");
+    setCreatedSortOrder(null);
     setCurrentPage(1);
   };
 
@@ -299,8 +305,19 @@ export function CustomersPage() {
         },
       });
     }
+    if (createdSortOrder) {
+      chips.push({
+        id: "createdSortOrder",
+        label: "Sort",
+        value: getSortChipLabel(createdSortOrder, "date"),
+        onRemove: () => {
+          setCreatedSortOrder(null);
+          setCurrentPage(1);
+        },
+      });
+    }
     return chips;
-  }, [zoneFilter, statusFilter, productFilter, locationOptions, statusOptions, productOptions]);
+  }, [zoneFilter, statusFilter, productFilter, createdSortOrder, locationOptions, statusOptions, productOptions]);
 
   const activeCount = useMemo(() => {
     return customersList.filter((c) => c.status === "Active").length;
@@ -672,7 +689,18 @@ export function CustomersPage() {
                   <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "Guest Customer" : "Customer"}</th>
                   <th className="px-4 py-3 font-semibold">Area / City</th>
                   <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "Service Calls / Visits" : "Products"}</th>
-                  <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "First Visit Date" : "Created Date"}</th>
+                  <th className="px-4 py-3 font-semibold">
+                    <TableSortHeader
+                      label={customerTypeTab === "guest" ? "First Visit Date" : "Created Date"}
+                      sortKey="createdAt"
+                      activeSortBy={createdSortOrder ? "createdAt" : null}
+                      activeSortOrder={createdSortOrder}
+                      onSort={(_key, order) => {
+                        setCreatedSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3 font-semibold">Status / Type</th>
                   <th className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>

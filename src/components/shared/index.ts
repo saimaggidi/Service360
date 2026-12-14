@@ -31,6 +31,14 @@ export {
   type ActiveFilterChipItem,
   type ActiveFilterChipsProps,
 } from "./FilterExpandablePanel";
+export {
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortHeaderProps,
+  type TableSortOrder,
+  type TableSortVariant,
+} from "./TableSortHeader";
 
 export * from "./catalog";
 export { DiscountInput, type DiscountInputProps, type DiscountType } from "./DiscountInput";

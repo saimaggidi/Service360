@@ -212,6 +212,8 @@ class CustomerProductService {
       page: params?.page,
       limit: params?.limit,
       exportAll: params?.exportAll,
+      sortBy: params?.sortBy || undefined,
+      sortOrder: params?.sortOrder || undefined,
     };
     const res = await apiClient.get<ServiceScheduleResponse | { data: ServiceScheduleResponse }>(
       "/api/customer-products/service-schedule",

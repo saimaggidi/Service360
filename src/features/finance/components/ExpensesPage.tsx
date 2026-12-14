@@ -42,7 +42,7 @@ import {
   HardHat,
   Pencil,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard, ActiveFilterChips, TableSortHeader, getSortChipLabel, compareSortValues, type TableSortOrder, type ActiveFilterChipItem } from "@/components/shared";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { expenseService } from "../services/expense.service";
@@ -66,12 +66,14 @@ export function ExpensesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [viewMode, setViewMode] = useState<"table" | "card">("table");
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
 
   const activeFilterCount = (categoryFilter !== "All" ? 1 : 0) + (expenseForFilter !== "All" ? 1 : 0);
 
   const handleResetFilters = () => {
     setCategoryFilter("All");
     setExpenseForFilter("All");
+    setSortOrder(null);
   };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
@@ -92,8 +94,16 @@ export function ExpensesPage() {
         onRemove: () => setCategoryFilter("All"),
       });
     }
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Date",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => setSortOrder(null),
+      });
+    }
     return chips;
-  }, [expenseForFilter, categoryFilter]);
+  }, [expenseForFilter, categoryFilter, sortOrder]);
 
   // Form & modal states
   const { user } = useAuth();
@@ -172,13 +182,20 @@ export function ExpensesPage() {
     return matchesSearch && matchesCategory && matchesExpenseFor;
   });
 
-  const totalItems = filtered.length;
+  const sortedFiltered = useMemo(() => {
+    if (!sortOrder) return filtered;
+    return [...filtered].sort((a, b) =>
+      compareSortValues(a.date, b.date, sortOrder, "date"),
+    );
+  }, [filtered, sortOrder]);
+
+  const totalItems = sortedFiltered.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const activePage = Math.min(currentPage, totalPages);
 
   const startIndex = (activePage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedRows = filtered.slice(startIndex, endIndex);
+  const paginatedRows = sortedFiltered.slice(startIndex, endIndex);
 
   const handleSaveClaim = async (claimInput: ExpenseClaimInput, editId?: string) => {
     try {
@@ -402,7 +419,18 @@ export function ExpensesPage() {
                   <th className="px-4 py-3 font-semibold">Category</th>
                   <th className="px-4 py-3 font-semibold">Expense For</th>
                   <th className="px-4 py-3 font-semibold">Beneficiary / Vendor</th>
-                  <th className="px-4 py-3 font-semibold">Date</th>
+                  <th className="px-4 py-3 font-semibold">
+                    <TableSortHeader
+                      label="Date"
+                      sortKey="date"
+                      activeSortBy={sortOrder ? "date" : null}
+                      activeSortOrder={sortOrder}
+                      onSort={(_k, order) => {
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3 text-right font-semibold">Amount</th>
                   <th className="px-4 py-3 text-right font-semibold no-print">Actions</th>
                 </tr>

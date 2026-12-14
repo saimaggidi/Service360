@@ -170,6 +170,8 @@ export interface ServiceScheduleQuery {
   page?: number;
   limit?: number;
   exportAll?: boolean;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface ServiceScheduleItem {

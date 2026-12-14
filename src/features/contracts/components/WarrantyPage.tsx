@@ -24,7 +24,7 @@ import {
   Loader2,
   Wrench,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, type ActiveFilterChipItem } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, TableSortHeader, getSortChipLabel, compareSortValues, type TableSortOrder, type ActiveFilterChipItem } from "@/components/shared";
 import { customerWarrantyService } from "@/features/customers/services/customer-warranty.service";
 import type {
   OrganizationWarrantyItem,
@@ -56,6 +56,8 @@ export function WarrantyPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<"purchaseDate" | "endDate" | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
@@ -68,12 +70,21 @@ export function WarrantyPage() {
     setCurrentPage(1);
   }, [items.length, searchTerm, statusFilter, warrantyTab, periodFilter]);
 
+  const sortedItems = useMemo(() => {
+    if (!sortBy || !sortOrder) return items;
+    return [...items].sort((a, b) => {
+      const valA = sortBy === "purchaseDate" ? a.purchaseDate || a.startDate : a.endDate;
+      const valB = sortBy === "purchaseDate" ? b.purchaseDate || b.startDate : b.endDate;
+      return compareSortValues(valA, valB, sortOrder, "date");
+    });
+  }, [items, sortBy, sortOrder]);
+
   const paginatedItems = useMemo(() => {
-    const totalPages = Math.ceil(items.length / pageSize) || 1;
+    const totalPages = Math.ceil(sortedItems.length / pageSize) || 1;
     const activePage = Math.min(currentPage, totalPages);
     const start = (activePage - 1) * pageSize;
-    return items.slice(start, start + pageSize);
-  }, [items, currentPage, pageSize]);
+    return sortedItems.slice(start, start + pageSize);
+  }, [sortedItems, currentPage, pageSize]);
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
 
@@ -82,6 +93,8 @@ export function WarrantyPage() {
     setPeriodFilter("all");
     setCustomStart("");
     setCustomEnd("");
+    setSortBy(null);
+    setSortOrder(null);
   };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
@@ -106,8 +119,19 @@ export function WarrantyPage() {
         },
       });
     }
+    if (sortBy && sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: sortBy === "purchaseDate" ? "Purchase Date" : "Expiry Date",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+        },
+      });
+    }
     return chips;
-  }, [statusFilter, periodFilter, customStart, customEnd]);
+  }, [statusFilter, periodFilter, customStart, customEnd, sortBy, sortOrder]);
 
   // Fetch live organization warranties from API
   useEffect(() => {
@@ -399,8 +423,32 @@ export function WarrantyPage() {
                 <th className="p-4">Billing Address</th>
                 <th className="p-4">Product Name</th>
                 <th className="p-4 text-center">Services</th>
-                <th className="p-4">Purchase Date</th>
-                <th className="p-4">Expiry Date</th>
+                <th className="p-4">
+                  <TableSortHeader
+                    label="Purchase Date"
+                    sortKey="purchaseDate"
+                    activeSortBy={sortBy}
+                    activeSortOrder={sortOrder}
+                    onSort={(key, order) => {
+                      setSortBy(key as "purchaseDate" | "endDate");
+                      setSortOrder(order);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </th>
+                <th className="p-4">
+                  <TableSortHeader
+                    label="Expiry Date"
+                    sortKey="endDate"
+                    activeSortBy={sortBy}
+                    activeSortOrder={sortOrder}
+                    onSort={(key, order) => {
+                      setSortBy(key as "purchaseDate" | "endDate");
+                      setSortOrder(order);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </th>
                 <th className="p-4 text-right">Days Left</th>
                 <th className="p-4 text-center">Status</th>
                 <th className="p-4 w-20 text-center">Action</th>

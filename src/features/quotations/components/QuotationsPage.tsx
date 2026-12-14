@@ -44,6 +44,10 @@ import {
   FilterField,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
@@ -64,6 +68,8 @@ export function QuotationsPage() {
 
   // Quotation table rows loaded from live GET /api/quotations API
   const [quotationsList, setQuotationsList] = useState<QuotationListDto[]>([]);
+  const [sortBy, setSortBy] = useState<"quoteDate" | "validUntil" | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [overview, setOverview] = useState<{
     totalCount: number;
     totalQuotedValue: number;
@@ -148,6 +154,8 @@ export function QuotationsPage() {
     setDatePreset("all");
     setStartDate("");
     setEndDate("");
+    setSortBy(null);
+    setSortOrder(null);
     setCurrentPage(1);
   };
 
@@ -194,6 +202,18 @@ export function QuotationsPage() {
         },
       });
     }
+    if (sortBy && sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: sortBy === "quoteDate" ? "Quote Date" : "Validity",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+          setCurrentPage(1);
+        },
+      });
+    }
     return chips;
   }, [
     datePreset,
@@ -201,6 +221,8 @@ export function QuotationsPage() {
     endDate,
     statusFilter,
     productFilter,
+    sortBy,
+    sortOrder,
     statusOptions,
     productOptions,
     setDatePreset,
@@ -211,7 +233,19 @@ export function QuotationsPage() {
     setCurrentPage,
   ]);
 
+  const sortedQuotations = useMemo(() => {
+    if (!sortBy || !sortOrder) return quotationsList;
+    return [...quotationsList].sort((a, b) =>
+      compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
+    );
+  }, [quotationsList, sortBy, sortOrder]);
+
   // Fetch live quotations from GET /api/quotations
+  const apiSortBy: QuotationQueryParams["sortBy"] =
+    sortBy === "quoteDate" ? "quoteDate" : "createdAt";
+  const apiSortOrder: QuotationQueryParams["sortOrder"] =
+    sortBy === "quoteDate" && sortOrder ? sortOrder : "desc";
+
   const fetchQuotations = useCallback(async () => {
     try {
       setLoading(true);
@@ -268,8 +302,8 @@ export function QuotationsPage() {
         productId: productFilter !== "all" ? productFilter : undefined,
         quoteDateFrom,
         quoteDateTo,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: apiSortBy,
+        sortOrder: apiSortOrder,
       };
 
       const [listResult, overviewResult] = await Promise.allSettled([
@@ -303,7 +337,7 @@ export function QuotationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, pageSize, debouncedQ, statusFilter, productFilter, datePreset, startDate, endDate]);
+  }, [currentPage, pageSize, debouncedQ, statusFilter, productFilter, datePreset, startDate, endDate, apiSortBy, apiSortOrder]);
 
   useEffect(() => {
     fetchQuotations();
@@ -633,10 +667,34 @@ export function QuotationsPage() {
                   <th className="px-4 py-3">SL.No</th>
                   <th className="px-4 py-3">Quote #</th>
                   <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Quote Date</th>
+                  <th className="px-4 py-3">
+                    <TableSortHeader
+                      label="Quote Date"
+                      sortKey="quoteDate"
+                      activeSortBy={sortBy}
+                      activeSortOrder={sortOrder}
+                      onSort={(key, order) => {
+                        setSortBy(key as "quoteDate" | "validUntil");
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3 text-right">Items</th>
                   <th className="px-4 py-3 text-right">Grand Total</th>
-                  <th className="px-4 py-3">Validity</th>
+                  <th className="px-4 py-3">
+                    <TableSortHeader
+                      label="Validity"
+                      sortKey="validUntil"
+                      activeSortBy={sortBy}
+                      activeSortOrder={sortOrder}
+                      onSort={(key, order) => {
+                        setSortBy(key as "quoteDate" | "validUntil");
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -659,7 +717,7 @@ export function QuotationsPage() {
                     </td>
                   </tr>
                 ) : (
-                  quotationsList.map((r, idx) => {
+                  sortedQuotations.map((r, idx) => {
                     const quoteNumber = r.code || r.id;
                     const quoteDateStr = r.quoteDate ? formatDisplayDate(r.quoteDate) : "—";
                     const validityStr = r.validUntil ? formatDisplayDate(r.validUntil) : "—";

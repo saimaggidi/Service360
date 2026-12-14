@@ -14,6 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import {
+  TableSortHeader,
+  compareSortValues,
+  type TableSortOrder,
+} from "@/components/shared";
 import { formatDisplayDate } from "@/lib/date-utils";
 import type {
   WorkQueueItemDto,
@@ -29,7 +34,9 @@ interface WorkQueueListViewProps {
   totalPages: number;
   onPageChange: (page: number) => void;
   sortBy: WorkQueueSortBy;
+  sortOrder?: TableSortOrder;
   onToggleSort: (col: WorkQueueSortBy) => void;
+  onSetSort?: (col: WorkQueueSortBy, order: TableSortOrder) => void;
   groupByTechnician: boolean;
   canSettleOrReopen: boolean;
   onOpenSr: (item: WorkQueueItemDto) => void;
@@ -85,7 +92,10 @@ export function WorkQueueListView({
   page,
   totalPages,
   onPageChange,
+  sortBy,
+  sortOrder = "asc",
   onToggleSort,
+  onSetSort,
   groupByTechnician,
   canSettleOrReopen,
   onOpenSr,
@@ -183,7 +193,14 @@ export function WorkQueueListView({
     </div>
   );
 
-  const renderTable = (rows: WorkQueueItemDto[]) => (
+  const renderTable = (rawRows: WorkQueueItemDto[]) => {
+    const rows =
+      sortBy === "scheduledDate"
+        ? [...rawRows].sort((a, b) =>
+            compareSortValues(a.scheduledDate, b.scheduledDate, sortOrder, "date"),
+          )
+        : rawRows;
+    return (
     <>
       {/* Desktop Table (>= 768px) */}
       <div className="hidden overflow-x-auto md:block">
@@ -202,13 +219,13 @@ export function WorkQueueListView({
               <th className="px-3 py-2.5">Customer &amp; Equipment</th>
               <th className="px-3 py-2.5">Type</th>
               <th className="px-3 py-2.5">
-                <button
-                  type="button"
-                  onClick={() => onToggleSort("scheduledDate")}
-                  className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
-                >
-                  Schedule <ArrowUpDown className="h-3 w-3" />
-                </button>
+                <TableSortHeader
+                  label="Schedule"
+                  sortKey="scheduledDate"
+                  activeSortBy={sortBy}
+                  activeSortOrder={sortOrder}
+                  onSort={(_k, order) => onSetSort?.("scheduledDate", order)}
+                />
               </th>
               <th className="px-3 py-2.5">Status / Due</th>
               <th className="px-3 py-2.5">
@@ -399,7 +416,8 @@ export function WorkQueueListView({
         })}
       </div>
     </>
-  );
+    );
+  };
 
   return (
     <div className="space-y-3">

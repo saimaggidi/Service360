@@ -246,6 +246,12 @@ export function useServiceWorkQueue() {
     [sortBy],
   );
 
+  const setSort = useCallback((col: WorkQueueSortBy, order: "asc" | "desc") => {
+    setSortBy(col);
+    setSortOrder(order);
+    setPage(1);
+  }, []);
+
   return {
     tab,
     setTab,
@@ -259,6 +265,7 @@ export function useServiceWorkQueue() {
     sortBy,
     sortOrder,
     toggleSort,
+    setSort,
     selectedIds,
     setSelectedIds,
     groupByTechnician,

@@ -28,6 +28,10 @@ import {
   FilterField,
   ActiveFilterChips,
   formatFilterDateLabel,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
   type ActiveFilterChipItem,
 } from "@/components/shared";
 import {
@@ -89,6 +93,7 @@ export function FollowUpsPage() {
   const [typeFilter, setTypeFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
   const [datePreset, setDatePreset] = useState("all");
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
@@ -103,6 +108,7 @@ export function FollowUpsPage() {
     setDatePreset("all");
     setStartDate("");
     setEndDate("");
+    setSortOrder(null);
   };
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
@@ -135,8 +141,16 @@ export function FollowUpsPage() {
         },
       });
     }
+    if (sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: "Scheduled Date",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => setSortOrder(null),
+      });
+    }
     return chips;
-  }, [statusFilter, typeFilter, datePreset, startDate, endDate]);
+  }, [statusFilter, typeFilter, datePreset, startDate, endDate, sortOrder]);
 
   // Drawer state
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -177,7 +191,7 @@ export function FollowUpsPage() {
   };
 
   const filteredRecords = useMemo(() => {
-    return records.filter((r) => {
+    const matched = records.filter((r) => {
       const matchQ =
         !q ||
         r.customerName.toLowerCase().includes(q.toLowerCase()) ||
@@ -232,7 +246,11 @@ export function FollowUpsPage() {
 
       return matchQ && matchStatus && matchType && matchDate;
     });
-  }, [records, q, statusFilter, typeFilter, datePreset, startDate, endDate]);
+    if (!sortOrder) return matched;
+    return [...matched].sort((a, b) =>
+      compareSortValues(a.dateTime, b.dateTime, sortOrder, "date")
+    );
+  }, [records, q, statusFilter, typeFilter, datePreset, startDate, endDate, sortOrder]);
 
   const handleCreateFollowUp = async (input: FollowUpRecordInput) => {
     const created = await createFollowUp({
@@ -388,7 +406,15 @@ export function FollowUpsPage() {
     },
     {
       key: "dateTime",
-      header: "Scheduled Date",
+      header: (
+        <TableSortHeader
+          label="Scheduled Date"
+          sortKey="dateTime"
+          activeSortBy={sortOrder ? "dateTime" : null}
+          activeSortOrder={sortOrder}
+          onSort={(_key, order) => setSortOrder(order)}
+        />
+      ),
       cell: (row) => <DateCell date={row.dateTime} />,
     },
     {

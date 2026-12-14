@@ -7,6 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
+import {
+  ActiveFilterChips,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
+  type ActiveFilterChipItem,
+} from "@/components/shared";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Popover,
@@ -316,6 +324,58 @@ export function DuePaymentsPage() {
     setCurrentPage(1);
   }, [q, statusFilter, customerTypeFilter, categoryFilter]);
 
+  const [sortBy, setSortBy] = useState<"totalDueAmount" | "earliestDueDate" | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
+
+  const handleResetFilters = () => {
+    setCustomerTypeFilter("all");
+    setCategoryFilter("all");
+    setStatusFilter("active");
+    setSortBy(null);
+    setSortOrder(null);
+    setCurrentPage(1);
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (customerTypeFilter !== "all") {
+      chips.push({
+        id: "customerTypeFilter",
+        label: "Account",
+        value: customerTypeFilter,
+        onRemove: () => setCustomerTypeFilter("all"),
+      });
+    }
+    if (categoryFilter !== "all") {
+      chips.push({
+        id: "categoryFilter",
+        label: "Category",
+        value: categoryFilter,
+        onRemove: () => setCategoryFilter("all"),
+      });
+    }
+    if (statusFilter !== "active") {
+      chips.push({
+        id: "statusFilter",
+        label: "Due Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("active"),
+      });
+    }
+    if (sortBy && sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: sortBy === "totalDueAmount" ? "Total Due" : "Earliest Due Date",
+        value: getSortChipLabel(sortOrder, sortBy === "totalDueAmount" ? "amount" : "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+        },
+      });
+    }
+    return chips;
+  }, [customerTypeFilter, categoryFilter, statusFilter, sortBy, sortOrder]);
+
   const stats = useMemo(() => {
     if (overview) return overview;
     const activeAccounts = accounts.filter((a) => a.totalDueAmount > 0);
@@ -354,6 +414,12 @@ export function DuePaymentsPage() {
 
       return true;
     }).sort((a, b) => {
+      if (sortBy === "totalDueAmount" && sortOrder) {
+        return compareSortValues(a.totalDueAmount, b.totalDueAmount, sortOrder, "amount");
+      }
+      if (sortBy === "earliestDueDate" && sortOrder) {
+        return compareSortValues(a.earliestDueDate, b.earliestDueDate, sortOrder, "date");
+      }
       const tsDiff = getAccountLatestTimestamp(b) - getAccountLatestTimestamp(a);
       if (tsDiff !== 0) return tsDiff;
       return b.totalDueAmount - a.totalDueAmount;
@@ -1189,6 +1255,8 @@ export function DuePaymentsPage() {
             </div>
           </div>
 
+          <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
+
           {loading ? (
             <Card className="p-16 text-center border-border/70 flex flex-col items-center justify-center gap-3 text-muted-foreground">
               <Loader2 className="h-7 w-7 animate-spin text-primary" />
@@ -1216,8 +1284,34 @@ export function DuePaymentsPage() {
                       <th className="px-4 py-3 font-semibold">Customer / Buyer</th>
                       <th className="px-4 py-3 font-semibold">Contact Number</th>
                       <th className="px-4 py-3 font-semibold text-center">Invoices Status</th>
-                      <th className="px-4 py-3 text-right font-semibold">Total Due Amount</th>
-                      <th className="px-4 py-3 font-semibold">Earliest Due Date</th>
+                      <th className="px-4 py-3 text-right font-semibold">
+                        <TableSortHeader
+                          label="Total Due Amount"
+                          sortKey="totalDueAmount"
+                          variant="amount"
+                          align="right"
+                          activeSortBy={sortBy}
+                          activeSortOrder={sortOrder}
+                          onSort={(key, order) => {
+                            setSortBy(key as "totalDueAmount" | "earliestDueDate");
+                            setSortOrder(order);
+                            setCurrentPage(1);
+                          }}
+                        />
+                      </th>
+                      <th className="px-4 py-3 font-semibold">
+                        <TableSortHeader
+                          label="Earliest Due Date"
+                          sortKey="earliestDueDate"
+                          activeSortBy={sortBy}
+                          activeSortOrder={sortOrder}
+                          onSort={(key, order) => {
+                            setSortBy(key as "totalDueAmount" | "earliestDueDate");
+                            setSortOrder(order);
+                            setCurrentPage(1);
+                          }}
+                        />
+                      </th>
                       <th className="px-4 py-3 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>

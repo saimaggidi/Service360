@@ -49,6 +49,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
   const [datePreset, setDatePreset] = useState("all");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [sortBy, setSortBy] = useState<string | null>(initialParams?.sortBy ?? null);
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc" | null>(initialParams?.sortOrder ?? null);
 
   // Master Lookup Options (Sources, Statuses, Products) - Lazy loaded on demand
   const [sources, setSources] = useState<MasterLookupItem[]>([]);
@@ -306,6 +308,8 @@ export function useLeads(initialParams?: LeadQueryParams) {
               productId: productFilter !== "all" ? productFilter : undefined,
               followUpFrom,
               followUpTo,
+              sortBy: sortBy ?? undefined,
+              sortOrder: sortOrder ?? undefined,
             },
             { signal: controller.signal }
           ),
@@ -340,7 +344,7 @@ export function useLeads(initialParams?: LeadQueryParams) {
         setRefreshing(false);
       }
     },
-    [page, pageSize, search, statusFilter, sourceFilter, productFilter, datePreset, startDate, endDate]
+    [page, pageSize, search, statusFilter, sourceFilter, productFilter, datePreset, startDate, endDate, sortBy, sortOrder]
   );
 
   // Debounce search/filter query
@@ -498,6 +502,10 @@ export function useLeads(initialParams?: LeadQueryParams) {
     setStartDate,
     endDate,
     setEndDate,
+    sortBy,
+    setSortBy,
+    sortOrder,
+    setSortOrder,
     sources,
     statuses,
     products,

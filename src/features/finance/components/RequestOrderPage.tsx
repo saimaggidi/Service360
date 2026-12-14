@@ -7,6 +7,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { StatCard, StatusBadge } from "@/components/data-primitives";
+import {
+  ActiveFilterChips,
+  TableSortHeader,
+  getSortChipLabel,
+  compareSortValues,
+  type TableSortOrder,
+  type ActiveFilterChipItem,
+} from "@/components/shared";
 import { toast } from "sonner";
 import {
   Select,
@@ -194,6 +202,9 @@ export function RequestOrderPage() {
     },
   ]);
 
+  const [sortBy, setSortBy] = useState<"orderDate" | "expectedDeliveryDate" | null>(null);
+  const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
+
   // Load order requests from backend API
   const loadRequests = useCallback(async () => {
     try {
@@ -203,6 +214,8 @@ export function RequestOrderPage() {
           page: currentPage,
           limit: pageSize,
           search: q.trim() || undefined,
+          sortBy: sortBy ?? undefined,
+          sortOrder: sortOrder ?? undefined,
         }),
         orderRequestService.getOverview(),
       ]);
@@ -220,7 +233,7 @@ export function RequestOrderPage() {
     } finally {
       setLoadingRequests(false);
     }
-  }, [currentPage, pageSize, q]);
+  }, [currentPage, pageSize, q, sortBy, sortOrder]);
 
   useEffect(() => {
     if (viewMode === "list") {
@@ -742,6 +755,29 @@ export function RequestOrderPage() {
   const startIndex = (activePage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalItems);
 
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    if (!sortBy || !sortOrder) return [];
+    return [
+      {
+        id: "sortOrder",
+        label: sortBy === "orderDate" ? "Order Date" : "Expected Delivery",
+        value: getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
+          setCurrentPage(1);
+        },
+      },
+    ];
+  }, [sortBy, sortOrder]);
+
+  const sortedRequests = useMemo(() => {
+    if (!sortBy || !sortOrder) return requests;
+    return [...requests].sort((a, b) =>
+      compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
+    );
+  }, [requests, sortBy, sortOrder]);
+
   return (
     <AppShell
       title={
@@ -866,6 +902,15 @@ export function RequestOrderPage() {
             </div>
           </div>
 
+          <ActiveFilterChips
+            chips={activeFilterChips}
+            onClearAll={() => {
+              setSortBy(null);
+              setSortOrder(null);
+              setCurrentPage(1);
+            }}
+          />
+
           <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -874,8 +919,32 @@ export function RequestOrderPage() {
                     <th className="px-4 py-3 font-semibold">SL.No.</th>
                     <th className="px-4 py-3 font-semibold">Request #</th>
                     <th className="px-4 py-3 font-semibold">Supplier Name</th>
-                    <th className="px-4 py-3 font-semibold">Order Date</th>
-                    <th className="px-4 py-3 font-semibold">Expected Delivery</th>
+                    <th className="px-4 py-3 font-semibold">
+                      <TableSortHeader
+                        label="Order Date"
+                        sortKey="orderDate"
+                        activeSortBy={sortBy}
+                        activeSortOrder={sortOrder}
+                        onSort={(key, order) => {
+                          setSortBy(key as "orderDate" | "expectedDeliveryDate");
+                          setSortOrder(order);
+                          setCurrentPage(1);
+                        }}
+                      />
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
+                      <TableSortHeader
+                        label="Expected Delivery"
+                        sortKey="expectedDeliveryDate"
+                        activeSortBy={sortBy}
+                        activeSortOrder={sortOrder}
+                        onSort={(key, order) => {
+                          setSortBy(key as "orderDate" | "expectedDeliveryDate");
+                          setSortOrder(order);
+                          setCurrentPage(1);
+                        }}
+                      />
+                    </th>
                     <th className="px-4 py-3 font-semibold">Products (Qty)</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 text-right font-semibold">Actions</th>
@@ -898,7 +967,7 @@ export function RequestOrderPage() {
                       </td>
                     </tr>
                   ) : (
-                    requests.map((r, idx) => {
+                    sortedRequests.map((r, idx) => {
                       const serialNo = String((activePage - 1) * pageSize + idx + 1).padStart(2, "0");
                       const orderDateDisplay = r.orderDate ? formatDisplayDate(r.orderDate) : "—";
                       const deliveryDateDisplay = r.expectedDeliveryDate ? formatDisplayDate(r.expectedDeliveryDate) : "—";
