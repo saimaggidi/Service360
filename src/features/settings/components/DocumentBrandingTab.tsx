@@ -397,7 +397,7 @@ export function DocumentBrandingTab({
             }
             className="w-full"
           >
-            <TabsList className="w-full grid grid-cols-5 h-auto p-1 bg-muted/60 border rounded-lg text-xs">
+            <TabsList className="w-full grid grid-cols-5">
               <TabsTrigger value="address" className="gap-1 text-[11px] py-1.5 px-2">
                 <MapPin className="h-3 w-3" /> Address & Info
               </TabsTrigger>

@@ -26,6 +26,10 @@ export {
   FilterExpandablePanel,
   FilterToggleButton,
   FilterField,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
+  type ActiveFilterChipsProps,
 } from "./FilterExpandablePanel";
 
 export * from "./catalog";

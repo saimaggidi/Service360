@@ -9,6 +9,8 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  type ActiveFilterChipItem,
   CatalogFormDrawer,
   CatalogViewDrawer,
   ProductThumb,
@@ -460,6 +462,41 @@ export function InventoryPage() {
     (selectedCategory !== "All" ? 1 : 0) +
     (selectedBrand !== "All" ? 1 : 0) +
     (selectedStatus !== "All" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setSelectedCategory("All");
+    setSelectedBrand("All");
+    setSelectedStatus("All");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (selectedCategory !== "All") {
+      chips.push({
+        id: "selectedCategory",
+        label: "Category",
+        value: selectedCategory,
+        onRemove: () => setSelectedCategory("All"),
+      });
+    }
+    if (selectedBrand !== "All") {
+      chips.push({
+        id: "selectedBrand",
+        label: "Brand",
+        value: selectedBrand,
+        onRemove: () => setSelectedBrand("All"),
+      });
+    }
+    if (selectedStatus !== "All") {
+      chips.push({
+        id: "selectedStatus",
+        label: "Status",
+        value: selectedStatus,
+        onRemove: () => setSelectedStatus("All"),
+      });
+    }
+    return chips;
+  }, [selectedCategory, selectedBrand, selectedStatus]);
 
   const filteredProducts = useMemo(() => {
     let result = products;
@@ -1028,7 +1065,7 @@ export function InventoryPage() {
 
       <div className="mt-4">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="w-full justify-start sm:justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+          <TabsList className="w-full shrink-0">
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="spare">Spare Parts</TabsTrigger>
             <TabsTrigger value="pricing">Service & Pricing</TabsTrigger>
@@ -1080,11 +1117,7 @@ export function InventoryPage() {
                 isOpen={showFilters}
                 activeCount={activeFilterCount}
                 cols={3}
-                onReset={() => {
-                  setSelectedCategory("All");
-                  setSelectedBrand("All");
-                  setSelectedStatus("All");
-                }}
+                onReset={handleResetFilters}
               >
                 <FilterField label="Category">
                   <Select value={selectedCategory} onValueChange={setSelectedCategory}>
@@ -1133,6 +1166,8 @@ export function InventoryPage() {
                 </FilterField>
               </FilterExpandablePanel>
             </div>
+
+            <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
             {productView === "table" ? (
               <DataTable
@@ -1342,11 +1377,7 @@ export function InventoryPage() {
                 isOpen={showFilters}
                 activeCount={activeFilterCount}
                 cols={3}
-                onReset={() => {
-                  setSelectedCategory("All");
-                  setSelectedBrand("All");
-                  setSelectedStatus("All");
-                }}
+                onReset={handleResetFilters}
               >
                 <FilterField label="Category">
                   <Select value={selectedCategory} onValueChange={setSelectedCategory}>
@@ -1395,6 +1426,8 @@ export function InventoryPage() {
                 </FilterField>
               </FilterExpandablePanel>
             </div>
+
+            <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
             {spareView === "table" ? (
               <DataTable

@@ -537,7 +537,7 @@ export function ReferralDetailPage() {
 
       {/* Left-aligned Profile Tabs matching CustomerDetailPage & SupplierDetailPage */}
       <Tabs defaultValue="overview" className="mt-4">
-        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 border border-border/60 p-1 gap-1">
+        <TabsList className="w-full shrink-0">
           <TabsTrigger
             value="overview"
             className="gap-2 text-xs font-semibold px-3 shrink-0"

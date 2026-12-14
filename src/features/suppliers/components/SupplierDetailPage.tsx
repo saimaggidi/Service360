@@ -621,7 +621,7 @@ export function SupplierDetailPage() {
 
       {/* Detailed Profile Tabs */}
       <Tabs defaultValue="pos" className="mt-4">
-        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 bg-muted/40 border border-border/60 p-1 gap-1">
+        <TabsList className="w-full shrink-0">
           <TabsTrigger value="pos" className="gap-2 text-xs font-semibold px-3 shrink-0">
             <FileText className="h-4 w-4" />
             Purchase Orders ({supplierPOs.length})

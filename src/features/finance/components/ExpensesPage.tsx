@@ -42,7 +42,7 @@ import {
   HardHat,
   Pencil,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { expenseService } from "../services/expense.service";
@@ -68,6 +68,32 @@ export function ExpensesPage() {
   const [viewMode, setViewMode] = useState<"table" | "card">("table");
 
   const activeFilterCount = (categoryFilter !== "All" ? 1 : 0) + (expenseForFilter !== "All" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setCategoryFilter("All");
+    setExpenseForFilter("All");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (expenseForFilter !== "All") {
+      chips.push({
+        id: "expenseForFilter",
+        label: "Expense For",
+        value: expenseForFilter,
+        onRemove: () => setExpenseForFilter("All"),
+      });
+    }
+    if (categoryFilter !== "All") {
+      chips.push({
+        id: "categoryFilter",
+        label: "Category",
+        value: categoryFilter,
+        onRemove: () => setCategoryFilter("All"),
+      });
+    }
+    return chips;
+  }, [expenseForFilter, categoryFilter]);
 
   // Form & modal states
   const { user } = useAuth();
@@ -328,10 +354,7 @@ export function ExpensesPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          onReset={() => {
-            setCategoryFilter("All");
-            setExpenseForFilter("All");
-          }}
+          onReset={handleResetFilters}
           cols={2}
         >
           <FilterField label="Expense For">
@@ -364,6 +387,8 @@ export function ExpensesPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Table View */}
       {viewMode === "table" && (

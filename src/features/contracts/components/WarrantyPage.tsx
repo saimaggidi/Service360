@@ -24,7 +24,7 @@ import {
   Loader2,
   Wrench,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, type ActiveFilterChipItem } from "@/components/shared";
 import { customerWarrantyService } from "@/features/customers/services/customer-warranty.service";
 import type {
   OrganizationWarrantyItem,
@@ -76,6 +76,38 @@ export function WarrantyPage() {
   }, [items, currentPage, pageSize]);
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setPeriodFilter("all");
+    setCustomStart("");
+    setCustomEnd("");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (periodFilter !== "all") {
+      chips.push({
+        id: "periodFilter",
+        label: "Expiry Period",
+        value: formatFilterDateLabel(periodFilter, customStart, customEnd),
+        onRemove: () => {
+          setPeriodFilter("all");
+          setCustomStart("");
+          setCustomEnd("");
+        },
+      });
+    }
+    return chips;
+  }, [statusFilter, periodFilter, customStart, customEnd]);
 
   // Fetch live organization warranties from API
   useEffect(() => {
@@ -245,7 +277,7 @@ export function WarrantyPage() {
             }
           }}
         >
-          <TabsList className="grid w-full grid-cols-2 md:w-[360px] bg-muted/60 p-1">
+          <TabsList className="grid w-full grid-cols-2 md:w-[360px]">
             <TabsTrigger value="all" className="font-semibold text-xs py-2 cursor-pointer">
               All Agreements ({summary.allCount})
             </TabsTrigger>
@@ -290,12 +322,7 @@ export function WarrantyPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          onReset={() => {
-            setStatusFilter("all");
-            setPeriodFilter("all");
-            setCustomStart("");
-            setCustomEnd("");
-          }}
+          onReset={handleResetFilters}
           cols={periodFilter === "custom" ? 3 : 2}
         >
           <FilterField label="Status">
@@ -347,6 +374,8 @@ export function WarrantyPage() {
           )}
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Result Count Banner (Hidden in Print) */}
       <div className="flex items-center justify-between mt-6 mb-3 no-print bg-primary/5 border border-primary/10 rounded-lg py-2 px-4 shadow-sm">

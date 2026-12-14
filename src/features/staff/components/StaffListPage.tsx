@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { PaginationBar, StatusBadge, StatCard } from "@/components/data-primitives";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -76,6 +76,42 @@ export function StaffListPage() {
     (statusFilter !== "all" ? 1 : 0) +
     (staffTypeFilter !== "all" ? 1 : 0) +
     (roleFilter !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setStaffTypeFilter("all");
+    setRoleFilter("all");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (staffTypeFilter !== "all") {
+      chips.push({
+        id: "staffTypeFilter",
+        label: "Staff Type",
+        value: staffTypeFilter,
+        onRemove: () => setStaffTypeFilter("all"),
+      });
+    }
+    if (roleFilter !== "all") {
+      const roleLabel = roles.find((r) => r.id === roleFilter)?.name ?? roleFilter;
+      chips.push({
+        id: "roleFilter",
+        label: "Role",
+        value: roleLabel,
+        onRemove: () => setRoleFilter("all"),
+      });
+    }
+    return chips;
+  }, [statusFilter, staffTypeFilter, roleFilter, roles]);
 
   // Fetch live staff data and overview from GET /api/staff and GET /api/staff/overview
   const fetchStaffData = useCallback(async () => {
@@ -325,11 +361,7 @@ export function StaffListPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          onReset={() => {
-            setStatusFilter("all");
-            setStaffTypeFilter("all");
-            setRoleFilter("all");
-          }}
+          onReset={handleResetFilters}
           cols={3}
         >
           <FilterField label="Staff Type">
@@ -382,6 +414,8 @@ export function StaffListPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* 3. Error Banner */}
       {error && !loading && (

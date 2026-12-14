@@ -59,6 +59,9 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { BulkUploadValidationDialog } from "./BulkUploadValidationDialog";
 import { LeadFunnelView } from "./LeadFunnelView";
@@ -182,6 +185,22 @@ export function LeadsPage() {
     }
   };
 
+  useEffect(() => {
+    if (statusFilter !== "all" || sourceFilter !== "all" || productFilter !== "all") {
+      loadFilterOptions();
+    }
+  }, [statusFilter, sourceFilter, productFilter, loadFilterOptions]);
+
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setSourceFilter("all");
+    setProductFilter("all");
+    setDatePreset("all");
+    setStartDate("");
+    setEndDate("");
+    setPage(1);
+  };
+
   // Product names and MRP map for Bulk Upload directly from API products
   const productCatalogNames = useMemo(() => {
     return products.map((p) => p.name);
@@ -203,6 +222,82 @@ export function LeadsPage() {
     (sourceFilter !== "all" ? 1 : 0) +
     (productFilter !== "all" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+
+    if (datePreset !== "all") {
+      chips.push({
+        id: "datePreset",
+        label: "Follow-up Date",
+        value: formatFilterDateLabel(datePreset, startDate, endDate),
+        onRemove: () => {
+          setDatePreset("all");
+          setStartDate("");
+          setEndDate("");
+          setPage(1);
+        },
+      });
+    }
+
+    if (statusFilter !== "all") {
+      const statusName = statuses.find((s) => s.id === statusFilter)?.name ?? statusFilter;
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusName,
+        onRemove: () => {
+          setStatusFilter("all");
+          setPage(1);
+        },
+      });
+    }
+
+    if (sourceFilter !== "all") {
+      const sourceName = sources.find((s) => s.id === sourceFilter)?.name ?? sourceFilter;
+      chips.push({
+        id: "sourceFilter",
+        label: "Source",
+        value: sourceName,
+        onRemove: () => {
+          setSourceFilter("all");
+          setPage(1);
+        },
+      });
+    }
+
+    if (productFilter !== "all") {
+      const productName = products.find((p) => p.id === productFilter)?.name ?? productFilter;
+      chips.push({
+        id: "productFilter",
+        label: "Product",
+        value: productName,
+        onRemove: () => {
+          setProductFilter("all");
+          setPage(1);
+        },
+      });
+    }
+
+    return chips;
+  }, [
+    datePreset,
+    startDate,
+    endDate,
+    statusFilter,
+    sourceFilter,
+    productFilter,
+    statuses,
+    sources,
+    products,
+    setDatePreset,
+    setStartDate,
+    setEndDate,
+    setStatusFilter,
+    setSourceFilter,
+    setProductFilter,
+    setPage,
+  ]);
 
   const totalLeadsCount = overview?.totalLeads ?? totalElements;
 
@@ -533,15 +628,7 @@ export function LeadsPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           cols={4}
-          onReset={() => {
-            setStatusFilter("all");
-            setSourceFilter("all");
-            setProductFilter("all");
-            setDatePreset("all");
-            setStartDate("");
-            setEndDate("");
-            setPage(1);
-          }}
+          onReset={handleResetFilters}
           customDateRange={
             datePreset === "custom" && (
               <>
@@ -699,6 +786,8 @@ export function LeadsPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Error Banner with Retry */}
       {error && (

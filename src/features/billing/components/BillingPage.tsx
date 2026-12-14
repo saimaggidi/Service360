@@ -14,6 +14,9 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
 
@@ -122,6 +125,38 @@ export function BillingPage() {
     (statusFilter !== "all" ? 1 : 0) +
     (dateFilter !== "all" ? 1 : 0);
 
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setDateFilter("all");
+    setStartDate("");
+    setEndDate("");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (dateFilter !== "all") {
+      chips.push({
+        id: "dateFilter",
+        label: "Date Period",
+        value: formatFilterDateLabel(dateFilter, startDate, endDate),
+        onRemove: () => {
+          setDateFilter("all");
+          setStartDate("");
+          setEndDate("");
+        },
+      });
+    }
+    return chips;
+  }, [statusFilter, dateFilter, startDate, endDate]);
+
   // Stats from GET /api/sales-orders/overview with fallback to current result
   const totalInvoiced = overview?.totalInvoiced ?? orders.reduce((s, r) => s + (r.grandTotal || 0), 0);
   const totalCollected = overview?.totalCollected ?? orders.reduce((s, r) => s + (r.amountPaid || 0), 0);
@@ -199,12 +234,7 @@ export function BillingPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           cols={2}
-          onReset={() => {
-            setStatusFilter("all");
-            setDateFilter("all");
-            setStartDate("");
-            setEndDate("");
-          }}
+          onReset={handleResetFilters}
           customDateRange={
             dateFilter === "custom" && (
               <>
@@ -270,6 +300,8 @@ export function BillingPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Invoices Table & Pagination matching Leads and All Customer List Table */}
       <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">

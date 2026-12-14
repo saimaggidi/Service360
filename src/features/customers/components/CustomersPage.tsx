@@ -48,6 +48,8 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { formatDisplayDate as formatCustomerDate } from "@/lib/date-utils";
@@ -234,6 +236,81 @@ export function CustomersPage() {
     (zoneFilter !== "All" ? 1 : 0) +
     (statusFilter !== "All" ? 1 : 0) +
     (productFilter !== "All" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setZoneFilter("All");
+    setStatusFilter("All");
+    setProductFilter("All");
+    setCurrentPage(1);
+  };
+
+  useEffect(() => {
+    if (zoneFilter !== "All" || statusFilter !== "All" || productFilter !== "All") {
+      void loadFilterOptions();
+    }
+  }, [zoneFilter, statusFilter, productFilter, loadFilterOptions]);
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (zoneFilter !== "All") {
+      const matchedZone = locationOptions.find(
+        (loc) => (loc.id || loc._id || loc.code || loc.name || "") === zoneFilter
+      );
+      const zoneLabel = matchedZone
+        ? matchedZone.name || matchedZone.label || matchedZone.code || zoneFilter
+        : zoneFilter;
+      chips.push({
+        id: "zoneFilter",
+        label: "Zone",
+        value: zoneLabel,
+        onRemove: () => {
+          setZoneFilter("All");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (statusFilter !== "All") {
+      const matchedStatus = statusOptions.find(
+        (opt) => (opt.id || opt._id || opt.code || opt.name || "") === statusFilter
+      );
+      const statusLabel = matchedStatus
+        ? matchedStatus.name || matchedStatus.label || matchedStatus.code || statusFilter
+        : statusFilter;
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusLabel,
+        onRemove: () => {
+          setStatusFilter("All");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (productFilter !== "All") {
+      const matchedProduct = productOptions.find(
+        (prod) => String(prod.productId || prod.id || prod._id || prod.code || prod.name || "") === productFilter
+      );
+      const productLabel = matchedProduct
+        ? String(
+            matchedProduct.name ||
+              matchedProduct.productName ||
+              matchedProduct.label ||
+              matchedProduct.code ||
+              productFilter
+          )
+        : productFilter;
+      chips.push({
+        id: "productFilter",
+        label: "Product",
+        value: productLabel,
+        onRemove: () => {
+          setProductFilter("All");
+          setCurrentPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [zoneFilter, statusFilter, productFilter, locationOptions, statusOptions, productOptions]);
 
   const activeCount = useMemo(() => {
     return customersList.filter((c) => c.status === "Active").length;
@@ -481,12 +558,7 @@ export function CustomersPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           cols={3}
-          onReset={() => {
-            setZoneFilter("All");
-            setStatusFilter("All");
-            setProductFilter("All");
-            setCurrentPage(1);
-          }}
+          onReset={handleResetFilters}
         >
           <FilterField label="Zone">
             <Select
@@ -596,6 +668,8 @@ export function CustomersPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Views */}
       {view === "table" && (

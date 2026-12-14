@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AddDrawer, Field, StatusBadge, StatCard, DataTable } from "@/components/data-primitives";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, EntityCell, ActionCell } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, EntityCell, ActionCell, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -231,6 +231,27 @@ export function UsersPage() {
   const [roleFilter, setRoleFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (roleFilter !== "All") {
+      chips.push({
+        id: "roleFilter",
+        label: "Role",
+        value: roleFilter,
+        onRemove: () => setRoleFilter("All"),
+      });
+    }
+    if (statusFilter !== "All") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("All"),
+      });
+    }
+    return chips;
+  }, [roleFilter, statusFilter]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -622,6 +643,8 @@ export function UsersPage() {
               </FilterField>
             </FilterExpandablePanel>
           </div>
+
+          <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
           <DataTable
             rows={filteredUsers}

@@ -578,7 +578,7 @@ export function InvoiceDetailPage() {
         {hasReturns ? (
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 no-print">
-              <TabsList className="grid grid-cols-2 w-full sm:w-auto sm:min-w-[360px] h-10 p-1 bg-muted/80 rounded-xl border shadow-xs">
+              <TabsList className="grid grid-cols-2 w-full sm:w-auto sm:min-w-[360px]">
                 <TabsTrigger
                   value="invoice"
                   className="gap-2 text-xs font-bold rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all"

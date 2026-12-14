@@ -30,6 +30,9 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { customerProductService } from "@/features/customers/services/customer-product.service";
 import { exportServiceSchedulePdf } from "@/features/services/utils/service-schedule-pdf";
@@ -204,6 +207,101 @@ export function ServiceListPage() {
     setToDate("");
     setCurrentPage(1);
   };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (zoneId !== "all") {
+      const zoneName = data?.filterOptions.zones.find((z) => z.value === zoneId)?.label ?? zoneId;
+      chips.push({
+        id: "zoneId",
+        label: "Zone",
+        value: zoneName,
+        onRemove: () => {
+          setZoneId("all");
+          setArea("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (area !== "all") {
+      chips.push({
+        id: "area",
+        label: "Area",
+        value: area,
+        onRemove: () => {
+          setArea("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (productName !== "all") {
+      chips.push({
+        id: "productName",
+        label: "Product",
+        value: productName,
+        onRemove: () => {
+          setProductName("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (categoryId !== "all") {
+      const catName =
+        data?.filterOptions.categories.find((c) => c.value === categoryId)?.label ?? categoryId;
+      chips.push({
+        id: "categoryId",
+        label: "Category",
+        value: catName,
+        onRemove: () => {
+          setCategoryId("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (customerTypeId !== "all") {
+      const ctName =
+        data?.filterOptions.customerTypes.find((c) => c.value === customerTypeId)?.label ??
+        customerTypeId;
+      chips.push({
+        id: "customerTypeId",
+        label: "Customer Type",
+        value: ctName,
+        onRemove: () => {
+          setCustomerTypeId("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (duePeriod !== "all") {
+      chips.push({
+        id: "duePeriod",
+        label: "Due Window",
+        value: formatFilterDateLabel(duePeriod, fromDate, toDate, {
+          today: "Due Today",
+          this_week: "Due This Week",
+          this_month: "Due This Month",
+          last_month: "Last Month Due",
+        }),
+        onRemove: () => {
+          setDuePeriod("all");
+          setFromDate("");
+          setToDate("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [
+    zoneId,
+    area,
+    productName,
+    categoryId,
+    customerTypeId,
+    duePeriod,
+    fromDate,
+    toDate,
+    data?.filterOptions,
+  ]);
 
   const handleZoneChange = (val: string) => {
     setZoneId(val);
@@ -416,7 +514,7 @@ export function ServiceListPage() {
             setCurrentPage(1);
           }}
         >
-          <TabsList className="h-auto flex-wrap gap-1 bg-muted/60 p-1">
+          <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="all" className="gap-1.5 text-xs">
               All Products
               <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] font-semibold">
@@ -651,6 +749,8 @@ export function ServiceListPage() {
             )}
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={clearAllFilters} />
 
       {/* Main Product Service Table */}
       <Card className="mt-4 border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">

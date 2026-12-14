@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { DataTable, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
@@ -7,6 +7,9 @@ import {
   FilterExpandablePanel,
   FilterField,
   FilterToggleButton,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -269,6 +272,38 @@ export function CreditNotesPage() {
     (statusFilter !== "all" ? 1 : 0) +
     (dateFilter !== "all" ? 1 : 0);
 
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setDateFilter("all");
+    setStartDate("");
+    setEndDate("");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (dateFilter !== "all") {
+      chips.push({
+        id: "dateFilter",
+        label: "Date Period",
+        value: formatFilterDateLabel(dateFilter, startDate, endDate),
+        onRemove: () => {
+          setDateFilter("all");
+          setStartDate("");
+          setEndDate("");
+        },
+      });
+    }
+    return chips;
+  }, [statusFilter, dateFilter, startDate, endDate]);
+
   const rows = creditNotes.filter((c) => {
     const query = q.trim().toLowerCase();
     const matchesSearch =
@@ -393,12 +428,7 @@ export function CreditNotesPage() {
               isOpen={showFilters}
               activeCount={activeFilterCount}
               cols={2}
-              onReset={() => {
-                setStatusFilter("all");
-                setDateFilter("all");
-                setStartDate("");
-                setEndDate("");
-              }}
+              onReset={handleResetFilters}
               customDateRange={
                 dateFilter === "custom" && (
                   <>
@@ -477,6 +507,8 @@ export function CreditNotesPage() {
               </FilterField>
             </FilterExpandablePanel>
           </div>
+
+          <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
           {loading && creditNotes.length === 0 ? (
             <Card className="border-border/70 p-10 text-center">

@@ -9,7 +9,7 @@ import {
   Field,
   type StatusTone,
 } from "@/components/data-primitives";
-import { DataTable, EntityCell, IdCell, AmountCell, DateCell, ActionCell, FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { DataTable, EntityCell, IdCell, AmountCell, DateCell, ActionCell, FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import {
   Dialog,
   DialogContent,
@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Plus,
   Search,
@@ -173,6 +173,18 @@ export function EMIPage() {
     setStatusFilter("all");
     setQ("");
   };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    if (statusFilter === "all") return [];
+    return [
+      {
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("all"),
+      },
+    ];
+  }, [statusFilter]);
 
   // New Agreement form drawer states
   const [isNewOpen, setIsNewOpen] = useState(false);
@@ -527,6 +539,8 @@ export function EMIPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Table View / Cards View */}
       {viewMode === "table" ? (

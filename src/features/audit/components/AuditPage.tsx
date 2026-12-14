@@ -2,7 +2,7 @@ import { useSearch } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge } from "@/components/data-primitives";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, type ActiveFilterChipItem } from "@/components/shared";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
@@ -264,6 +264,46 @@ export function AuditPage() {
 
   const [showFilters, setShowFilters] = useState(false);
 
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (userFilter !== "all") {
+      chips.push({
+        id: "userFilter",
+        label: "Actor",
+        value: userFilter,
+        onRemove: () => setUserFilter("all"),
+      });
+    }
+    if (actionFilter !== "all") {
+      chips.push({
+        id: "actionFilter",
+        label: "Action",
+        value: actionFilter,
+        onRemove: () => setActionFilter("all"),
+      });
+    }
+    if (severityFilter !== "all") {
+      chips.push({
+        id: "severityFilter",
+        label: "Severity",
+        value: severityFilter,
+        onRemove: () => setSeverityFilter("all"),
+      });
+    }
+    if (dateFilter !== "all") {
+      chips.push({
+        id: "dateFilter",
+        label: "Date",
+        value: formatFilterDateLabel(dateFilter, customDateVal),
+        onRemove: () => {
+          setDateFilter("all");
+          setCustomDateVal("");
+        },
+      });
+    }
+    return chips;
+  }, [userFilter, actionFilter, severityFilter, dateFilter, customDateVal]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (userFilter !== "all") count++;
@@ -455,6 +495,8 @@ export function AuditPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">
         <CardContent className="p-0">

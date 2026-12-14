@@ -35,7 +35,7 @@ import {
   CheckCircle2,
   RefreshCw,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, formatFilterDateLabel, type ActiveFilterChipItem } from "@/components/shared";
 import { amcContractService } from "@/features/contracts/services/amc-contract.service";
 import type { CustomerAmcContractItem, AmcServiceVisit } from "@/types/amc-contract.types";
 
@@ -98,6 +98,43 @@ export function AmcPage() {
   const [visitsPageSize, setVisitsPageSize] = useState(25);
 
   const activeFilterCount = (statusFilter !== "all" ? 1 : 0) + (periodFilter !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setPeriodFilter("all");
+    setCustomStart("");
+    setCustomEnd("");
+    setCurrentPage(1);
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => {
+          setStatusFilter("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (periodFilter !== "all") {
+      chips.push({
+        id: "periodFilter",
+        label: "Expiry Period",
+        value: formatFilterDateLabel(periodFilter, customStart, customEnd),
+        onRemove: () => {
+          setPeriodFilter("all");
+          setCustomStart("");
+          setCustomEnd("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [statusFilter, periodFilter, customStart, customEnd]);
 
   // Fetch live AMC contracts from backend API
   useEffect(() => {
@@ -458,7 +495,7 @@ export function AmcPage() {
       </div>
 
       <Tabs defaultValue="plans" className="mt-4 no-print">
-        <TabsList className="bg-muted/60 p-1">
+        <TabsList>
           <TabsTrigger value="plans" className="text-xs font-bold py-1.5 cursor-pointer">
             All Agreements ({contracts.length})
           </TabsTrigger>
@@ -512,13 +549,7 @@ export function AmcPage() {
             <FilterExpandablePanel
               isOpen={showFilters}
               activeCount={activeFilterCount}
-              onReset={() => {
-                setStatusFilter("all");
-                setPeriodFilter("all");
-                setCustomStart("");
-                setCustomEnd("");
-                setCurrentPage(1);
-              }}
+              onReset={handleResetFilters}
               cols={periodFilter === "custom" ? 3 : 2}
             >
               <FilterField label="Status">
@@ -583,6 +614,8 @@ export function AmcPage() {
               )}
             </FilterExpandablePanel>
           </div>
+
+          <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
           {/* Results Tally indicator */}
           <div className="flex items-center justify-between mt-6 mb-3 bg-primary/5 border border-primary/10 rounded-lg py-2 px-4 shadow-sm">

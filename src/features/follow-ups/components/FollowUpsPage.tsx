@@ -26,6 +26,9 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import {
   Select,
@@ -93,6 +96,47 @@ export function FollowUpsPage() {
     (statusFilter !== "All" ? 1 : 0) +
     (typeFilter !== "All" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setStatusFilter("All");
+    setTypeFilter("All");
+    setDatePreset("all");
+    setStartDate("");
+    setEndDate("");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (statusFilter !== "All") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("All"),
+      });
+    }
+    if (typeFilter !== "All") {
+      chips.push({
+        id: "typeFilter",
+        label: "Type",
+        value: typeFilter,
+        onRemove: () => setTypeFilter("All"),
+      });
+    }
+    if (datePreset !== "all") {
+      chips.push({
+        id: "datePreset",
+        label: "Date",
+        value: formatFilterDateLabel(datePreset, startDate, endDate),
+        onRemove: () => {
+          setDatePreset("all");
+          setStartDate("");
+          setEndDate("");
+        },
+      });
+    }
+    return chips;
+  }, [statusFilter, typeFilter, datePreset, startDate, endDate]);
 
   // Drawer state
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -468,13 +512,7 @@ export function FollowUpsPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           cols={3}
-          onReset={() => {
-            setStatusFilter("All");
-            setTypeFilter("All");
-            setDatePreset("all");
-            setStartDate("");
-            setEndDate("");
-          }}
+          onReset={handleResetFilters}
           customDateRange={
             datePreset === "custom" && (
               <>
@@ -562,6 +600,8 @@ export function FollowUpsPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Table view */}
       <div className="mt-4">

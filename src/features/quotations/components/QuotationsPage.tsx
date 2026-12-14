@@ -2,7 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge, StatCard } from "@/components/data-primitives";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { quotationService } from "../services/quotation.service";
 import type {
   QuotationListDto,
@@ -42,6 +42,9 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { usePersistedViewState } from "@/lib/navigation-history";
@@ -138,6 +141,75 @@ export function QuotationsPage() {
     (statusFilter !== "all" ? 1 : 0) +
     (productFilter !== "all" ? 1 : 0) +
     (datePreset !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setProductFilter("all");
+    setDatePreset("all");
+    setStartDate("");
+    setEndDate("");
+    setCurrentPage(1);
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (datePreset !== "all") {
+      chips.push({
+        id: "datePreset",
+        label: "Quote Date",
+        value: formatFilterDateLabel(datePreset, startDate, endDate),
+        onRemove: () => {
+          setDatePreset("all");
+          setStartDate("");
+          setEndDate("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (statusFilter !== "all") {
+      const st = statusOptions.find((s) => (s.id || s._id) === statusFilter);
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: st ? String(st.name || st.code || statusFilter) : statusFilter,
+        onRemove: () => {
+          setStatusFilter("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (productFilter !== "all") {
+      const prod = productOptions.find(
+        (p) => String(p.id || p._id || p.productId) === productFilter
+      );
+      chips.push({
+        id: "productFilter",
+        label: "Product",
+        value: prod
+          ? String(prod.name || prod.productName || prod.label || prod.code || productFilter)
+          : productFilter,
+        onRemove: () => {
+          setProductFilter("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [
+    datePreset,
+    startDate,
+    endDate,
+    statusFilter,
+    productFilter,
+    statusOptions,
+    productOptions,
+    setDatePreset,
+    setStartDate,
+    setEndDate,
+    setStatusFilter,
+    setProductFilter,
+    setCurrentPage,
+  ]);
 
   // Fetch live quotations from GET /api/quotations
   const fetchQuotations = useCallback(async () => {
@@ -412,14 +484,7 @@ export function QuotationsPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           cols={3}
-          onReset={() => {
-            setStatusFilter("all");
-            setProductFilter("all");
-            setDatePreset("all");
-            setStartDate("");
-            setEndDate("");
-            setCurrentPage(1);
-          }}
+          onReset={handleResetFilters}
           customDateRange={
             datePreset === "custom" && (
               <>
@@ -555,6 +620,8 @@ export function QuotationsPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* List Container (Table or Grid) */}
       <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">

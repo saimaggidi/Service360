@@ -6,6 +6,8 @@ import {
   FilterExpandablePanel,
   FilterField,
   FilterToggleButton,
+  ActiveFilterChips,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -85,6 +87,29 @@ export function ReferralsPage() {
   const activeFilterCount =
     (filters.status && filters.status !== "all" ? 1 : 0) +
     (filters.category ? 1 : 0);
+
+  const handleResetFilters = () => setFilters({ search: filters.search, status: "all" });
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (filters.status && filters.status !== "all") {
+      chips.push({
+        id: "status",
+        label: "Status",
+        value: filters.status,
+        onRemove: () => setFilters((prev) => ({ ...prev, status: "all" })),
+      });
+    }
+    if (filters.category) {
+      chips.push({
+        id: "category",
+        label: "Category",
+        value: filters.category,
+        onRemove: () => setFilters((prev) => ({ ...prev, category: undefined })),
+      });
+    }
+    return chips;
+  }, [filters.status, filters.category]);
 
   const handleOpenCreate = () => {
     setEditingReferral(null);
@@ -217,7 +242,7 @@ export function ReferralsPage() {
           isOpen={showFilters}
           activeCount={activeFilterCount}
           cols={2}
-          onReset={() => setFilters({ search: filters.search, status: "all" })}
+          onReset={handleResetFilters}
         >
           <FilterField label="Status">
             <Select
@@ -269,6 +294,8 @@ export function ReferralsPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {view === "table" ? (
         <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)]">

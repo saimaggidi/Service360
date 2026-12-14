@@ -24,6 +24,8 @@ import {
   FilterExpandablePanel,
   FilterField,
   FilterToggleButton,
+  ActiveFilterChips,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { formatInrCurrency } from "@/features/sales/utils/sales-analytics";
@@ -363,6 +365,51 @@ export function GstFilingView() {
     (filingFilter !== "all" ? 1 : 0) +
     (dueFilter !== "all" ? 1 : 0);
 
+  const handleResetFilters = () => {
+    setPreset("this_fy");
+    setFilingFilter("all");
+    setDueFilter("all");
+    setPage(1);
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (preset !== "this_fy") {
+      chips.push({
+        id: "preset",
+        label: "Period",
+        value: preset,
+        onRemove: () => {
+          setPreset("this_fy");
+          setPage(1);
+        },
+      });
+    }
+    if (filingFilter !== "all") {
+      chips.push({
+        id: "filingFilter",
+        label: "Filing Status",
+        value: filingFilter,
+        onRemove: () => {
+          setFilingFilter("all");
+          setPage(1);
+        },
+      });
+    }
+    if (dueFilter !== "all") {
+      chips.push({
+        id: "dueFilter",
+        label: "Due Status",
+        value: dueFilter,
+        onRemove: () => {
+          setDueFilter("all");
+          setPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [preset, filingFilter, dueFilter]);
+
   return (
     <div className="space-y-4">
       {/* Top Tabs + GST Start Date Badge */}
@@ -503,12 +550,7 @@ export function GstFilingView() {
             isOpen={showFilters}
             activeCount={activeFilterCount}
             cols={3}
-            onReset={() => {
-              setPreset("this_fy");
-              setFilingFilter("all");
-              setDueFilter("all");
-              setPage(1);
-            }}
+            onReset={handleResetFilters}
             customDateRange={
               (preset === "month_pick" || preset === "custom") && (
                 <>
@@ -625,6 +667,10 @@ export function GstFilingView() {
             </FilterField>
           </FilterExpandablePanel>
         </div>
+      )}
+
+      {activeTab !== "b2c" && (
+        <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
       )}
 
       {/* B2C Rate-wise Summary (GSTR-1 Table 7) */}
