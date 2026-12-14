@@ -44,27 +44,26 @@ function matchSecurityRoleId(
   staffRoleName: string | undefined | null,
   options: SecurityRoleOption[]
 ): string {
-  if (options.length === 0) return "";
-  if (!staffRoleName) return options[0].id;
+  if (options.length === 0 || !staffRoleName) return "";
 
   const exact = options.find((r) => r.name.toLowerCase() === staffRoleName.toLowerCase());
   if (exact) return exact.id;
 
   const lower = staffRoleName.toLowerCase();
-  const findByCode = (code: string) => options.find((r) => r.code === code)?.id;
+  const findByCode = (code: string) => options.find((r) => r.code === code)?.id ?? "";
 
-  if (lower.includes("admin")) return findByCode("ADMINISTRATOR") ?? options[0].id;
-  if (lower.includes("manager")) return findByCode("BRANCH_MANAGER") ?? options[0].id;
+  if (lower.includes("admin")) return findByCode("ADMINISTRATOR");
+  if (lower.includes("manager")) return findByCode("BRANCH_MANAGER");
   if (lower.includes("sales") || lower.includes("consultant")) {
-    return findByCode("SALES_EXECUTIVE") ?? options[0].id;
+    return findByCode("SALES_EXECUTIVE");
   }
   if (lower.includes("tech") || lower.includes("engineer")) {
-    return findByCode("SERVICE_TECHNICIAN") ?? options[0].id;
+    return findByCode("SERVICE_TECHNICIAN");
   }
   if (lower.includes("account") || lower.includes("audit") || lower.includes("controller")) {
-    return findByCode("ACCOUNTS") ?? options[0].id;
+    return findByCode("ACCOUNTS");
   }
-  return findByCode("SUPPORT_AGENT") ?? options[0].id;
+  return findByCode("SUPPORT_AGENT");
 }
 
 /**
@@ -123,9 +122,6 @@ export function RegisterUserDrawer({
 
     if (rolesRes.status === "fulfilled") {
       setSecurityRoleOptions(rolesRes.value);
-      if (rolesRes.value.length > 0) {
-        setFormSecurityRoleId((prev) => prev || rolesRes.value[0].id);
-      }
     } else {
       toast.error(rolesRes.reason?.message || "Failed to load security roles");
       setSecurityRoleOptions([]);
@@ -151,9 +147,7 @@ export function RegisterUserDrawer({
       setFormEmail(staff.email);
     }
     const matchedRoleId = matchSecurityRoleId(staff.role?.name, securityRoleOptions);
-    if (matchedRoleId) {
-      setFormSecurityRoleId(matchedRoleId);
-    }
+    setFormSecurityRoleId(matchedRoleId);
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
