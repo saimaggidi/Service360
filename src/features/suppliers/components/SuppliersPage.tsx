@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
-import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, StatCard, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -66,6 +66,39 @@ export function SuppliersPage() {
 
   const activeFilterCount =
     (supplierTypeFilter !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setSupplierTypeFilter("all");
+    setStatusFilter("all");
+    setCurrentPage(1);
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (supplierTypeFilter !== "all") {
+      chips.push({
+        id: "supplierTypeFilter",
+        label: "Type",
+        value: supplierTypeFilter,
+        onRemove: () => {
+          setSupplierTypeFilter("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => {
+          setStatusFilter("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [supplierTypeFilter, statusFilter]);
 
   // Fetch live suppliers from GET /api/masters/suppliers
   const fetchSuppliers = useCallback(async (isRefresh = false) => {
@@ -244,11 +277,7 @@ export function SuppliersPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          onReset={() => {
-            setSupplierTypeFilter("all");
-            setStatusFilter("all");
-            setCurrentPage(1);
-          }}
+          onReset={handleResetFilters}
           cols={2}
         >
           <FilterField label="Supplier Type">
@@ -293,6 +322,8 @@ export function SuppliersPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* Loading Indicator */}
       {loading && (

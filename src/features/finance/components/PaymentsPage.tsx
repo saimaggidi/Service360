@@ -39,6 +39,9 @@ import {
   FilterExpandablePanel,
   FilterField,
   FilterToggleButton,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import {
   AlertTriangle,
@@ -436,6 +439,88 @@ export function PaymentsPage() {
     setPage(1);
   };
 
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (directionFilter !== "all") {
+      chips.push({
+        id: "directionFilter",
+        label: "Direction",
+        value: directionFilter,
+        onRemove: () => {
+          setDirectionFilter("all");
+          setPage(1);
+        },
+      });
+    }
+    if (categoryFilter !== "all") {
+      chips.push({
+        id: "categoryFilter",
+        label: "Workflow",
+        value: categoryFilter,
+        onRemove: () => {
+          setCategoryFilter("all");
+          setPage(1);
+        },
+      });
+    }
+    if (paymentModeFilter !== "all") {
+      chips.push({
+        id: "paymentModeFilter",
+        label: "Mode",
+        value: paymentModeFilter,
+        onRemove: () => {
+          setPaymentModeFilter("all");
+          setPage(1);
+        },
+      });
+    }
+    if (sourceFilter !== "all") {
+      chips.push({
+        id: "sourceFilter",
+        label: "Source",
+        value: sourceFilter,
+        onRemove: () => {
+          setSourceFilter("all");
+          setPage(1);
+        },
+      });
+    }
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => {
+          setStatusFilter("all");
+          setPage(1);
+        },
+      });
+    }
+    if (datePreset !== "all") {
+      chips.push({
+        id: "datePreset",
+        label: "Date",
+        value: formatFilterDateLabel(datePreset, customFromDate, customToDate),
+        onRemove: () => {
+          setDatePreset("all");
+          setCustomFromDate("");
+          setCustomToDate("");
+          setPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [
+    directionFilter,
+    categoryFilter,
+    paymentModeFilter,
+    sourceFilter,
+    statusFilter,
+    datePreset,
+    customFromDate,
+    customToDate,
+  ]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (directionFilter !== "all") count += 1;
@@ -803,7 +888,7 @@ export function PaymentsPage() {
         onValueChange={(val) => setActiveTab(val as ActiveTab)}
         className="mt-5 space-y-4"
       >
-        <TabsList className="bg-muted/60 p-1">
+        <TabsList>
           <TabsTrigger
             value="transactions"
             className="text-xs font-semibold gap-1.5 cursor-pointer"
@@ -1076,6 +1161,8 @@ export function PaymentsPage() {
               </FilterField>
             </FilterExpandablePanel>
           </div>
+
+          <ActiveFilterChips chips={activeFilterChips} onClearAll={resetFilters} />
 
           <Card className="border-border/70 shadow-[var(--shadow-elegant)] overflow-hidden">
             {txLoading ? (

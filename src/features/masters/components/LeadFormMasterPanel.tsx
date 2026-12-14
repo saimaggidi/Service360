@@ -505,7 +505,7 @@ export function LeadFormMasterPanel() {
 
       {/* Main Tabs Navigation */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid grid-cols-4 w-full h-11 p-1 bg-muted/50 border rounded-xl">
+        <TabsList className="grid grid-cols-4 w-full">
           <TabsTrigger value="products" className="text-xs font-bold gap-1.5">
             <ShoppingBag className="h-4 w-4" />
             <span>1. Product Visibility</span>

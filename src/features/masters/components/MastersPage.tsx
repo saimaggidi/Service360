@@ -1673,7 +1673,7 @@ function MasterViewSheet({
           </div>
 
           <Tabs defaultValue="details" className="mt-6">
-            <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+            <TabsList className="w-full shrink-0">
               <TabsTrigger value="details">Details</TabsTrigger>
               {master.kind !== "tax" && <TabsTrigger value="history">History</TabsTrigger>}
             </TabsList>

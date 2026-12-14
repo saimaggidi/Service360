@@ -770,7 +770,7 @@ export function UserDetailPage() {
 
       {/* Tab Panels */}
       <Tabs defaultValue="permissions" className="mt-4">
-        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 border border-border/60">
+        <TabsList className="w-full shrink-0">
           <TabsTrigger value="permissions" className="gap-2 text-xs font-semibold px-3">
             <Shield className="h-4 w-4" />
             Security & Access Permissions

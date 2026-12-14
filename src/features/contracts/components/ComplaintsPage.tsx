@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/app-shell";
 import { PaginationBar, StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,6 +104,20 @@ export function ComplaintsPage() {
   const [showFilters, setShowFilters] = useState(false);
 
   const activeFilterCount = statusSelectFilter !== "all" ? 1 : 0;
+
+  const handleResetFilters = () => setStatusSelectFilter("all");
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    if (statusSelectFilter === "all") return [];
+    return [
+      {
+        id: "statusSelectFilter",
+        label: "Status",
+        value: statusSelectFilter,
+        onRemove: handleResetFilters,
+      },
+    ];
+  }, [statusSelectFilter]);
 
   // Drawer / Dialog states
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -553,7 +567,7 @@ export function ComplaintsPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          onReset={() => setStatusSelectFilter("all")}
+          onReset={handleResetFilters}
           cols={1}
         >
           <FilterField label="Status">
@@ -573,6 +587,8 @@ export function ComplaintsPage() {
           </FilterField>
         </FilterExpandablePanel>
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       <div className="mt-4 space-y-2.5 font-sans">
         {paginatedRows.map((c) => (

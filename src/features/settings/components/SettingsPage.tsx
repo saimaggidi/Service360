@@ -124,7 +124,7 @@ export function SettingsPage() {
           </div>
         )}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none bg-muted/40 p-1 border">
+          <TabsList className="w-full shrink-0">
             <TabsTrigger value="general" className="gap-1.5 py-2 px-3 text-xs"><Building className="h-3.5 w-3.5" /> General Organization</TabsTrigger>
             <TabsTrigger value="branding" className="gap-1.5 py-2 px-3 text-xs"><FileText className="h-3.5 w-3.5" /> Invoice & Branding</TabsTrigger>
             <TabsTrigger value="billing" className="gap-1.5 py-2 px-3 text-xs"><CreditCard className="h-3.5 w-3.5" /> Billing & GST</TabsTrigger>

@@ -866,7 +866,7 @@ export function StaffDetailPage() {
       </Card>
 
       <Tabs defaultValue={isField ? "services" : "overview"}>
-        <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 bg-muted/60 border border-border/60 p-1 gap-1">
+        <TabsList className="w-full shrink-0">
           <TabsTrigger value="overview" className="cursor-pointer shrink-0">Overview & ID Documents</TabsTrigger>
           {isField && <TabsTrigger value="services" className="cursor-pointer shrink-0">Services</TabsTrigger>}
           <TabsTrigger value="targets" className="cursor-pointer shrink-0">Performance & Targets</TabsTrigger>

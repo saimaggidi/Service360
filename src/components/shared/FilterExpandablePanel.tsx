@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Filter, RotateCcw } from "lucide-react";
+import { Filter, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -121,6 +121,98 @@ export function FilterExpandablePanel({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+const DEFAULT_DATE_PRESET_LABELS: Record<string, string> = {
+  today: "Today",
+  yesterday: "Yesterday",
+  before_yesterday: "Before Yesterday",
+  this_week: "This Week",
+  week: "This Week",
+  last_7: "Last 7 Days",
+  this_month: "This Month",
+  past_month: "Past Month",
+  next_month: "Next Month",
+  last_month: "Last Month",
+  this_fy: "This FY",
+  overdue: "Overdue Only",
+};
+
+/** Formats a filter date preset or custom date range into a concise chip label. */
+export function formatFilterDateLabel(
+  preset: string,
+  startDate?: string,
+  endDate?: string,
+  overrides?: Record<string, string>
+): string {
+  if (preset === "custom") {
+    if (startDate && endDate) return `${startDate} – ${endDate}`;
+    return startDate || endDate || "Custom Range";
+  }
+  return overrides?.[preset] ?? DEFAULT_DATE_PRESET_LABELS[preset] ?? preset;
+}
+
+export interface ActiveFilterChipItem {
+  id: string;
+  label: string;
+  value: string;
+  onRemove: () => void;
+}
+
+export interface ActiveFilterChipsProps {
+  chips: ActiveFilterChipItem[];
+  onClearAll: () => void;
+  className?: string;
+}
+
+export function ActiveFilterChips({
+  chips,
+  onClearAll,
+  className,
+}: ActiveFilterChipsProps) {
+  if (chips.length === 0) return null;
+
+  return (
+    <div
+      className={cn(
+        "mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border/70 bg-card px-3.5 py-2.5 shadow-2xs",
+        className
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-0.5">
+          Active Filters:
+        </span>
+        {chips.map((chip) => (
+          <span
+            key={chip.id}
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/80 bg-background px-3 py-1 text-xs text-foreground shadow-2xs"
+          >
+            <span className="shrink-0 font-medium text-muted-foreground">{chip.label}:</span>
+            <span className="max-w-[180px] sm:max-w-[260px] truncate font-semibold" title={chip.value}>
+              {chip.value}
+            </span>
+            <button
+              type="button"
+              onClick={chip.onRemove}
+              aria-label={`Remove ${chip.label} filter`}
+              className="ml-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border/70 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-muted hover:text-foreground cursor-pointer"
+            >
+              <X className="h-2.5 w-2.5" />
+            </button>
+          </span>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={onClearAll}
+        className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+      >
+        Clear All
+      </button>
     </div>
   );
 }

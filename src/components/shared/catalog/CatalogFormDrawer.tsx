@@ -567,7 +567,7 @@ export function CatalogFormDrawer({
         <div className="px-6 py-5">
           {isProductish ? (
             <Tabs defaultValue="basics">
-              <TabsList className="w-full justify-start sm:justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+              <TabsList className="w-full shrink-0">
                 <TabsTrigger value="basics">Basics</TabsTrigger>
                 <TabsTrigger value="media">Images</TabsTrigger>
                 {type === "product" && (

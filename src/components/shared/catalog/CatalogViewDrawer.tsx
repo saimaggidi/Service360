@@ -376,7 +376,7 @@ export function CatalogViewDrawer({
           </div>
 
           <Tabs defaultValue="details" className="w-full mt-6">
-            <TabsList className="w-full justify-start overflow-x-auto h-auto py-1 flex-nowrap shrink-0 scrollbar-none">
+            <TabsList className="w-full shrink-0">
               <TabsTrigger value="details">Details</TabsTrigger>
               {isProductish && <TabsTrigger value="media">Media Gallery</TabsTrigger>}
               {isProductish && (

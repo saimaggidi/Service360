@@ -14,6 +14,8 @@ import {
   FilterExpandablePanel,
   FilterField,
   FilterToggleButton,
+  ActiveFilterChips,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { formatInrCurrency } from "@/features/sales/utils/sales-analytics";
@@ -307,6 +309,82 @@ export function ReportViewer({
     (customerTypeFilter !== "all" ? 1 : 0) +
     (paidToFilter !== "all" ? 1 : 0);
 
+  const handleResetFilters = () => {
+    onPresetChange("30d");
+    onStatusChange("all");
+    onSegmentChange("all");
+    onItemNameChange("all");
+    onCustomerTypeChange("all");
+    onPaidToChange("all");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (meta.supportsDateRange && preset !== "30d") {
+      chips.push({
+        id: "preset",
+        label: "Period",
+        value: preset,
+        onRemove: () => onPresetChange("30d"),
+      });
+    }
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => onStatusChange("all"),
+      });
+    }
+    if (segmentFilter !== "all") {
+      chips.push({
+        id: "segmentFilter",
+        label: "Segment",
+        value: segmentFilter,
+        onRemove: () => onSegmentChange("all"),
+      });
+    }
+    if (itemNameFilter !== "all") {
+      chips.push({
+        id: "itemNameFilter",
+        label: "Item",
+        value: itemNameFilter,
+        onRemove: () => onItemNameChange("all"),
+      });
+    }
+    if (customerTypeFilter !== "all") {
+      chips.push({
+        id: "customerTypeFilter",
+        label: "Customer Type",
+        value: customerTypeFilter,
+        onRemove: () => onCustomerTypeChange("all"),
+      });
+    }
+    if (paidToFilter !== "all") {
+      chips.push({
+        id: "paidToFilter",
+        label: "Paid To",
+        value: paidToFilter,
+        onRemove: () => onPaidToChange("all"),
+      });
+    }
+    return chips;
+  }, [
+    meta.supportsDateRange,
+    preset,
+    statusFilter,
+    segmentFilter,
+    itemNameFilter,
+    customerTypeFilter,
+    paidToFilter,
+    onPresetChange,
+    onStatusChange,
+    onSegmentChange,
+    onItemNameChange,
+    onCustomerTypeChange,
+    onPaidToChange,
+  ]);
+
   return (
     <div className="space-y-4">
       {/* Granularity Tabs (matching Staff / Sales / Billing tab style) */}
@@ -366,14 +444,7 @@ export function ReportViewer({
             isOpen={showFilters}
             activeCount={activeFilterCount}
             cols={3}
-            onReset={() => {
-              onPresetChange("30d");
-              onStatusChange("all");
-              onSegmentChange("all");
-              onItemNameChange("all");
-              onCustomerTypeChange("all");
-              onPaidToChange("all");
-            }}
+            onReset={handleResetFilters}
             customDateRange={
               (preset === "month_pick" || preset === "custom") && (
                 <>
@@ -598,6 +669,10 @@ export function ReportViewer({
           </FilterExpandablePanel>
         )}
       </div>
+
+      {hasAnyFilter && (
+        <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
+      )}
 
       {data && data.summary.length > 0 && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

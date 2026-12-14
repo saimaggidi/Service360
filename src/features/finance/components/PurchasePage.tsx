@@ -22,7 +22,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { FilterToggleButton, FilterExpandablePanel, FilterField } from "@/components/shared";
+import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { checkAccess } from "@/lib/permissions";
@@ -100,6 +100,13 @@ export function PurchasePage() {
     (statusFilter !== "all" ? 1 : 0) +
     (paymentFilter !== "all" ? 1 : 0);
 
+  const handleResetFilters = () => {
+    setSupplierFilter("all");
+    setStatusFilter("all");
+    setPaymentFilter("all");
+    setPoPage(1);
+  };
+
   // Unique suppliers derived from current purchase orders (no extra options API call on listing)
   const suppliers = useMemo(() => {
     const map = new Map<string, string>();
@@ -111,6 +118,46 @@ export function PurchasePage() {
     });
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [purchaseOrders]);
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (supplierFilter !== "all") {
+      const supplierLabel =
+        suppliers.find((s) => s.id === supplierFilter)?.name ?? supplierFilter;
+      chips.push({
+        id: "supplierFilter",
+        label: "Supplier",
+        value: supplierLabel,
+        onRemove: () => {
+          setSupplierFilter("all");
+          setPoPage(1);
+        },
+      });
+    }
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Delivery",
+        value: statusFilter,
+        onRemove: () => {
+          setStatusFilter("all");
+          setPoPage(1);
+        },
+      });
+    }
+    if (paymentFilter !== "all") {
+      chips.push({
+        id: "paymentFilter",
+        label: "Payment",
+        value: paymentFilter,
+        onRemove: () => {
+          setPaymentFilter("all");
+          setPoPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [supplierFilter, statusFilter, paymentFilter, suppliers]);
 
   /**
    * Load data from GET /api/purchase-orders
@@ -343,12 +390,7 @@ export function PurchasePage() {
           <FilterExpandablePanel
             isOpen={showFilters}
             activeCount={activeFilterCount}
-            onReset={() => {
-              setSupplierFilter("all");
-              setStatusFilter("all");
-              setPaymentFilter("all");
-              setPoPage(1);
-            }}
+            onReset={handleResetFilters}
             cols={3}
           >
             <FilterField label="Supplier / Vendor">
@@ -414,6 +456,8 @@ export function PurchasePage() {
             </FilterField>
           </FilterExpandablePanel>
         </div>
+
+        <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
         {/* Table Card */}
         <Card className="mt-4 overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">

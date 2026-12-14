@@ -10,6 +10,8 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import type { Column } from "@/components/data-primitives";
 import { serviceCalls } from "@/lib/mock-data";
@@ -54,6 +56,32 @@ export function AssignedCallsPage() {
   const activeFilterCount =
     (statusFilter !== "all" ? 1 : 0) +
     (priorityFilter !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setPriorityFilter("all");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (priorityFilter !== "all") {
+      chips.push({
+        id: "priorityFilter",
+        label: "Priority",
+        value: priorityFilter,
+        onRemove: () => setPriorityFilter("all"),
+      });
+    }
+    return chips;
+  }, [statusFilter, priorityFilter]);
 
   const filteredCalls = useMemo(() => {
     return serviceCalls.filter((c) => {
@@ -163,10 +191,7 @@ export function AssignedCallsPage() {
               isOpen={showFilters}
               activeCount={activeFilterCount}
               cols={2}
-              onReset={() => {
-                setStatusFilter("all");
-                setPriorityFilter("all");
-              }}
+              onReset={handleResetFilters}
             >
               <FilterField label="Call Status">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -198,6 +223,7 @@ export function AssignedCallsPage() {
               </FilterField>
             </FilterExpandablePanel>
           </div>
+          <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
           <DataTable columns={columns} data={filteredCalls} emptyMessage="No assigned calls found." />
         </TabsContent>
 

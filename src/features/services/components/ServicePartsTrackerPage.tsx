@@ -12,6 +12,9 @@ import {
   FilterToggleButton,
   FilterExpandablePanel,
   FilterField,
+  ActiveFilterChips,
+  formatFilterDateLabel,
+  type ActiveFilterChipItem,
 } from "@/components/shared";
 import {
   Select,
@@ -179,6 +182,56 @@ export function ServicePartsTrackerPage() {
     (sourceFilter !== "all" ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0) +
     (dateFilterType !== "all" ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setCustomerTypeFilter("all");
+    setSourceFilter("all");
+    setStatusFilter("all");
+    setDateFilterType("all");
+    setCustomFromDate("");
+    setCustomToDate("");
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (customerTypeFilter !== "all") {
+      chips.push({
+        id: "customerTypeFilter",
+        label: "Account Type",
+        value: customerTypeFilter === "onboarded" ? "Onboarded Customers" : "Guest / Walk-in Buyers",
+        onRemove: () => setCustomerTypeFilter("all"),
+      });
+    }
+    if (sourceFilter !== "all") {
+      chips.push({
+        id: "sourceFilter",
+        label: "Source",
+        value: sourceFilter,
+        onRemove: () => setSourceFilter("all"),
+      });
+    }
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "statusFilter",
+        label: "Status",
+        value: statusFilter,
+        onRemove: () => setStatusFilter("all"),
+      });
+    }
+    if (dateFilterType !== "all") {
+      chips.push({
+        id: "dateFilterType",
+        label: "Due Date",
+        value: formatFilterDateLabel(dateFilterType, customFromDate, customToDate),
+        onRemove: () => {
+          setDateFilterType("all");
+          setCustomFromDate("");
+          setCustomToDate("");
+        },
+      });
+    }
+    return chips;
+  }, [customerTypeFilter, sourceFilter, statusFilter, dateFilterType, customFromDate, customToDate]);
 
   // Counts
   const counts = useMemo(() => {
@@ -454,7 +507,11 @@ export function ServicePartsTrackerPage() {
           </div>
         </div>
 
-        <FilterExpandablePanel isOpen={showFilters}>
+        <FilterExpandablePanel
+          isOpen={showFilters}
+          activeCount={activeFilterCount}
+          onReset={handleResetFilters}
+        >
           <FilterField label="Origin / Source">
             <Select value={sourceFilter} onValueChange={(v) => setSourceFilter(v as SourceFilter)}>
               <SelectTrigger className="h-9 w-full bg-background text-xs">
@@ -539,6 +596,8 @@ export function ServicePartsTrackerPage() {
           </div>
         )}
       </div>
+
+      <ActiveFilterChips chips={activeFilterChips} onClearAll={handleResetFilters} />
 
       {/* LOADING / ERROR STATES */}
       {loading ? (
