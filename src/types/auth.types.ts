@@ -78,6 +78,7 @@ export interface UserSession {
   staffContext?: AuthStaffContext | null;
   portalAccess?: PortalAccessMode;
   mobileNumber?: string;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthState {

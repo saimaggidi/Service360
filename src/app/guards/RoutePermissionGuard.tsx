@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { ShieldAlert, ArrowLeft, LogOut } from "lucide-react";
+import { ShieldAlert, ArrowLeft, KeyRound, LogOut } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { authService } from "@/features/auth/services/auth.service";
+import { staffPortalService } from "@/staff-portal/services/staff-portal.service";
 import {
   canAccessRoute,
   getFirstAuthorizedRoute,
   getRequiredPermissionsForRoute,
   isPublicRoute,
 } from "@/lib/route-permissions";
-import { getActiveUser, hasPermission } from "@/lib/permissions";
+import { getActiveUser, hasPermission, setActiveUser } from "@/lib/permissions";
 
 /**
  * Centralized route-level RBAC and authentication guard mounted in `__root.tsx`.
@@ -65,6 +69,23 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
   }
 
   const activeUser = getActiveUser();
+
+  if (activeUser.mustChangePassword) {
+    return (
+      <ForcePasswordChangeScreen
+        userName={activeUser.name}
+        userEmail={activeUser.email}
+        onCompleted={() => {
+          setActiveUser({ ...activeUser, mustChangePassword: false });
+        }}
+        onLogout={() => {
+          authService.logout();
+          void router.navigate({ to: "/login" });
+        }}
+      />
+    );
+  }
+
   const portalAccess =
     activeUser.portalAccess ??
     (activeUser.staffContext ? (activeUser.securityRole ? "both" : "staff_only") : "erp_only");
@@ -81,8 +102,47 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     return <>{children}</>;
   }
 
+  const isFieldAgentOnlyRoute =
+    pathname === "/staff-portal/services" ||
+    pathname.startsWith("/staff-portal/services/") ||
+    pathname === "/staff-portal/spares" ||
+    pathname.startsWith("/staff-portal/spares/") ||
+    pathname === "/staff-portal/payments" ||
+    pathname.startsWith("/staff-portal/payments/");
+
   if (pathname === "/staff-portal" || pathname.startsWith("/staff-portal/")) {
     if (activeUser.staffContext) {
+      if (isFieldAgentOnlyRoute && activeUser.staffContext.staffType !== "Field Agent") {
+        return (
+          <div className="flex min-h-screen items-center justify-center bg-background px-4">
+            <div className="max-w-md w-full rounded-2xl border border-border/80 bg-card p-8 text-center shadow-lg">
+              <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-destructive/10 text-destructive">
+                <ShieldAlert className="h-7 w-7" />
+              </div>
+              <div className="text-xs font-bold uppercase tracking-wider text-destructive">
+                403 · Field Agent Access Only
+              </div>
+              <h1 className="mt-2 text-xl font-bold text-foreground">
+                This page is restricted to Field Agents
+              </h1>
+              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                Signed in as <span className="font-semibold text-foreground">{activeUser.name}</span> (
+                <span className="font-semibold text-foreground">{activeUser.staffContext.staffType}</span>).
+              </p>
+              <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                <Button
+                  type="button"
+                  onClick={() => void router.navigate({ to: "/staff-portal" as never })}
+                  className="w-full sm:w-auto gap-1.5"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Go to Staff Portal Home
+                </Button>
+              </div>
+            </div>
+          </div>
+        );
+      }
       return <>{children}</>;
     }
     // ERP-only user trying to open staff-portal -> fall through to 403 or ERP home
@@ -152,4 +212,103 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
   }
 
   return <>{children}</>;
+}
+
+function ForcePasswordChangeScreen({
+  userName,
+  userEmail,
+  onCompleted,
+  onLogout,
+}: {
+  userName: string;
+  userEmail: string;
+  onCompleted: () => void;
+  onLogout: () => void;
+}) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New password and confirmation do not match");
+      return;
+    }
+    try {
+      setSaving(true);
+      await staffPortalService.changePassword({ currentPassword, newPassword });
+      toast.success("Password updated successfully");
+      onCompleted();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update password");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-lg space-y-5">
+        <div className="text-center space-y-1.5">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-amber-100 text-amber-700">
+            <KeyRound className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900">Password Change Required</h1>
+          <p className="text-xs text-slate-600">
+            Signed in as <span className="font-semibold text-slate-900">{userName}</span> ({userEmail}).
+            Please set a new password before continuing.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <Label className="text-xs">Current Password</Label>
+            <Input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="mt-1"
+            />
+          </div>
+          <div>
+            <Label className="text-xs">New Password (min 6 chars)</Label>
+            <Input
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="mt-1"
+            />
+          </div>
+          <div>
+            <Label className="text-xs">Confirm New Password</Label>
+            <Input
+              type="password"
+              required
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="mt-1"
+            />
+          </div>
+          <Button type="submit" disabled={saving} className="w-full">
+            {saving ? "Updating..." : "Update Password & Continue"}
+          </Button>
+        </form>
+
+        <Button type="button" variant="ghost" size="sm" onClick={onLogout} className="w-full text-xs text-slate-500 gap-1.5">
+          <LogOut className="h-3.5 w-3.5" />
+          Sign Out
+        </Button>
+      </div>
+    </div>
+  );
 }

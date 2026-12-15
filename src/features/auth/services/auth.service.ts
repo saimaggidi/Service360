@@ -82,6 +82,7 @@ class AuthService {
         user.portalAccess ??
         (user.staffContext ? (user.securityRole ? "both" : "staff_only") : "erp_only"),
       mobileNumber: extra?.mobileNumber || user.mobileNumber,
+      mustChangePassword: Boolean(user.mustChangePassword),
       token: token,
     };
 

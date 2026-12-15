@@ -156,8 +156,20 @@ export function OfficeApprovalModal({
   const rawVerifiedCash = Math.max(0, Number(officeVerifiedCash) || 0);
   const parsedVerifiedCash =
     techCollected > 0 ? Math.min(rawVerifiedCash, techCollected) : rawVerifiedCash;
-  const parsedDirectOffice = Math.max(0, Number(directOfficeAmount) || 0);
-  const parsedDueCollected = Math.max(0, Number(customerDueCollected) || 0);
+  const rawDirectOffice = Math.max(0, Number(directOfficeAmount) || 0);
+  const parsedDirectOffice =
+    channel === "direct_office" || channel === "mixed"
+      ? Math.min(rawDirectOffice, currentCustomerDue)
+      : 0;
+  const maxDueCollectable =
+    channel === "mixed"
+      ? Math.max(0, currentCustomerDue - parsedDirectOffice)
+      : currentCustomerDue;
+  const rawDueCollected = Math.max(0, Number(customerDueCollected) || 0);
+  const parsedDueCollected =
+    channel === "tech_handover" || channel === "mixed"
+      ? Math.min(rawDueCollected, maxDueCollectable)
+      : 0;
 
   const shortfall = useMemo(() => {
     if (channel === "amc_warranty_zero" || channel === "direct_office") return 0;
@@ -495,7 +507,7 @@ export function OfficeApprovalModal({
                         <Input
                           type="number"
                           min={0}
-                          max={currentCustomerDue}
+                          max={maxDueCollectable}
                           value={customerDueCollected}
                           onChange={(e) => setCustomerDueCollected(e.target.value)}
                         />
