@@ -14,6 +14,15 @@ export interface AuthSecurityRole {
   isPermanent: boolean;
 }
 
+export interface AuthStaffContext {
+  staffMemberId: string;
+  code: string;
+  name: string;
+  staffType: string;
+}
+
+export type PortalAccessMode = "staff_only" | "erp_only" | "both";
+
 export interface AuthUser {
   userId: string;
   fullName?: string;
@@ -26,6 +35,9 @@ export interface AuthUser {
   organizationName?: string;
   securityRole?: AuthSecurityRole | null;
   permissions?: string[];
+  staffContext?: AuthStaffContext | null;
+  portalAccess?: PortalAccessMode;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthResponse {
@@ -63,7 +75,10 @@ export interface UserSession {
   roleId?: string;
   securityRole?: AuthSecurityRole | null;
   permissions?: string[];
+  staffContext?: AuthStaffContext | null;
+  portalAccess?: PortalAccessMode;
   mobileNumber?: string;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthState {

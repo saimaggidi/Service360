@@ -221,14 +221,18 @@ export function UsersPage() {
       )
     );
 
-    toast.success(`User "${input.name}" registered successfully`);
-    setShareCredentials({
-      name: input.name,
-      email: input.email,
-      password: input.password,
-      roleName: created.securityRole?.name ?? input.securityRoleName,
-      phone: created.staffPhone ?? input.staffPhone ?? null,
-    });
+    if (input.password) {
+      toast.success(`User "${input.name}" registered successfully`);
+      setShareCredentials({
+        name: input.name,
+        email: input.email,
+        password: input.password,
+        roleName: created.securityRole?.name ?? input.securityRoleName,
+        phone: created.staffPhone ?? input.staffPhone ?? null,
+      });
+    } else {
+      toast.success(`ERP access granted to "${input.name}" (uses existing Staff Portal login)`);
+    }
   };
 
   // Handle Edit User

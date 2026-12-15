@@ -509,16 +509,16 @@ export const findStaff = (staffId: string): StaffMember | null => {
       experience: t.experience,
       notes: t.notes,
       salary: {
-        ctc: t.salaryCtc || (t.baseSalary ? t.baseSalary * 12 : 300000),
-        basic: t.baseSalary || 25000,
-        hra: t.salaryHra !== undefined ? t.salaryHra : Math.round((t.baseSalary || 25000) * 0.3),
-        conveyance: t.salaryConveyance !== undefined ? t.salaryConveyance : Math.round((t.baseSalary || 25000) * 0.1),
-        incentive: t.salaryIncentive !== undefined ? t.salaryIncentive : 2000,
-        pf: t.salaryPf !== undefined ? t.salaryPf : Math.round((t.baseSalary || 25000) * 0.05),
-        account: t.bankAccount || "91800201099831",
-        ifsc: t.bankIfsc || "UTIB0001098",
-        pan: t.pan || "BPAXP8821K",
-        uan: t.uan || "100988210344"
+        ctc: t.salaryCtc || (t.baseSalary ? t.baseSalary * 12 : 0),
+        basic: t.baseSalary || 0,
+        hra: t.salaryHra ?? 0,
+        conveyance: t.salaryConveyance ?? 0,
+        incentive: t.salaryIncentive ?? 0,
+        pf: t.salaryPf ?? 0,
+        account: t.bankAccount || "—",
+        ifsc: t.bankIfsc || "—",
+        pan: t.pan || "—",
+        uan: t.uan || "—"
       },
       documents: (t.documents || []).map((doc) => ({
         name: doc.name,

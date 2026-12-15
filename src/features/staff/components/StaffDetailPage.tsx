@@ -44,8 +44,9 @@ import {
 import {
   ChevronLeft, ArrowLeft, BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, IndianRupee, Mail, AlertCircle,
   MapPin, PhoneCall, Target, Upload, Wallet, XCircle, Pencil, Award, RefreshCw, Loader2,
-  Search, X, Wrench, Package, ExternalLink, Trash2,
+  Search, X, Wrench, Package, ExternalLink, Trash2, KeyRound, Eye, EyeOff, Copy,
 } from "lucide-react";
+import { generateStrongPassword } from "@/features/users/utils/password-generator";
 import {
   Dialog,
   DialogContent,
@@ -88,7 +89,10 @@ export function StaffDetailPage() {
     setError(null);
 
     try {
-      const dto = await staffService.getStaffById(staffId);
+      const [dto, salaryRes] = await Promise.all([
+        staffService.getStaffById(staffId),
+        staffService.getSalaryStructure(staffId).catch(() => null),
+      ]);
       if (dto && dto.id) {
         const fallback = findStaff(staffId);
         const isFieldAgent = dto.staffType === "Field Agent";
@@ -105,45 +109,48 @@ export function StaffDetailPage() {
           status: dto.isActive === false ? "Inactive" : (fallback?.status || "Active"),
           phone: dto.phone || fallback?.phone || "—",
           email: dto.email || fallback?.email || "",
-          branch: fallback?.branch || "BLR-HQ Bengaluru",
-          zone: fallback?.zone || "Bengaluru South",
-          shift: formattedShift !== "—" ? formattedShift : (fallback?.shift || "09:00 AM – 06:00 PM"),
+          branch: dto.residentialAddress || "—",
+          zone: "",
+          shift: formattedShift !== "—" ? formattedShift : "—",
           shiftStartTime: dto.shiftStartTime,
           shiftEndTime: dto.shiftEndTime,
-          joinedOn: dto.joiningDate ? formatDisplayDate(dto.joiningDate) : (fallback?.joinedOn || "—"),
+          joinedOn: dto.joiningDate ? formatDisplayDate(dto.joiningDate) : "—",
           joiningDateRaw: dto.joiningDate,
-          reportsTo: fallback?.reportsTo || (isFieldAgent ? "Rahul Menon (Branch Manager)" : "Operations Head"),
-          bloodGroup: fallback?.bloodGroup || "O+ (Verified)",
-          address: dto.residentialAddress || fallback?.address || "Indiranagar, Bengaluru",
-          emergency: dto.emergencyContact || fallback?.emergency || "+91 99000 12345",
-          skills: fallback?.skills && fallback.skills.length > 0
-            ? fallback.skills
-            : (isFieldAgent ? ["RO Systems", "HVAC L2", "Field Diagnostics"] : ["Administration", "Customer Support"]),
-          workingHours: dto.dailyWorkingHours ? `${dto.dailyWorkingHours}h / day` : (fallback?.workingHours || "9h / day"),
+          reportsTo: dto.reportsTo || "—",
+          bloodGroup: dto.bloodGroup || "—",
+          address: dto.residentialAddress || "—",
+          emergency: dto.emergencyContact || "—",
+          skills: Array.isArray(dto.skills) ? dto.skills : [],
+          workingHours: dto.dailyWorkingHours ? `${dto.dailyWorkingHours}h / day` : "—",
           dailyWorkingHours: dto.dailyWorkingHours,
-          weekOff: dto.monthlyWeekOffs ? `${dto.monthlyWeekOffs} days / month` : (fallback?.weekOff || "4 days / month"),
+          weekOff: dto.monthlyWeekOffs !== undefined && dto.monthlyWeekOffs !== null ? `${dto.monthlyWeekOffs} days / month` : "—",
           monthlyWeekOffs: dto.monthlyWeekOffs,
-          experience: dto.experienceYears ? `${dto.experienceYears} Years` : (fallback?.experience || "—"),
+          experience: dto.experienceYears ? `${dto.experienceYears} Years` : "—",
           experienceYears: dto.experienceYears,
-          notes: dto.notes || fallback?.notes || "",
+          notes: dto.notes || "",
           createdAt: dto.createdAt,
           updatedAt: dto.updatedAt,
-          salary: {
-            ctc: dto.monthlyBaseSalary ? dto.monthlyBaseSalary * 12 : (fallback?.salary?.ctc || 300000),
-            basic: dto.monthlyBaseSalary !== undefined && dto.monthlyBaseSalary !== null ? dto.monthlyBaseSalary : (fallback?.salary?.basic || 25000),
-            hra: fallback?.salary?.hra !== undefined ? fallback.salary.hra : Math.round((dto.monthlyBaseSalary || 25000) * 0.3),
-            conveyance: fallback?.salary?.conveyance !== undefined ? fallback.salary.conveyance : Math.round((dto.monthlyBaseSalary || 25000) * 0.1),
-            incentive: fallback?.salary?.incentive !== undefined ? fallback.salary.incentive : 2000,
-            pf: fallback?.salary?.pf !== undefined ? fallback.salary.pf : Math.round((dto.monthlyBaseSalary || 25000) * 0.05),
-            account: fallback?.salary?.account || "91800201099831",
-            ifsc: fallback?.salary?.ifsc || "UTIB0001098",
-            pan: fallback?.salary?.pan || "BPAXP8821K",
-            uan: fallback?.salary?.uan || "100988210344",
-          },
-          documents: fallback?.documents || [
-            { name: "aadhaar_card.pdf", type: "Aadhaar Card", number: "4882-9012-3344", uploadedOn: "2024-02-15", status: "Verified" },
-            { name: "pan_card.pdf", type: "PAN Card", number: "BPAXP8821K", uploadedOn: "2024-02-15", status: "Verified" }
-          ],
+          salary: (() => {
+            const basic = salaryRes ? salaryRes.basicSalary : (dto.monthlyBaseSalary ?? 0);
+            const hra = salaryRes ? salaryRes.hra : 0;
+            const conveyance = salaryRes ? salaryRes.conveyanceAllowance : 0;
+            const incentive = salaryRes ? salaryRes.specialAllowance : 0;
+            const pf = salaryRes ? salaryRes.pfDeduction : 0;
+            const netMonthly = Math.max(0, basic + hra + conveyance + incentive - pf);
+            return {
+              ctc: netMonthly * 12,
+              basic,
+              hra,
+              conveyance,
+              incentive,
+              pf,
+              account: salaryRes?.bankAccountNumber || "—",
+              ifsc: salaryRes?.ifscCode || "—",
+              pan: salaryRes?.panNumber || "—",
+              uan: salaryRes?.uanNumber || "—",
+            };
+          })(),
+          documents: [],
         };
         setMember(mapped);
         if (showToast) toast.success("Staff profile synced with live backend!");
@@ -302,12 +309,22 @@ export function StaffDetailPage() {
 
   // Edit Roster States
   const [isEditRosterOpen, setIsEditRosterOpen] = useState(false);
-  const [editShift, setEditShift] = useState("");
-  const [editWorkingHours, setEditWorkingHours] = useState("");
-  const [editWeekOff, setEditWeekOff] = useState("");
+  const [editShiftStart, setEditShiftStart] = useState("09:00");
+  const [editShiftEnd, setEditShiftEnd] = useState("18:00");
+  const [editWorkingHours, setEditWorkingHours] = useState("8");
+  const [editWeekOff, setEditWeekOff] = useState("4");
+
+  // Edit Bank & Tax Details States
+  const [isEditBankOpen, setIsEditBankOpen] = useState(false);
 
   // Edit Salary States
   const [isEditSalaryOpen, setIsEditSalaryOpen] = useState(false);
+
+  // Change Staff Portal Password States
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [newPortalPassword, setNewPortalPassword] = useState("");
+  const [showNewPortalPassword, setShowNewPortalPassword] = useState(false);
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
   const [editBasic, setEditBasic] = useState(0);
   const [editHra, setEditHra] = useState(0);
   const [editConveyance, setEditConveyance] = useState(0);
@@ -318,65 +335,153 @@ export function StaffDetailPage() {
   const [editPan, setEditPan] = useState("");
   const [editUan, setEditUan] = useState("");
 
-  const handleSaveStaffInfo = () => {
+  const handleSaveStaffInfo = async () => {
     if (!member) return;
-    const updated: StaffMember = {
-      ...member,
-      joinedOn: editJoinedOn,
-      reportsTo: editReportsTo,
-      bloodGroup: editBloodGroup,
-      address: editAddress,
-      emergency: editEmergency,
-      skills: editSkills.split(",").map(s => s.trim()).filter(Boolean)
-    };
-    saveStaff(updated);
-    setMember(updated);
-    setIsEditStaffInfoOpen(false);
-    toast.success("Staff details updated successfully!");
+    try {
+      const joiningEpoch = editJoinedOn
+        ? Math.floor(new Date(`${editJoinedOn}T00:00:00`).getTime() / 1000)
+        : undefined;
+      const skillsArr = editSkills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const updatedDto = await staffService.updateStaff(member.id, {
+        ...(joiningEpoch && Number.isFinite(joiningEpoch) ? { joiningDate: joiningEpoch } : {}),
+        reportsTo: editReportsTo.trim() || null,
+        bloodGroup: editBloodGroup.trim() || null,
+        residentialAddress: editAddress.trim() || null,
+        emergencyContact: editEmergency.trim() || null,
+        skills: skillsArr,
+      });
+
+      const updated: StaffMember = {
+        ...member,
+        joinedOn: updatedDto.joiningDate ? formatDisplayDate(updatedDto.joiningDate) : member.joinedOn,
+        joiningDateRaw: updatedDto.joiningDate,
+        reportsTo: updatedDto.reportsTo || "—",
+        bloodGroup: updatedDto.bloodGroup || "—",
+        address: updatedDto.residentialAddress || "—",
+        emergency: updatedDto.emergencyContact || "—",
+        skills: Array.isArray(updatedDto.skills) ? updatedDto.skills : skillsArr,
+      };
+      saveStaff(updated);
+      setMember(updated);
+      setIsEditStaffInfoOpen(false);
+      toast.success("Staff information updated!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update staff information");
+    }
   };
 
-  const handleSaveRoster = () => {
+  const handleSaveRoster = async () => {
     if (!member) return;
-    const updated: StaffMember = {
-      ...member,
-      shift: editShift,
-      workingHours: editWorkingHours,
-      weekOff: editWeekOff
-    };
-    saveStaff(updated);
-    setMember(updated);
-    setIsEditRosterOpen(false);
-    toast.success("Roster details updated successfully!");
+    try {
+      const hoursNum = Number(editWorkingHours) || 8;
+      const weekOffNum = Number(editWeekOff) || 0;
+      const updatedDto = await staffService.updateStaff(member.id, {
+        shiftStartTime: editShiftStart || null,
+        shiftEndTime: editShiftEnd || null,
+        dailyWorkingHours: hoursNum,
+        monthlyWeekOffs: weekOffNum,
+      });
+      const formattedShift = formatShiftRange(updatedDto.shiftStartTime, updatedDto.shiftEndTime);
+      const updated: StaffMember = {
+        ...member,
+        shift: formattedShift !== "—" ? formattedShift : `${editShiftStart} – ${editShiftEnd}`,
+        shiftStartTime: updatedDto.shiftStartTime,
+        shiftEndTime: updatedDto.shiftEndTime,
+        dailyWorkingHours: updatedDto.dailyWorkingHours,
+        monthlyWeekOffs: updatedDto.monthlyWeekOffs,
+        workingHours: `${hoursNum}h / day`,
+        weekOff: `${weekOffNum} days / month`,
+      };
+      saveStaff(updated);
+      setMember(updated);
+      setIsEditRosterOpen(false);
+      toast.success("Shift & roster details updated!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update shift & roster");
+    }
   };
 
-  const handleSaveSalary = () => {
+  const handleSaveBankDetails = async () => {
+    if (!member) return;
+    try {
+      await staffService.updateSalaryStructure(member.id, {
+        basicSalary: member.salary.basic,
+        hra: member.salary.hra,
+        conveyanceAllowance: member.salary.conveyance,
+        specialAllowance: member.salary.incentive,
+        pfDeduction: member.salary.pf,
+        bankAccountNumber: editAccount.trim() || null,
+        ifscCode: editIfsc.trim().toUpperCase() || null,
+        panNumber: editPan.trim().toUpperCase() || null,
+        uanNumber: editUan.trim() || null,
+      });
+      const updated: StaffMember = {
+        ...member,
+        salary: {
+          ...member.salary,
+          account: editAccount.trim() || "—",
+          ifsc: editIfsc.trim().toUpperCase() || "—",
+          pan: editPan.trim().toUpperCase() || "—",
+          uan: editUan.trim() || "—",
+        },
+      };
+      saveStaff(updated);
+      setMember(updated);
+      setIsEditBankOpen(false);
+      toast.success("Bank & tax details updated!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update bank & tax details");
+    }
+  };
+
+  const handleSaveSalary = async () => {
     if (!member) return;
     const basicVal = Number(editBasic) || 0;
     const hraVal = Number(editHra) || 0;
     const convVal = Number(editConveyance) || 0;
     const incVal = Number(editIncentive) || 0;
     const pfVal = Number(editPf) || 0;
-    const ctcVal = (basicVal + hraVal + convVal + incVal - pfVal) * 12;
+    const ctcVal = Math.max(0, basicVal + hraVal + convVal + incVal - pfVal) * 12;
 
-    const updated: StaffMember = {
-      ...member,
-      salary: {
-        ctc: ctcVal,
-        basic: basicVal,
+    try {
+      await staffService.updateSalaryStructure(member.id, {
+        basicSalary: basicVal,
         hra: hraVal,
-        conveyance: convVal,
-        incentive: incVal,
-        pf: pfVal,
-        account: editAccount.trim(),
-        ifsc: editIfsc.trim().toUpperCase(),
-        pan: editPan.trim().toUpperCase(),
-        uan: editUan.trim()
-      }
-    };
-    saveStaff(updated);
-    setMember(updated);
-    setIsEditSalaryOpen(false);
-    toast.success("Salary details updated successfully!");
+        conveyanceAllowance: convVal,
+        specialAllowance: incVal,
+        pfDeduction: pfVal,
+        bankAccountNumber: editAccount.trim() || null,
+        ifscCode: editIfsc.trim().toUpperCase() || null,
+        panNumber: editPan.trim().toUpperCase() || null,
+        uanNumber: editUan.trim() || null,
+      });
+
+      const updated: StaffMember = {
+        ...member,
+        salary: {
+          ctc: ctcVal,
+          basic: basicVal,
+          hra: hraVal,
+          conveyance: convVal,
+          incentive: incVal,
+          pf: pfVal,
+          account: editAccount.trim(),
+          ifsc: editIfsc.trim().toUpperCase(),
+          pan: editPan.trim().toUpperCase(),
+          uan: editUan.trim(),
+        },
+      };
+      saveStaff(updated);
+      setMember(updated);
+      setIsEditSalaryOpen(false);
+      toast.success("Salary structure saved to database & synced with Staff Portal!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save salary structure");
+    }
   };
 
   const handleUpdateStatus = (newStatus: string) => {
@@ -856,6 +961,19 @@ export function StaffDetailPage() {
               variant="outline"
               size="sm"
               className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+              onClick={() => {
+                setNewPortalPassword("");
+                setShowNewPortalPassword(false);
+                setIsChangePasswordOpen(true);
+              }}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Change Password
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
               onClick={() => router.navigate({ to: `/staff-list/${member.id}/edit` })}
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -886,15 +1004,25 @@ export function StaffDetailPage() {
                   <Button 
                     size="icon" 
                     variant="ghost" 
-                    onClick={() => router.navigate({ to: `/staff-list/${member.id}/edit` })}
+                    onClick={() => {
+                      const rawJoin = member.joiningDateRaw
+                        ? new Date(Number(member.joiningDateRaw) * 1000).toISOString().slice(0, 10)
+                        : "";
+                      setEditJoinedOn(rawJoin);
+                      setEditReportsTo(member.reportsTo === "—" ? "" : member.reportsTo);
+                      setEditBloodGroup(member.bloodGroup === "—" ? "" : member.bloodGroup);
+                      setEditAddress(member.address === "—" ? "" : member.address);
+                      setEditEmergency(member.emergency === "—" ? "" : member.emergency);
+                      setEditSkills(member.skills.join(", "));
+                      setIsEditStaffInfoOpen(true);
+                    }}
                     className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
                     title="Edit Staff Information"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                 </div>
-                <Row label="Employee ID" value={member.id} />
-                {member.code && <Row label="Staff Code" value={<span className="font-mono font-bold text-slate-800">{member.code}</span>} />}
+                <Row label="Employee ID" value={<span className="font-mono font-bold text-slate-800">{member.code || "—"}</span>} />
                 <Row label="Role / Designation" value={member.designation} />
                 <Row label="Staff Type" value={member.type === "field" ? "Field Agent" : "Office / Sales Staff"} />
                 <Row label="Date of Joining" value={member.joinedOn} />
@@ -916,9 +1044,10 @@ export function StaffDetailPage() {
                     size="icon" 
                     variant="ghost" 
                     onClick={() => {
-                      setEditShift(member.shift);
-                      setEditWorkingHours(member.workingHours);
-                      setEditWeekOff(member.weekOff);
+                      setEditShiftStart(member.shiftStartTime ? member.shiftStartTime.slice(0, 5) : "09:00");
+                      setEditShiftEnd(member.shiftEndTime ? member.shiftEndTime.slice(0, 5) : "18:00");
+                      setEditWorkingHours(String(member.dailyWorkingHours ?? 8));
+                      setEditWeekOff(String(member.monthlyWeekOffs ?? 4));
                       setIsEditRosterOpen(true);
                     }}
                     className="h-7 w-7 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
@@ -930,8 +1059,6 @@ export function StaffDetailPage() {
                 <Row label="Shift Timing" value={member.shift} />
                 <Row label="Working Hours" value={member.workingHours} />
                 <Row label="Week Off" value={member.weekOff} />
-                <Row label="Monthly Attendance" value="21 present · 1 leave · 1 half day" />
-                <Row label="Overtime (Aug)" value="6h 20m" />
               </CardContent>
             </Card>
           </div>
@@ -1005,9 +1132,40 @@ export function StaffDetailPage() {
                 )}
 
                 <div className="mt-4 pt-3 border-t">
-                  <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">Bank & Tax Details</h4>
-                  <Row label="Bank Account" value={`${member.salary.account} · ${member.salary.ifsc}`} />
-                  <Row label="PAN / UAN" value={`${member.salary.pan} · ${member.salary.uan}`} />
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Bank & Tax Details</h4>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => {
+                        setEditAccount(member.salary.account === "—" ? "" : member.salary.account);
+                        setEditIfsc(member.salary.ifsc === "—" ? "" : member.salary.ifsc);
+                        setEditPan(member.salary.pan === "—" ? "" : member.salary.pan);
+                        setEditUan(member.salary.uan === "—" ? "" : member.salary.uan);
+                        setIsEditBankOpen(true);
+                      }}
+                      className="h-6 w-6 text-slate-500 hover:text-primary cursor-pointer border rounded-md"
+                      title="Edit Bank & Tax Details"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </Button>
+                  </div>
+                  <Row
+                    label="Bank Account"
+                    value={
+                      member.salary.account !== "—" || member.salary.ifsc !== "—"
+                        ? `${member.salary.account} · ${member.salary.ifsc}`
+                        : "—"
+                    }
+                  />
+                  <Row
+                    label="PAN / UAN"
+                    value={
+                      member.salary.pan !== "—" || member.salary.uan !== "—"
+                        ? `${member.salary.pan} · ${member.salary.uan}`
+                        : "—"
+                    }
+                  />
                 </div>
               </CardContent>
             </Card>
@@ -1670,38 +1828,113 @@ export function StaffDetailPage() {
             <DialogTitle className="text-lg font-bold text-slate-800">Edit Roster & Hours</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">Shift Timing</Label>
-              <Input
-                placeholder="e.g. 09:00 AM – 06:00 PM"
-                value={editShift}
-                onChange={(e) => setEditShift(e.target.value)}
-                className="h-10 text-sm"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Shift Start Time</Label>
+                <Input
+                  type="time"
+                  value={editShiftStart}
+                  onChange={(e) => setEditShiftStart(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Shift End Time</Label>
+                <Input
+                  type="time"
+                  value={editShiftEnd}
+                  onChange={(e) => setEditShiftEnd(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">Working Hours</Label>
-              <Input
-                placeholder="Working Hours"
-                value={editWorkingHours}
-                onChange={(e) => setEditWorkingHours(e.target.value)}
-                className="h-10 text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-slate-600">Week Off</Label>
-              <Input
-                placeholder="Week Off"
-                value={editWeekOff}
-                onChange={(e) => setEditWeekOff(e.target.value)}
-                className="h-10 text-sm"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Working Hours / Day</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min="1"
+                  max="24"
+                  value={editWorkingHours}
+                  onChange={(e) => setEditWorkingHours(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">Week Offs / Month</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  max="15"
+                  value={editWeekOff}
+                  onChange={(e) => setEditWeekOff(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
             </div>
             <div className="flex gap-2 justify-end pt-3 border-t">
               <Button variant="outline" className="cursor-pointer" onClick={() => setIsEditRosterOpen(false)}>
                 Cancel
               </Button>
               <Button className="cursor-pointer" onClick={handleSaveRoster}>
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog for editing Bank & Tax Details */}
+      <Dialog open={isEditBankOpen} onOpenChange={setIsEditBankOpen}>
+        <DialogContent className="sm:max-w-md bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-800">Edit Bank &amp; Tax Details</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">Bank Account Number</Label>
+              <Input
+                placeholder="Account Number"
+                value={editAccount}
+                onChange={(e) => setEditAccount(e.target.value)}
+                className="h-10 text-sm font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">IFSC Code</Label>
+              <Input
+                placeholder="e.g. UTIB0001098"
+                value={editIfsc}
+                onChange={(e) => setEditIfsc(e.target.value)}
+                className="h-10 text-sm font-mono uppercase"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">PAN Number</Label>
+                <Input
+                  placeholder="PAN"
+                  value={editPan}
+                  onChange={(e) => setEditPan(e.target.value)}
+                  className="h-10 text-sm font-mono uppercase"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-600">UAN Number</Label>
+                <Input
+                  placeholder="UAN"
+                  value={editUan}
+                  onChange={(e) => setEditUan(e.target.value)}
+                  className="h-10 text-sm font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end pt-3 border-t">
+              <Button variant="outline" className="cursor-pointer" onClick={() => setIsEditBankOpen(false)}>
+                Cancel
+              </Button>
+              <Button className="cursor-pointer" onClick={handleSaveBankDetails}>
                 Save Changes
               </Button>
             </div>
@@ -1880,6 +2113,115 @@ export function StaffDetailPage() {
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Change Staff Portal Password Dialog */}
+      <Dialog open={isChangePasswordOpen} onOpenChange={setIsChangePasswordOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold">
+              <KeyRound className="h-4 w-4 text-primary" />
+              Change Staff Portal Password
+            </DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (newPortalPassword.trim().length < 6) {
+                toast.error("Password must be at least 6 characters");
+                return;
+              }
+              try {
+                setIsSavingPassword(true);
+                const res = await staffService.changePortalPassword(
+                  member.id,
+                  newPortalPassword.trim(),
+                );
+                toast.success(
+                  `Password updated for ${res.email || member.email || member.name}`,
+                );
+                setIsChangePasswordOpen(false);
+              } catch (err) {
+                toast.error(
+                  err instanceof Error ? err.message : "Failed to change password",
+                );
+              } finally {
+                setIsSavingPassword(false);
+              }
+            }}
+            className="space-y-4 pt-2"
+          >
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">New Password (min 6 chars)</Label>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Input
+                    type={showNewPortalPassword ? "text" : "password"}
+                    value={newPortalPassword}
+                    onChange={(e) => setNewPortalPassword(e.target.value)}
+                    placeholder="Enter or generate new password"
+                    className="pr-9 font-mono text-sm"
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPortalPassword((p) => !p)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    aria-label={showNewPortalPassword ? "Hide password" : "Show password"}
+                  >
+                    {showNewPortalPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setNewPortalPassword(generateStrongPassword());
+                    setShowNewPortalPassword(true);
+                  }}
+                  className="gap-1.5 shrink-0"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Generate
+                </Button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!newPortalPassword}
+                onClick={() => {
+                  void navigator.clipboard.writeText(newPortalPassword);
+                  toast.success("Password copied to clipboard");
+                }}
+                className="gap-1.5"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsChangePasswordOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isSavingPassword}>
+                  {isSavingPassword ? "Saving..." : "Update Password"}
+                </Button>
+              </div>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </AppShell>
