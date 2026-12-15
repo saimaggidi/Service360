@@ -395,9 +395,12 @@ export function AppShell({
                           </Badge>
                         )}
                       </div>
-                      {currentUser.organizationId && (
-                        <p className="text-[10px] text-muted-foreground font-mono pt-0.5">
-                          Org: {currentUser.organizationId.slice(0, 8)}...
+                      {(currentUser.organizationName || currentUser.organizationId) && (
+                        <p className="text-[11px] text-muted-foreground pt-0.5 truncate">
+                          Org:{" "}
+                          {currentUser.organizationName ||
+                            currentUser.branch ||
+                            `${currentUser.organizationId?.slice(0, 8)}...`}
                         </p>
                       )}
                     </div>
