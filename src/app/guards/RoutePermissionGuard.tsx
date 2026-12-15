@@ -64,11 +64,37 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     return null;
   }
 
+  const activeUser = getActiveUser();
+  const portalAccess =
+    activeUser.portalAccess ??
+    (activeUser.staffContext ? (activeUser.securityRole ? "both" : "staff_only") : "erp_only");
+
+  if (pathname === "/portal-select") {
+    if (portalAccess === "staff_only") {
+      void router.navigate({ to: "/staff-portal" as never });
+      return null;
+    }
+    if (portalAccess === "erp_only") {
+      void router.navigate({ to: getFirstAuthorizedRoute(hasPermission) as never });
+      return null;
+    }
+    return <>{children}</>;
+  }
+
+  if (pathname === "/staff-portal" || pathname.startsWith("/staff-portal/")) {
+    if (activeUser.staffContext) {
+      return <>{children}</>;
+    }
+    // ERP-only user trying to open staff-portal -> fall through to 403 or ERP home
+  } else if (portalAccess === "staff_only") {
+    void router.navigate({ to: "/staff-portal" as never });
+    return null;
+  }
+
   const allowed = canAccessRoute(pathname, hasPermission);
   if (!allowed) {
     const required = getRequiredPermissionsForRoute(pathname) ?? [];
     const fallbackRoute = getFirstAuthorizedRoute(hasPermission);
-    const activeUser = getActiveUser();
 
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">

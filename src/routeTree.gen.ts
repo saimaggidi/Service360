@@ -28,6 +28,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MastersRouteImport } from './routes/masters'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as PerformanceRouteImport } from './routes/performance'
+import { Route as PortalSelectRouteImport } from './routes/portal-select'
 import { Route as PurchaseRouteImport } from './routes/purchase'
 import { Route as QuotationsRouteImport } from './routes/quotations'
 import { Route as ReferralsRouteImport } from './routes/referrals'
@@ -71,6 +72,13 @@ import { Route as SalesNewRouteImport } from './routes/sales_.new'
 import { Route as ServicesNewRouteImport } from './routes/services_.new'
 import { Route as StaffListStaffIdRouteImport } from './routes/staff-list_.$staffId'
 import { Route as StaffListNewRouteImport } from './routes/staff-list_.new'
+import { Route as StaffPortalIndexRouteImport } from './routes/staff-portal.index'
+import { Route as StaffPortalAttendanceRouteImport } from './routes/staff-portal.attendance'
+import { Route as StaffPortalPaymentsRouteImport } from './routes/staff-portal.payments'
+import { Route as StaffPortalPayrollRouteImport } from './routes/staff-portal.payroll'
+import { Route as StaffPortalServicesRouteImport } from './routes/staff-portal.services'
+import { Route as StaffPortalSparesRouteImport } from './routes/staff-portal.spares'
+import { Route as StaffPortalTargetsRouteImport } from './routes/staff-portal.targets'
 import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
 import { Route as UsersIdRouteImport } from './routes/users_.$id'
 import { Route as BillingIdReturnRouteImport } from './routes/billing_.$id_.return'
@@ -78,6 +86,8 @@ import { Route as CustomersIdAddProductRouteImport } from './routes/customers.$i
 import { Route as CustomersIdBillingRouteImport } from './routes/customers.$id_.billing'
 import { Route as CustomersIdNewServiceRouteImport } from './routes/customers.$id_.new-service'
 import { Route as StaffListStaffIdEditRouteImport } from './routes/staff-list_.$staffId_.edit'
+import { Route as StaffPortalServicesServiceIdRouteImport } from './routes/staff-portal.services_.$serviceId'
+import { Route as StaffPortalServicesServiceIdCloseRouteImport } from './routes/staff-portal.services_.$serviceId_.close'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -171,6 +181,11 @@ const PaymentsRoute = PaymentsRouteImport.update({
 const PerformanceRoute = PerformanceRouteImport.update({
   id: '/performance',
   path: '/performance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalSelectRoute = PortalSelectRouteImport.update({
+  id: '/portal-select',
+  path: '/portal-select',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PurchaseRoute = PurchaseRouteImport.update({
@@ -388,6 +403,41 @@ const StaffListNewRoute = StaffListNewRouteImport.update({
   path: '/staff-list/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffPortalIndexRoute = StaffPortalIndexRouteImport.update({
+  id: '/staff-portal/',
+  path: '/staff-portal/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalAttendanceRoute = StaffPortalAttendanceRouteImport.update({
+  id: '/staff-portal/attendance',
+  path: '/staff-portal/attendance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalPaymentsRoute = StaffPortalPaymentsRouteImport.update({
+  id: '/staff-portal/payments',
+  path: '/staff-portal/payments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalPayrollRoute = StaffPortalPayrollRouteImport.update({
+  id: '/staff-portal/payroll',
+  path: '/staff-portal/payroll',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalServicesRoute = StaffPortalServicesRouteImport.update({
+  id: '/staff-portal/services',
+  path: '/staff-portal/services',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalSparesRoute = StaffPortalSparesRouteImport.update({
+  id: '/staff-portal/spares',
+  path: '/staff-portal/spares',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalTargetsRoute = StaffPortalTargetsRouteImport.update({
+  id: '/staff-portal/targets',
+  path: '/staff-portal/targets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SuppliersIdRoute = SuppliersIdRouteImport.update({
   id: '/suppliers_/$id',
   path: '/suppliers/$id',
@@ -423,6 +473,18 @@ const StaffListStaffIdEditRoute = StaffListStaffIdEditRouteImport.update({
   path: '/staff-list/$staffId/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffPortalServicesServiceIdRoute =
+  StaffPortalServicesServiceIdRouteImport.update({
+    id: '/staff-portal/services_/$serviceId',
+    path: '/staff-portal/services/$serviceId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const StaffPortalServicesServiceIdCloseRoute =
+  StaffPortalServicesServiceIdCloseRouteImport.update({
+    id: '/staff-portal/services_/$serviceId_/close',
+    path: '/staff-portal/services/$serviceId/close',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -443,6 +505,7 @@ export interface FileRoutesByFullPath {
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
+  '/portal-select': typeof PortalSelectRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
@@ -485,14 +548,23 @@ export interface FileRoutesByFullPath {
   '/services/new': typeof ServicesNewRoute
   '/staff-list/$staffId': typeof StaffListStaffIdRoute
   '/staff-list/new': typeof StaffListNewRoute
+  '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
+  '/staff-portal/payments': typeof StaffPortalPaymentsRoute
+  '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/services': typeof StaffPortalServicesRoute
+  '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
+  '/staff-portal/': typeof StaffPortalIndexRoute
   '/billing/$id/return': typeof BillingIdReturnRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
   '/staff-list/$staffId/edit': typeof StaffListStaffIdEditRoute
+  '/staff-portal/services/$serviceId': typeof StaffPortalServicesServiceIdRoute
+  '/staff-portal/services/$serviceId/close': typeof StaffPortalServicesServiceIdCloseRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -513,6 +585,7 @@ export interface FileRoutesByTo {
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
+  '/portal-select': typeof PortalSelectRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
@@ -555,14 +628,23 @@ export interface FileRoutesByTo {
   '/services/new': typeof ServicesNewRoute
   '/staff-list/$staffId': typeof StaffListStaffIdRoute
   '/staff-list/new': typeof StaffListNewRoute
+  '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
+  '/staff-portal/payments': typeof StaffPortalPaymentsRoute
+  '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/services': typeof StaffPortalServicesRoute
+  '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers': typeof CustomersIndexRoute
+  '/staff-portal': typeof StaffPortalIndexRoute
   '/billing/$id/return': typeof BillingIdReturnRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
   '/staff-list/$staffId/edit': typeof StaffListStaffIdEditRoute
+  '/staff-portal/services/$serviceId': typeof StaffPortalServicesServiceIdRoute
+  '/staff-portal/services/$serviceId/close': typeof StaffPortalServicesServiceIdCloseRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -585,6 +667,7 @@ export interface FileRoutesById {
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
+  '/portal-select': typeof PortalSelectRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
@@ -627,14 +710,23 @@ export interface FileRoutesById {
   '/services_/new': typeof ServicesNewRoute
   '/staff-list_/$staffId': typeof StaffListStaffIdRoute
   '/staff-list_/new': typeof StaffListNewRoute
+  '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
+  '/staff-portal/payments': typeof StaffPortalPaymentsRoute
+  '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/services': typeof StaffPortalServicesRoute
+  '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/suppliers_/$id': typeof SuppliersIdRoute
   '/users_/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
+  '/staff-portal/': typeof StaffPortalIndexRoute
   '/billing_/$id_/return': typeof BillingIdReturnRoute
   '/customers/$id_/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id_/billing': typeof CustomersIdBillingRoute
   '/customers/$id_/new-service': typeof CustomersIdNewServiceRoute
   '/staff-list_/$staffId_/edit': typeof StaffListStaffIdEditRoute
+  '/staff-portal/services_/$serviceId': typeof StaffPortalServicesServiceIdRoute
+  '/staff-portal/services_/$serviceId_/close': typeof StaffPortalServicesServiceIdCloseRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -657,6 +749,7 @@ export interface FileRouteTypes {
     | '/masters'
     | '/payments'
     | '/performance'
+    | '/portal-select'
     | '/purchase'
     | '/quotations'
     | '/referrals'
@@ -699,14 +792,23 @@ export interface FileRouteTypes {
     | '/services/new'
     | '/staff-list/$staffId'
     | '/staff-list/new'
+    | '/staff-portal/attendance'
+    | '/staff-portal/payments'
+    | '/staff-portal/payroll'
+    | '/staff-portal/services'
+    | '/staff-portal/spares'
+    | '/staff-portal/targets'
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers/'
+    | '/staff-portal/'
     | '/billing/$id/return'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
     | '/staff-list/$staffId/edit'
+    | '/staff-portal/services/$serviceId'
+    | '/staff-portal/services/$serviceId/close'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -727,6 +829,7 @@ export interface FileRouteTypes {
     | '/masters'
     | '/payments'
     | '/performance'
+    | '/portal-select'
     | '/purchase'
     | '/quotations'
     | '/referrals'
@@ -769,14 +872,23 @@ export interface FileRouteTypes {
     | '/services/new'
     | '/staff-list/$staffId'
     | '/staff-list/new'
+    | '/staff-portal/attendance'
+    | '/staff-portal/payments'
+    | '/staff-portal/payroll'
+    | '/staff-portal/services'
+    | '/staff-portal/spares'
+    | '/staff-portal/targets'
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers'
+    | '/staff-portal'
     | '/billing/$id/return'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
     | '/staff-list/$staffId/edit'
+    | '/staff-portal/services/$serviceId'
+    | '/staff-portal/services/$serviceId/close'
   id:
     | '__root__'
     | '/'
@@ -798,6 +910,7 @@ export interface FileRouteTypes {
     | '/masters'
     | '/payments'
     | '/performance'
+    | '/portal-select'
     | '/purchase'
     | '/quotations'
     | '/referrals'
@@ -840,14 +953,23 @@ export interface FileRouteTypes {
     | '/services_/new'
     | '/staff-list_/$staffId'
     | '/staff-list_/new'
+    | '/staff-portal/attendance'
+    | '/staff-portal/payments'
+    | '/staff-portal/payroll'
+    | '/staff-portal/services'
+    | '/staff-portal/spares'
+    | '/staff-portal/targets'
     | '/suppliers_/$id'
     | '/users_/$id'
     | '/customers/'
+    | '/staff-portal/'
     | '/billing_/$id_/return'
     | '/customers/$id_/add-product'
     | '/customers/$id_/billing'
     | '/customers/$id_/new-service'
     | '/staff-list_/$staffId_/edit'
+    | '/staff-portal/services_/$serviceId'
+    | '/staff-portal/services_/$serviceId_/close'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -870,6 +992,7 @@ export interface RootRouteChildren {
   MastersRoute: typeof MastersRoute
   PaymentsRoute: typeof PaymentsRoute
   PerformanceRoute: typeof PerformanceRoute
+  PortalSelectRoute: typeof PortalSelectRoute
   PurchaseRoute: typeof PurchaseRoute
   QuotationsRoute: typeof QuotationsRoute
   ReferralsRoute: typeof ReferralsRoute
@@ -905,14 +1028,23 @@ export interface RootRouteChildren {
   ServicesNewRoute: typeof ServicesNewRoute
   StaffListStaffIdRoute: typeof StaffListStaffIdRoute
   StaffListNewRoute: typeof StaffListNewRoute
+  StaffPortalAttendanceRoute: typeof StaffPortalAttendanceRoute
+  StaffPortalPaymentsRoute: typeof StaffPortalPaymentsRoute
+  StaffPortalPayrollRoute: typeof StaffPortalPayrollRoute
+  StaffPortalServicesRoute: typeof StaffPortalServicesRoute
+  StaffPortalSparesRoute: typeof StaffPortalSparesRoute
+  StaffPortalTargetsRoute: typeof StaffPortalTargetsRoute
   SuppliersIdRoute: typeof SuppliersIdRoute
   UsersIdRoute: typeof UsersIdRoute
   CustomersIndexRoute: typeof CustomersIndexRoute
+  StaffPortalIndexRoute: typeof StaffPortalIndexRoute
   BillingIdReturnRoute: typeof BillingIdReturnRoute
   CustomersIdAddProductRoute: typeof CustomersIdAddProductRoute
   CustomersIdBillingRoute: typeof CustomersIdBillingRoute
   CustomersIdNewServiceRoute: typeof CustomersIdNewServiceRoute
   StaffListStaffIdEditRoute: typeof StaffListStaffIdEditRoute
+  StaffPortalServicesServiceIdRoute: typeof StaffPortalServicesServiceIdRoute
+  StaffPortalServicesServiceIdCloseRoute: typeof StaffPortalServicesServiceIdCloseRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1048,6 +1180,13 @@ declare module '@tanstack/react-router' {
       path: '/performance'
       fullPath: '/performance'
       preLoaderRoute: typeof PerformanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal-select': {
+      id: '/portal-select'
+      path: '/portal-select'
+      fullPath: '/portal-select'
+      preLoaderRoute: typeof PortalSelectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/purchase': {
@@ -1351,6 +1490,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffListNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-portal/': {
+      id: '/staff-portal/'
+      path: '/staff-portal'
+      fullPath: '/staff-portal/'
+      preLoaderRoute: typeof StaffPortalIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/attendance': {
+      id: '/staff-portal/attendance'
+      path: '/staff-portal/attendance'
+      fullPath: '/staff-portal/attendance'
+      preLoaderRoute: typeof StaffPortalAttendanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/payments': {
+      id: '/staff-portal/payments'
+      path: '/staff-portal/payments'
+      fullPath: '/staff-portal/payments'
+      preLoaderRoute: typeof StaffPortalPaymentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/payroll': {
+      id: '/staff-portal/payroll'
+      path: '/staff-portal/payroll'
+      fullPath: '/staff-portal/payroll'
+      preLoaderRoute: typeof StaffPortalPayrollRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/services': {
+      id: '/staff-portal/services'
+      path: '/staff-portal/services'
+      fullPath: '/staff-portal/services'
+      preLoaderRoute: typeof StaffPortalServicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/spares': {
+      id: '/staff-portal/spares'
+      path: '/staff-portal/spares'
+      fullPath: '/staff-portal/spares'
+      preLoaderRoute: typeof StaffPortalSparesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/targets': {
+      id: '/staff-portal/targets'
+      path: '/staff-portal/targets'
+      fullPath: '/staff-portal/targets'
+      preLoaderRoute: typeof StaffPortalTargetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/suppliers_/$id': {
       id: '/suppliers_/$id'
       path: '/suppliers/$id'
@@ -1400,6 +1588,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffListStaffIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-portal/services_/$serviceId': {
+      id: '/staff-portal/services_/$serviceId'
+      path: '/staff-portal/services/$serviceId'
+      fullPath: '/staff-portal/services/$serviceId'
+      preLoaderRoute: typeof StaffPortalServicesServiceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/services_/$serviceId_/close': {
+      id: '/staff-portal/services_/$serviceId_/close'
+      path: '/staff-portal/services/$serviceId/close'
+      fullPath: '/staff-portal/services/$serviceId/close'
+      preLoaderRoute: typeof StaffPortalServicesServiceIdCloseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1447,6 +1649,7 @@ const rootRouteChildren: RootRouteChildren = {
   MastersRoute: MastersRoute,
   PaymentsRoute: PaymentsRoute,
   PerformanceRoute: PerformanceRoute,
+  PortalSelectRoute: PortalSelectRoute,
   PurchaseRoute: PurchaseRoute,
   QuotationsRoute: QuotationsRoute,
   ReferralsRoute: ReferralsRoute,
@@ -1482,14 +1685,24 @@ const rootRouteChildren: RootRouteChildren = {
   ServicesNewRoute: ServicesNewRoute,
   StaffListStaffIdRoute: StaffListStaffIdRoute,
   StaffListNewRoute: StaffListNewRoute,
+  StaffPortalAttendanceRoute: StaffPortalAttendanceRoute,
+  StaffPortalPaymentsRoute: StaffPortalPaymentsRoute,
+  StaffPortalPayrollRoute: StaffPortalPayrollRoute,
+  StaffPortalServicesRoute: StaffPortalServicesRoute,
+  StaffPortalSparesRoute: StaffPortalSparesRoute,
+  StaffPortalTargetsRoute: StaffPortalTargetsRoute,
   SuppliersIdRoute: SuppliersIdRoute,
   UsersIdRoute: UsersIdRoute,
   CustomersIndexRoute: CustomersIndexRoute,
+  StaffPortalIndexRoute: StaffPortalIndexRoute,
   BillingIdReturnRoute: BillingIdReturnRoute,
   CustomersIdAddProductRoute: CustomersIdAddProductRoute,
   CustomersIdBillingRoute: CustomersIdBillingRoute,
   CustomersIdNewServiceRoute: CustomersIdNewServiceRoute,
   StaffListStaffIdEditRoute: StaffListStaffIdEditRoute,
+  StaffPortalServicesServiceIdRoute: StaffPortalServicesServiceIdRoute,
+  StaffPortalServicesServiceIdCloseRoute:
+    StaffPortalServicesServiceIdCloseRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

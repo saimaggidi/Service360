@@ -27,7 +27,7 @@ export interface RegisterUserInput {
   staffPhone?: string | null;
   name: string;
   email: string;
-  password: string;
+  password?: string;
   securityRoleId: string;
   securityRoleName: string;
   isActive: boolean;
@@ -86,6 +86,7 @@ export function RegisterUserDrawer({
   const [showPassword, setShowPassword] = useState(false);
   const [formSecurityRoleId, setFormSecurityRoleId] = useState("");
   const [formStatus, setFormStatus] = useState<UserAccessStatus>("Active");
+  const [selectedHasPortalAccount, setSelectedHasPortalAccount] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [officeStaffOptions, setOfficeStaffOptions] = useState<StaffOption[]>([]);
@@ -108,7 +109,7 @@ export function RegisterUserDrawer({
     setLoadingStaff(true);
     setLoadingRoles(true);
     const [staffRes, rolesRes] = await Promise.allSettled([
-      staffService.getOfficeSalesStaff(),
+      staffService.getOfficeSalesStaff({ forErpRegistration: true }),
       securityRolesService.getOptions(),
     ]);
 
@@ -143,6 +144,10 @@ export function RegisterUserDrawer({
 
     setFormName(staff.name);
     setSelectedStaffPhone(staff.phone ?? null);
+    setSelectedHasPortalAccount(Boolean(staff.hasPortalAccount));
+    if (staff.hasPortalAccount) {
+      setFormPassword("");
+    }
     if (staff.email) {
       setFormEmail(staff.email);
     }
@@ -152,14 +157,26 @@ export function RegisterUserDrawer({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!formName.trim() || !formEmail.trim() || !formPassword.trim() || !formSecurityRoleId) {
+    if (!formName.trim() || !formEmail.trim() || !formSecurityRoleId) {
       toast.error("Please fill in all required fields");
       return;
     }
 
-    if (formPassword.trim().length < 6) {
-      toast.error("Initial password must be at least 6 characters");
+    if (!selectedStaffId) {
+      toast.error("Please select an Office / Sales Staff member");
       return;
+    }
+
+    const needsLegacyPassword = !selectedHasPortalAccount;
+    if (needsLegacyPassword) {
+      if (!formPassword.trim()) {
+        toast.error("Please enter or generate an initial password");
+        return;
+      }
+      if (formPassword.trim().length < 6) {
+        toast.error("Initial password must be at least 6 characters");
+        return;
+      }
     }
 
     const normalizedEmail = formEmail.trim().toLowerCase();
@@ -177,7 +194,7 @@ export function RegisterUserDrawer({
         staffPhone: selectedStaffPhone,
         name: formName.trim(),
         email: normalizedEmail,
-        password: formPassword,
+        ...(selectedHasPortalAccount ? {} : { password: formPassword }),
         securityRoleId: formSecurityRoleId,
         securityRoleName: selectedRole?.name ?? "User",
         isActive: formStatus === "Active",
@@ -323,50 +340,63 @@ export function RegisterUserDrawer({
           {/* Section 2: Credentials & Access */}
           <div className="rounded-xl border border-border/70 bg-card p-5 space-y-4 shadow-2xs">
             <div>
-              <h3 className="text-sm font-semibold text-foreground">Credentials &amp; access</h3>
+              <h3 className="text-sm font-semibold text-foreground">Security role &amp; access</h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Configure initial login password, security role, and account status
+                Assign an organization-level security role. Staff members sign in using the
+                credentials created during Add New Staff.
               </p>
             </div>
 
-            <Field label="Initial Password" required>
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Generated login password"
-                    className="pl-9 pr-9 h-10 bg-background text-sm font-mono"
-                    value={formPassword}
-                    onChange={(e) => setFormPassword(e.target.value)}
-                    autoComplete="new-password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                    onClick={() => setShowPassword((p) => !p)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setFormPassword(generateStrongPassword());
-                    setShowPassword(true);
-                  }}
-                  className="h-10 gap-1.5 px-3 text-xs font-medium shrink-0 cursor-pointer"
-                  title="Generate new password"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Generate
-                </Button>
+            {!selectedStaffId ? (
+              <div className="rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
+                Select an Office / Sales Staff member above to assign their organization role.
+                They will use their existing Staff Portal login credentials.
               </div>
-            </Field>
+            ) : selectedHasPortalAccount ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-3 text-xs text-emerald-900">
+                <strong>Existing Staff Portal login:</strong> This staff member already has a
+                login ID &amp; password from Staff Creation. No new password is required.
+              </div>
+            ) : (
+              <Field label="Initial Password" required>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Generated login password"
+                      className="pl-9 pr-9 h-10 bg-background text-sm font-mono"
+                      value={formPassword}
+                      onChange={(e) => setFormPassword(e.target.value)}
+                      autoComplete="new-password"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                      onClick={() => setShowPassword((p) => !p)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setFormPassword(generateStrongPassword());
+                      setShowPassword(true);
+                    }}
+                    className="h-10 gap-1.5 px-3 text-xs font-medium shrink-0 cursor-pointer"
+                    title="Generate new password"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Generate
+                  </Button>
+                </div>
+              </Field>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Security Role" required>

@@ -84,44 +84,50 @@ export function ClosureStep2PartsBilling({
   setDiscountAmount,
   billingSummary,
 }: ClosureStep2PartsBillingProps) {
+  const isPaidService =
+    serviceRequest.serviceType === "Paid Service" ||
+    serviceRequest.serviceType === "Out-of-Warranty";
+
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      {/* 100% AMC Coverage Waiver Checkbox Banner */}
-      <div className="p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isFullCoverage}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              setIsFullCoverage(checked);
-              setPartIsCovered(checked);
-              if (checked) {
-                setLabourFee(0);
-                setDiagnosticFee(0);
-                setConveyanceFee(0);
-              }
-            }}
-            className="h-4 w-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500"
-          />
-          <div>
-            <span className="text-xs font-bold text-emerald-950 dark:text-emerald-200 block">
-              100% Covered under AMC / Warranty (₹0 Final Bill)
-            </span>
-            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
-              When enabled, all parts and labour charges are fully waived under contract terms.
-            </p>
-          </div>
-        </label>
-        <Badge
-          className={cn(
-            "text-[10px] font-bold self-start sm:self-auto",
-            isFullCoverage ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground"
-          )}
-        >
-          {isFullCoverage ? "100% Waived (₹0 Bill)" : "Standard Billable"}
-        </Badge>
-      </div>
+      {/* 100% AMC Coverage Waiver Checkbox Banner (hidden for Paid / Out-of-Warranty services) */}
+      {!isPaidService && (
+        <div className="p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <label className="flex items-center gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isFullCoverage}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setIsFullCoverage(checked);
+                setPartIsCovered(checked);
+                if (checked) {
+                  setLabourFee(0);
+                  setDiagnosticFee(0);
+                  setConveyanceFee(0);
+                }
+              }}
+              className="h-4 w-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500"
+            />
+            <div>
+              <span className="text-xs font-bold text-emerald-950 dark:text-emerald-200 block">
+                100% Covered under AMC / Warranty (₹0 Final Bill)
+              </span>
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                When enabled, all parts and labour charges are fully waived under contract terms.
+              </p>
+            </div>
+          </label>
+          <Badge
+            className={cn(
+              "text-[10px] font-bold self-start sm:self-auto",
+              isFullCoverage ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground"
+            )}
+          >
+            {isFullCoverage ? "100% Waived (₹0 Bill)" : "Standard Billable"}
+          </Badge>
+        </div>
+      )}
 
       {/* Tax Mode Selector (Tax Included vs Tax Excluded) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border bg-card">
@@ -404,10 +410,12 @@ export function ClosureStep2PartsBilling({
                 ₹{billingSummary.serviceGrossSubtotal.toLocaleString("en-IN")}
               </span>
             </div>
-            {billingSummary.discountAmount > 0 && !isFullCoverage && (
-              <div className="flex justify-between text-emerald-700">
+            {!isFullCoverage && (
+              <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
                 <span>Discount:</span>
-                <span>- ₹{billingSummary.discountAmount.toLocaleString("en-IN")}</span>
+                <span className="font-semibold">
+                  - ₹{billingSummary.discountAmount.toLocaleString("en-IN")}
+                </span>
               </div>
             )}
             <div className="flex justify-between text-muted-foreground">

@@ -159,12 +159,14 @@ class StaffService {
   public async getOfficeSalesStaff(params?: {
     search?: string;
     roleId?: string;
+    forErpRegistration?: boolean;
   }): Promise<StaffOption[]> {
     const options = await this.getOptions({
       staffType: "Office / Sales Staff",
       search: params?.search,
       roleId: params?.roleId,
-    });
+      forErpRegistration: params?.forErpRegistration,
+    } as any);
     return options.filter((s) => s.staffType === "Office / Sales Staff");
   }
 
@@ -282,6 +284,22 @@ class StaffService {
     };
   }
 
+  public async approveHandoverRequest(staffId: string, handoverId: string) {
+    const res = await apiClient.post<{ success: boolean; data: any }>(
+      `/api/staff/${encodeURIComponent(staffId)}/cash-submissions/handovers/${encodeURIComponent(handoverId)}/approve`,
+      {},
+    );
+    return unwrapApiData(res);
+  }
+
+  public async rejectHandoverRequest(staffId: string, handoverId: string, reason?: string) {
+    const res = await apiClient.post<{ success: boolean; data: any }>(
+      `/api/staff/${encodeURIComponent(staffId)}/cash-submissions/handovers/${encodeURIComponent(handoverId)}/reject`,
+      { reason: reason || null },
+    );
+    return unwrapApiData(res);
+  }
+
   public async getStaffById(id: string): Promise<StaffDto> {
     const res = await apiClient.get<StaffDto | { data: StaffDto }>(`/api/staff/${encodeURIComponent(id)}`);
     if (res && typeof res === "object" && "data" in res && (res as { data: StaffDto }).data) {
@@ -364,6 +382,58 @@ class StaffService {
       payload,
     );
     return unwrapApiData<{ copiedCount: number }>(res);
+  }
+
+  public async changePortalPassword(
+    staffId: string,
+    password: string,
+  ): Promise<{ success: boolean; email: string }> {
+    const res = await apiClient.post<
+      { success?: boolean; data: { success: boolean; email: string } } | { success: boolean; email: string }
+    >(`/api/staff/${encodeURIComponent(staffId)}/portal-password`, { password });
+    return unwrapApiData<{ success: boolean; email: string }>(res);
+  }
+
+  public async getSalaryStructure(staffId: string): Promise<{
+    staffMemberId: string;
+    basicSalary: number;
+    hra: number;
+    conveyanceAllowance: number;
+    medicalAllowance: number;
+    specialAllowance: number;
+    pfDeduction: number;
+    esiDeduction: number;
+    tdsDeduction: number;
+    bankAccountNumber: string | null;
+    ifscCode: string | null;
+    panNumber: string | null;
+    uanNumber: string | null;
+  }> {
+    const res = await apiClient.get<{ success?: boolean; data: any }>(
+      `/api/staff/${encodeURIComponent(staffId)}/salary-structure`,
+    );
+    return unwrapApiData(res);
+  }
+
+  public async updateSalaryStructure(
+    staffId: string,
+    payload: {
+      basicSalary: number;
+      hra: number;
+      conveyanceAllowance: number;
+      specialAllowance: number;
+      pfDeduction: number;
+      bankAccountNumber?: string | null;
+      ifscCode?: string | null;
+      panNumber?: string | null;
+      uanNumber?: string | null;
+    },
+  ) {
+    const res = await apiClient.put<{ success?: boolean; data: any }>(
+      `/api/staff/${encodeURIComponent(staffId)}/salary-structure`,
+      payload,
+    );
+    return unwrapApiData(res);
   }
 
   public getAll(): StaffServiceItem[] {

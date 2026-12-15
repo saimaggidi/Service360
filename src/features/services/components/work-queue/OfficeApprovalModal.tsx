@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileText, Loader2, Receipt, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,11 +20,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
+import type { CustomerServiceRequest } from "@/types/customer-service-request.types";
 import type {
   ApprovalCollectionChannel,
   ApproveAndSettlePayload,
   WorkQueueItemDto,
 } from "@/types/service-work-queue.types";
+import { CompletedServiceDetailsModal } from "../CompletedServiceDetailsModal";
 
 const SHORTFALL_REASONS = [
   "Technician Retention / Balance Pending",
@@ -40,6 +43,31 @@ interface OfficeApprovalModalProps {
   item: WorkQueueItemDto | null;
   onApprove: (payload: ApproveAndSettlePayload) => Promise<void>;
   onReject: (serviceRequestId: string, reason: string) => Promise<void>;
+}
+
+function parseCompletionNoteRows(notes: string): Array<{ label: string; value: string }> {
+  const segments = notes
+    .split(/\.\s+|\.$/g)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return segments.map((seg, idx) => {
+    const billMatch = seg.match(/^(Bill\s+#[^,]+),\s*(Total:\s*.+)$/i);
+    if (billMatch) {
+      return { label: "Bill & Total", value: `${billMatch[1]} · ${billMatch[2]}` };
+    }
+    const colonIdx = seg.indexOf(":");
+    if (colonIdx > 0 && colonIdx < 28) {
+      return {
+        label: seg.slice(0, colonIdx).trim(),
+        value: seg.slice(colonIdx + 1).trim(),
+      };
+    }
+    return {
+      label: idx === 0 ? "Status" : "Notes",
+      value: seg,
+    };
+  });
 }
 
 export function OfficeApprovalModal({
@@ -60,6 +88,28 @@ export function OfficeApprovalModal({
   const [notes, setNotes] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [fullService, setFullService] = useState<CustomerServiceRequest | null>(null);
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [detailsModalMode, setDetailsModalMode] = useState<"details" | "invoice">("invoice");
+
+  useEffect(() => {
+    if (!open || !item?.id) {
+      setFullService(null);
+      return;
+    }
+    let cancelled = false;
+    customerServiceRequestService
+      .getById(item.id)
+      .then((res) => {
+        if (!cancelled) setFullService(res);
+      })
+      .catch(() => {
+        if (!cancelled) setFullService(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, item?.id]);
 
   const totalBill = item ? Number(item.totalCharges || 0) : 0;
   const prevDirect = item ? Number(item.directOfficeAmount || 0) : 0;
@@ -162,9 +212,10 @@ export function OfficeApprovalModal({
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[88dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden p-0">
-        <DialogHeader className="px-4 pt-3 pb-3 sm:px-6 sm:pt-5 border-b shrink-0 pr-10">
+      <DialogContent className="sm:max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden p-0">
+        <DialogHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5 border-b shrink-0 pr-12">
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <span>Office Verification &amp; Approval</span>
             <Badge variant="outline" className="font-mono text-xs">
@@ -177,78 +228,61 @@ export function OfficeApprovalModal({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Action Mode Switch */}
-        <div className="flex flex-wrap gap-2 border-b px-4 py-2.5 sm:px-6 sm:py-3 shrink-0">
-          <Button
-            type="button"
-            size="sm"
-            variant={mode === "approve" ? "default" : "outline"}
-            onClick={() => setMode("approve")}
-            className="gap-1.5 text-xs"
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Verify &amp; Approve
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={mode === "reject" ? "destructive" : "outline"}
-            onClick={() => setMode("reject")}
-            className="gap-1.5 text-xs"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Send Back to Assigned
-          </Button>
-        </div>
+        {/* Action Bar: Verify & Approve + Invoice / Details Quick Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 sm:px-6 sm:py-3 shrink-0 bg-muted/15">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+            <CheckCircle2 className="h-4 w-4" />
+            <span>Verify &amp; Approve Settlement</span>
+          </div>
 
-        {mode === "reject" ? (
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-6 space-y-3">
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
-              Returning this service call to <strong>Assigned</strong> lets the technician revisit
-              and complete the pending work.
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Reason for Sending Back</Label>
-              <Textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Describe what still needs to be completed or verified..."
-                rows={3}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+          {fullService && (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setDetailsModalMode("details");
+                  setDetailsModalOpen(true);
+                }}
+                className="gap-1.5 text-xs"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Service Details
               </Button>
               <Button
                 type="button"
-                variant="destructive"
-                disabled={rejectReason.trim().length < 3 || saving}
-                onClick={() => void handleSubmitReject()}
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setDetailsModalMode("invoice");
+                  setDetailsModalOpen(true);
+                }}
+                className="gap-1.5 text-xs border-primary/40 text-primary hover:bg-primary/5"
               >
-                {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                Send Back to Assigned
+                <Receipt className="h-3.5 w-3.5" />
+                View Invoice
               </Button>
-            </DialogFooter>
-          </div>
-        ) : (
-          <>
+            </div>
+          )}
+        </div>
+
           <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-6 space-y-4">
             {/* Financial Snapshot */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-lg border bg-muted/30 p-2.5 text-center text-xs">
-              <div>
-                <div className="text-[10px] uppercase text-muted-foreground">Bill</div>
-                <div className="font-bold">₹{totalBill.toLocaleString("en-IN")}</div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-lg border bg-muted/30 p-3 text-center text-xs items-center">
+              <div className="flex flex-col items-center justify-center">
+                <div className="text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground">Bill</div>
+                <div className="font-bold tabular-nums mt-0.5">₹{totalBill.toLocaleString("en-IN")}</div>
               </div>
-              <div>
-                <div className="text-[10px] uppercase text-muted-foreground">Cust Paid</div>
-                <div className="font-bold text-foreground">
+              <div className="flex flex-col items-center justify-center">
+                <div className="text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground">Cust Paid</div>
+                <div className="font-bold tabular-nums text-foreground mt-0.5">
                   ₹{prevPaid.toLocaleString("en-IN")}
                 </div>
               </div>
-              <div>
-                <div className="text-[10px] uppercase text-muted-foreground">Paid to Office</div>
-                <div className="font-bold text-emerald-600 dark:text-emerald-400">
+              <div className="flex flex-col items-center justify-center">
+                <div className="text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground">Paid to Office</div>
+                <div className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
                   ₹{(
                     (Number(item.officeVerifiedCash || 0) > 0
                       ? Number(item.officeVerifiedCash)
@@ -256,19 +290,113 @@ export function OfficeApprovalModal({
                   ).toLocaleString("en-IN")}
                 </div>
               </div>
-              <div>
-                <div className="text-[10px] uppercase text-muted-foreground">Tech Pending</div>
-                <div className="font-bold text-amber-600 dark:text-amber-400">
+              <div className="flex flex-col items-center justify-center">
+                <div className="text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground">Tech Pending</div>
+                <div className="font-bold tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
                   ₹{Math.max(Number(item.cashShortfall || 0), shortfall).toLocaleString("en-IN")}
                 </div>
               </div>
-              <div>
-                <div className="text-[10px] uppercase text-muted-foreground">Cust Due</div>
-                <div className="font-bold text-destructive">
+              <div className="flex flex-col items-center justify-center">
+                <div className="text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground">Cust Due</div>
+                <div className="font-bold tabular-nums text-destructive mt-0.5">
                   ₹{currentCustomerDue.toLocaleString("en-IN")}
                 </div>
               </div>
             </div>
+
+            {/* Completed Service Breakdown (Bill #, Payment Mode, Totals) */}
+            {fullService && (
+              <div className="rounded-lg border bg-card p-3 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-1.5">
+                  <span className="font-bold text-foreground">Completed Service Summary</span>
+                  <div className="flex items-center gap-1.5">
+                    {fullService.paymentMode && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Mode: {fullService.paymentMode}
+                      </Badge>
+                    )}
+                    {fullService.manualBillNumber && (
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        Bill #{fullService.manualBillNumber}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5 text-[11px] text-muted-foreground">
+                  <div>
+                    Total Charges: <strong className="text-foreground">₹{Number(fullService.totalCharges || 0).toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    Paid: <strong className="text-emerald-700">₹{Number(fullService.customerPaidAmount || 0).toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    Balance Due: <strong className="text-destructive">₹{Number(fullService.customerBalanceDue || 0).toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    Bill Date: <strong className="text-foreground">{fullService.billDate || fullService.completedDate?.slice(0, 10) || "—"}</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Field Agent Uploaded Before & After Photos */}
+            {fullService &&
+              ((fullService.startImages?.length ?? 0) > 0 ||
+                (fullService.completeImages?.length ?? 0) > 0) && (
+                <div className="rounded-lg border bg-card p-3 text-xs space-y-2.5">
+                  <div className="font-bold text-foreground">Field Agent Service Photos</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(fullService.startImages?.length ?? 0) > 0 && (
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-muted-foreground">
+                          Before Work ({fullService.startImages?.length})
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {fullService.startImages?.map((img) => (
+                            <a
+                              key={img.mediaId}
+                              href={img.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-16 w-16 overflow-hidden rounded-md border bg-muted hover:opacity-80 transition"
+                            >
+                              <img
+                                src={img.url}
+                                alt={img.originalName || "Before Work"}
+                                className="h-full w-full object-cover"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {(fullService.completeImages?.length ?? 0) > 0 && (
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-muted-foreground">
+                          After Work ({fullService.completeImages?.length})
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {fullService.completeImages?.map((img) => (
+                            <a
+                              key={img.mediaId}
+                              href={img.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-16 w-16 overflow-hidden rounded-md border bg-muted hover:opacity-80 transition"
+                            >
+                              <img
+                                src={img.url}
+                                alt={img.originalName || "After Work"}
+                                className="h-full w-full object-cover"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
             {(item.shortfallReason || item.shortfallSettlementNotes) && (
               <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 space-y-0.5">
@@ -288,9 +416,22 @@ export function OfficeApprovalModal({
             )}
 
             {item.completionNotes && (
-              <div className="rounded-lg border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">Completion Notes: </span>
-                {item.completionNotes}
+              <div className="rounded-lg border bg-card overflow-hidden">
+                <div className="bg-muted/40 px-3 py-1.5 border-b text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Completion Summary
+                </div>
+                <table className="w-full text-xs">
+                  <tbody className="divide-y">
+                    {parseCompletionNoteRows(item.completionNotes).map((row, idx) => (
+                      <tr key={idx} className="hover:bg-muted/20">
+                        <td className="px-3 py-2 font-semibold text-muted-foreground w-36 align-top whitespace-nowrap">
+                          {row.label}
+                        </td>
+                        <td className="px-3 py-2 text-foreground">{row.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
 
@@ -457,10 +598,16 @@ export function OfficeApprovalModal({
                 {remainingDueAfter > 0 ? "Save Partial Verification" : "Approve & Complete"}
               </Button>
             </DialogFooter>
-          </>
-        )}
       </DialogContent>
     </Dialog>
+
+    <CompletedServiceDetailsModal
+      open={detailsModalOpen}
+      onOpenChange={setDetailsModalOpen}
+      serviceRequest={fullService}
+      initialMode={detailsModalMode}
+    />
+    </>
   );
 }
 

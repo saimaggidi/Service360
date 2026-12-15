@@ -34,7 +34,16 @@ import {
   Calendar,
   Award,
   Loader2,
+  Lock,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Copy,
+  MessageCircle,
+  CheckCircle2,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { generateStrongPassword } from "@/features/users/utils/password-generator";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { UploadedDoc, CreateStaffInput, UpdateStaffInput } from "@/types/staff.types";
@@ -116,6 +125,16 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
   const [loadingRoles, setLoadingRoles] = useState(true);
   const [joinDate, setJoinDate] = useState<string>("");
   const [experience, setExperience] = useState<string>("");
+
+  // Staff Portal Credentials (Create Mode)
+  const [portalPassword, setPortalPassword] = useState<string>(() => generateStrongPassword());
+  const [showPortalPassword, setShowPortalPassword] = useState<boolean>(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    name: string;
+    phone: string;
+    email: string;
+    password: string;
+  } | null>(null);
 
   // Compensation
   const [baseSalary, setBaseSalary] = useState<string>("");
@@ -572,6 +591,7 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
         monthlyWeekOffs: weekOffs ? Number(weekOffs) : null,
         notes: notes.trim() || null,
         isActive: isActive,
+        portalPassword: portalPassword.trim() || null,
       };
 
       try {
@@ -635,7 +655,16 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
         }
 
         toast.success(`Staff Member "${name.trim()}" registered successfully!`);
-        router.navigate({ to: "/staff-list" });
+        if (createdStaff.portalCredentials) {
+          setCreatedCredentials({
+            name: createdStaff.name || name.trim(),
+            phone: createdStaff.phone || phone.trim(),
+            email: createdStaff.portalCredentials.email,
+            password: createdStaff.portalCredentials.password,
+          });
+        } else {
+          router.navigate({ to: "/staff-list" });
+        }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error("[AddStaffPage] createStaff error:", msg);
@@ -1269,6 +1298,70 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
             </div>
           </SectionCard>
 
+          {/* Staff Portal Credentials (Create Mode Only) */}
+          {!isEdit && (
+            <SectionCard
+              icon={Lock}
+              title="Staff Portal Login Credentials"
+              accentClass="bg-emerald-50/70 text-emerald-900"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                <div>
+                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                    Portal Login Email / ID
+                  </Label>
+                  <Input
+                    readOnly
+                    value={email.trim() || "Auto-generated from Staff Code on save"}
+                    className="h-10 text-xs bg-muted/50 text-muted-foreground font-mono"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs font-semibold text-foreground mb-1.5 block">
+                    Initial Staff Portal Password
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Input
+                        type={showPortalPassword ? "text" : "password"}
+                        value={portalPassword}
+                        onChange={(e) => setPortalPassword(e.target.value)}
+                        className="h-10 pr-9 text-sm font-mono bg-background"
+                        autoComplete="new-password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPortalPassword((p) => !p)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                        aria-label={showPortalPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPortalPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setPortalPassword(generateStrongPassword());
+                        setShowPortalPassword(true);
+                      }}
+                      className="h-10 gap-1.5 px-3 text-xs shrink-0"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Generate
+                    </Button>
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-2.5">
+                Every created staff member receives dedicated mobile Staff Portal access (Attendance,
+                Payroll, Targets{staffType === "Field Agent" ? ", Services, Spares & Payments" : ""})
+                with zero ERP admin permissions until granted in Users &amp; Roles.
+              </p>
+            </SectionCard>
+          )}
+
           {/* Action Buttons Footer */}
           <div className="flex items-center justify-end gap-3 pt-2">
             <Button
@@ -1293,6 +1386,84 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
           </div>
         </form>
       </div>
+
+      {/* Post-Create Staff Portal Credentials Modal */}
+      <Dialog
+        open={Boolean(createdCredentials)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCreatedCredentials(null);
+            router.navigate({ to: "/staff-list" });
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-emerald-700">
+              <CheckCircle2 className="h-5 w-5" />
+              Staff Portal Credentials Created
+            </DialogTitle>
+          </DialogHeader>
+          {createdCredentials && (
+            <div className="space-y-4 text-sm">
+              <p className="text-xs text-muted-foreground">
+                Share these login details with <strong>{createdCredentials.name}</strong> so they
+                can sign in to the mobile Staff Portal.
+              </p>
+              <div className="rounded-lg border bg-muted/40 p-3.5 space-y-2 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Login Email / ID</span>
+                  <span className="font-mono font-bold">{createdCredentials.email}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Password</span>
+                  <span className="font-mono font-bold">{createdCredentials.password}</span>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1 gap-1.5"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(
+                      `Staff Portal Login\nEmail: ${createdCredentials.email}\nPassword: ${createdCredentials.password}`,
+                    );
+                    toast.success("Credentials copied to clipboard");
+                  }}
+                >
+                  <Copy className="h-4 w-4" />
+                  Copy
+                </Button>
+                <Button
+                  type="button"
+                  className="flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white"
+                  onClick={() => {
+                    const digits = createdCredentials.phone.replace(/\D/g, "");
+                    const text = encodeURIComponent(
+                      `Hi ${createdCredentials.name}, your Vyavastha Staff Portal login is ready:\nEmail: ${createdCredentials.email}\nPassword: ${createdCredentials.password}`,
+                    );
+                    window.open(`https://wa.me/${digits}?text=${text}`, "_blank", "noopener");
+                  }}
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp
+                </Button>
+              </div>
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => {
+                  setCreatedCredentials(null);
+                  router.navigate({ to: "/staff-list" });
+                }}
+              >
+                Done &amp; Go to Staff List
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

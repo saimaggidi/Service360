@@ -34,7 +34,7 @@ export interface ApiUserDto {
 export interface CreateApiUserPayload {
   fullName: string;
   email: string;
-  password: string;
+  password?: string;
   securityRoleId: string;
   staffMemberId?: string | null;
   isActive?: boolean;

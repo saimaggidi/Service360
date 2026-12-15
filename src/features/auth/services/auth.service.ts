@@ -77,6 +77,10 @@ class AuthService {
       roleId: user.roleId,
       securityRole: user.securityRole ?? null,
       permissions: Array.isArray(user.permissions) ? user.permissions : [],
+      staffContext: user.staffContext ?? null,
+      portalAccess:
+        user.portalAccess ??
+        (user.staffContext ? (user.securityRole ? "both" : "staff_only") : "erp_only"),
       mobileNumber: extra?.mobileNumber || user.mobileNumber,
       token: token,
     };
@@ -198,6 +202,10 @@ class AuthService {
             roleId: me.roleId || current.roleId,
             securityRole: me.securityRole ?? null,
             permissions: Array.isArray(me.permissions) ? me.permissions : [],
+            staffContext: me.staffContext ?? null,
+            portalAccess:
+              me.portalAccess ??
+              (me.staffContext ? (me.securityRole ? "both" : "staff_only") : "erp_only"),
           });
           this.lastRefreshAt = Date.now();
         }

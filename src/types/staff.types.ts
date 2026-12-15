@@ -30,11 +30,15 @@ export interface CreateStaffInput {
   dailyWorkingHours?: number | null;
   monthlyWeekOffs?: number | null;
   notes?: string | null;
+  reportsTo?: string | null;
+  bloodGroup?: string | null;
+  skills?: string[] | null;
   isActive: boolean;
+  portalPassword?: string | null;
 }
 
 // Update payload shares the same contract as creation payload
-export type UpdateStaffInput = CreateStaffInput;
+export type UpdateStaffInput = Partial<CreateStaffInput>;
 
 export interface StaffDto {
   id: string;
@@ -55,9 +59,13 @@ export interface StaffDto {
   dailyWorkingHours?: number | null;
   monthlyWeekOffs?: number | null;
   notes?: string | null;
+  reportsTo?: string | null;
+  bloodGroup?: string | null;
+  skills?: string[] | null;
   isActive: boolean;
   createdAt?: number | string | null;
   updatedAt?: number | string | null;
+  portalCredentials?: { email: string; password: string } | null;
 }
 
 export interface StaffListParams {
@@ -100,4 +108,6 @@ export interface StaffOption {
   email?: string | null;
   staffType?: StaffType;
   role?: { id: string; name: string } | null;
+  hasPortalAccount?: boolean;
+  hasErpAccess?: boolean;
 }

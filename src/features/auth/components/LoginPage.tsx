@@ -81,6 +81,17 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
 
       const fullName = authRes.user.fullName?.trim() || `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
       toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
+      const portalAccess =
+        authRes.user.portalAccess ??
+        (authRes.user.staffContext ? (authRes.user.securityRole ? "both" : "staff_only") : "erp_only");
+      if (portalAccess === "staff_only") {
+        router.navigate({ to: "/staff-portal" as never });
+        return;
+      }
+      if (portalAccess === "both") {
+        router.navigate({ to: "/portal-select" as never });
+        return;
+      }
       const landingRoute = getFirstAuthorizedRoute(hasPermission);
       router.navigate({ to: landingRoute as never });
     } catch (apiErr) {

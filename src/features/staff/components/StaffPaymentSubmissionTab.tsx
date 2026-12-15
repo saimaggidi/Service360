@@ -205,6 +205,57 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
         <StatCard label="Pending Invoices" value={`${submissionSummary.pendingCount} / ${submissionSummary.totalCount}`} icon={FileText} tone="info" />
       </div>
 
+      {/* Field Agent Handover Requests Awaiting Finance Verification */}
+      {Array.isArray((submissionData as any)?.handoverRequests) &&
+        ((submissionData as any).handoverRequests as any[]).some((h) => h.status === "Pending") && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-900">
+              Field Agent Handover Requests Pending Office Verification
+            </div>
+            {((submissionData as any).handoverRequests as any[])
+              .filter((h) => h.status === "Pending")
+              .map((h) => (
+                <div
+                  key={h.handoverId}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white p-3 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-slate-900">
+                      Cash: {money(h.submittedCash)} · UPI: {money(h.submittedUpi)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {h.upiReference ? `Ref: ${h.upiReference} · ` : ""}
+                      {h.notes || "Submitted via Staff Portal"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        await staffService.rejectHandoverRequest(staffId, h.handoverId, "Rejected by Office Admin");
+                        toast.success("Handover request rejected");
+                        onReload();
+                      }}
+                    >
+                      Reject
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        await staffService.approveHandoverRequest(staffId, h.handoverId);
+                        toast.success("Handover verified & settled");
+                        onReload();
+                      }}
+                    >
+                      Verify & Settle
+                    </Button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
+
       {/* Pending Payout & Submission Alert Card */}
       <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-slate-800 shadow-sm relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="space-y-1">
