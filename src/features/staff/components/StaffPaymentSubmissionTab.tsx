@@ -206,13 +206,13 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
       </div>
 
       {/* Field Agent Handover Requests Awaiting Finance Verification */}
-      {Array.isArray((submissionData as any)?.handoverRequests) &&
-        ((submissionData as any).handoverRequests as any[]).some((h) => h.status === "Pending") && (
+      {Array.isArray((cashSubmissions as any)?.handoverRequests) &&
+        ((cashSubmissions as any).handoverRequests as any[]).some((h) => h.status === "Pending") && (
           <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-2.5">
             <div className="text-xs font-bold uppercase tracking-wider text-amber-900">
               Field Agent Handover Requests Pending Office Verification
             </div>
-            {((submissionData as any).handoverRequests as any[])
+            {((cashSubmissions as any).handoverRequests as any[])
               .filter((h) => h.status === "Pending")
               .map((h) => (
                 <div
@@ -235,7 +235,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
                       onClick={async () => {
                         await staffService.rejectHandoverRequest(staffId, h.handoverId, "Rejected by Office Admin");
                         toast.success("Handover request rejected");
-                        onReload();
+                        void loadCashSubmissions();
                       }}
                     >
                       Reject
@@ -245,7 +245,7 @@ export function StaffPaymentSubmissionTab({ staffId, money }: StaffPaymentSubmis
                       onClick={async () => {
                         await staffService.approveHandoverRequest(staffId, h.handoverId);
                         toast.success("Handover verified & settled");
-                        onReload();
+                        void loadCashSubmissions();
                       }}
                     >
                       Verify & Settle

@@ -205,7 +205,7 @@ export function FieldAgentCompleteServicePage() {
         paymentTransactionRef: paymentRef.trim() || null,
         expectedClearanceDate: customerDue > 0 ? expectedDueDate : null,
         customerDueNotes: customerDue > 0 ? dueReason.trim() : null,
-        verifiedBy: user?.fullName || service.technicianName || "Field Agent",
+        verifiedBy: user?.name || service.technicianName || "Field Agent",
       });
 
       toast.success("Submitted for Office Approval");
