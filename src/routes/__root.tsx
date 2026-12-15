@@ -124,6 +124,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 import { Toaster } from "@/components/ui/sonner";
 import { NavigationHistoryProvider } from "@/lib/navigation-history";
+import { RoutePermissionGuard } from "@/app/guards/RoutePermissionGuard";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -131,8 +132,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <NavigationHistoryProvider>
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Outlet />
+        <RoutePermissionGuard>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </RoutePermissionGuard>
         <Toaster />
       </NavigationHistoryProvider>
     </QueryClientProvider>

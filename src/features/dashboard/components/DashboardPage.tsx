@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { hasPermission, type PermissionKey } from "@/lib/permissions";
 import { toast } from "sonner";
 import {
   Area,
@@ -125,6 +127,27 @@ function getCallBadgeClass(category: string, status: string): string {
   return "bg-warning/25 text-warning-foreground border-transparent";
 }
 
+function PermittedCardLink({
+  to,
+  permission,
+  className,
+  children,
+}: {
+  to: string;
+  permission: PermissionKey;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (!hasPermission(permission)) {
+    return <div className="block">{children}</div>;
+  }
+  return (
+    <Link to={to as never} className={className}>
+      {children}
+    </Link>
+  );
+}
+
 export function DashboardPage() {
   const {
     period,
@@ -222,12 +245,14 @@ export function DashboardPage() {
             Export
           </Button>
 
-          <Button size="sm" asChild className="h-9 cursor-pointer gap-1.5 text-xs">
-            <Link to="/services/new">
-              <Plus className="h-3.5 w-3.5" />
-              New Service Call
-            </Link>
-          </Button>
+          {hasPermission("services:create") && (
+            <Button size="sm" asChild className="h-9 cursor-pointer gap-1.5 text-xs">
+              <Link to="/services/new">
+                <Plus className="h-3.5 w-3.5" />
+                New Service Call
+              </Link>
+            </Button>
+          )}
         </div>
       }
     >
@@ -255,7 +280,7 @@ export function DashboardPage() {
         <>
           {/* KPI grid */}
           <section className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
-            <Link to="/sales" className="block transition-transform hover:-translate-y-0.5">
+            <PermittedCardLink to="/sales" permission="sales:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label={`Revenue (${data?.periodLabel ?? "Period"})`}
                 value={formatCompactInr(k?.revenue.value ?? 0)}
@@ -263,8 +288,8 @@ export function DashboardPage() {
                 icon={IndianRupee}
                 tone="primary"
               />
-            </Link>
-            <Link to="/sales" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/sales" permission="sales:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Sales Orders"
                 value={String(k?.salesOrders.value ?? 0)}
@@ -272,8 +297,8 @@ export function DashboardPage() {
                 icon={ShoppingBag}
                 tone="info"
               />
-            </Link>
-            <Link to="/services" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/services" permission="services:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Services Done"
                 value={String(k?.servicesDone.value ?? 0)}
@@ -281,8 +306,8 @@ export function DashboardPage() {
                 icon={Wrench}
                 tone="success"
               />
-            </Link>
-            <Link to="/services" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/services" permission="services:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Pending Calls"
                 value={String(k?.pendingCalls.value ?? 0)}
@@ -290,8 +315,8 @@ export function DashboardPage() {
                 icon={PhoneCall}
                 tone="warning"
               />
-            </Link>
-            <Link to="/amc" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/amc" permission="amc:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="AMC Renewals"
                 value={String(k?.amcRenewalsDue.value ?? 0)}
@@ -299,8 +324,8 @@ export function DashboardPage() {
                 tone="info"
                 hint="Due in 30 days"
               />
-            </Link>
-            <Link to="/customers" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/customers" permission="customers:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Warranty Expiry"
                 value={String(k?.warrantyExpiring.value ?? 0)}
@@ -308,8 +333,8 @@ export function DashboardPage() {
                 tone="destructive"
                 hint="Next 15 days"
               />
-            </Link>
-            <Link to="/services" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/services" permission="services:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Completed Calls"
                 value={String(k?.completedCalls.value ?? 0)}
@@ -317,16 +342,16 @@ export function DashboardPage() {
                 icon={CheckCircle2}
                 tone="success"
               />
-            </Link>
-            <Link to="/inventory" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/inventory" permission="inventory:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Inventory Value"
                 value={formatCompactInr(k?.inventoryValue.value ?? 0)}
                 icon={Package}
                 tone="primary"
               />
-            </Link>
-            <Link to="/inventory" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/inventory" permission="inventory:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Low Stock Items"
                 value={String(k?.lowStockItems.value ?? 0)}
@@ -334,8 +359,8 @@ export function DashboardPage() {
                 tone="warning"
                 hint="At/below reorder level"
               />
-            </Link>
-            <Link to="/payments" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/payments" permission="payments:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Collections"
                 value={formatCompactInr(k?.collections.value ?? 0)}
@@ -343,8 +368,8 @@ export function DashboardPage() {
                 icon={Wallet}
                 tone="success"
               />
-            </Link>
-            <Link to="/expenses" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/expenses" permission="expenses:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Expenses"
                 value={formatCompactInr(k?.expenses.value ?? 0)}
@@ -352,8 +377,8 @@ export function DashboardPage() {
                 icon={TrendingDown}
                 tone="destructive"
               />
-            </Link>
-            <Link to="/reports" className="block transition-transform hover:-translate-y-0.5">
+            </PermittedCardLink>
+            <PermittedCardLink to="/reports" permission="reports:view" className="block transition-transform hover:-translate-y-0.5">
               <KpiCard
                 label="Net Operating"
                 value={formatCompactInr(k?.netProfit.value ?? 0)}
@@ -361,7 +386,7 @@ export function DashboardPage() {
                 icon={TrendingUp}
                 tone="primary"
               />
-            </Link>
+            </PermittedCardLink>
           </section>
 
           {/* Charts row 1 */}
@@ -487,11 +512,13 @@ export function DashboardPage() {
                       {formatCompactInr(data?.salesPipeline.totalWeightedValue ?? 0)}
                     </div>
                   </div>
-                  <Button variant="ghost" size="sm" className="text-primary" asChild>
-                    <Link to="/leads">
-                      View pipeline <ArrowRight className="ml-1 h-4 w-4" />
-                    </Link>
-                  </Button>
+                  {hasPermission("leads:view") && (
+                    <Button variant="ghost" size="sm" className="text-primary" asChild>
+                      <Link to="/leads">
+                        View pipeline <ArrowRight className="ml-1 h-4 w-4" />
+                      </Link>
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -613,11 +640,13 @@ export function DashboardPage() {
                   <CardTitle>Top Staff Performance</CardTitle>
                   <CardDescription>Live monthly target attainment across team</CardDescription>
                 </div>
-                <Button variant="ghost" size="sm" className="text-primary" asChild>
-                  <Link to="/performance">
-                    View all <ArrowRight className="ml-1 h-4 w-4" />
-                  </Link>
-                </Button>
+                {hasPermission("staff:view") && (
+                  <Button variant="ghost" size="sm" className="text-primary" asChild>
+                    <Link to="/performance">
+                      View all <ArrowRight className="ml-1 h-4 w-4" />
+                    </Link>
+                  </Button>
+                )}
               </CardHeader>
               <CardContent className="p-0">
                 {(data?.topStaff ?? []).length === 0 ? (
@@ -643,21 +672,35 @@ export function DashboardPage() {
                             className="border-b transition-colors last:border-0 hover:bg-muted/40"
                           >
                             <td className="px-4 py-3">
-                              <Link
-                                to="/staff-list/$staffId"
-                                params={{ staffId: t.staffMemberId }}
-                                className="flex min-w-0 items-center gap-2.5 hover:text-primary"
-                              >
-                                <Avatar className="h-8 w-8 shrink-0">
-                                  <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
-                                    {initials(t.name)}
-                                  </AvatarFallback>
-                                </Avatar>
-                                <div className="min-w-0">
-                                  <div className="truncate font-medium">{t.name}</div>
-                                  <div className="text-xs text-muted-foreground">{t.roleName}</div>
+                              {hasPermission("staff:view") ? (
+                                <Link
+                                  to="/staff-list/$staffId"
+                                  params={{ staffId: t.staffMemberId }}
+                                  className="flex min-w-0 items-center gap-2.5 hover:text-primary"
+                                >
+                                  <Avatar className="h-8 w-8 shrink-0">
+                                    <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                                      {initials(t.name)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="min-w-0">
+                                    <div className="truncate font-medium">{t.name}</div>
+                                    <div className="text-xs text-muted-foreground">{t.roleName}</div>
+                                  </div>
+                                </Link>
+                              ) : (
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <Avatar className="h-8 w-8 shrink-0">
+                                    <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                                      {initials(t.name)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="min-w-0">
+                                    <div className="truncate font-medium">{t.name}</div>
+                                    <div className="text-xs text-muted-foreground">{t.roleName}</div>
+                                  </div>
                                 </div>
-                              </Link>
+                              )}
                             </td>
                             <td className="px-4 py-3">
                               <Badge variant="outline" className="text-[11px]">
@@ -697,11 +740,13 @@ export function DashboardPage() {
                     {(data?.todaysServiceCalls ?? []).length} scheduled today
                   </CardDescription>
                 </div>
-                <Button variant="ghost" size="sm" className="text-primary" asChild>
-                  <Link to="/calendar">
-                    Calendar <ArrowRight className="ml-1 h-4 w-4" />
-                  </Link>
-                </Button>
+                {hasPermission("services:assign") && (
+                  <Button variant="ghost" size="sm" className="text-primary" asChild>
+                    <Link to="/calendar">
+                      Calendar <ArrowRight className="ml-1 h-4 w-4" />
+                    </Link>
+                  </Button>
+                )}
               </CardHeader>
               <CardContent className="space-y-2.5">
                 {(data?.todaysServiceCalls ?? []).length === 0 ? (
@@ -709,35 +754,50 @@ export function DashboardPage() {
                     No service calls scheduled for today.
                   </div>
                 ) : (
-                  data?.todaysServiceCalls.map((c) => (
-                    <Link
-                      key={c.id}
-                      to="/services"
-                      className="group flex items-center gap-3 rounded-lg border border-transparent p-2.5 transition-all hover:border-border hover:bg-muted/40"
-                    >
-                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                        <Clock className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate font-medium">{c.customerName}</span>
-                          <Badge
-                            variant="outline"
-                            className={`text-[10px] ${getCallBadgeClass(c.serviceCategory, c.status)}`}
-                          >
-                            {c.serviceCategory}
-                          </Badge>
+                  data?.todaysServiceCalls.map((c) => {
+                    const rowContent = (
+                      <>
+                        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
+                          <Clock className="h-4 w-4" />
                         </div>
-                        <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="truncate tabular-nums">{c.timeSlot}</span>
-                          <span>•</span>
-                          <span className="truncate">{c.requestNumber}</span>
-                          <span>•</span>
-                          <span className="truncate">{c.technicianName}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium">{c.customerName}</span>
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] ${getCallBadgeClass(c.serviceCategory, c.status)}`}
+                            >
+                              {c.serviceCategory}
+                            </Badge>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                            <span className="truncate tabular-nums">{c.timeSlot}</span>
+                            <span>•</span>
+                            <span className="truncate">{c.requestNumber}</span>
+                            <span>•</span>
+                            <span className="truncate">{c.technicianName}</span>
+                          </div>
                         </div>
+                      </>
+                    );
+
+                    return hasPermission("services:view") ? (
+                      <Link
+                        key={c.id}
+                        to="/services"
+                        className="group flex items-center gap-3 rounded-lg border border-transparent p-2.5 transition-all hover:border-border hover:bg-muted/40"
+                      >
+                        {rowContent}
+                      </Link>
+                    ) : (
+                      <div
+                        key={c.id}
+                        className="flex items-center gap-3 rounded-lg border border-transparent p-2.5"
+                      >
+                        {rowContent}
                       </div>
-                    </Link>
-                  ))
+                    );
+                  })
                 )}
               </CardContent>
             </Card>
@@ -745,71 +805,83 @@ export function DashboardPage() {
 
           {/* Row 4: Executive Action Alerts Strip */}
           <section className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Link
+            <PermittedCardLink
               to="/due-payments"
+              permission="payments:view"
               className="flex items-center justify-between rounded-xl border border-destructive/25 bg-destructive/5 p-3.5 transition-colors hover:bg-destructive/10"
             >
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-destructive">
-                  Overdue Receivables
+              <div className="flex items-center justify-between rounded-xl border border-destructive/25 bg-destructive/5 p-3.5">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-destructive">
+                    Overdue Receivables
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {formatCompactInr(data?.actionAlerts.overdueDuesAmount ?? 0)}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {data?.actionAlerts.overdueDuesCount ?? 0} pending invoices
+                  </div>
                 </div>
-                <div className="mt-1 text-lg font-bold tabular-nums">
-                  {formatCompactInr(data?.actionAlerts.overdueDuesAmount ?? 0)}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {data?.actionAlerts.overdueDuesCount ?? 0} pending invoices
-                </div>
+                <Wallet className="h-6 w-6 text-destructive/70" />
               </div>
-              <Wallet className="h-6 w-6 text-destructive/70" />
-            </Link>
+            </PermittedCardLink>
 
-            <Link
+            <PermittedCardLink
               to="/amc"
-              className="flex items-center justify-between rounded-xl border border-info/25 bg-info/5 p-3.5 transition-colors hover:bg-info/10"
+              permission="amc:view"
+              className="block rounded-xl transition-opacity hover:opacity-90"
             >
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-info">
-                  AMC Renewals (30d)
+              <div className="flex items-center justify-between rounded-xl border border-info/25 bg-info/5 p-3.5">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-info">
+                    AMC Renewals (30d)
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {data?.actionAlerts.amcExpiring30d ?? 0} Contracts
+                  </div>
+                  <div className="text-xs text-muted-foreground">Expiring in next 30 days</div>
                 </div>
-                <div className="mt-1 text-lg font-bold tabular-nums">
-                  {data?.actionAlerts.amcExpiring30d ?? 0} Contracts
-                </div>
-                <div className="text-xs text-muted-foreground">Expiring in next 30 days</div>
+                <ShieldCheck className="h-6 w-6 text-info/70" />
               </div>
-              <ShieldCheck className="h-6 w-6 text-info/70" />
-            </Link>
+            </PermittedCardLink>
 
-            <Link
+            <PermittedCardLink
               to="/inventory"
-              className="flex items-center justify-between rounded-xl border border-warning/30 bg-warning/10 p-3.5 transition-colors hover:bg-warning/15"
+              permission="inventory:view"
+              className="block rounded-xl transition-opacity hover:opacity-90"
             >
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-warning-foreground">
-                  Low Stock Alerts
+              <div className="flex items-center justify-between rounded-xl border border-warning/30 bg-warning/10 p-3.5">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-warning-foreground">
+                    Low Stock Alerts
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {data?.actionAlerts.lowStockCount ?? 0} Items
+                  </div>
+                  <div className="text-xs text-muted-foreground">At or below reorder level</div>
                 </div>
-                <div className="mt-1 text-lg font-bold tabular-nums">
-                  {data?.actionAlerts.lowStockCount ?? 0} Items
-                </div>
-                <div className="text-xs text-muted-foreground">At or below reorder level</div>
+                <AlertTriangle className="h-6 w-6 text-warning-foreground/70" />
               </div>
-              <AlertTriangle className="h-6 w-6 text-warning-foreground/70" />
-            </Link>
+            </PermittedCardLink>
 
-            <Link
+            <PermittedCardLink
               to="/follow-ups"
-              className="flex items-center justify-between rounded-xl border border-primary/25 bg-primary/5 p-3.5 transition-colors hover:bg-primary/10"
+              permission="leads:view"
+              className="block rounded-xl transition-opacity hover:opacity-90"
             >
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-primary">
-                  Follow-ups Today
+              <div className="flex items-center justify-between rounded-xl border border-primary/25 bg-primary/5 p-3.5">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-primary">
+                    Follow-ups Today
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {data?.actionAlerts.pendingFollowUpsToday ?? 0} Pending
+                  </div>
+                  <div className="text-xs text-muted-foreground">Scheduled for today</div>
                 </div>
-                <div className="mt-1 text-lg font-bold tabular-nums">
-                  {data?.actionAlerts.pendingFollowUpsToday ?? 0} Pending
-                </div>
-                <div className="text-xs text-muted-foreground">Scheduled for today</div>
+                <BellRing className="h-6 w-6 text-primary/70" />
               </div>
-              <BellRing className="h-6 w-6 text-primary/70" />
-            </Link>
+            </PermittedCardLink>
           </section>
         </>
       )}

@@ -97,6 +97,7 @@ export interface StaffOption {
   code?: string;
   name: string;
   phone?: string | null;
+  email?: string | null;
   staffType?: StaffType;
   role?: { id: string; name: string } | null;
 }

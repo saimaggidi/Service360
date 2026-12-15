@@ -60,7 +60,7 @@ export function ShareDocumentDialog({
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [latestLink, setLatestLink] = useState<CreateShareLinkResult | null>(null);
   const [links, setLinks] = useState<ShareTokenItem[]>([]);
-  const canShareDocuments = hasPermission("generate_invoices");
+  const canShareDocuments = hasPermission("billing:create");
 
   const loadLinks = useCallback(async () => {
     if (!documentId) return;

@@ -1,4 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
+import { getFirstAuthorizedRoute } from "@/lib/route-permissions";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,7 +81,8 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
 
       const fullName = authRes.user.fullName?.trim() || `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
       toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
-      router.navigate({ to: "/" });
+      const landingRoute = getFirstAuthorizedRoute(hasPermission);
+      router.navigate({ to: landingRoute as never });
     } catch (apiErr) {
       const errorMsg =
         apiErr instanceof Error && apiErr.message

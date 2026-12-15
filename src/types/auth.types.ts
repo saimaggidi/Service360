@@ -7,6 +7,13 @@ export type UserRole =
   | "Support Agent"
   | (string & {});
 
+export interface AuthSecurityRole {
+  id: string;
+  code: string;
+  name: string;
+  isPermanent: boolean;
+}
+
 export interface AuthUser {
   userId: string;
   fullName?: string;
@@ -17,6 +24,8 @@ export interface AuthUser {
   roleId: string;
   mobileNumber?: string;
   organizationName?: string;
+  securityRole?: AuthSecurityRole | null;
+  permissions?: string[];
 }
 
 export interface AuthResponse {
@@ -52,6 +61,8 @@ export interface UserSession {
   organizationId?: string;
   organizationName?: string;
   roleId?: string;
+  securityRole?: AuthSecurityRole | null;
+  permissions?: string[];
   mobileNumber?: string;
 }
 
