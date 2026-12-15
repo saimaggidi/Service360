@@ -7,7 +7,19 @@ export interface RoutePermissionRule {
   permissions: PermissionKey[];
 }
 
-const PUBLIC_ROUTE_PREFIXES = ["/login", "/register", "/leads/public-form", "/public"];
+const PUBLIC_ROUTE_PREFIXES = [
+  "/welcome",
+  "/about",
+  "/features",
+  "/industries",
+  "/showcase",
+  "/demo",
+  "/contact",
+  "/login",
+  "/register",
+  "/leads/public-form",
+  "/public",
+];
 
 /**
  * Centralized mapping from every frontend route in `src/routes/` to its

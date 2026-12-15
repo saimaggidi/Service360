@@ -32,6 +32,7 @@ dist-ssr
 *.sw?
 
 # Agent files & local environment skills
+.agent/
 .agents/
 
 # VS Code workspace files

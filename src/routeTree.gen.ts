@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as MarketingRouteImport } from './routes/_marketing'
 import { Route as AmcRouteImport } from './routes/amc'
 import { Route as AssignedCallsRouteImport } from './routes/assigned-calls'
 import { Route as AuditRouteImport } from './routes/audit'
@@ -44,6 +45,13 @@ import { Route as SummaryRouteImport } from './routes/summary'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as WarrantyRouteImport } from './routes/warranty'
+import { Route as MarketingAboutRouteImport } from './routes/_marketing/about'
+import { Route as MarketingContactRouteImport } from './routes/_marketing/contact'
+import { Route as MarketingDemoRouteImport } from './routes/_marketing/demo'
+import { Route as MarketingFeaturesRouteImport } from './routes/_marketing/features'
+import { Route as MarketingIndustriesRouteImport } from './routes/_marketing/industries'
+import { Route as MarketingShowcaseRouteImport } from './routes/_marketing/showcase'
+import { Route as MarketingWelcomeRouteImport } from './routes/_marketing/welcome'
 import { Route as AmcNewRouteImport } from './routes/amc_.new'
 import { Route as BillingIdRouteImport } from './routes/billing_.$id'
 import { Route as BillingNewRouteImport } from './routes/billing_.new'
@@ -74,6 +82,10 @@ import { Route as StaffListStaffIdEditRouteImport } from './routes/staff-list_.$
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketingRoute = MarketingRouteImport.update({
+  id: '/_marketing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AmcRoute = AmcRouteImport.update({
@@ -246,6 +258,41 @@ const WarrantyRoute = WarrantyRouteImport.update({
   path: '/warranty',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MarketingAboutRoute = MarketingAboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingContactRoute = MarketingContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingDemoRoute = MarketingDemoRouteImport.update({
+  id: '/demo',
+  path: '/demo',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingFeaturesRoute = MarketingFeaturesRouteImport.update({
+  id: '/features',
+  path: '/features',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingIndustriesRoute = MarketingIndustriesRouteImport.update({
+  id: '/industries',
+  path: '/industries',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingShowcaseRoute = MarketingShowcaseRouteImport.update({
+  id: '/showcase',
+  path: '/showcase',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingWelcomeRoute = MarketingWelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => MarketingRoute,
+} as any)
 const AmcNewRoute = AmcNewRouteImport.update({
   id: '/amc_/new',
   path: '/amc/new',
@@ -413,6 +460,13 @@ export interface FileRoutesByFullPath {
   '/suppliers': typeof SuppliersRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
+  '/about': typeof MarketingAboutRoute
+  '/contact': typeof MarketingContactRoute
+  '/demo': typeof MarketingDemoRoute
+  '/features': typeof MarketingFeaturesRoute
+  '/industries': typeof MarketingIndustriesRoute
+  '/showcase': typeof MarketingShowcaseRoute
+  '/welcome': typeof MarketingWelcomeRoute
   '/amc/new': typeof AmcNewRoute
   '/billing/$id': typeof BillingIdRoute
   '/billing/new': typeof BillingNewRoute
@@ -476,6 +530,13 @@ export interface FileRoutesByTo {
   '/suppliers': typeof SuppliersRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
+  '/about': typeof MarketingAboutRoute
+  '/contact': typeof MarketingContactRoute
+  '/demo': typeof MarketingDemoRoute
+  '/features': typeof MarketingFeaturesRoute
+  '/industries': typeof MarketingIndustriesRoute
+  '/showcase': typeof MarketingShowcaseRoute
+  '/welcome': typeof MarketingWelcomeRoute
   '/amc/new': typeof AmcNewRoute
   '/billing/$id': typeof BillingIdRoute
   '/billing/new': typeof BillingNewRoute
@@ -506,6 +567,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_marketing': typeof MarketingRouteWithChildren
   '/amc': typeof AmcRoute
   '/assigned-calls': typeof AssignedCallsRoute
   '/audit': typeof AuditRoute
@@ -540,6 +602,13 @@ export interface FileRoutesById {
   '/suppliers': typeof SuppliersRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
+  '/_marketing/about': typeof MarketingAboutRoute
+  '/_marketing/contact': typeof MarketingContactRoute
+  '/_marketing/demo': typeof MarketingDemoRoute
+  '/_marketing/features': typeof MarketingFeaturesRoute
+  '/_marketing/industries': typeof MarketingIndustriesRoute
+  '/_marketing/showcase': typeof MarketingShowcaseRoute
+  '/_marketing/welcome': typeof MarketingWelcomeRoute
   '/amc_/new': typeof AmcNewRoute
   '/billing_/$id': typeof BillingIdRoute
   '/billing_/new': typeof BillingNewRoute
@@ -605,6 +674,13 @@ export interface FileRouteTypes {
     | '/suppliers'
     | '/users'
     | '/warranty'
+    | '/about'
+    | '/contact'
+    | '/demo'
+    | '/features'
+    | '/industries'
+    | '/showcase'
+    | '/welcome'
     | '/amc/new'
     | '/billing/$id'
     | '/billing/new'
@@ -668,6 +744,13 @@ export interface FileRouteTypes {
     | '/suppliers'
     | '/users'
     | '/warranty'
+    | '/about'
+    | '/contact'
+    | '/demo'
+    | '/features'
+    | '/industries'
+    | '/showcase'
+    | '/welcome'
     | '/amc/new'
     | '/billing/$id'
     | '/billing/new'
@@ -697,6 +780,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/_marketing'
     | '/amc'
     | '/assigned-calls'
     | '/audit'
@@ -731,6 +815,13 @@ export interface FileRouteTypes {
     | '/suppliers'
     | '/users'
     | '/warranty'
+    | '/_marketing/about'
+    | '/_marketing/contact'
+    | '/_marketing/demo'
+    | '/_marketing/features'
+    | '/_marketing/industries'
+    | '/_marketing/showcase'
+    | '/_marketing/welcome'
     | '/amc_/new'
     | '/billing_/$id'
     | '/billing_/new'
@@ -761,6 +852,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  MarketingRoute: typeof MarketingRouteWithChildren
   AmcRoute: typeof AmcRoute
   AssignedCallsRoute: typeof AssignedCallsRoute
   AuditRoute: typeof AuditRoute
@@ -830,6 +922,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_marketing': {
+      id: '/_marketing'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof MarketingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/amc': {
@@ -1070,6 +1169,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WarrantyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_marketing/about': {
+      id: '/_marketing/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof MarketingAboutRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/contact': {
+      id: '/_marketing/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof MarketingContactRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/demo': {
+      id: '/_marketing/demo'
+      path: '/demo'
+      fullPath: '/demo'
+      preLoaderRoute: typeof MarketingDemoRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/features': {
+      id: '/_marketing/features'
+      path: '/features'
+      fullPath: '/features'
+      preLoaderRoute: typeof MarketingFeaturesRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/industries': {
+      id: '/_marketing/industries'
+      path: '/industries'
+      fullPath: '/industries'
+      preLoaderRoute: typeof MarketingIndustriesRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/showcase': {
+      id: '/_marketing/showcase'
+      path: '/showcase'
+      fullPath: '/showcase'
+      preLoaderRoute: typeof MarketingShowcaseRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/welcome': {
+      id: '/_marketing/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof MarketingWelcomeRouteImport
+      parentRoute: typeof MarketingRoute
+    }
     '/amc_/new': {
       id: '/amc_/new'
       path: '/amc/new'
@@ -1255,8 +1403,33 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface MarketingRouteChildren {
+  MarketingAboutRoute: typeof MarketingAboutRoute
+  MarketingContactRoute: typeof MarketingContactRoute
+  MarketingDemoRoute: typeof MarketingDemoRoute
+  MarketingFeaturesRoute: typeof MarketingFeaturesRoute
+  MarketingIndustriesRoute: typeof MarketingIndustriesRoute
+  MarketingShowcaseRoute: typeof MarketingShowcaseRoute
+  MarketingWelcomeRoute: typeof MarketingWelcomeRoute
+}
+
+const MarketingRouteChildren: MarketingRouteChildren = {
+  MarketingAboutRoute: MarketingAboutRoute,
+  MarketingContactRoute: MarketingContactRoute,
+  MarketingDemoRoute: MarketingDemoRoute,
+  MarketingFeaturesRoute: MarketingFeaturesRoute,
+  MarketingIndustriesRoute: MarketingIndustriesRoute,
+  MarketingShowcaseRoute: MarketingShowcaseRoute,
+  MarketingWelcomeRoute: MarketingWelcomeRoute,
+}
+
+const MarketingRouteWithChildren = MarketingRoute._addFileChildren(
+  MarketingRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  MarketingRoute: MarketingRouteWithChildren,
   AmcRoute: AmcRoute,
   AssignedCallsRoute: AssignedCallsRoute,
   AuditRoute: AuditRoute,
