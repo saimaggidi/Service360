@@ -145,7 +145,36 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
       }
       return <>{children}</>;
     }
-    // ERP-only user trying to open staff-portal -> fall through to 403 or ERP home
+    const erpFallback = getFirstAuthorizedRoute(hasPermission);
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="max-w-md w-full rounded-2xl border border-border/80 bg-card p-8 text-center shadow-lg">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-destructive/10 text-destructive">
+            <ShieldAlert className="h-7 w-7" />
+          </div>
+          <div className="text-xs font-bold uppercase tracking-wider text-destructive">
+            403 · Staff Portal Access Required
+          </div>
+          <h1 className="mt-2 text-xl font-bold text-foreground">
+            No Staff Portal profile linked
+          </h1>
+          <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+            Signed in as <span className="font-semibold text-foreground">{activeUser.name}</span>.
+            Only staff-linked accounts can access the Staff Portal.
+          </p>
+          <div className="mt-6 flex items-center justify-center">
+            <Button
+              type="button"
+              onClick={() => void router.navigate({ to: erpFallback as never })}
+              className="gap-1.5"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Go to ERP Dashboard
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   } else if (portalAccess === "staff_only") {
     void router.navigate({ to: "/staff-portal" as never });
     return null;

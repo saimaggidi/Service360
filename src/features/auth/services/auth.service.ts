@@ -207,6 +207,10 @@ class AuthService {
             portalAccess:
               me.portalAccess ??
               (me.staffContext ? (me.securityRole ? "both" : "staff_only") : "erp_only"),
+            mustChangePassword:
+              me.mustChangePassword !== undefined
+                ? Boolean(me.mustChangePassword)
+                : current.mustChangePassword,
           });
           this.lastRefreshAt = Date.now();
         }

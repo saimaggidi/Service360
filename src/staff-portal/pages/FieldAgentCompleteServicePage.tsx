@@ -92,7 +92,8 @@ export function FieldAgentCompleteServicePage() {
   }, [loadDetail]);
 
   const trunkStock: any[] = service?.trunkStock ?? [];
-  const isPaidService = service?.serviceType === "Paid Service";
+  const isCoverageEligible =
+    service?.serviceType === "AMC" || service?.serviceType === "Warranty";
 
   const afterPreviews = useMemo(
     () => afterFiles.map((f) => ({ name: f.name, url: URL.createObjectURL(f) })),
@@ -114,14 +115,14 @@ export function FieldAgentCompleteServicePage() {
   const grossSubtotal = partsTotal + feesTotal;
 
   const effectiveDiscount = useMemo(() => {
-    if (!isPaidService && isFullCoverage) return 0;
+    if (isCoverageEligible && isFullCoverage) return 0;
     return Math.min(grossSubtotal, Math.max(0, Number(discountAmount || 0)));
-  }, [grossSubtotal, discountAmount, isPaidService, isFullCoverage]);
+  }, [grossSubtotal, discountAmount, isCoverageEligible, isFullCoverage]);
 
   const netPayable = useMemo(() => {
-    if (!isPaidService && isFullCoverage) return 0;
+    if (isCoverageEligible && isFullCoverage) return 0;
     return Math.max(0, grossSubtotal - effectiveDiscount);
-  }, [grossSubtotal, effectiveDiscount, isPaidService, isFullCoverage]);
+  }, [grossSubtotal, effectiveDiscount, isCoverageEligible, isFullCoverage]);
 
   const customerPaidAmount = useMemo(() => {
     if (netPayable <= 0) return 0;
@@ -191,13 +192,13 @@ export function FieldAgentCompleteServicePage() {
           source: "trunk" as const,
           quantity: p.quantity,
           unitPrice: p.unitPrice,
-          isCovered: !isPaidService && isFullCoverage,
+          isCovered: isCoverageEligible && isFullCoverage,
         })),
         labourFee: Math.max(0, Number(labourFee || 0)),
         diagnosticFee: Math.max(0, Number(diagnosticFee || 0)),
         conveyanceFee: Math.max(0, Number(conveyanceFee || 0)),
         discountAmount: effectiveDiscount,
-        isFullCoverage: !isPaidService && isFullCoverage,
+        isFullCoverage: isCoverageEligible && isFullCoverage,
         taxMode,
         billType: "system",
         customerPaidAmount,
@@ -342,7 +343,7 @@ export function FieldAgentCompleteServicePage() {
 
             {step === 2 && (
               <div className="space-y-4">
-                {!isPaidService && (
+                {isCoverageEligible && (
                   <label className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs">
                     <input
                       type="checkbox"
@@ -541,7 +542,7 @@ export function FieldAgentCompleteServicePage() {
                           value={discountAmount}
                           onChange={(e) => setDiscountAmount(e.target.value)}
                           className="mt-1 h-10"
-                          disabled={!isPaidService && isFullCoverage}
+                          disabled={isCoverageEligible && isFullCoverage}
                         />
                       </div>
                     </div>
@@ -581,7 +582,7 @@ export function FieldAgentCompleteServicePage() {
                         <span>-₹{effectiveDiscount.toLocaleString("en-IN")}</span>
                       </div>
                     )}
-                    {!isPaidService && isFullCoverage && grossSubtotal > 0 && (
+                    {isCoverageEligible && isFullCoverage && grossSubtotal > 0 && (
                       <div className="flex justify-between text-emerald-700">
                         <span>{service.serviceType} Coverage Waiver</span>
                         <span>-₹{grossSubtotal.toLocaleString("en-IN")}</span>
