@@ -36,7 +36,10 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     if (typeof window === "undefined") return;
     if (isPublicRoute(pathname)) return;
 
-    if (!authService.isAuthenticated()) {
+    const authed = authService.isAuthenticated();
+    if (!authed) {
+      // Unauthenticated visitors on `/` see the public Vyavastha ERP marketing home page.
+      if (pathname === "/") return;
       void router.navigate({ to: "/login" });
       return;
     }
@@ -53,7 +56,11 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     return <>{children}</>;
   }
 
-  if (!authService.isAuthenticated()) {
+  const authenticated = authService.isAuthenticated();
+  if (!authenticated) {
+    if (pathname === "/") {
+      return <>{children}</>;
+    }
     return null;
   }
 
