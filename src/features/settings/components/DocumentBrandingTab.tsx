@@ -923,106 +923,20 @@ export function DocumentBrandingTab({
                         </div>
                       </div>
 
-                      {/* QR Code Generation Options */}
+                      {/* QR Code Generation */}
                       <div className="pt-2 border-t space-y-3">
                         <Label className="text-xs font-semibold block">QR Code Source</Label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {/* Option 1: Auto-generate */}
-                          <div
-                            onClick={() => setUpiQrSourceType("auto_generated")}
-                            className={cn(
-                              "border rounded-lg p-3 cursor-pointer transition-all flex items-start gap-2.5",
-                              upiQrSourceType === "auto_generated"
-                                ? "border-primary bg-primary/10 shadow-xs"
-                                : "hover:border-primary/50 bg-card"
-                            )}
-                          >
-                            <span className={cn(
-                              "h-4 w-4 mt-0.5 rounded-full border flex items-center justify-center text-[9px] shrink-0",
-                              upiQrSourceType === "auto_generated" ? "border-primary bg-primary text-primary-foreground font-bold" : "border-muted-foreground/40"
-                            )}>
-                              {upiQrSourceType === "auto_generated" && "✓"}
-                            </span>
-                            <div>
-                              <p className="text-xs font-bold text-foreground">Auto-Generate Dynamic QR</p>
-                              <p className="text-[10px] text-muted-foreground mt-0.5">
-                                Automatically creates a certified NPCI standard UPI QR linked to your UPI ID.
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* Option 2: Upload Custom Merchant QR Standee */}
-                          <div
-                            onClick={() => setUpiQrSourceType("custom_upload")}
-                            className={cn(
-                              "border rounded-lg p-3 cursor-pointer transition-all flex items-start gap-2.5",
-                              upiQrSourceType === "custom_upload"
-                                ? "border-primary bg-primary/10 shadow-xs"
-                                : "hover:border-primary/50 bg-card"
-                            )}
-                          >
-                            <span className={cn(
-                              "h-4 w-4 mt-0.5 rounded-full border flex items-center justify-center text-[9px] shrink-0",
-                              upiQrSourceType === "custom_upload" ? "border-primary bg-primary text-primary-foreground font-bold" : "border-muted-foreground/40"
-                            )}>
-                              {upiQrSourceType === "custom_upload" && "✓"}
-                            </span>
-                            <div>
-                              <p className="text-xs font-bold text-foreground">Upload Merchant Standee QR</p>
-                              <p className="text-[10px] text-muted-foreground mt-0.5">
-                                Upload your official PhonePe, GPay, Paytm, or BharatPe QR code image.
-                              </p>
-                            </div>
+                        <div className="border rounded-lg p-3 flex items-start gap-2.5 border-primary bg-primary/10 shadow-xs">
+                          <span className="h-4 w-4 mt-0.5 rounded-full border flex items-center justify-center text-[9px] shrink-0 border-primary bg-primary text-primary-foreground font-bold">
+                            ✓
+                          </span>
+                          <div>
+                            <p className="text-xs font-bold text-foreground">Auto-Generate Dynamic QR</p>
+                            <p className="text-[10px] text-muted-foreground mt-0.5">
+                              Automatically creates a certified NPCI standard UPI QR linked to your UPI ID.
+                            </p>
                           </div>
                         </div>
-
-                        {/* Custom QR Dropzone (if custom upload selected) */}
-                        {upiQrSourceType === "custom_upload" && (
-                          <div
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              setIsQrDragging(true);
-                            }}
-                            onDragLeave={() => setIsQrDragging(false)}
-                            onDrop={(e) => onDropFile(e, "qr")}
-                            onClick={() => qrInputRef.current?.click()}
-                            className={cn(
-                              "border-2 border-dashed rounded-xl p-3 text-center cursor-pointer transition-all flex flex-col items-center justify-center min-h-[100px] group bg-card",
-                              isQrDragging ? "border-primary bg-primary/10" : "border-border/80 hover:border-primary/50"
-                            )}
-                          >
-                            <input
-                              type="file"
-                              ref={qrInputRef}
-                              onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                                if (e.target.files && e.target.files[0]) {
-                                  handleQrFile(e.target.files[0]);
-                                }
-                              }}
-                              accept="image/png,image/jpeg,image/jpg,image/webp"
-                              className="hidden"
-                            />
-                            {customUpiQrUrl ? (
-                              <div className="flex items-center gap-3">
-                                <img
-                                  src={customUpiQrUrl}
-                                  alt="Custom Merchant QR"
-                                  className="h-16 w-16 object-contain rounded border p-1 bg-white"
-                                />
-                                <div className="text-left">
-                                  <span className="text-xs font-bold text-foreground block">Merchant QR Active</span>
-                                  <span className="text-[10px] text-primary group-hover:underline">Click to replace image</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <Upload className="h-4 w-4 text-primary mb-1 group-hover:scale-110 transition-transform" />
-                                <span className="text-xs font-bold text-foreground">Upload Merchant QR Code Image</span>
-                                <span className="text-[10px] text-muted-foreground">PNG, JPG, WebP from your payment provider</span>
-                              </>
-                            )}
-                          </div>
-                        )}
 
                         {/* Live UPI QR Box Preview */}
                         <div className="mt-2 pt-2 border-t">
@@ -1033,8 +947,7 @@ export function DocumentBrandingTab({
                             <UpiPaymentQrBox
                               upiId={upiId}
                               payeeName={upiPayeeName}
-                              customQrUrl={customUpiQrUrl}
-                              sourceType={upiQrSourceType}
+                              sourceType="auto_generated"
                               size={100}
                               variant="compact"
                             />
