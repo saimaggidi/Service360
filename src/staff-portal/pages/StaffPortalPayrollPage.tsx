@@ -35,14 +35,10 @@ export function StaffPortalPayrollPage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [payoutTypeFilter, setPayoutTypeFilter] = useState("all");
-  const [payoutScope, setPayoutScope] = useState<"all" | "month">("all");
 
   const filteredPayoutLogs = useMemo(() => {
     const logs = data?.payoutLogs ?? [];
     return logs.filter((row) => {
-      if (payoutScope === "month" && !String(row.expenseDate || "").startsWith(month)) {
-        return false;
-      }
       if (
         payoutTypeFilter !== "all" &&
         row.category.toLowerCase() !== payoutTypeFilter.toLowerCase()
@@ -51,7 +47,7 @@ export function StaffPortalPayrollPage() {
       }
       return true;
     });
-  }, [data?.payoutLogs, payoutScope, payoutTypeFilter, month]);
+  }, [data?.payoutLogs, payoutTypeFilter]);
 
   const filteredPayoutSummary = useMemo(() => {
     const totalPaid = filteredPayoutLogs.reduce((sum, row) => sum + Number(row.amount || 0), 0);
@@ -263,7 +259,7 @@ export function StaffPortalPayrollPage() {
               </div>
               <div className="flex items-center gap-2">
                 <Select value={payoutTypeFilter} onValueChange={setPayoutTypeFilter}>
-                  <SelectTrigger className="h-8 w-[130px] bg-white text-xs">
+                  <SelectTrigger className="h-8 w-[140px] bg-white text-xs">
                     <SelectValue placeholder="All Payments" />
                   </SelectTrigger>
                   <SelectContent>
@@ -275,26 +271,6 @@ export function StaffPortalPayrollPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setPayoutScope("all")}
-                    className={`px-2 py-1 rounded-md font-semibold ${
-                      payoutScope === "all" ? "bg-[#1e3a5f] text-white" : "text-slate-600"
-                    }`}
-                  >
-                    All
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPayoutScope("month")}
-                    className={`px-2 py-1 rounded-md font-semibold ${
-                      payoutScope === "month" ? "bg-[#1e3a5f] text-white" : "text-slate-600"
-                    }`}
-                  >
-                    Month
-                  </button>
-                </div>
               </div>
             </div>
 
