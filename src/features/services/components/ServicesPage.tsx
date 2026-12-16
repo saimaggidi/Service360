@@ -87,7 +87,7 @@ function statusTone(s: string): StatusTone {
     case "Completed":
       return "success";
     case "In Progress":
-      return "primary";
+      return "success";
     case "Assigned":
       return "info";
     case "Scheduled":
@@ -295,7 +295,7 @@ export function ServicesPage() {
       if (res) {
         toast.success(`Assigned ${matchedAgent.name} to ${assignModalRequest.requestNumber}.`);
         setAssignModalRequest(null);
-        void loadData(true);
+        await Promise.all([wq.refreshAll(), loadData(true)]);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -330,7 +330,7 @@ export function ServicesPage() {
         setCompletionNotes("");
         setCancellationReason("");
         setDetailRequest(null);
-        void loadData(true);
+        await Promise.all([wq.refreshAll(), loadData(true)]);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -362,7 +362,7 @@ export function ServicesPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void loadData(true)}
+            onClick={() => void Promise.all([wq.refreshAll(), loadData(true)])}
             disabled={isRefreshing || isLoading}
             className="cursor-pointer"
           >
@@ -1067,7 +1067,7 @@ export function ServicesPage() {
           router.navigate({ to: `/customers/${customerId}` });
         }}
         onInvoiceGenerated={() => {
-          void loadData(true);
+          void Promise.all([wq.refreshAll(), loadData(true)]);
         }}
       />
     </AppShell>

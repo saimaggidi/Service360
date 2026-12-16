@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Clock, FileWarning, Loader2, Send, Wallet } from "lucide-react";
+import { Clock, FileText, FileWarning, Loader2, Send, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { FieldAgentInvoiceSheet } from "../components/FieldAgentInvoiceSheet";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService } from "../services/staff-portal.service";
 
@@ -27,6 +28,7 @@ export function FieldAgentPaymentsPage() {
   const [upiRef, setUpiRef] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [invoiceServiceId, setInvoiceServiceId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -229,30 +231,43 @@ export function FieldAgentPaymentsPage() {
               ) : (
                 collectionItems.map((item: any) => (
                   <Card key={item.serviceRequestId} className="border-slate-200">
-                    <CardContent className="p-3.5 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
-                          <Wallet className="h-4 w-4" />
-                        </span>
-                        <div>
-                          <div className="font-bold text-slate-900">{item.requestNumber}</div>
-                          <div className="text-[11px] text-slate-500">{item.customerName}</div>
+                    <CardContent className="p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
+                            <Wallet className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <div className="font-bold text-slate-900">{item.requestNumber}</div>
+                            <div className="text-[11px] text-slate-500">{item.customerName}</div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-bold text-slate-900">{formatInr(item.collectedAmount)}</div>
+                          <Badge
+                            variant="secondary"
+                            className={`text-[10px] mt-0.5 ${
+                              Number(item.pendingAmount) > 0
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-100 text-emerald-800"
+                            }`}
+                          >
+                            {Number(item.pendingAmount) > 0
+                              ? `Pending ${formatInr(item.pendingAmount)}`
+                              : "Settled"}
+                          </Badge>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-bold text-slate-900">{formatInr(item.collectedAmount)}</div>
-                        <Badge
-                          variant="secondary"
-                          className={`text-[10px] mt-0.5 ${
-                            Number(item.pendingAmount) > 0
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-emerald-100 text-emerald-800"
-                          }`}
+                      <div className="flex justify-end pt-1 border-t border-slate-100">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 rounded-lg text-[11px] font-semibold"
+                          onClick={() => setInvoiceServiceId(item.serviceRequestId)}
                         >
-                          {Number(item.pendingAmount) > 0
-                            ? `Pending ${formatInr(item.pendingAmount)}`
-                            : "Settled"}
-                        </Badge>
+                          <FileText className="h-3 w-3 mr-1" /> Invoice / PDF / WhatsApp
+                        </Button>
                       </div>
                     </CardContent>
                   </Card>
@@ -272,23 +287,36 @@ export function FieldAgentPaymentsPage() {
               ) : (
                 pendingApprovalInvoices.map((inv: any) => (
                   <Card key={inv.serviceRequestId} className="border-amber-200">
-                    <CardContent className="p-3.5 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-50 text-amber-700">
-                          <Clock className="h-4 w-4" />
-                        </span>
-                        <div>
-                          <div className="font-bold text-slate-900">
-                            {inv.billNumber} · {inv.serviceType}
+                    <CardContent className="p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-50 text-amber-700">
+                            <Clock className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              {inv.billNumber} · {inv.serviceType}
+                            </div>
+                            <div className="text-[11px] text-slate-500">{inv.customerName}</div>
                           </div>
-                          <div className="text-[11px] text-slate-500">{inv.customerName}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-bold text-slate-900">{formatInr(inv.totalCharges)}</div>
+                          <div className="text-[10px] text-slate-500">
+                            Paid {formatInr(inv.customerPaidAmount)}
+                          </div>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-bold text-slate-900">{formatInr(inv.totalCharges)}</div>
-                        <div className="text-[10px] text-slate-500">
-                          Paid {formatInr(inv.customerPaidAmount)}
-                        </div>
+                      <div className="flex justify-end pt-1 border-t border-amber-100">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 rounded-lg text-[11px] font-semibold"
+                          onClick={() => setInvoiceServiceId(inv.serviceRequestId)}
+                        >
+                          <FileText className="h-3 w-3 mr-1" /> Invoice / PDF / WhatsApp
+                        </Button>
                       </div>
                     </CardContent>
                   </Card>
@@ -308,26 +336,39 @@ export function FieldAgentPaymentsPage() {
               ) : (
                 customerPendingDues.map((due: any) => (
                   <Card key={due.serviceRequestId} className="border-rose-200">
-                    <CardContent className="p-3.5 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-rose-50 text-rose-600">
-                          <FileWarning className="h-4 w-4" />
-                        </span>
-                        <div>
-                          <div className="font-bold text-slate-900">{due.requestNumber}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {due.customerName}
-                            {due.customerPhone ? ` · ${due.customerPhone}` : ""}
+                    <CardContent className="p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <span className="grid h-8 w-8 place-items-center rounded-lg bg-rose-50 text-rose-600">
+                            <FileWarning className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <div className="font-bold text-slate-900">{due.requestNumber}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {due.customerName}
+                              {due.customerPhone ? ` · ${due.customerPhone}` : ""}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-bold text-rose-600">
+                            Due {formatInr(due.customerBalanceDue)}
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            Bill {formatInr(due.totalCharges)}
                           </div>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-bold text-rose-600">
-                          Due {formatInr(due.customerBalanceDue)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          Bill {formatInr(due.totalCharges)}
-                        </div>
+                      <div className="flex justify-end pt-1 border-t border-rose-100">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 rounded-lg text-[11px] font-semibold"
+                          onClick={() => setInvoiceServiceId(due.serviceRequestId)}
+                        >
+                          <FileText className="h-3 w-3 mr-1" /> Invoice / PDF / WhatsApp
+                        </Button>
                       </div>
                     </CardContent>
                   </Card>
@@ -368,6 +409,11 @@ export function FieldAgentPaymentsPage() {
           </form>
         </SheetContent>
       </Sheet>
+      <FieldAgentInvoiceSheet
+        open={Boolean(invoiceServiceId)}
+        serviceRequestId={invoiceServiceId}
+        onClose={() => setInvoiceServiceId(null)}
+      />
     </StaffPortalLayout>
   );
 }

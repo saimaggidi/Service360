@@ -58,6 +58,20 @@ export interface StaffPortalDashboardDto {
     completedThisMonth: number;
     pendingCashAmount: number;
     trunkStockItems: number;
+    recentAssignedServices?: Array<{
+      serviceRequestId: string;
+      requestNumber: string;
+      customerName: string;
+      customerPhone: string | null;
+      productName: string | null;
+      serviceCategory: string;
+      serviceType: string;
+      serviceLocation: string;
+      scheduledDate: string;
+      timeSlot: string;
+      priority: string;
+      status: string;
+    }>;
   } | null;
 }
 
@@ -103,6 +117,24 @@ export interface StaffPortalPayrollDto {
     paidDate: number | null;
     paymentReference: string | null;
   };
+  payoutLogs?: Array<{
+    expenseId: string;
+    expenseNumber: string;
+    expenseDate: string;
+    category: string;
+    amount: number;
+    paymentMode: string;
+    description: string | null;
+    notes: string | null;
+    status: "Paid";
+  }>;
+  payoutSummary?: {
+    totalPaid: number;
+    salaryPaid: number;
+    otherPayouts: number;
+    transactionCount: number;
+    categories: string[];
+  };
 }
 
 export const staffPortalService = {
@@ -122,7 +154,7 @@ export const staffPortalService = {
   },
 
   async recordShiftAction(payload: {
-    action: "login" | "logout" | "request_break" | "end_break";
+    action: "login" | "logout" | "request_break" | "break_start" | "break_end" | "end_break";
     location?: string;
     breakType?: "Lunch" | "Short Break" | "Personal";
   }) {
@@ -300,6 +332,58 @@ export const staffPortalService = {
       "/api/staff-portal/change-password",
       payload,
     );
+    return unwrapApiData(res);
+  },
+
+  async getServiceInvoice(id: string) {
+    const res = await apiClient.get<{
+      success: boolean;
+      data: {
+        serviceRequest: any;
+        invoice: any | null;
+        usedParts: any[];
+        branding: any;
+      };
+    }>(`/api/staff-portal/services/${id}/invoice`);
+    return unwrapApiData(res);
+  },
+
+  async downloadServiceInvoicePdf(
+    id: string,
+    payload: {
+      templateName: string;
+      templateVersion?: string;
+      filename: string;
+      html: string;
+    },
+  ): Promise<Blob> {
+    return apiClient.postBlob(`/api/staff-portal/services/${id}/invoice-pdf`, payload);
+  },
+
+  async shareServiceInvoice(
+    id: string,
+    payload: {
+      documentNumber?: string;
+      templateName: string;
+      templateVersion?: string;
+      brandingSnapshot: unknown;
+      documentData: unknown;
+      html: string;
+      expiresInDays?: number;
+    },
+  ) {
+    const res = await apiClient.post<{
+      success: boolean;
+      data: {
+        tokenId: string;
+        token: string;
+        publicUrl: string;
+        publicPdfUrl: string;
+        snapshotId: string;
+        snapshotVersion: number;
+        expiresAt: number;
+      };
+    }>(`/api/staff-portal/services/${id}/invoice-share`, payload);
     return unwrapApiData(res);
   },
 };

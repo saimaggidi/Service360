@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Loader2,
   Minus,
   Plus,
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { getActiveUser } from "@/lib/permissions";
+import { FieldAgentInvoiceSheet } from "../components/FieldAgentInvoiceSheet";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService } from "../services/staff-portal.service";
 
@@ -48,6 +50,13 @@ export function FieldAgentCompleteServicePage() {
   const [service, setService] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [submittedResult, setSubmittedResult] = useState<{
+    billNumber: string;
+    total: number;
+    paid: number;
+    due: number;
+  } | null>(null);
+  const [invoiceSheetOpen, setInvoiceSheetOpen] = useState(false);
 
   // Step 1: After-work photos & notes
   const [afterFiles, setAfterFiles] = useState<File[]>([]);
@@ -80,6 +89,11 @@ export function FieldAgentCompleteServicePage() {
       setLoading(true);
       const data = await staffPortalService.getServiceDetail(serviceId);
       setService(data);
+      const isCovered = data?.serviceType === "AMC" || data?.serviceType === "Warranty";
+      const defaultFee = Number(
+        data?.defaultLabourFee ?? (isCovered ? 0 : 350),
+      );
+      setLabourFee(String(Math.max(0, defaultFee)));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load service");
     } finally {
@@ -125,43 +139,51 @@ export function FieldAgentCompleteServicePage() {
   }, [grossSubtotal, effectiveDiscount, isCoverageEligible, isFullCoverage]);
 
   const customerPaidAmount = useMemo(() => {
-    if (netPayable <= 0) return 0;
-    if (paidAmountInput === "") return netPayable;
+    if (netPayable <= 0 || paidAmountInput.trim() === "") return 0;
     return Math.min(netPayable, Math.max(0, Number(paidAmountInput || 0)));
   }, [netPayable, paidAmountInput]);
 
   const customerDue = Math.max(0, netPayable - customerPaidAmount);
 
-  const handleAddSpare = () => {
-    if (selectedSpareId === "none") return;
-    const item = trunkStock.find((s) => s.sparePartId === selectedSpareId);
-    if (!item) return;
-    const resolvedPrice = Number(item.sellPrice ?? item.sellingPrice ?? item.unitPrice ?? 0);
-    const existing = usedParts.find((p) => p.sparePartId === item.sparePartId);
-    if (existing) {
-      if (existing.quantity >= existing.maxQty) {
-        toast.error(`Only ${existing.maxQty} available in trunk stock`);
-        return;
-      }
-      setUsedParts((prev) =>
-        prev.map((p) =>
-          p.sparePartId === item.sparePartId ? { ...p, quantity: p.quantity + 1 } : p,
-        ),
+  const addSpareById = useCallback(
+    (sparePartId: string) => {
+      if (!sparePartId || sparePartId === "none") return;
+      const item = trunkStock.find((s) => s.sparePartId === sparePartId);
+      if (!item) return;
+      const resolvedPrice = Number(
+        item.sellPrice ?? item.sellingPrice ?? item.unitPrice ?? item.price ?? 0,
       );
-    } else {
-      setUsedParts((prev) => [
-        ...prev,
-        {
-          sparePartId: item.sparePartId,
-          name: item.name,
-          sku: item.sku ?? null,
-          quantity: 1,
-          maxQty: Number(item.quantity ?? 1),
-          unitPrice: resolvedPrice,
-        },
-      ]);
-    }
-    setSelectedSpareId("none");
+      const maxQty = Math.max(1, Number(item.quantity ?? 1));
+      setUsedParts((prev) => {
+        const existing = prev.find((p) => p.sparePartId === item.sparePartId);
+        if (existing) {
+          if (existing.quantity >= existing.maxQty) {
+            toast.error(`Only ${existing.maxQty} available in trunk stock`);
+            return prev;
+          }
+          return prev.map((p) =>
+            p.sparePartId === item.sparePartId ? { ...p, quantity: p.quantity + 1 } : p,
+          );
+        }
+        return [
+          ...prev,
+          {
+            sparePartId: item.sparePartId,
+            name: item.name,
+            sku: item.sku ?? null,
+            quantity: 1,
+            maxQty,
+            unitPrice: resolvedPrice,
+          },
+        ];
+      });
+      setSelectedSpareId("none");
+    },
+    [trunkStock],
+  );
+
+  const handleAddSpare = () => {
+    addSpareById(selectedSpareId);
   };
 
   const handleSubmit = async () => {
@@ -181,7 +203,7 @@ export function FieldAgentCompleteServicePage() {
         );
       }
 
-      await staffPortalService.completeService(service.serviceRequestId, {
+      const completed = await staffPortalService.completeService(service.serviceRequestId, {
         workVerified: true,
         verificationRemarks: workNotes.trim() || "Completed via Field Agent Mobile Portal",
         customerProductId: service.customerProductId ?? null,
@@ -210,7 +232,13 @@ export function FieldAgentCompleteServicePage() {
       });
 
       toast.success("Submitted for Office Approval");
-      await navigate({ to: "/staff-portal/services" });
+      setSubmittedResult({
+        billNumber: completed?.manualBillNumber || completed?.requestNumber || service.requestNumber,
+        total: Number(completed?.totalCharges ?? netPayable),
+        paid: Number(completed?.customerPaidAmount ?? customerPaidAmount),
+        due: Number(completed?.customerBalanceDue ?? customerDue),
+      });
+      setInvoiceSheetOpen(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to submit service closure");
     } finally {
@@ -272,7 +300,63 @@ export function FieldAgentCompleteServicePage() {
           ))}
         </div>
 
-        {loading || !service ? (
+        {submittedResult ? (
+          <Card className="border-emerald-200 bg-emerald-50/40">
+            <CardContent className="p-5 space-y-4 text-center">
+              <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Submitted for Office Approval
+                </h2>
+                <p className="text-xs text-slate-600 mt-1">
+                  Invoice <span className="font-semibold">{submittedResult.billNumber}</span> is ready to view, download, or share on WhatsApp.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-white border border-slate-200 p-3 text-xs">
+                <div>
+                  <div className="text-[10px] text-slate-500">Total</div>
+                  <div className="font-bold text-slate-900">
+                    ₹{submittedResult.total.toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500">Paid</div>
+                  <div className="font-bold text-emerald-700">
+                    ₹{submittedResult.paid.toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500">Due</div>
+                  <div className="font-bold text-rose-600">
+                    ₹{submittedResult.due.toLocaleString("en-IN")}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <Button
+                  type="button"
+                  className="w-full h-11 rounded-xl font-semibold"
+                  onClick={() => setInvoiceSheetOpen(true)}
+                >
+                  <FileText className="h-4 w-4 mr-2" />
+                  View Invoice / PDF / WhatsApp
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-10 rounded-xl text-xs font-semibold"
+                  onClick={() => navigate({ to: "/staff-portal/services" })}
+                >
+                  Back to My Services
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : loading || !service ? (
           <div className="flex items-center justify-center py-16 text-slate-500">
             <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading closure form...
           </div>
@@ -371,14 +455,24 @@ export function FieldAgentCompleteServicePage() {
                     </div>
 
                     <div className="flex gap-2">
-                      <Select value={selectedSpareId} onValueChange={setSelectedSpareId}>
+                      <Select
+                        value={selectedSpareId}
+                        onValueChange={(val) => {
+                          setSelectedSpareId(val);
+                          if (val !== "none") {
+                            addSpareById(val);
+                          }
+                        }}
+                      >
                         <SelectTrigger className="flex-1 h-10">
                           <SelectValue placeholder="Select trunk spare part" />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">Select spare part...</SelectItem>
                           {trunkStock.map((sp) => {
-                            const price = Number(sp.sellPrice ?? sp.sellingPrice ?? 0);
+                            const price = Number(
+                              sp.sellPrice ?? sp.sellingPrice ?? sp.unitPrice ?? sp.price ?? 0,
+                            );
                             return (
                               <SelectItem key={sp.sparePartId} value={sp.sparePartId}>
                                 {sp.name} (Avail: {sp.quantity} · ₹{price})
@@ -679,7 +773,7 @@ export function FieldAgentCompleteServicePage() {
                         type="number"
                         min={0}
                         max={netPayable}
-                        placeholder={String(netPayable)}
+                        placeholder="0"
                         value={paidAmountInput}
                         onChange={(e) => setPaidAmountInput(e.target.value)}
                         className="mt-1.5 h-11 text-base font-semibold"
@@ -756,6 +850,12 @@ export function FieldAgentCompleteServicePage() {
           </>
         )}
       </div>
+
+      <FieldAgentInvoiceSheet
+        open={invoiceSheetOpen}
+        serviceRequestId={service?.serviceRequestId ?? null}
+        onClose={() => setInvoiceSheetOpen(false)}
+      />
     </StaffPortalLayout>
   );
 }

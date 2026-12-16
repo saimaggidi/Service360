@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   Clock,
+  FileText,
   Loader2,
   MapPin,
   MessageSquareWarning,
@@ -24,6 +25,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { FieldAgentInvoiceSheet } from "../components/FieldAgentInvoiceSheet";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService } from "../services/staff-portal.service";
 
@@ -32,6 +34,7 @@ export function FieldAgentServiceDetailPage() {
   const { serviceId } = useParams({ from: "/staff-portal/services_/$serviceId" });
   const [detail, setDetail] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   // Start work state
   const [productVerified, setProductVerified] = useState(true);
@@ -244,6 +247,15 @@ export function FieldAgentServiceDetailPage() {
                     {detail.complaintRemarks}
                   </div>
                 )}
+
+                {detail.internalNotes && (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-2.5 text-xs text-blue-950 whitespace-pre-line">
+                    <span className="font-semibold text-blue-800 block mb-0.5">
+                      Technician Dispatch Notes:
+                    </span>
+                    {detail.internalNotes}
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -450,6 +462,32 @@ export function FieldAgentServiceDetailPage() {
               </Card>
             )}
 
+            {/* Invoice & Receipt Card for Completed / Pending Approval */}
+            {detail.status === "Completed" && (
+              <Card className="border-emerald-200 bg-emerald-50/40">
+                <CardContent className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      Service Invoice & Receipt
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      {detail.manualBillNumber || detail.requestNumber} · Total ₹
+                      {Number(detail.totalCharges ?? 0).toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="rounded-xl text-xs font-semibold shrink-0"
+                    onClick={() => setInvoiceOpen(true)}
+                  >
+                    <FileText className="h-3.5 w-3.5 mr-1.5" />
+                    Invoice / Share
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+
             {/* Complete & Close CTA -> Navigates to Full-Page Close Screen */}
             {canComplete && (
               <Button
@@ -574,6 +612,11 @@ export function FieldAgentServiceDetailPage() {
           />
         </div>
       )}
+      <FieldAgentInvoiceSheet
+        open={invoiceOpen}
+        serviceRequestId={detail?.serviceRequestId ?? null}
+        onClose={() => setInvoiceOpen(false)}
+      />
     </StaffPortalLayout>
   );
 }

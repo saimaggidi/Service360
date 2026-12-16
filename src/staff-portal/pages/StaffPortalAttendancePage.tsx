@@ -114,22 +114,40 @@ export function StaffPortalAttendancePage() {
           <Card className="border-slate-200">
             <CardContent className="p-0 divide-y divide-slate-100">
               {(data?.days ?? [])
-                .filter((d: any) => !d.isFuture || d.isToday)
+                .filter(
+                  (d: any) =>
+                    !d.isFuture ||
+                    d.isToday ||
+                    d.status === "Week Off" ||
+                    d.status === "Leave",
+                )
                 .slice()
                 .reverse()
                 .map((day: any) => (
                   <div key={day.date} className="flex items-center justify-between px-4 py-3 text-xs">
-                    <div className="flex items-center gap-2.5">
-                      <CalendarDays className="h-4 w-4 text-slate-400" />
-                      <div>
-                        <div className="font-semibold text-slate-900">{day.date}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {day.loginTime ? `In ${day.loginTime}` : "No punch"}{" "}
-                          {day.logoutTime ? `· Out ${day.logoutTime}` : ""}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CalendarDays className="h-4 w-4 text-slate-400 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900">
+                          {day.date}
+                          {day.isFuture && !day.isToday && (
+                            <span className="ml-1.5 text-[10px] font-medium text-sky-600">
+                              (Upcoming)
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {day.status === "Leave"
+                            ? `${day.leaveType || "Leave"}${day.leaveStatus ? ` (${day.leaveStatus})` : ""}${day.leaveReason ? ` · ${day.leaveReason}` : ""}`
+                            : day.status === "Week Off"
+                              ? day.weekOffMovedReason
+                                ? `Week Off · ${day.weekOffMovedReason}`
+                                : "Scheduled Week Off"
+                              : `${day.loginTime ? `In ${day.loginTime}` : "No punch"}${day.logoutTime ? ` · Out ${day.logoutTime}` : ""}`}
                         </div>
                       </div>
                     </div>
-                    <Badge className={`border-0 text-[10px] ${STATUS_BADGE[day.status] ?? "bg-slate-100"}`}>
+                    <Badge className={`border-0 text-[10px] shrink-0 ${STATUS_BADGE[day.status] ?? "bg-slate-100"}`}>
                       {day.status}
                     </Badge>
                   </div>
