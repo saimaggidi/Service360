@@ -44,10 +44,13 @@ export function StaffPortalHomePage() {
 
   useEffect(() => {
     void load();
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [load]);
 
   const handleShiftAction = async (
-    action: "login" | "logout" | "request_break" | "end_break",
+    action: "login" | "logout" | "break_start" | "break_end",
     breakType?: "Lunch" | "Short Break",
   ) => {
     try {
@@ -62,7 +65,7 @@ export function StaffPortalHomePage() {
           ? "Punched in for today's shift!"
           : action === "logout"
             ? "Punched out. Have a great evening!"
-            : action === "request_break"
+            : action === "break_start"
               ? "Break started."
               : "Back on shift!",
       );
@@ -145,7 +148,7 @@ export function StaffPortalHomePage() {
                 <Button
                   disabled={acting}
                   variant="secondary"
-                  onClick={() => void handleShiftAction("request_break", "Short Break")}
+                  onClick={() => void handleShiftAction("break_start", "Short Break")}
                   className="flex-1 min-h-11 bg-white/15 hover:bg-white/25 text-white border-0 font-semibold gap-1.5"
                 >
                   <Coffee className="h-4 w-4" />
@@ -165,7 +168,7 @@ export function StaffPortalHomePage() {
             {(todayState === "on_break" || todayState === "break_requested") && (
               <Button
                 disabled={acting}
-                onClick={() => void handleShiftAction("end_break")}
+                onClick={() => void handleShiftAction("break_end")}
                 className="flex-1 min-h-12 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold gap-2"
               >
                 Resume Shift
@@ -239,72 +242,135 @@ export function StaffPortalHomePage() {
         </div>
       )}
 
-      {/* 3. Attendance, Payroll & Targets Overview */}
-      <div className="space-y-2.5">
-        <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Monthly Overview ({data?.attendance.monthYear})
+      {/* 3. Recent Assigned Services (Field Agent) / Monthly Overview (Office Staff) */}
+      {isFieldAgent ? (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Recent Assigned Services
+            </div>
+            <Link
+              to={"/staff-portal/services" as never}
+              className="text-xs font-semibold text-[#1e3a5f] hover:underline"
+            >
+              View All
+            </Link>
+          </div>
+          {(data?.fieldOps?.recentAssignedServices ?? []).length === 0 ? (
+            <Card className="border-dashed border-slate-300">
+              <CardContent className="p-6 text-center text-xs text-slate-500">
+                No active assigned services right now.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-2.5">
+              {(data?.fieldOps?.recentAssignedServices ?? []).map((sr) => (
+                <Link
+                  key={sr.serviceRequestId}
+                  to={"/staff-portal/services/$serviceId" as never}
+                  params={{ serviceId: sr.serviceRequestId } as never}
+                >
+                  <Card className="border-slate-200 hover:border-blue-300 transition-colors mb-2.5">
+                    <CardContent className="p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-extrabold text-[#1e3a5f]">
+                            {sr.requestNumber}
+                          </span>
+                          <Badge variant="outline" className="text-[10px]">
+                            {sr.serviceType}
+                          </Badge>
+                        </div>
+                        <Badge
+                          className={
+                            sr.status === "In Progress"
+                              ? "bg-emerald-100 text-emerald-800 border-0 text-[10px]"
+                              : "bg-blue-100 text-blue-800 border-0 text-[10px]"
+                          }
+                        >
+                          {sr.status}
+                        </Badge>
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 truncate">
+                        {sr.customerName}
+                      </div>
+                      <div className="text-xs text-slate-600 truncate">
+                        {sr.productName || sr.serviceCategory} · {sr.scheduledDate} ({sr.timeSlot})
+                      </div>
+                    </CardContent>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Link to={"/staff-portal/attendance" as never}>
-            <Card className="border-slate-200 hover:border-slate-300 transition-colors">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500 font-medium">Attendance</div>
-                  <div className="text-lg font-extrabold text-slate-900 mt-0.5">
-                    {data?.attendance.summary.presentDays ?? 0} /{" "}
-                    {data?.attendance.summary.scheduledWorkingDays ?? 0} days
+      ) : (
+        <div className="space-y-2.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Monthly Overview ({data?.attendance.monthYear})
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Link to={"/staff-portal/attendance" as never}>
+              <Card className="border-slate-200 hover:border-slate-300 transition-colors">
+                <CardContent className="p-4 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs text-slate-500 font-medium">Attendance</div>
+                    <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                      {data?.attendance.summary.presentDays ?? 0} /{" "}
+                      {data?.attendance.summary.scheduledWorkingDays ?? 0} days
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {data?.attendance.summary.leaveDays ?? 0} leaves ·{" "}
+                      {data?.attendance.summary.lateDays ?? 0} late
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500">
-                    {data?.attendance.summary.leaveDays ?? 0} leaves ·{" "}
-                    {data?.attendance.summary.lateDays ?? 0} late
-                  </div>
-                </div>
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-600">
-                  <CalendarCheck className="h-5 w-5" />
-                </span>
-              </CardContent>
-            </Card>
-          </Link>
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-600">
+                    <CalendarCheck className="h-5 w-5" />
+                  </span>
+                </CardContent>
+              </Card>
+            </Link>
 
-          <Link to={"/staff-portal/payroll" as never}>
-            <Card className="border-slate-200 hover:border-slate-300 transition-colors">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500 font-medium">Est. Net Pay</div>
-                  <div className="text-lg font-extrabold text-slate-900 mt-0.5">
-                    {formatInr(data?.payroll.netPay ?? 0)}
+            <Link to={"/staff-portal/payroll" as never}>
+              <Card className="border-slate-200 hover:border-slate-300 transition-colors">
+                <CardContent className="p-4 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs text-slate-500 font-medium">Est. Net Pay</div>
+                    <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                      {formatInr(data?.payroll.netPay ?? 0)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Status: {data?.payroll.paymentStatus ?? "Draft"}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500">
-                    Status: {data?.payroll.paymentStatus ?? "Draft"}
-                  </div>
-                </div>
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
-                  <IndianRupee className="h-5 w-5" />
-                </span>
-              </CardContent>
-            </Card>
-          </Link>
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <IndianRupee className="h-5 w-5" />
+                  </span>
+                </CardContent>
+              </Card>
+            </Link>
 
-          <Link to={"/staff-portal/targets" as never}>
-            <Card className="border-slate-200 hover:border-slate-300 transition-colors">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500 font-medium">Target Attainment</div>
-                  <div className="text-lg font-extrabold text-slate-900 mt-0.5">
-                    {Math.round(data?.performance.overallAttainmentPct ?? 0)}%
+            <Link to={"/staff-portal/targets" as never}>
+              <Card className="border-slate-200 hover:border-slate-300 transition-colors">
+                <CardContent className="p-4 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs text-slate-500 font-medium">Target Attainment</div>
+                    <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                      {Math.round(data?.performance.overallAttainmentPct ?? 0)}%
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Pace: {data?.performance.overallPaceStatus ?? "No Target"}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500">
-                    Pace: {data?.performance.overallPaceStatus ?? "No Target"}
-                  </div>
-                </div>
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600">
-                  <Target className="h-5 w-5" />
-                </span>
-              </CardContent>
-            </Card>
-          </Link>
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600">
+                    <Target className="h-5 w-5" />
+                  </span>
+                </CardContent>
+              </Card>
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
     </StaffPortalLayout>
   );
 }

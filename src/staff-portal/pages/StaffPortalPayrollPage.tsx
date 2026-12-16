@@ -1,11 +1,18 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { IndianRupee, Loader2, Plus } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { IndianRupee, Loader2, Plus, Receipt, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService, type StaffPortalPayrollDto } from "../services/staff-portal.service";
@@ -27,6 +34,38 @@ export function StaffPortalPayrollPage() {
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [payoutTypeFilter, setPayoutTypeFilter] = useState("all");
+  const [payoutScope, setPayoutScope] = useState<"all" | "month">("all");
+
+  const filteredPayoutLogs = useMemo(() => {
+    const logs = data?.payoutLogs ?? [];
+    return logs.filter((row) => {
+      if (payoutScope === "month" && !String(row.expenseDate || "").startsWith(month)) {
+        return false;
+      }
+      if (
+        payoutTypeFilter !== "all" &&
+        row.category.toLowerCase() !== payoutTypeFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [data?.payoutLogs, payoutScope, payoutTypeFilter, month]);
+
+  const filteredPayoutSummary = useMemo(() => {
+    const totalPaid = filteredPayoutLogs.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const salaryPaid = filteredPayoutLogs
+      .filter((row) => row.category.toLowerCase().includes("salary"))
+      .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const otherPayouts = Math.max(0, totalPaid - salaryPaid);
+    return {
+      totalPaid,
+      salaryPaid,
+      otherPayouts,
+      transactionCount: filteredPayoutLogs.length,
+    };
+  }, [filteredPayoutLogs]);
 
   const load = useCallback(async () => {
     try {
@@ -175,6 +214,130 @@ export function StaffPortalPayrollPage() {
                   </CardContent>
                 </Card>
               ))
+            )}
+          </div>
+
+          {/* Live Payout Summary & Payroll/Payout Logs (Travel, TA, DA, Salaries, Expenses) */}
+          <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-3 gap-2">
+              <Card className="border-slate-200">
+                <CardContent className="p-3">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase text-slate-500">
+                    <span>Total Paid</span>
+                    <Wallet className="h-3.5 w-3.5 text-slate-400" />
+                  </div>
+                  <div className="text-base font-extrabold text-slate-900 mt-1">
+                    {formatInr(filteredPayoutSummary.totalPaid)}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    {filteredPayoutSummary.transactionCount} txn(s)
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-slate-200">
+                <CardContent className="p-3">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Salary Paid</div>
+                  <div className="text-base font-extrabold text-emerald-700 mt-1">
+                    {formatInr(filteredPayoutSummary.salaryPaid)}
+                  </div>
+                  <div className="text-[10px] text-slate-500">Salary payouts</div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-slate-200">
+                <CardContent className="p-3">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Other Payouts</div>
+                  <div className="text-base font-extrabold text-amber-700 mt-1">
+                    {formatInr(filteredPayoutSummary.otherPayouts)}
+                  </div>
+                  <div className="text-[10px] text-slate-500">Travel, TA, DA &amp; claims</div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Receipt className="h-3.5 w-3.5 text-emerald-600" />
+                Payroll &amp; Payout Logs ({filteredPayoutLogs.length})
+              </div>
+              <div className="flex items-center gap-2">
+                <Select value={payoutTypeFilter} onValueChange={setPayoutTypeFilter}>
+                  <SelectTrigger className="h-8 w-[130px] bg-white text-xs">
+                    <SelectValue placeholder="All Payments" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Payments</SelectItem>
+                    {(data.payoutSummary?.categories ?? []).map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setPayoutScope("all")}
+                    className={`px-2 py-1 rounded-md font-semibold ${
+                      payoutScope === "all" ? "bg-[#1e3a5f] text-white" : "text-slate-600"
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayoutScope("month")}
+                    className={`px-2 py-1 rounded-md font-semibold ${
+                      payoutScope === "month" ? "bg-[#1e3a5f] text-white" : "text-slate-600"
+                    }`}
+                  >
+                    Month
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {filteredPayoutLogs.length === 0 ? (
+              <Card className="border-dashed border-slate-300">
+                <CardContent className="p-5 text-center text-xs text-slate-500">
+                  No salary, travel, TA, DA, or expense payouts recorded yet.
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-2">
+                {filteredPayoutLogs.map((log) => (
+                  <Card key={log.expenseId} className="border-slate-200">
+                    <CardContent className="p-3.5 flex items-start justify-between gap-3 text-xs">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-slate-900">{log.expenseNumber}</span>
+                          <Badge className="bg-emerald-100 text-emerald-800 border-0 text-[10px]">
+                            {log.category}
+                          </Badge>
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          Paid on <span className="font-medium text-slate-800">{log.expenseDate}</span> ·{" "}
+                          {log.paymentMode}
+                        </div>
+                        {(log.description || log.notes) && (
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {log.description || log.notes}
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-extrabold text-slate-900">
+                          {formatInr(log.amount)}
+                        </div>
+                        <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] mt-1">
+                          {log.status}
+                        </Badge>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
             )}
           </div>
         </>

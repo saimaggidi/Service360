@@ -3905,6 +3905,15 @@ export function CustomerDetailPage() {
 
                     const setupStatus = computeOverallSetupStatus(p.installationStatus, p.registrationStatus, p.installationRequired);
                     const isPendingSetup = setupStatus !== "Completed" && setupStatus !== "Active";
+                    const productUuid = p.raw?.id || p.id;
+                    const activeProductService = liveServiceRequests.find(
+                      (sr) =>
+                        sr.customerProductId === productUuid &&
+                        (sr.status === "Scheduled" ||
+                          sr.status === "Assigned" ||
+                          sr.status === "In Progress" ||
+                          (sr.status === "Completed" && sr.approvalStatus === "pending"))
+                    );
 
                     // Try to find matching services in mock/local services list
                     const completedServicesCount = serviceList.filter(
@@ -4143,9 +4152,32 @@ export function CustomerDetailPage() {
                                 >
                                   View
                                 </Button>
-                                <Button size="sm" className="flex-1 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm">
+                                <Button
+                                  size="sm"
+                                  className="flex-1 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+                                  disabled={Boolean(activeProductService)}
+                                  title={
+                                    activeProductService
+                                      ? `Active service (${activeProductService.requestNumber}) is already scheduled. Close or cancel it first.`
+                                      : "Schedule a new service for this product"
+                                  }
+                                  onClick={() =>
+                                    router.navigate({
+                                      to: "/customers/$id/new-service",
+                                      params: { id: customer.id },
+                                      search: {
+                                        customerProductId: productUuid,
+                                        lockProduct: true,
+                                        productName: p.name,
+                                        serialNumber: pSerialNo !== "—" ? pSerialNo : undefined,
+                                      },
+                                    })
+                                  }
+                                >
                                   <Wrench className="h-3.5 w-3.5" />
-                                  Schedule Service
+                                  {activeProductService
+                                    ? `Active (${activeProductService.requestNumber})`
+                                    : "Schedule Service"}
                                 </Button>
                               </>
                             )}

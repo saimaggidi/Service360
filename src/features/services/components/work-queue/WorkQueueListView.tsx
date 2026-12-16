@@ -61,8 +61,11 @@ function priorityTone(p: string): StatusTone {
 
 function workStatusLabel(item: WorkQueueItemDto): { label: string; tone: StatusTone } {
   if (item.workStatus === "unassigned") return { label: "Unassigned", tone: "warning" };
-  if (item.workStatus === "assigned" || item.workStatus === "in_progress") {
-    return { label: item.workStatus === "in_progress" ? "In Progress" : "Assigned", tone: "info" };
+  if (item.workStatus === "in_progress") {
+    return { label: "In Progress", tone: "success" };
+  }
+  if (item.workStatus === "assigned") {
+    return { label: "Assigned", tone: "info" };
   }
   if (item.workStatus === "work_completed") {
     if (item.paymentStatus === "awaiting_approval") {

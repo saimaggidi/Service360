@@ -351,6 +351,31 @@ export function OfficeApprovalModal({
               </div>
             )}
 
+            {/* Field Agent Start & Completion Notes */}
+            {fullService && (fullService.internalNotes || fullService.completionNotes) && (
+              <div className="rounded-lg border bg-card p-3 text-xs space-y-2">
+                <div className="font-bold text-foreground">Field Agent Work &amp; Verification Notes</div>
+                {fullService.internalNotes && (
+                  <div className="rounded-md bg-muted/40 p-2.5 text-[11px] whitespace-pre-line">
+                    <span className="font-semibold text-foreground block mb-0.5">
+                      Start / Dispatch Notes
+                    </span>
+                    <span className="text-muted-foreground">{fullService.internalNotes}</span>
+                  </div>
+                )}
+                {fullService.completionNotes && (
+                  <div className="rounded-md bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/70 p-2.5 text-[11px] whitespace-pre-line">
+                    <span className="font-semibold text-emerald-900 dark:text-emerald-200 block mb-0.5">
+                      After-Work Completion Description
+                    </span>
+                    <span className="text-emerald-950 dark:text-emerald-100">
+                      {fullService.completionNotes}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Field Agent Uploaded Before & After Photos */}
             {fullService &&
               ((fullService.startImages?.length ?? 0) > 0 ||

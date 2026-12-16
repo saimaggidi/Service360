@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
+  Bell,
+  BellRing,
   CalendarDays,
   Home,
   IndianRupee,
@@ -19,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { authService } from "@/features/auth/services/auth.service";
 import { getActiveUser } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -64,6 +67,155 @@ export function StaffPortalLayout({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [savingPw, setSavingPw] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<
+    Array<{
+      id: string;
+      requestNumber: string;
+      customerName: string;
+      productName?: string | null;
+      scheduledDate?: string;
+      timeSlot?: string;
+      read: boolean;
+      createdAt: number;
+    }>
+  >([]);
+  const [notifPermission, setNotifPermission] = useState<string>(() =>
+    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported",
+  );
+  const initializedRef = useRef(false);
+
+  const playChime = useCallback(() => {
+    try {
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [880, 1174.66].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.12 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.12);
+        osc.stop(now + idx * 0.12 + 0.26);
+      });
+      setTimeout(() => {
+        void ctx.close().catch(() => {});
+      }, 450);
+    } catch {
+      // Ignore audio autoplay restrictions
+    }
+  }, []);
+
+  const checkNewAssignments = useCallback(async () => {
+    if (!isFieldAgent) return;
+    try {
+      const res = await staffPortalService.listServices("assigned_open");
+      const items: any[] = res?.items ?? [];
+      const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
+      const seenStorageKey = `staff_seen_assigned_${staffKey}`;
+      const listStorageKey = `staff_notifs_${staffKey}`;
+
+      let seenIds: string[] = [];
+      try {
+        seenIds = JSON.parse(localStorage.getItem(seenStorageKey) || "[]");
+      } catch {
+        seenIds = [];
+      }
+      const seenSet = new Set(seenIds);
+
+      let storedList: typeof notifications = [];
+      try {
+        storedList = JSON.parse(localStorage.getItem(listStorageKey) || "[]");
+      } catch {
+        storedList = [];
+      }
+
+      if (!initializedRef.current && seenIds.length === 0) {
+        // First time ever on this device: seed current assigned items as notifications
+        const seeded = items.slice(0, 5).map((sr) => ({
+          id: sr.serviceRequestId,
+          requestNumber: sr.requestNumber,
+          customerName: sr.customerName || "Customer",
+          productName: sr.productName || null,
+          scheduledDate: sr.scheduledDate,
+          timeSlot: sr.timeSlot,
+          read: false,
+          createdAt: Date.now(),
+        }));
+        localStorage.setItem(seenStorageKey, JSON.stringify(items.map((i) => i.serviceRequestId)));
+        localStorage.setItem(listStorageKey, JSON.stringify(seeded));
+        setNotifications(seeded);
+        initializedRef.current = true;
+        return;
+      }
+
+      initializedRef.current = true;
+      const newlyAssigned = items.filter((sr) => !seenSet.has(sr.serviceRequestId));
+      if (newlyAssigned.length > 0) {
+        const added = newlyAssigned.map((sr) => ({
+          id: sr.serviceRequestId,
+          requestNumber: sr.requestNumber,
+          customerName: sr.customerName || "Customer",
+          productName: sr.productName || null,
+          scheduledDate: sr.scheduledDate,
+          timeSlot: sr.timeSlot,
+          read: false,
+          createdAt: Date.now(),
+        }));
+        const nextList = [...added, ...storedList.filter((n) => !added.some((a) => a.id === n.id))].slice(0, 20);
+        const nextSeen = Array.from(new Set([...seenIds, ...items.map((i) => i.serviceRequestId)]));
+        localStorage.setItem(seenStorageKey, JSON.stringify(nextSeen));
+        localStorage.setItem(listStorageKey, JSON.stringify(nextList));
+        setNotifications(nextList);
+
+        playChime();
+        const latest = newlyAssigned[0];
+        const titleMsg =
+          newlyAssigned.length === 1
+            ? `New Service Assigned: ${latest.requestNumber}`
+            : `${newlyAssigned.length} New Services Assigned`;
+        const bodyMsg = `${latest.customerName || "Customer"}${latest.productName ? ` · ${latest.productName}` : ""}`;
+        toast.info(`${titleMsg} — ${bodyMsg}`);
+
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+          try {
+            new Notification(titleMsg, { body: bodyMsg, icon: "/brand/vyavast-icon.png" });
+          } catch {
+            // ignore Notification constructor errors
+          }
+        }
+      } else {
+        setNotifications(storedList);
+      }
+    } catch {
+      // silent polling failure
+    }
+  }, [isFieldAgent, activeUser.staffContext?.staffMemberId, activeUser.id, playChime]);
+
+  useEffect(() => {
+    if (!isFieldAgent) return;
+    void checkNewAssignments();
+    const timer = window.setInterval(() => {
+      void checkNewAssignments();
+    }, 25000);
+    return () => window.clearInterval(timer);
+  }, [isFieldAgent, checkNewAssignments]);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const markAllRead = () => {
+    const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
+    const updated = notifications.map((n) => ({ ...n, read: true }));
+    setNotifications(updated);
+    localStorage.setItem(`staff_notifs_${staffKey}`, JSON.stringify(updated));
+  };
 
   const isActive = (to: string) => {
     if (to === "/staff-portal") return pathname === "/staff-portal";
@@ -114,6 +266,24 @@ export function StaffPortalLayout({
                 <ArrowLeftRight className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Switch Portal</span>
                 <span className="sm:hidden">ERP</span>
+              </Button>
+            )}
+            {isFieldAgent && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Notifications"
+                title="Assigned Service Notifications"
+                onClick={() => setNotifOpen(true)}
+                className="relative h-8 w-8 text-sky-100 hover:bg-white/15 hover:text-white"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
               </Button>
             )}
             <Button
@@ -221,6 +391,89 @@ export function StaffPortalLayout({
           })}
         </div>
       </nav>
+
+      {/* Notifications Sheet */}
+      <Sheet open={notifOpen} onOpenChange={setNotifOpen}>
+        <SheetContent side="bottom" className="rounded-t-2xl max-w-2xl mx-auto max-h-[80vh] overflow-y-auto">
+          <SheetHeader className="flex flex-row items-center justify-between gap-2 pb-2 border-b">
+            <SheetTitle className="flex items-center gap-2 text-base">
+              <BellRing className="h-4 w-4 text-[#1e3a5f]" />
+              Service Notifications
+            </SheetTitle>
+            {unreadCount > 0 && (
+              <Button type="button" variant="ghost" size="sm" className="text-xs h-7" onClick={markAllRead}>
+                Mark all read
+              </Button>
+            )}
+          </SheetHeader>
+          <div className="mt-3 space-y-2.5">
+            {notifPermission === "default" && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
+                <span>Enable browser notifications for instant new service alerts.</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 text-xs shrink-0"
+                  onClick={async () => {
+                    try {
+                      const perm = await Notification.requestPermission();
+                      setNotifPermission(perm);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                >
+                  Enable
+                </Button>
+              </div>
+            )}
+
+            {notifications.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-500">
+                No new assigned service notifications yet.
+              </div>
+            ) : (
+              notifications.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => {
+                    const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
+                    const updated = notifications.map((x) => (x.id === n.id ? { ...x, read: true } : x));
+                    setNotifications(updated);
+                    localStorage.setItem(`staff_notifs_${staffKey}`, JSON.stringify(updated));
+                    setNotifOpen(false);
+                    void router.navigate({
+                      to: "/staff-portal/services/$serviceId",
+                      params: { serviceId: n.id },
+                    });
+                  }}
+                  className={cn(
+                    "w-full text-left rounded-xl border p-3 transition-colors",
+                    n.read ? "bg-white border-slate-200" : "bg-blue-50/60 border-blue-200",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      Recently Assigned: {n.requestNumber}
+                    </span>
+                    {!n.read && <Badge className="bg-blue-600 text-white text-[9px] px-1.5 py-0">New</Badge>}
+                  </div>
+                  <div className="text-xs text-slate-700 mt-0.5">
+                    {n.customerName}
+                    {n.productName ? ` · ${n.productName}` : ""}
+                  </div>
+                  {(n.scheduledDate || n.timeSlot) && (
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {n.scheduledDate} {n.timeSlot ? `· ${n.timeSlot}` : ""}
+                    </div>
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Self-Service Change Password Dialog */}
       <Dialog open={pwOpen} onOpenChange={setPwOpen}>
