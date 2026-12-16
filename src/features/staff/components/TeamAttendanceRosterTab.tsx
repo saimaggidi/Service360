@@ -402,6 +402,9 @@ export function TeamAttendanceRosterTab() {
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> On Duty / Present
+              </span>
+              <span className="inline-flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> Week Off
               </span>
               <span className="inline-flex items-center gap-1">
@@ -424,8 +427,32 @@ export function TeamAttendanceRosterTab() {
             ))}
 
             {days.map((day) => {
-              const visibleEntries = day.entries.slice(0, 3);
-              const overflowCount = Math.max(0, day.entries.length - 3);
+              const presentStaff = day.presentStaff ?? [];
+              const combinedItems = [
+                ...presentStaff.map((ps) => ({
+                  key: `present-${ps.staffId}`,
+                  kind: "present" as const,
+                  staffName: ps.staffName,
+                  isOnDuty: ps.isOnDuty,
+                  label: `${ps.isOnDuty ? "On Duty" : "Present"} · ${ps.staffName}`,
+                  title: `${ps.staffName} — ${ps.isOnDuty ? "Currently On Duty" : "Present"}`,
+                })),
+                ...day.entries.map((entry, idx) => ({
+                  key: `${entry.staffId}-${entry.kind}-${idx}`,
+                  kind: entry.kind,
+                  staffName: entry.staffName,
+                  isOnDuty: false,
+                  label: `${entry.kind === "week_off" ? "WO" : "LV"} · ${entry.staffName}${
+                    entry.kind === "leave" && entry.leaveStatus === "Pending" ? " (Req)" : ""
+                  }`,
+                  title: `${entry.staffName} — ${
+                    entry.kind === "week_off" ? "Week Off" : entry.leaveType || "Leave"
+                  }`,
+                })),
+              ];
+              const visibleItems = combinedItems.slice(0, 3);
+              const overflowCount = Math.max(0, combinedItems.length - 3);
+              const onDutyCount = presentStaff.filter((p) => p.isOnDuty).length;
               return (
                 <div
                   key={day.date}
@@ -438,15 +465,24 @@ export function TeamAttendanceRosterTab() {
                   )}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span
-                      className={cn(
-                        "text-xs font-bold tabular-nums",
-                        day.isToday &&
-                          "rounded-full bg-primary text-primary-foreground px-1.5 py-0.5",
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={cn(
+                          "text-xs font-bold tabular-nums",
+                          day.isToday &&
+                            "rounded-full bg-primary text-primary-foreground px-1.5 py-0.5",
+                        )}
+                      >
+                        {day.dayOfMonth}
+                      </span>
+                      {day.presentCount > 0 && (
+                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          {day.isToday && onDutyCount > 0
+                            ? `${onDutyCount} on duty`
+                            : `${day.presentCount} present`}
+                        </span>
                       )}
-                    >
-                      {day.dayOfMonth}
-                    </span>
+                    </div>
                     <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-0.5 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                       <Plus className="h-2.5 w-2.5" />
                       Assign
@@ -454,24 +490,25 @@ export function TeamAttendanceRosterTab() {
                   </div>
 
                   <div className="mt-1.5 space-y-1">
-                    {visibleEntries.length === 0 ? (
+                    {visibleItems.length === 0 ? (
                       <span className="block text-[10px] text-muted-foreground/60">
                         {day.presentCount > 0 ? `${day.presentCount} present` : "—"}
                       </span>
                     ) : (
-                      visibleEntries.map((entry, idx) => (
+                      visibleItems.map((item) => (
                         <div
-                          key={`${entry.staffId}-${entry.kind}-${idx}`}
+                          key={item.key}
                           className={cn(
                             "truncate rounded px-1.5 py-0.5 text-[10px] font-semibold",
-                            entry.kind === "week_off"
+                            item.kind === "present"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : item.kind === "week_off"
                               ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
                               : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
                           )}
-                          title={`${entry.staffName} — ${entry.kind === "week_off" ? "Week Off" : entry.leaveType || "Leave"}`}
+                          title={item.title}
                         >
-                          {entry.kind === "week_off" ? "WO" : "LV"} · {entry.staffName}
-                          {entry.kind === "leave" && entry.leaveStatus === "Pending" ? " (Req)" : ""}
+                          {item.label}
                         </div>
                       ))
                     )}
@@ -499,6 +536,29 @@ export function TeamAttendanceRosterTab() {
           </DialogHeader>
 
           <div className="space-y-4 py-1 text-xs">
+            {/* Working / On-Duty Staff on this Date */}
+            {activeDayObj && (activeDayObj.presentStaff?.length ?? 0) > 0 && (
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Working / On Duty Staff on {activeDayDate} ({activeDayObj.presentStaff?.length ?? 0})
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(activeDayObj.presentStaff ?? []).map((ps) => (
+                    <span
+                      key={ps.staffId}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      {ps.staffName}
+                      <span className="text-[10px] opacity-80">
+                        ({ps.isOnDuty ? "On Duty" : ps.staffType})
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Existing Week Offs & Leaves on this Date */}
             <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">

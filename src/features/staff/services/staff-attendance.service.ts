@@ -63,6 +63,13 @@ export interface TeamRosterEntry {
   toDate?: string;
 }
 
+export interface TeamRosterPresentStaff {
+  staffId: string;
+  staffName: string;
+  staffType: string;
+  isOnDuty: boolean;
+}
+
 export interface TeamRosterDay {
   date: string;
   dayOfMonth: number;
@@ -70,6 +77,7 @@ export interface TeamRosterDay {
   isToday: boolean;
   isFuture: boolean;
   presentCount: number;
+  presentStaff?: TeamRosterPresentStaff[];
   entries: TeamRosterEntry[];
 }
 
