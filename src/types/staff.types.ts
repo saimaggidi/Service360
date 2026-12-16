@@ -27,6 +27,8 @@ export interface CreateStaffInput {
   monthlyBaseSalary: number;
   shiftStartTime?: string | null;
   shiftEndTime?: string | null;
+  isOnDuty?: boolean;
+  todayDutyStatus?: "On Duty" | "On Break" | "Off Duty";
   dailyWorkingHours?: number | null;
   monthlyWeekOffs?: number | null;
   notes?: string | null;
@@ -56,6 +58,8 @@ export interface StaffDto {
   monthlyBaseSalary?: number | null;
   shiftStartTime?: string | null;
   shiftEndTime?: string | null;
+  isOnDuty?: boolean;
+  todayDutyStatus?: "On Duty" | "On Break" | "Off Duty";
   dailyWorkingHours?: number | null;
   monthlyWeekOffs?: number | null;
   notes?: string | null;

@@ -611,6 +611,7 @@ export function InventoryPage() {
         key: "stock",
         header: "Stock (Store / Field)",
         align: "right",
+        sortable: true,
         cell: (r) => (
           <div className="text-right tabular-nums space-y-0.5">
             <div>

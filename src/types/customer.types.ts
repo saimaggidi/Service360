@@ -226,6 +226,7 @@ export interface CustomerQueryParams {
   search?: string;
   zoneId?: string;
   status?: string;
+  customerSegment?: "B2B" | "B2C" | "All";
   tagId?: string;
   typeId?: string;
   categoryId?: string;

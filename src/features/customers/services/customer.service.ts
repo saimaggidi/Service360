@@ -398,6 +398,9 @@ class CustomerService {
     if (params?.categoryId && params.categoryId !== "All") queryParams.categoryId = params.categoryId;
     if (params?.sourceId && params.sourceId !== "All") queryParams.sourceId = params.sourceId;
     if (params?.productId && params.productId !== "All") queryParams.productId = params.productId;
+    if (params?.customerSegment && params.customerSegment !== "All") {
+      queryParams.customerSegment = params.customerSegment;
+    }
     if (params?.isGuest !== undefined) queryParams.isGuest = params.isGuest;
     if (params?.sortBy) queryParams.sortBy = params.sortBy;
     if (params?.sortOrder) queryParams.sortOrder = params.sortOrder;
