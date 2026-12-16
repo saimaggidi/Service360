@@ -64,9 +64,11 @@ export function CustomersPage() {
   const [debouncedQ, setDebouncedQ] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState("All");
+  const [customerSegmentFilter, setCustomerSegmentFilter] = useState<"All" | "B2B" | "B2C">("All");
   const [zoneFilter, setZoneFilter] = useState("All");
   const [productFilter, setProductFilter] = useState("All");
-  const [createdSortOrder, setCreatedSortOrder] = useState<"asc" | "desc" | null>(null);
+  const [sortBy, setSortBy] = useState<"createdAt" | "customerSegment" | null>(null);
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc" | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [customerTypeTab, setCustomerTypeTab] = useState<"registered" | "guest">("registered");
@@ -169,10 +171,11 @@ export function CustomersPage() {
         zoneId: zoneFilter !== "All" ? zoneFilter : undefined,
         status: statusFilter !== "All" ? statusFilter : undefined,
         tagId: statusFilter !== "All" ? statusFilter : undefined,
+        customerSegment: customerSegmentFilter !== "All" ? customerSegmentFilter : undefined,
         productId: productFilter !== "All" ? productFilter : undefined,
         isGuest: customerTypeTab === "guest",
-        sortBy: createdSortOrder ? "createdAt" : undefined,
-        sortOrder: createdSortOrder ?? undefined,
+        sortBy: sortBy ?? undefined,
+        sortOrder: sortOrder ?? undefined,
       })
       .then((res) => {
         if (!isCancelled) {
@@ -191,7 +194,7 @@ export function CustomersPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, productFilter, customerTypeTab, createdSortOrder]);
+  }, [currentPage, pageSize, debouncedQ, zoneFilter, statusFilter, customerSegmentFilter, productFilter, customerTypeTab, sortBy, sortOrder]);
 
   useEffect(() => {
     return fetchCustomers();
@@ -230,13 +233,16 @@ export function CustomersPage() {
   const activeFilterCount =
     (zoneFilter !== "All" ? 1 : 0) +
     (statusFilter !== "All" ? 1 : 0) +
+    (customerSegmentFilter !== "All" ? 1 : 0) +
     (productFilter !== "All" ? 1 : 0);
 
   const handleResetFilters = () => {
     setZoneFilter("All");
     setStatusFilter("All");
+    setCustomerSegmentFilter("All");
     setProductFilter("All");
-    setCreatedSortOrder(null);
+    setSortBy(null);
+    setSortOrder(null);
     setCurrentPage(1);
   };
 
@@ -305,19 +311,36 @@ export function CustomersPage() {
         },
       });
     }
-    if (createdSortOrder) {
+    if (customerSegmentFilter !== "All") {
       chips.push({
-        id: "createdSortOrder",
-        label: "Sort",
-        value: getSortChipLabel(createdSortOrder, "date"),
+        id: "customerSegmentFilter",
+        label: "Type",
+        value: customerSegmentFilter,
         onRemove: () => {
-          setCreatedSortOrder(null);
+          setCustomerSegmentFilter("All");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (sortBy && sortOrder) {
+      chips.push({
+        id: "sortOrder",
+        label: sortBy === "customerSegment" ? "Customer Type" : "Created Date",
+        value:
+          sortBy === "customerSegment"
+            ? sortOrder === "asc"
+              ? "B2B First"
+              : "B2C First"
+            : getSortChipLabel(sortOrder, "date"),
+        onRemove: () => {
+          setSortBy(null);
+          setSortOrder(null);
           setCurrentPage(1);
         },
       });
     }
     return chips;
-  }, [zoneFilter, statusFilter, productFilter, createdSortOrder, locationOptions, statusOptions, productOptions]);
+  }, [zoneFilter, statusFilter, customerSegmentFilter, productFilter, sortBy, sortOrder, locationOptions, statusOptions, productOptions]);
 
   const activeCount = useMemo(() => {
     return customersList.filter((c) => c.status === "Active").length;
@@ -564,9 +587,27 @@ export function CustomersPage() {
         <FilterExpandablePanel
           isOpen={showFilters}
           activeCount={activeFilterCount}
-          cols={3}
+          cols={4}
           onReset={handleResetFilters}
         >
+          <FilterField label="Customer Type">
+            <Select
+              value={customerSegmentFilter}
+              onValueChange={(val) => {
+                setCustomerSegmentFilter(val as "All" | "B2B" | "B2C");
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-full bg-background text-xs">
+                <SelectValue placeholder="All Types" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All (B2B &amp; B2C)</SelectItem>
+                <SelectItem value="B2B">B2B</SelectItem>
+                <SelectItem value="B2C">B2C</SelectItem>
+              </SelectContent>
+            </Select>
+          </FilterField>
           <FilterField label="Zone">
             <Select
               value={zoneFilter}
@@ -686,17 +727,32 @@ export function CustomersPage() {
               <thead>
                 <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3 font-semibold">SL.No.</th>
-                  <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "Guest Customer" : "Customer"}</th>
+                  <th className="px-4 py-3 font-semibold">
+                    <TableSortHeader
+                      label={customerTypeTab === "guest" ? "Guest Customer" : "Customer"}
+                      sortKey="customerSegment"
+                      activeSortBy={sortBy}
+                      activeSortOrder={sortOrder}
+                      ascLabel="B2B First"
+                      descLabel="B2C First"
+                      onSort={(_key, order) => {
+                        setSortBy(order ? "customerSegment" : null);
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3 font-semibold">Area / City</th>
                   <th className="px-4 py-3 font-semibold">{customerTypeTab === "guest" ? "Service Calls / Visits" : "Products"}</th>
                   <th className="px-4 py-3 font-semibold">
                     <TableSortHeader
                       label={customerTypeTab === "guest" ? "First Visit Date" : "Created Date"}
                       sortKey="createdAt"
-                      activeSortBy={createdSortOrder ? "createdAt" : null}
-                      activeSortOrder={createdSortOrder}
+                      activeSortBy={sortBy}
+                      activeSortOrder={sortOrder}
                       onSort={(_key, order) => {
-                        setCreatedSortOrder(order);
+                        setSortBy(order ? "createdAt" : null);
+                        setSortOrder(order);
                         setCurrentPage(1);
                       }}
                     />
@@ -720,7 +776,7 @@ export function CustomersPage() {
                     <td colSpan={7} className="p-12 text-center text-muted-foreground">
                       <div className="text-sm font-medium">No customers found</div>
                       <div className="text-xs text-muted-foreground mt-1">
-                        {debouncedQ || zoneFilter !== "All" || statusFilter !== "All"
+                        {debouncedQ || zoneFilter !== "All" || statusFilter !== "All" || customerSegmentFilter !== "All" || productFilter !== "All"
                           ? "Try adjusting your search query or filters"
                           : "Create your first customer to get started"}
                       </div>

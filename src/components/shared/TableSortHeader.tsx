@@ -19,6 +19,8 @@ export interface TableSortHeaderProps {
   onSort: (sortKey: string, order: TableSortOrder) => void;
   variant?: TableSortVariant;
   align?: "left" | "right";
+  ascLabel?: string;
+  descLabel?: string;
 }
 
 /**
@@ -70,10 +72,12 @@ export function TableSortHeader({
   onSort,
   variant = "date",
   align = "left",
+  ascLabel: customAscLabel,
+  descLabel: customDescLabel,
 }: TableSortHeaderProps) {
   const isActive = activeSortBy === sortKey && activeSortOrder !== null;
-  const descLabel = variant === "amount" ? "High to Low" : "Newest to Oldest";
-  const ascLabel = variant === "amount" ? "Low to High" : "Oldest to Newest";
+  const descLabel = customDescLabel ?? (variant === "amount" ? "High to Low" : "Newest to Oldest");
+  const ascLabel = customAscLabel ?? (variant === "amount" ? "Low to High" : "Oldest to Newest");
 
   return (
     <div

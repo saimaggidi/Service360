@@ -68,7 +68,7 @@ export function QuotationsPage() {
 
   // Quotation table rows loaded from live GET /api/quotations API
   const [quotationsList, setQuotationsList] = useState<QuotationListDto[]>([]);
-  const [sortBy, setSortBy] = useState<"quoteDate" | "validUntil" | null>(null);
+  const [sortBy, setSortBy] = useState<"quoteNumber" | "quoteDate" | "validUntil" | null>(null);
   const [sortOrder, setSortOrder] = useState<TableSortOrder | null>(null);
   const [overview, setOverview] = useState<{
     totalCount: number;
@@ -205,8 +205,18 @@ export function QuotationsPage() {
     if (sortBy && sortOrder) {
       chips.push({
         id: "sortOrder",
-        label: sortBy === "quoteDate" ? "Quote Date" : "Validity",
-        value: getSortChipLabel(sortOrder, "date"),
+        label:
+          sortBy === "quoteNumber"
+            ? "Quote #"
+            : sortBy === "quoteDate"
+            ? "Quote Date"
+            : "Validity",
+        value:
+          sortBy === "quoteNumber"
+            ? sortOrder === "asc"
+              ? "Low → High"
+              : "High → Low"
+            : getSortChipLabel(sortOrder, "date"),
         onRemove: () => {
           setSortBy(null);
           setSortOrder(null);
@@ -235,16 +245,20 @@ export function QuotationsPage() {
 
   const sortedQuotations = useMemo(() => {
     if (!sortBy || !sortOrder) return quotationsList;
-    return [...quotationsList].sort((a, b) =>
-      compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
-    );
+    return [...quotationsList].sort((a, b) => {
+      if (sortBy === "quoteNumber") {
+        const cmp = (a.code || "").localeCompare(b.code || "", undefined, { numeric: true });
+        return sortOrder === "asc" ? cmp : -cmp;
+      }
+      return compareSortValues(a[sortBy], b[sortBy], sortOrder, "date");
+    });
   }, [quotationsList, sortBy, sortOrder]);
 
   // Fetch live quotations from GET /api/quotations
   const apiSortBy: QuotationQueryParams["sortBy"] =
-    sortBy === "quoteDate" ? "quoteDate" : "createdAt";
+    sortBy === "quoteDate" ? "quoteDate" : sortBy === "quoteNumber" ? "code" : "createdAt";
   const apiSortOrder: QuotationQueryParams["sortOrder"] =
-    sortBy === "quoteDate" && sortOrder ? sortOrder : "desc";
+    (sortBy === "quoteDate" || sortBy === "quoteNumber") && sortOrder ? sortOrder : "desc";
 
   const fetchQuotations = useCallback(async () => {
     try {
@@ -665,7 +679,21 @@ export function QuotationsPage() {
               <thead>
                 <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-3">SL.No</th>
-                  <th className="px-4 py-3">Quote #</th>
+                  <th className="px-4 py-3">
+                    <TableSortHeader
+                      label="Quote #"
+                      sortKey="quoteNumber"
+                      activeSortBy={sortBy}
+                      activeSortOrder={sortOrder}
+                      ascLabel="Low to High (Top to Bottom)"
+                      descLabel="High to Low (Bottom to Top)"
+                      onSort={(key, order) => {
+                        setSortBy(key as "quoteNumber" | "quoteDate" | "validUntil");
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">
                     <TableSortHeader
