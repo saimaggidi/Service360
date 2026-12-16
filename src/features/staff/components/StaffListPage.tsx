@@ -210,6 +210,14 @@ export function StaffListPage() {
         (s.role?.name && s.role.name.toLowerCase() === roleFilter.toLowerCase());
 
       return matchesSearch && matchesStatus && matchesStaffType && matchesRole;
+    }).sort((a, b) => {
+      const rank = (s: typeof a) => {
+        if (s.todayDutyStatus === "On Duty") return 0;
+        if (s.todayDutyStatus === "On Break") return 1;
+        if (s.isOnDuty) return 0;
+        return 2;
+      };
+      return rank(a) - rank(b);
     });
   }, [staffList, q, statusFilter, staffTypeFilter, roleFilter]);
 
@@ -534,10 +542,10 @@ export function StaffListPage() {
                       <td className="px-4 py-4 text-xs whitespace-nowrap">
                         <StatusBadge
                           tone={
-                            staff.todayDutyStatus === "On Duty" || staff.isOnDuty
+                            staff.todayDutyStatus === "On Break"
+                              ? "destructive"
+                              : staff.todayDutyStatus === "On Duty" || staff.isOnDuty
                               ? "success"
-                              : staff.todayDutyStatus === "On Break"
-                              ? "warning"
                               : "muted"
                           }
                         >
