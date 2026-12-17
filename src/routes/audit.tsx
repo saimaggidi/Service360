@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { withUnderDevelopmentNotice } from "@/components/shared/UnderDevelopmentModal";
 import { AuditPage } from "@/features/audit/components/AuditPage";
 
 export const Route = createFileRoute("/audit")({
@@ -10,5 +11,5 @@ export const Route = createFileRoute("/audit")({
       { property: "og:description", content: "Complete change history with user, IP and diff." },
     ],
   }),
-  component: AuditPage,
+  component: withUnderDevelopmentNotice(AuditPage, "Audit Trails"),
 });
