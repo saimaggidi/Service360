@@ -1,4 +1,5 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
+import { APP_CONFIG } from "@/app/config/app.config";
 import { getActiveUser, setActiveUser } from "@/lib/permissions";
 import { clearPersistedNavigationState } from "@/lib/navigation-history";
 import type { RegisterInput, LoginInput, AuthResponse, AuthUser, UserSession } from "@/types/auth.types";
@@ -229,6 +230,23 @@ class AuthService {
    */
   public logout(): void {
     if (typeof window !== "undefined") {
+      const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+      if (token) {
+        try {
+          const logoutBase = (
+            import.meta.env?.DEV
+              ? import.meta.env?.VITE_API_BASE_URL || ""
+              : APP_CONFIG.apiBaseUrl
+          ).replace(/\/+$/, "");
+          void fetch(`${logoutBase}/api/auth/logout`, {
+            method: "POST",
+            keepalive: true,
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => {});
+        } catch {
+          // ignore network errors on logout telemetry
+        }
+      }
       this.lastRefreshAt = 0;
       localStorage.removeItem(STORAGE_KEYS.TOKEN);
       localStorage.removeItem(STORAGE_KEYS.LAST_ACTIVITY);

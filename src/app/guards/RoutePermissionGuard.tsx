@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authService } from "@/features/auth/services/auth.service";
+import { apiClient } from "@/services/api/api-client";
 import { staffPortalService } from "@/staff-portal/services/staff-portal.service";
 import {
   canAccessRoute,
@@ -38,6 +39,7 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (pathname.startsWith("/superadmin") || pathname.startsWith("/abhimanyu")) return;
     if (isPublicRoute(pathname)) return;
 
     const authed = authService.isAuthenticated();
@@ -50,9 +52,31 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
 
     // Sync live permissions from backend so admin role edits apply without re-login
     void authService.refreshSession();
+
+    const pingSession = () => {
+      if (!authService.isAuthenticated()) return;
+      void apiClient.post("/api/auth/heartbeat", {}).catch(() => {});
+    };
+    const intervalId = window.setInterval(pingSession, 15_000);
+    const onFocus = () => pingSession();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") pingSession();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [pathname, router]);
 
   if (typeof window === "undefined") {
+    return <>{children}</>;
+  }
+
+  if (pathname.startsWith("/superadmin") || pathname.startsWith("/abhimanyu")) {
     return <>{children}</>;
   }
 
