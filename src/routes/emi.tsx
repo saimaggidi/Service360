@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { withUnderDevelopmentNotice } from "@/components/shared/UnderDevelopmentModal";
 import { EMIPage } from "@/features/finance/components/EMIPage";
 
 export const Route = createFileRoute("/emi")({
@@ -11,5 +12,5 @@ export const Route = createFileRoute("/emi")({
       },
     ],
   }),
-  component: EMIPage,
+  component: withUnderDevelopmentNotice(EMIPage, "EMI & Installments"),
 });
