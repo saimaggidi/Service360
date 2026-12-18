@@ -336,7 +336,7 @@ export function AppShell({
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:px-4">
             <SidebarTrigger className="shrink-0 hidden md:inline-flex" />
-            <Link to="/" className="flex items-center gap-2 md:hidden min-w-0">
+            <Link to="/dashboard" className="flex items-center gap-2 md:hidden min-w-0">
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary/10 p-1">
                 <img
                   src="/brand/vyavast-icon.png"
