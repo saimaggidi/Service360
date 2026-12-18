@@ -133,6 +133,7 @@ export function RaiseComplaintDrawer({
   // Search references
   const suggestionsContainerRef = useRef<HTMLDivElement>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const productRequestSeqRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
 
   // Click outside to dismiss customer suggestions popover
@@ -160,12 +161,14 @@ export function RaiseComplaintDrawer({
   }, []);
 
   const resetForm = useCallback(() => {
+    productRequestSeqRef.current += 1;
     setCustomerType("Guest");
     setCustomerPhone("");
     setCustomerName("");
     setCustomerId("");
     setCustomerProducts([]);
     setSelectedProductId("none");
+    setLoadingProducts(false);
     setCustomerAddress("");
     setCustomerSuggestions([]);
     setIsSearchingCustomer(false);
@@ -189,9 +192,12 @@ export function RaiseComplaintDrawer({
     setCustomerPhone(val);
 
     if (customerId) {
+      productRequestSeqRef.current += 1;
       setCustomerId("");
+      setCustomerType("Guest");
       setCustomerProducts([]);
       setSelectedProductId("none");
+      setLoadingProducts(false);
     }
 
     if (searchTimeoutRef.current) {
@@ -287,10 +293,12 @@ export function RaiseComplaintDrawer({
     setCustomerName(val);
 
     if (customerId) {
+      productRequestSeqRef.current += 1;
       setCustomerId("");
       setCustomerProducts([]);
       setSelectedProductId("none");
       setCustomerType("Guest");
+      setLoadingProducts(false);
     }
 
     if (searchTimeoutRef.current) {
@@ -360,15 +368,26 @@ export function RaiseComplaintDrawer({
     if (c.phone) {
       setCustomerPhone(c.phone);
     }
+    const reqSeq = ++productRequestSeqRef.current;
     setShowSuggestions(false);
     setCustomerSuggestions([]);
+    setCustomerProducts([]);
     setSelectedProductId("none");
     setLoadingProducts(true);
     customerProductService
       .getOptionsByCustomer(c.id)
-      .then((prods) => setCustomerProducts(Array.isArray(prods) ? prods : []))
-      .catch(() => setCustomerProducts([]))
-      .finally(() => setLoadingProducts(false));
+      .then((prods) => {
+        if (reqSeq !== productRequestSeqRef.current) return;
+        setCustomerProducts(Array.isArray(prods) ? prods : []);
+      })
+      .catch(() => {
+        if (reqSeq !== productRequestSeqRef.current) return;
+        setCustomerProducts([]);
+      })
+      .finally(() => {
+        if (reqSeq !== productRequestSeqRef.current) return;
+        setLoadingProducts(false);
+      });
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
