@@ -172,6 +172,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Enterprise-grade Sales & Service ERP for water purifiers, solar, HVAC, CCTV, medical equipment and multi-branch service companies.",
       },
+      { name: "theme-color", content: "#0f2547" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "apple-mobile-web-app-title", content: "VYAVAST" },
     ],
     links: [
       {
@@ -183,6 +188,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/brand/pwa-icon-192.png" },
       { rel: "icon", href: "/favicon.png?v=2", type: "image/png" },
       { rel: "icon", href: "/favicon.svg?v=2", type: "image/svg+xml" },
       { rel: "shortcut icon", href: "/favicon.ico?v=2" },
@@ -201,7 +208,7 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("service360_theme");if(t==="dark"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem("service360_theme");if(t==="dark"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){}window.__pwaInstallPrompt=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__pwaInstallPrompt=e;try{localStorage.removeItem("vyavast_pwa_installed");}catch(err){}window.dispatchEvent(new Event("vyavast-pwa-update"));});window.addEventListener("appinstalled",function(){window.__pwaInstallPrompt=null;try{localStorage.setItem("vyavast_pwa_installed","1");}catch(err){}window.dispatchEvent(new Event("vyavast-pwa-update"));});})();`,
           }}
         />
         <style>{`
@@ -224,6 +231,13 @@ import { RoutePermissionGuard } from "@/app/guards/RoutePermissionGuard";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Ignore registration errors in unsupported/restricted environments
+    });
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
