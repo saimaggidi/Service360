@@ -23,11 +23,12 @@ test("public routes are always accessible without permissions", () => {
   assert.equal(canAccessRoute("/leads/public-form", none), true);
 });
 
-test("Dashboard-only user (e.g. RAM 4488) can access only / and is denied all other routes", () => {
+test("Dashboard-only user (e.g. RAM 4488) can access only /dashboard and / and is denied all other routes", () => {
   const dashboardOnly = checkerFor(["dashboard:view"]);
 
+  assert.equal(canAccessRoute("/dashboard", dashboardOnly), true);
   assert.equal(canAccessRoute("/", dashboardOnly), true);
-  assert.equal(getFirstAuthorizedRoute(dashboardOnly), "/");
+  assert.equal(getFirstAuthorizedRoute(dashboardOnly), "/dashboard");
 
   const deniedRoutes = [
     "/summary",
