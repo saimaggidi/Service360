@@ -50,6 +50,7 @@ import {
   DesktopQuickCreateDropdown,
   MobileQuickCreateFab,
 } from "@/components/navigation/QuickCreateMenu";
+import { PwaInstallButton } from "@/components/pwa-install-button";
 
 const COLLAPSED_GROUPS_KEY = "service360_nav_collapsed_groups";
 
@@ -360,6 +361,7 @@ export function AppShell({
             </div>
             <div className="ml-auto flex items-center gap-1">
               <DesktopQuickCreateDropdown />
+              <PwaInstallButton />
               <ThemeToggle />
               <Button variant="ghost" size="icon" aria-label="Notifications" className="relative h-10 w-10 md:h-9 md:w-9">
                 <Bell className="h-4 w-4" />
