@@ -44,6 +44,7 @@ import { BalanceDueModal, type BalanceDueConfirmData } from "@/components/shared
 import { useCompanyBranding } from "@/features/settings";
 import {
   InvoiceTemplateRenderer,
+  ScaledA4Preview,
   ShareDocumentDialog,
   downloadDocumentPdf,
   printDocumentA4,
@@ -886,12 +887,14 @@ export function CustomerBillingPage() {
               return (
                 <>
                   <div className="print-area">
-                    <InvoiceTemplateRenderer
-                      templateName={templateName}
-                      data={invoiceTemplateData}
-                      branding={branding}
-                      posWidth={branding.posPaperWidth || "80mm"}
-                    />
+                    <ScaledA4Preview isPosReceipt={templateName === "pos-thermal-receipt"}>
+                      <InvoiceTemplateRenderer
+                        templateName={templateName}
+                        data={invoiceTemplateData}
+                        branding={branding}
+                        posWidth={branding.posPaperWidth || "80mm"}
+                      />
+                    </ScaledA4Preview>
                   </div>
                   <ShareDocumentDialog
                     open={shareOpen}

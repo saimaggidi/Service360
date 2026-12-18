@@ -62,7 +62,7 @@ export function StatusBadge({
   children: React.ReactNode;
 }) {
   return (
-    <Badge variant="outline" className={cn("font-medium", toneClass[tone])}>
+    <Badge variant="outline" className={cn("font-medium whitespace-nowrap shrink-0", toneClass[tone])}>
       {children}
     </Badge>
   );
@@ -369,7 +369,7 @@ export function DataTable<T extends { id: string | number }>({
       <div className="overflow-x-auto">
         <table className={cn("w-full text-sm", minWidth)}>
           <thead>
-            <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+            <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold whitespace-nowrap">
               {!hideCheckbox && (
                 <th className="w-10 px-4 py-3 font-semibold">
                   <input type="checkbox" className="rounded border-border" />

@@ -808,7 +808,7 @@ export function DashboardPage() {
             <PermittedCardLink
               to="/due-payments"
               permission="payments:view"
-              className="flex items-center justify-between rounded-xl border border-destructive/25 bg-destructive/5 p-3.5 transition-colors hover:bg-destructive/10"
+              className="block rounded-xl transition-opacity hover:opacity-90"
             >
               <div className="flex items-center justify-between rounded-xl border border-destructive/25 bg-destructive/5 p-3.5">
                 <div>

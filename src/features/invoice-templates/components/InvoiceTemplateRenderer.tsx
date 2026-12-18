@@ -202,7 +202,7 @@ function TermsFooterBlock({
   return (
     <div className="pdf-avoid-break space-y-2 border-t border-slate-200 pt-3 text-[10px] text-slate-600">
       {(terms || notes) && (
-        <div className={cn("grid gap-3", terms && notes ? "sm:grid-cols-2" : "grid-cols-1")}>
+        <div className={cn("grid gap-3", terms && notes ? "grid-cols-2" : "grid-cols-1")}>
           {terms && (
             <div>
               <span className="font-bold uppercase tracking-wider text-slate-800 block mb-0.5 text-[9px]">
@@ -291,7 +291,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
 
       <div className="flex-1 flex flex-col p-5 space-y-4 print:px-0 print:pt-4 print:pb-0">
         {/* Dual Party & Supply Info Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px]">
+        <div className="grid grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
             <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{data.partyLabel}</span>
             <p className="text-sm font-bold text-slate-900">{data.party.name}</p>
@@ -350,14 +350,14 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
         </div>
 
         {/* Remittance & Totals */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
-          <div className="sm:col-span-7 min-w-0 space-y-2">
+        <div className="grid grid-cols-12 gap-5 items-start">
+          <div className="col-span-7 min-w-0 space-y-2">
             <RemittanceBlock branding={branding} />
             <p className="text-[10px] italic text-slate-500">
               <span className="font-semibold not-italic text-slate-700">Amount in Words:</span> {numberToWordsINR(data.grandTotal)}
             </p>
           </div>
-          <div className="sm:col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
+          <div className="col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
               <span>Subtotal</span>
               <span className="font-mono">{formatInr(data.subtotal)}</span>
@@ -403,7 +403,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
     .join(" · ");
   const addressLine = [branding.addressLine1, branding.addressLine2].filter(Boolean).join(", ");
   return (
-    <div className="a4-sheet w-full bg-white text-slate-800 font-sans p-6 sm:p-7 flex flex-col gap-6 border border-slate-200 rounded-lg min-h-[960px] print:border-0 print:rounded-none print:shadow-none print:p-0 print:overflow-visible">
+    <div className="a4-sheet w-full bg-white text-slate-800 font-sans p-7 flex flex-col gap-6 border border-slate-200 rounded-lg min-h-[960px] print:border-0 print:rounded-none print:shadow-none print:p-0 print:overflow-visible">
       {/* Minimal Header */}
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-slate-200 pb-5">
         <div className="space-y-1.5">
@@ -421,7 +421,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
       </div>
 
       {/* 3-Column Editorial Metadata */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-[11px]">
+      <div className="grid grid-cols-3 gap-6 text-[11px]">
         <div className="space-y-1">
           <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Issued By</span>
           <p className="font-semibold text-slate-900">{branding.companyName}</p>
@@ -436,7 +436,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
           {data.party.address && <p className="text-slate-500">{data.party.address}</p>}
           {data.party.gstin && <p className="font-mono text-[10px] text-slate-600">GSTIN: {data.party.gstin}</p>}
         </div>
-        <div className="space-y-1 sm:text-right">
+        <div className="space-y-1 text-right">
           <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Dates</span>
           <p className="text-slate-700">Issued: <span className="font-semibold">{data.issueDate}</span></p>
           {data.dueDate && <p className="text-slate-700">Due: <span className="font-semibold">{data.dueDate}</span></p>}
@@ -476,11 +476,11 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
       </div>
 
       {/* Totals & Compact Remittance */}
-      <div className="flex flex-col sm:flex-row justify-between gap-6 border-t border-slate-200 pt-5">
+      <div className="flex flex-row justify-between gap-6 border-t border-slate-200 pt-5">
         <div className="flex-1 max-w-md">
           <RemittanceBlock branding={branding} qrSize={64} />
         </div>
-        <div className="w-full sm:w-64 pdf-avoid-break space-y-1.5 text-[11px] ml-auto">
+        <div className="w-64 pdf-avoid-break space-y-1.5 text-[11px] ml-auto">
           <div className="flex justify-between text-slate-500">
             <span>Subtotal</span>
             <span className="font-mono">{formatInr(data.subtotal)}</span>
@@ -524,8 +524,8 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
       </div>
 
       {/* Seller & Invoice Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 border border-slate-700">
-        <div className="sm:col-span-7 p-3 border-b sm:border-b-0 sm:border-r border-slate-700 space-y-1">
+      <div className="grid grid-cols-12 border border-slate-700">
+        <div className="col-span-7 p-3 border-r border-slate-700 space-y-1">
           <div className="flex items-center gap-3">
             <BrandLogo branding={branding} maxHeight={38} />
           </div>
@@ -540,7 +540,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
             {branding.panNumber ? ` | PAN: ${branding.panNumber}` : ""}
           </p>
         </div>
-        <div className="sm:col-span-5 grid grid-cols-2 text-[10px]">
+        <div className="col-span-5 grid grid-cols-2 text-[10px]">
           <div className="p-2 border-b border-r border-slate-300">
             <span className="text-slate-500 block">Invoice No.</span>
             <span className="font-mono font-bold">{data.documentNumber}</span>
@@ -606,15 +606,15 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
       </div>
 
       {/* GST Tax Summary & Amount in Words */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 border border-slate-700">
-        <div className="sm:col-span-7 p-3 border-b sm:border-b-0 sm:border-r border-slate-700 space-y-2">
+      <div className="grid grid-cols-12 border border-slate-700">
+        <div className="col-span-7 p-3 border-r border-slate-700 space-y-2">
           <div>
             <span className="text-[9px] font-bold uppercase text-slate-500 block">Amount Chargeable (in words)</span>
             <p className="font-bold text-slate-900">{numberToWordsINR(data.grandTotal)}</p>
           </div>
           <RemittanceBlock branding={branding} qrSize={60} />
         </div>
-        <div className="sm:col-span-5 pdf-avoid-break p-3 space-y-1 text-[10px]">
+        <div className="col-span-5 pdf-avoid-break p-3 space-y-1 text-[10px]">
           <div className="flex justify-between">
             <span>Taxable Value</span>
             <span className="font-mono font-semibold">{formatInr(data.taxableAmount)}</span>
@@ -884,7 +884,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
 
       <div className="flex-1 flex flex-col p-5 space-y-4 print:px-0 print:pt-4 print:pb-0">
         {/* Equipment & Service Request Context Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-[10px]">
+        <div className="grid grid-cols-4 gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-[10px]">
           <div>
             <span className="text-[9px] font-bold uppercase text-emerald-700 block">Service / Job Ref</span>
             <span className="font-mono font-bold text-slate-900">{ctx?.ticketNumber || data.documentNumber}</span>
@@ -907,7 +907,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
         </div>
 
         {/* Customer & Seller Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px]">
+        <div className="grid grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg border border-slate-200 p-3 space-y-0.5">
             <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{data.partyLabel}</span>
             <p className="font-bold text-slate-900 text-xs">{data.party.name}</p>
@@ -968,11 +968,11 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
         </div>
 
         {/* Remittance & Payment Breakdown */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-          <div className="sm:col-span-7 min-w-0">
+        <div className="grid grid-cols-12 gap-4 items-start">
+          <div className="col-span-7 min-w-0">
             <RemittanceBlock branding={branding} />
           </div>
-          <div className="sm:col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5 text-[11px]">
+          <div className="col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
               <span>Taxable Subtotal</span>
               <span className="font-mono">{formatInr(data.taxableAmount)}</span>
@@ -1049,7 +1049,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
 
       <div className="flex-1 flex flex-col p-5 space-y-4 print:px-0 print:pt-4 print:pb-0">
         {/* Customer & Dispatch Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px]">
+        <div className="grid grid-cols-2 gap-4 text-[11px]">
           <div className="rounded-lg bg-slate-50 border border-slate-200 p-3.5 space-y-1">
             <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-600">{data.partyLabel}</span>
             <p className="font-bold text-slate-900 text-xs">{data.party.name}</p>
@@ -1127,11 +1127,11 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
           </table>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-          <div className="sm:col-span-7 min-w-0">
+        <div className="grid grid-cols-12 gap-4 items-start">
+          <div className="col-span-7 min-w-0">
             <RemittanceBlock branding={branding} />
           </div>
-          <div className="sm:col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
+          <div className="col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
               <span>Taxable Value</span>
               <span className="font-mono">{formatInr(data.taxableAmount)}</span>
@@ -1199,7 +1199,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
       </div>
 
       {/* Asset & Job Specification Matrix */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 border border-slate-400 text-[10px]">
+      <div className="grid grid-cols-4 border border-slate-400 text-[10px]">
         <div className="p-2 border-b border-r border-slate-300">
           <span className="text-[8.5px] font-bold uppercase text-slate-500 block">Job / Ticket #</span>
           <span className="font-mono font-bold">{ctx?.ticketNumber || data.documentNumber}</span>
@@ -1269,15 +1269,15 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
       </div>
 
       {/* Amount in Words + Tax Totals */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-        <div className="sm:col-span-7 min-w-0 space-y-2">
+      <div className="grid grid-cols-12 gap-4 items-start">
+        <div className="col-span-7 min-w-0 space-y-2">
           <div className="border border-slate-300 p-2.5 text-[10px]">
             <span className="text-[9px] font-bold uppercase text-slate-500 block">Amount in Words</span>
             <p className="font-semibold text-slate-900">{numberToWordsINR(data.grandTotal)}</p>
           </div>
           <RemittanceBlock branding={branding} />
         </div>
-        <div className="sm:col-span-5 min-w-0 pdf-avoid-break border border-slate-400 p-3 space-y-1 text-[10.5px]">
+        <div className="col-span-5 min-w-0 pdf-avoid-break border border-slate-400 p-3 space-y-1 text-[10.5px]">
           <div className="flex justify-between">
             <span>Taxable Subtotal</span>
             <span className="font-mono">{formatInr(data.taxableAmount)}</span>

@@ -136,10 +136,26 @@ export function FieldAgentServicesPage() {
           </Card>
         ) : (
           <div className="space-y-3">
-            {services.map((sr) => (
+            {services.map((sr) => {
+              const isPendingApproval =
+                sr.status === "Completed" && sr.approvalStatus === "pending";
+              const accentBorder = isPendingApproval
+                ? "border-l-4 border-l-amber-500"
+                : sr.status === "Completed"
+                ? "border-l-4 border-l-emerald-500"
+                : sr.status === "In Progress"
+                ? "border-l-4 border-l-sky-500"
+                : "border-l-4 border-l-indigo-500";
+              const priorityPill =
+                sr.priority === "Critical" || sr.priority === "High"
+                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                  : sr.priority === "Medium"
+                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                  : "bg-slate-50 text-slate-600 border-slate-200";
+              return (
               <Card
                 key={sr.serviceRequestId}
-                className="cursor-pointer border-slate-200 transition active:scale-[0.99]"
+                className={`cursor-pointer border-slate-200 shadow-xs hover:shadow-sm transition active:scale-[0.99] overflow-hidden ${accentBorder}`}
                 onClick={() =>
                   navigate({
                     to: "/staff-portal/services/$serviceId",
@@ -147,18 +163,23 @@ export function FieldAgentServicesPage() {
                   })
                 }
               >
-                <CardContent className="p-4 space-y-2.5">
+                <CardContent className="p-3.5 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-mono text-xs font-semibold text-blue-600">
+                        <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
                           {sr.requestNumber}
                         </span>
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-[10px] bg-slate-50">
                           {sr.serviceType}
                         </Badge>
+                        {sr.priority && (
+                          <Badge variant="outline" className={`text-[10px] ${priorityPill}`}>
+                            {sr.priority}
+                          </Badge>
+                        )}
                         {sr.agentFeedbackType && (
-                          <Badge className="bg-amber-100 text-amber-800 text-[10px]">
+                          <Badge className="bg-amber-100 text-amber-800 border-0 text-[10px]">
                             <AlertTriangle className="mr-1 h-2.5 w-2.5" />
                             {sr.agentFeedbackType === "cancel_request"
                               ? "Cancel Req"
@@ -166,60 +187,59 @@ export function FieldAgentServicesPage() {
                           </Badge>
                         )}
                       </div>
-                      <h3 className="mt-1 text-sm font-semibold text-slate-900">
+                      <h3 className="mt-1.5 text-sm font-bold text-slate-900 truncate">
                         {sr.customerName || "Customer"}
                       </h3>
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
                       <Badge
                         className={
-                          sr.status === "Completed" && sr.approvalStatus === "pending"
-                            ? "bg-amber-100 text-amber-800"
+                          isPendingApproval
+                            ? "bg-amber-100 text-amber-800 border-0"
                             : sr.status === "Completed"
-                            ? "bg-emerald-100 text-emerald-700"
+                            ? "bg-emerald-100 text-emerald-800 border-0"
                             : sr.status === "In Progress"
-                            ? "bg-blue-100 text-blue-700"
-                            : "bg-slate-100 text-slate-700"
+                            ? "bg-sky-100 text-sky-800 border-0"
+                            : "bg-indigo-100 text-indigo-800 border-0"
                         }
                       >
-                        {sr.status === "Completed" && sr.approvalStatus === "pending"
-                          ? "Pending Approval"
-                          : sr.status}
+                        {isPendingApproval ? "Pending Approval" : sr.status}
                       </Badge>
                       <ChevronRight className="h-4 w-4 text-slate-400" />
                     </div>
                   </div>
 
-                  <div className="space-y-1 text-xs text-slate-600">
+                  <div className="rounded-lg bg-slate-50/90 border border-slate-100 p-2.5 space-y-1.5 text-xs text-slate-700">
                     {sr.productName && (
-                      <div className="flex items-center gap-1.5">
-                        <Wrench className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                        <span>
+                      <div className="flex items-center gap-1.5 font-medium text-slate-800">
+                        <Wrench className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                        <span className="truncate">
                           {sr.productName}
                           {sr.modelName ? ` · ${sr.modelName}` : ""}
                         </span>
                       </div>
                     )}
-                    <div className="flex items-start gap-1.5">
-                      <MapPin className="mt-0.5 h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <div className="flex items-start gap-1.5 text-slate-600">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 text-rose-500 shrink-0" />
                       <span className="line-clamp-2">{sr.serviceLocation}</span>
                     </div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      {sr.customerPhone ? (
-                        <a
-                          href={`tel:${sr.customerPhone}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 text-blue-600 underline"
-                        >
-                          <Phone className="h-3 w-3" /> {sr.customerPhone}
-                        </a>
-                      ) : (
-                        <span />
-                      )}
-                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                        <Clock className="h-3 w-3" /> {sr.scheduledDate} · {sr.timeSlot}
-                      </span>
-                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-0.5 text-xs">
+                    {sr.customerPhone ? (
+                      <a
+                        href={`tel:${sr.customerPhone}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                      >
+                        <Phone className="h-3 w-3" /> {sr.customerPhone}
+                      </a>
+                    ) : (
+                      <span className="text-slate-400 text-[11px]">No phone</span>
+                    )}
+                    <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      {sr.scheduledDate} · {sr.timeSlot}
+                    </span>
                   </div>
 
                   {sr.status === "Completed" && sr.totalCharges !== null && (
@@ -239,7 +259,8 @@ export function FieldAgentServicesPage() {
                   )}
                 </CardContent>
               </Card>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

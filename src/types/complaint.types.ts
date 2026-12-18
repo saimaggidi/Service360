@@ -84,6 +84,7 @@ export interface ListComplaintsResponse {
 export interface CreateComplaintPayload {
   customerType?: ComplaintCustomerType;
   customerId?: string | null;
+  customerProductId?: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail?: string | null;

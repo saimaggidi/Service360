@@ -167,9 +167,9 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   };
 
   return (
-    <div className="min-h-dvh w-full overflow-x-hidden bg-slate-50 flex flex-col md:flex-row">
-      {/* Desktop & Tablet Left Brand Showcase Panel */}
-      <aside className="hidden md:flex md:w-[44%] lg:w-[46%] relative flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0f2547] via-[#163463] to-[#1d4580] p-8 lg:p-12 text-white">
+    <div className="min-h-dvh w-full overflow-x-hidden bg-slate-50 flex flex-col lg:flex-row">
+      {/* Desktop Left Brand Showcase Panel */}
+      <aside className="hidden lg:flex lg:w-[46%] relative flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0f2547] via-[#163463] to-[#1d4580] p-8 xl:p-12 text-white">
         {/* Subtle Architectural Grid & Soft Radial Glow */}
         <div
           aria-hidden="true"
@@ -269,8 +269,8 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       {/* Light Auth Workspace (Mobile Fullscreen + Desktop Right Pane) */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-5 sm:px-8 sm:py-10 bg-slate-50">
         <div className="w-full max-w-[480px] lg:max-w-[520px] space-y-4">
-          {/* Compact Mobile Brand Header (Zero-Scroll Above-the-Fold) */}
-          <div className="flex md:hidden items-center justify-center gap-2.5 pb-1">
+          {/* Compact Mobile & Tablet Brand Header */}
+          <div className="flex lg:hidden items-center justify-center gap-2.5 pb-1">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200/80 p-1.5 shadow-sm">
               <img
                 src="/brand/vyavast-icon.png"

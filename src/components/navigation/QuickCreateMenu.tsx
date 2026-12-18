@@ -43,7 +43,7 @@ export function DesktopQuickCreateDropdown() {
         <Button
           variant="ghost"
           size="sm"
-          className="hidden sm:inline-flex gap-1.5 h-9 px-2.5 cursor-pointer"
+          className="hidden lg:inline-flex gap-1.5 h-9 px-2.5 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           <span>New</span>
@@ -104,7 +104,7 @@ export function MobileQuickCreateFab() {
         size="icon"
         aria-label="Quick Create"
         onClick={() => setOpen(true)}
-        className="md:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 h-13 w-13 rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95 transition-transform cursor-pointer"
+        className="lg:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 h-13 w-13 rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95 transition-transform cursor-pointer"
       >
         <Plus className="h-6 w-6" />
       </Button>

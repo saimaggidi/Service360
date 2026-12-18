@@ -10,24 +10,66 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import "../styles.css";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
+  const router = useRouter();
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+    <div className="min-h-dvh w-full bg-gradient-to-b from-slate-50 via-white to-sky-50/50 text-slate-900 flex flex-col items-center justify-center px-4 py-8 sm:px-6">
+      <div className="w-full max-w-2xl rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm shadow-xl shadow-slate-200/50 p-6 sm:p-10 text-center">
+        {/* Brand Lockup */}
+        <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1 mb-5">
+          <img
+            src="/brand/vyavast-icon.png"
+            alt="VYAVAST"
+            className="h-4 w-4 object-contain"
+          />
+          <span className="text-[11px] font-bold tracking-wider uppercase text-slate-700">
+            VYAVAST ERP
+          </span>
+        </div>
+
+        {/* Custom 3D Isometric 404 Illustration */}
+        <div className="mx-auto mb-6 max-w-[300px] sm:max-w-[340px] overflow-hidden rounded-2xl border border-slate-100 bg-slate-50/80 shadow-xs">
+          <img
+            src="/brand/404-illustration.jpg"
+            alt="404 Page Not Found"
+            className="w-full h-auto object-cover"
+          />
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200/80 px-3 py-0.5 text-xs font-bold text-sky-700">
+          Error 404
+        </div>
+        <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+          Page not found
+        </h1>
+        <p className="mt-2 mx-auto max-w-md text-sm text-slate-600 leading-relaxed">
+          The page or record you&apos;re looking for doesn&apos;t exist, was moved, or the link may be outdated.
         </p>
-        <div className="mt-6">
+
+        <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined" && window.history.length > 1) {
+                router.history.back();
+              } else {
+                void router.navigate({ to: "/" });
+              }
+            }}
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 cursor-pointer"
+          >
+            Go Back
+          </button>
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
           >
-            Go home
+            Go to Home
           </Link>
         </div>
       </div>
@@ -35,13 +77,52 @@ function NotFoundComponent() {
   );
 }
 
+function isTransientNavigationError(err: Error): boolean {
+  const msg = (err.message || "").toLowerCase();
+  return (
+    err.name === "AbortError" ||
+    msg.includes("aborted") ||
+    msg.includes("signal is aborted")
+  );
+}
+
+function isChunkLoadError(err: Error): boolean {
+  const msg = (err.message || "").toLowerCase();
+  return (
+    msg.includes("failed to fetch dynamically imported module") ||
+    msg.includes("importing a module script failed") ||
+    msg.includes("loading chunk") ||
+    msg.includes("chunkloaderror")
+  );
+}
+
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const err = error instanceof Error ? error : new Error(String(error));
-  console.error(err);
   const router = useRouter();
+  const transient = isTransientNavigationError(err);
+  const chunkErr = isChunkLoadError(err);
+
   useEffect(() => {
+    if (transient) {
+      reset();
+      void router.invalidate();
+      return;
+    }
+    if (chunkErr && typeof window !== "undefined") {
+      const key = `chunk_reload_${window.location.pathname}`;
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, "1");
+        window.location.reload();
+        return;
+      }
+    }
+    console.error(err);
     reportLovableError(err, { boundary: "tanstack_root_error_component" });
-  }, [err]);
+  }, [err, transient, chunkErr, reset, router]);
+
+  if (transient) {
+    return null;
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -94,6 +175,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       {
+        rel: "preload",
+        as: "style",
+        href: appCss,
+      },
+      {
         rel: "stylesheet",
         href: appCss,
       },
@@ -110,9 +196,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("service360_theme");if(t==="dark"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){}})();`,
+          }}
+        />
+        <style>{`
+          html, body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background-color: #f8fafc; color: #0f172a; }
+          html.dark, html.dark body { background-color: #020617; color: #f8fafc; }
+          img[alt="VYAVAST"] { max-height: 40px; max-width: 160px; object-fit: contain; }
+        `}</style>
       </head>
       <body>
         {children}
