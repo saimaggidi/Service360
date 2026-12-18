@@ -1925,6 +1925,12 @@ export function NewPurchasePage() {
                         placeholder="0.00"
                         value={payAmount}
                         onChange={(e) => setPayAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addPayment();
+                          }
+                        }}
                         className="pl-6"
                       />
                     </div>

@@ -330,7 +330,7 @@ export function AppShell({
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-dvh w-full bg-background overflow-x-hidden">
+      <div className="flex min-h-dvh w-full bg-background overflow-x-clip">
         <AppSidebar badges={badges} />
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:px-4">
@@ -443,7 +443,7 @@ export function AppShell({
             </div>
           )}
 
-          <main className="flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 md:pb-6">
+          <main className="flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 lg:pb-6">
             {children}
           </main>
         </SidebarInset>

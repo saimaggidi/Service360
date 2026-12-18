@@ -3,6 +3,7 @@ import type { useCompanyBranding } from "@/features/settings";
 import type { PurchaseOrderDto } from "@/types/purchase.types";
 import {
   InvoiceTemplateRenderer,
+  ScaledA4Preview,
   mapPurchaseOrderToTemplateData,
   resolveTemplateForKind,
 } from "@/features/invoice-templates";
@@ -18,11 +19,13 @@ export function PurchaseOrderDocumentCard({ po, branding }: PurchaseOrderDocumen
 
   return (
     <div className="print-area">
-      <InvoiceTemplateRenderer
-        templateName={templateName}
-        data={data}
-        branding={branding}
-      />
+      <ScaledA4Preview>
+        <InvoiceTemplateRenderer
+          templateName={templateName}
+          data={data}
+          branding={branding}
+        />
+      </ScaledA4Preview>
     </div>
   );
 }

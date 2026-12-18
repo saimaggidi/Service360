@@ -1577,8 +1577,8 @@ export function NewBillingPage() {
                   />
                 </div>
 
-                {/* Checkbox when Spare Parts only (Flow Diagram Branch) */}
-                {!hasProducts && (
+                {/* Checkbox when Spare Parts only (Flow Diagram Branch) & New Customer only */}
+                {!hasProducts && !customerId && (
                   <div className="col-span-full pt-1">
                     <div className="flex items-center gap-2.5 p-3 rounded-lg border border-border/80 bg-muted/20">
                       <input
@@ -2217,6 +2217,12 @@ export function NewBillingPage() {
                         placeholder="0.00"
                         value={payAmount}
                         onChange={(e) => setPayAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addPayment();
+                          }
+                        }}
                         className="pl-6"
                       />
                     </div>

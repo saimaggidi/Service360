@@ -32,11 +32,11 @@ export function MobileBottomNav({ badges }: MobileBottomNavProps) {
 
   return (
     <nav
-      aria-label="Mobile bottom navigation"
-      className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-background/95 backdrop-blur-md pb-safe-bottom shadow-[0_-4px_16px_-4px_rgba(15,23,42,0.08)]"
+      aria-label="Mobile and tablet bottom navigation"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-background/95 backdrop-blur-md pb-safe-bottom shadow-[0_-4px_16px_-4px_rgba(15,23,42,0.08)]"
     >
       <div
-        className="grid h-16 items-stretch"
+        className="mx-auto max-w-2xl grid h-16 items-stretch"
         style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}
       >
         {visibleTabs.map((tab) => {

@@ -1602,7 +1602,7 @@ export function DuePaymentsPage() {
 
       {/* Sales Invoice Document Modal (Reusing standard SalesInvoiceDocumentCard) */}
       <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
-        <DialogContent className="sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden shadow-2xl">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-[calc(100vw-2rem)] sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden shadow-2xl">
           <div className="p-4 pr-12 border-b flex flex-wrap justify-between items-center bg-muted/20 shrink-0 no-print gap-2 sm:gap-3">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
@@ -1657,7 +1657,7 @@ export function DuePaymentsPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/70 dark:bg-slate-950/40">
+          <div className="flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-100/70 dark:bg-slate-950/40">
             {isInvoiceLoading ? (
               <div className="flex flex-col items-center justify-center p-16 space-y-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />

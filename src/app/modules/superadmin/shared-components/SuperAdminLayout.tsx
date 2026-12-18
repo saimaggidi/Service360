@@ -142,7 +142,7 @@ export function SuperAdminLayout({
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-dvh w-full bg-background overflow-x-hidden">
+      <div className="flex min-h-dvh w-full bg-background overflow-x-clip">
         {/* Admin-style Collapsible & Scrollable Left Sidebar */}
         <Sidebar collapsible="icon">
           <SidebarHeader className="border-b border-sidebar-border gap-2">
@@ -341,17 +341,17 @@ export function SuperAdminLayout({
             </div>
           </div>
 
-          <main className="flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 md:pb-6 space-y-5 max-w-[1440px] w-full mx-auto">
+          <main className="flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 lg:pb-6 space-y-5 max-w-[1440px] w-full mx-auto">
             {children}
           </main>
         </SidebarInset>
 
-        {/* Mobile Bottom Navigation Bar */}
+        {/* Mobile & Tablet Bottom Navigation Bar */}
         <nav
-          aria-label="Super Admin Mobile Navigation"
-          className="fixed bottom-0 inset-x-0 z-40 md:hidden border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 pb-[env(safe-area-inset-bottom,0px)]"
+          aria-label="Super Admin Bottom Navigation"
+          className="fixed bottom-0 inset-x-0 z-40 lg:hidden border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 pb-[env(safe-area-inset-bottom,0px)]"
         >
-          <div className="grid grid-cols-5 h-16 items-center">
+          <div className="mx-auto max-w-2xl grid grid-cols-5 h-16 items-center">
             {MOBILE_PRIMARY_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = pathname === tab.to || pathname.startsWith(`${tab.to}/`);

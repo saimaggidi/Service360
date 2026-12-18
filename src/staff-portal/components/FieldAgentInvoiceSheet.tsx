@@ -50,6 +50,9 @@ export function FieldAgentInvoiceSheet({
   onClose,
 }: FieldAgentInvoiceSheetProps) {
   const printRef = useRef<HTMLDivElement | null>(null);
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const [previewScale, setPreviewScale] = useState(1);
+  const [scaledHeight, setScaledHeight] = useState<number | null>(null);
   const serviceThemes = useMemo(() => getTemplatesForKind("service_maintenance"), []);
 
   const [loading, setLoading] = useState(false);
@@ -120,6 +123,33 @@ export function FieldAgentInvoiceSheet({
     if (!serviceRequest || !branding) return null;
     return mapServiceRequestToTemplateData(serviceRequest, branding, invoice, usedParts);
   }, [serviceRequest, branding, invoice, usedParts]);
+
+  useEffect(() => {
+    if (!open || loading) return;
+    const updateScale = () => {
+      const container = previewContainerRef.current;
+      const content = printRef.current;
+      if (!container || !content) return;
+      const a4Width = 794;
+      const availWidth = container.clientWidth;
+      const nextScale = availWidth < a4Width ? Math.max(0.32, availWidth / a4Width) : 1;
+      setPreviewScale(nextScale);
+      setScaledHeight(Math.ceil(content.scrollHeight * nextScale));
+    };
+
+    const raf = requestAnimationFrame(updateScale);
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateScale) : null;
+    if (observer && previewContainerRef.current) {
+      observer.observe(previewContainerRef.current);
+    }
+    window.addEventListener("resize", updateScale);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener("resize", updateScale);
+    };
+  }, [open, loading, templateData, selectedTheme]);
 
   if (!open) return null;
 
@@ -311,13 +341,33 @@ export function FieldAgentInvoiceSheet({
         )}
 
         {!loading && !error && templateData && branding && (
-          <div className="max-w-3xl mx-auto bg-white rounded-xl shadow-md overflow-x-auto">
-            <div ref={printRef} className="min-w-[680px] sm:min-w-0">
-              <InvoiceTemplateRenderer
-                templateName={activeTheme}
-                branding={branding}
-                data={templateData}
-              />
+          <div ref={previewContainerRef} className="max-w-3xl mx-auto w-full">
+            <div
+              className="mx-auto bg-white rounded-xl shadow-md overflow-hidden"
+              style={
+                previewScale < 1 && scaledHeight
+                  ? { height: `${scaledHeight}px`, width: `${Math.floor(794 * previewScale)}px` }
+                  : undefined
+              }
+            >
+              <div
+                ref={printRef}
+                style={
+                  previewScale < 1
+                    ? {
+                        width: "794px",
+                        transform: `scale(${previewScale})`,
+                        transformOrigin: "top left",
+                      }
+                    : undefined
+                }
+              >
+                <InvoiceTemplateRenderer
+                  templateName={activeTheme}
+                  branding={branding}
+                  data={templateData}
+                />
+              </div>
             </div>
           </div>
         )}

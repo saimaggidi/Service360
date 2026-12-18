@@ -299,6 +299,7 @@ export function ComplaintsPage() {
       const created = await complaintService.create({
         customerType: complaintData.customerType || "Existing",
         customerId: complaintData.customerId,
+        customerProductId: complaintData.customerProductId || null,
         customerName: complaintData.customer,
         customerPhone: complaintData.customerPhone || "",
         customerAddress: complaintData.customerAddress,

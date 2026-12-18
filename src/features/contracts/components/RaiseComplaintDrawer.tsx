@@ -14,8 +14,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Phone, User, Users, Loader2, MapPin } from "lucide-react";
+import { Phone, User, Users, Loader2, MapPin, Package } from "lucide-react";
 import { customerService } from "@/features/customers/services/customer.service";
+import {
+  customerProductService,
+  type CustomerProductServiceOption,
+} from "@/features/customers/services/customer-product.service";
 import { staffService } from "@/features/staff/services/staff.service";
 import { formatDateISO } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
@@ -27,6 +31,7 @@ export interface ComplaintData {
   customer: string;
   customerPhone?: string;
   customerId?: string;
+  customerProductId?: string | null;
   customerAddress?: string;
   subject: string;
   priority: string;
@@ -73,10 +78,13 @@ export function RaiseComplaintDrawer({
   customersList = [],
 }: RaiseComplaintDrawerProps) {
   // Customer Search & State
-  const [customerType, setCustomerType] = useState<"Existing" | "Guest">("Existing");
+  const [customerType, setCustomerType] = useState<"Existing" | "Guest">("Guest");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerId, setCustomerId] = useState("");
+  const [customerProducts, setCustomerProducts] = useState<CustomerProductServiceOption[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState<string>("none");
+  const [loadingProducts, setLoadingProducts] = useState(false);
   const [customerAddress, setCustomerAddress] = useState("");
   const [customerSuggestions, setCustomerSuggestions] = useState<CustomerOptionItem[]>([]);
   const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
@@ -125,6 +133,7 @@ export function RaiseComplaintDrawer({
   // Search references
   const suggestionsContainerRef = useRef<HTMLDivElement>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const productRequestSeqRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
 
   // Click outside to dismiss customer suggestions popover
@@ -152,10 +161,14 @@ export function RaiseComplaintDrawer({
   }, []);
 
   const resetForm = useCallback(() => {
-    setCustomerType("Existing");
+    productRequestSeqRef.current += 1;
+    setCustomerType("Guest");
     setCustomerPhone("");
     setCustomerName("");
     setCustomerId("");
+    setCustomerProducts([]);
+    setSelectedProductId("none");
+    setLoadingProducts(false);
     setCustomerAddress("");
     setCustomerSuggestions([]);
     setIsSearchingCustomer(false);
@@ -174,19 +187,17 @@ export function RaiseComplaintDrawer({
     }
   }, [open, resetForm]);
 
-  // Customer Mobile Number search with 300ms debounce
+  // Customer Mobile Number search with 300ms debounce + auto-detect Existing vs Guest
   const handlePhoneChange = (val: string) => {
     setCustomerPhone(val);
 
-    if (customerType === "Guest") {
-      setCustomerId("");
-      setCustomerSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-
     if (customerId) {
+      productRequestSeqRef.current += 1;
       setCustomerId("");
+      setCustomerType("Guest");
+      setCustomerProducts([]);
+      setSelectedProductId("none");
+      setLoadingProducts(false);
     }
 
     if (searchTimeoutRef.current) {
@@ -198,6 +209,7 @@ export function RaiseComplaintDrawer({
 
     const trimmed = val.trim();
     if (!trimmed) {
+      setCustomerType("Guest");
       setCustomerSuggestions([]);
       setIsSearchingCustomer(false);
       setShowSuggestions(false);
@@ -249,6 +261,22 @@ export function RaiseComplaintDrawer({
         const matches = Array.from(mergedMap.values());
         setCustomerSuggestions(matches);
         setIsSearchingCustomer(false);
+
+        if (cleanQuery.length >= 10) {
+          const exact = matches.find((m) => {
+            const mp = (m.phone || "").replace(/\D/g, "");
+            return mp.length >= 10 && mp.slice(-10) === cleanQuery.slice(-10);
+          });
+          if (exact) {
+            selectExistingCustomer(exact);
+            return;
+          }
+          if (matches.length === 0) {
+            setCustomerType("Guest");
+            setShowSuggestions(false);
+            return;
+          }
+        }
         setShowSuggestions(matches.length > 0);
       } catch (err: unknown) {
         if (!abortCtrl.signal.aborted) {
@@ -264,15 +292,13 @@ export function RaiseComplaintDrawer({
   const handleNameChange = (val: string) => {
     setCustomerName(val);
 
-    if (customerType === "Guest") {
-      setCustomerId("");
-      setCustomerSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-
     if (customerId) {
+      productRequestSeqRef.current += 1;
       setCustomerId("");
+      setCustomerProducts([]);
+      setSelectedProductId("none");
+      setCustomerType("Guest");
+      setLoadingProducts(false);
     }
 
     if (searchTimeoutRef.current) {
@@ -334,15 +360,34 @@ export function RaiseComplaintDrawer({
     }, 300);
   };
 
-  // Select an existing customer: auto-populates name and mobile, stores customerId internally
+  // Select an existing customer: auto-populates name, mobile, and loads optional registered products
   const selectExistingCustomer = (c: CustomerOptionItem) => {
+    setCustomerType("Existing");
     setCustomerId(c.id);
     setCustomerName(c.name || "");
     if (c.phone) {
       setCustomerPhone(c.phone);
     }
+    const reqSeq = ++productRequestSeqRef.current;
     setShowSuggestions(false);
     setCustomerSuggestions([]);
+    setCustomerProducts([]);
+    setSelectedProductId("none");
+    setLoadingProducts(true);
+    customerProductService
+      .getOptionsByCustomer(c.id)
+      .then((prods) => {
+        if (reqSeq !== productRequestSeqRef.current) return;
+        setCustomerProducts(Array.isArray(prods) ? prods : []);
+      })
+      .catch(() => {
+        if (reqSeq !== productRequestSeqRef.current) return;
+        setCustomerProducts([]);
+      })
+      .finally(() => {
+        if (reqSeq !== productRequestSeqRef.current) return;
+        setLoadingProducts(false);
+      });
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -358,10 +403,6 @@ export function RaiseComplaintDrawer({
     }
     if (!customerPhone.trim() || cleanPhone.length < 10) {
       toast.error("Please enter a valid 10-digit customer mobile number.");
-      return;
-    }
-    if (customerType === "Existing" && !customerId) {
-      toast.error("Please select a registered customer from the search results, or switch to Guest Customer.");
       return;
     }
     if (!subject.trim()) {
@@ -383,14 +424,19 @@ export function RaiseComplaintDrawer({
       return;
     }
 
+    const effectiveType: "Existing" | "Guest" = customerId ? "Existing" : "Guest";
     const selectedAgentObj = agents.find((a) => a.name === assignee);
     setIsSubmitting(true);
     try {
       await onSubmitComplaint({
-        customerType,
+        customerType: effectiveType,
         customer: customerName.trim(),
         customerPhone: customerPhone.trim(),
-        customerId: customerType === "Existing" && customerId ? customerId : undefined,
+        customerId: effectiveType === "Existing" && customerId ? customerId : undefined,
+        customerProductId:
+          effectiveType === "Existing" && selectedProductId !== "none"
+            ? selectedProductId
+            : null,
         customerAddress: customerAddress.trim() || undefined,
         subject: subject.trim(),
         priority,
@@ -464,44 +510,33 @@ export function RaiseComplaintDrawer({
             title="Basic Information"
             hint="Customer mobile, name and complaint subject"
           >
-            {/* Customer Type Selector */}
+            {/* Auto-Detected Customer Type Indicator */}
             <div className="flex items-center justify-between pb-3 mb-2 border-b border-border/50">
-              <label className="text-xs font-semibold text-foreground/80">
-                Customer Type <span className="text-destructive">*</span>
-              </label>
-              <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/40">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomerType("Existing");
-                  }}
-                  className={cn(
-                    "px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
-                    customerType === "Existing"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
+              <span className="text-xs font-semibold text-foreground/80">
+                Customer Recognition
+              </span>
+              {Boolean(customerId) ? (
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[11px] font-semibold px-2.5 py-0.5"
                 >
                   Existing Customer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomerType("Guest");
-                    setCustomerId("");
-                    setCustomerSuggestions([]);
-                    setShowSuggestions(false);
-                  }}
-                  className={cn(
-                    "px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
-                    customerType === "Guest"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
+                </Badge>
+              ) : customerPhone.replace(/\D/g, "").length >= 10 && !isSearchingCustomer ? (
+                <Badge
+                  variant="outline"
+                  className="bg-amber-50 text-amber-700 border-amber-300 text-[11px] font-semibold px-2.5 py-0.5"
                 >
-                  Guest Customer
-                </button>
-              </div>
+                  Guest Customer (Auto-detected)
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="bg-slate-50 text-slate-600 border-slate-200 text-[11px] font-medium px-2.5 py-0.5"
+                >
+                  Enter mobile to detect Existing / Guest
+                </Badge>
+              )}
             </div>
 
             {/* Customer Search Row matching Create Sales Invoice */}
@@ -615,7 +650,42 @@ export function RaiseComplaintDrawer({
               </div>
             </div>
 
-            {customerType === "Guest" && (
+            {Boolean(customerId) && (
+              <div className="mt-3 space-y-1.5">
+                <label className="text-xs font-semibold text-foreground/70 flex items-center gap-1.5">
+                  <Package className="h-3.5 w-3.5 text-muted-foreground" />
+                  Customer Product <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+                </label>
+                <Select
+                  value={selectedProductId}
+                  onValueChange={setSelectedProductId}
+                  disabled={loadingProducts}
+                >
+                  <SelectTrigger className="h-10 text-xs bg-background">
+                    <SelectValue
+                      placeholder={
+                        loadingProducts
+                          ? "Loading customer products..."
+                          : customerProducts.length === 0
+                            ? "No registered products (Optional)"
+                            : "Select product (Optional)"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No specific product (General complaint)</SelectItem>
+                    {customerProducts.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.productName}
+                        {p.serialNumber ? ` (S/N: ${p.serialNumber})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {!customerId && customerType === "Guest" && (
               <>
                 <div className="space-y-1.5 mt-3">
                   <div className="flex items-center justify-between min-h-[20px]">

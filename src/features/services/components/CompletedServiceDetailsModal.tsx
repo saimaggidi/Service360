@@ -37,6 +37,7 @@ import { DispatchAttachmentViewer } from "@/features/media/components/DispatchAt
 import { apiClient } from "@/services/api/api-client";
 import {
   InvoiceTemplateRenderer,
+  ScaledA4Preview,
   ShareDocumentDialog,
   downloadDocumentPdf,
   extractServiceBillingBreakdown,
@@ -383,13 +384,15 @@ export function CompletedServiceDetailsModal({
               </div>
             </div>
 
-            <div className="rounded-xl border bg-slate-100/80 p-3 sm:p-5 overflow-y-auto max-h-[74vh]">
+            <div className="rounded-xl border bg-slate-100/80 p-2 sm:p-5 overflow-y-auto max-h-[74vh]">
               <div className="print-area">
-                <InvoiceTemplateRenderer
-                  templateName={selectedTheme}
-                  data={templateData}
-                  branding={branding}
-                />
+                <ScaledA4Preview>
+                  <InvoiceTemplateRenderer
+                    templateName={selectedTheme}
+                    data={templateData}
+                    branding={branding}
+                  />
+                </ScaledA4Preview>
               </div>
             </div>
           </div>

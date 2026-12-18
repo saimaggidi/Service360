@@ -42,6 +42,7 @@ import { SalesInvoiceDocumentCard } from "./SalesInvoiceDocumentCard";
 import { DispatchAttachmentViewer } from "@/features/media/components/DispatchAttachmentCard";
 import {
   InvoiceTemplateRenderer,
+  ScaledA4Preview,
   ShareDocumentDialog,
   downloadDocumentPdf,
   mapSalesOrderToTemplateData,
@@ -615,17 +616,19 @@ export function InvoiceDetailPage() {
             {/* TAB 1: Tax Invoice Document */}
             <TabsContent value="invoice" className="mt-0 focus-visible:outline-none">
               {serviceInvoiceCtx ? (
-                <div className="bg-background rounded-xl border p-4 shadow-xs">
-                  <InvoiceTemplateRenderer
-                    templateName={resolveTemplateForKind(branding, "service_maintenance")}
-                    branding={branding}
-                    data={mapServiceRequestToTemplateData(
-                      serviceInvoiceCtx.serviceRequest,
-                      branding,
-                      serviceInvoiceCtx.linkedInvoice,
-                      serviceInvoiceCtx.spareParts
-                    )}
-                  />
+                <div className="bg-background rounded-xl border p-2 sm:p-4 shadow-xs">
+                  <ScaledA4Preview>
+                    <InvoiceTemplateRenderer
+                      templateName={resolveTemplateForKind(branding, "service_maintenance")}
+                      branding={branding}
+                      data={mapServiceRequestToTemplateData(
+                        serviceInvoiceCtx.serviceRequest,
+                        branding,
+                        serviceInvoiceCtx.linkedInvoice,
+                        serviceInvoiceCtx.spareParts
+                      )}
+                    />
+                  </ScaledA4Preview>
                 </div>
               ) : (
                 <SalesInvoiceDocumentCard order={order} branding={branding} />

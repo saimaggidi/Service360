@@ -57,6 +57,7 @@ import {
 import { useCompanyBranding } from "@/features/settings";
 import {
   InvoiceTemplateRenderer,
+  ScaledA4Preview,
   ShareDocumentDialog,
   downloadDocumentPdf,
   printDocumentA4,
@@ -2643,6 +2644,12 @@ export function AddCustomerProductPage() {
                             placeholder="0.00"
                             value={payAmount}
                             onChange={(e) => setPayAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addPayment();
+                              }
+                            }}
                             className="pl-6 h-10 text-xs font-semibold"
                           />
                         </div>
@@ -3157,12 +3164,14 @@ export function AddCustomerProductPage() {
               </div>
 
               <div className="print-area">
-                <InvoiceTemplateRenderer
-                  templateName={templateName}
-                  data={invoiceTemplateData}
-                  branding={branding}
-                  posWidth={branding.posPaperWidth || "80mm"}
-                />
+                <ScaledA4Preview isPosReceipt={templateName === "pos-thermal-receipt"}>
+                  <InvoiceTemplateRenderer
+                    templateName={templateName}
+                    data={invoiceTemplateData}
+                    branding={branding}
+                    posWidth={branding.posPaperWidth || "80mm"}
+                  />
+                </ScaledA4Preview>
               </div>
 
               <ShareDocumentDialog
