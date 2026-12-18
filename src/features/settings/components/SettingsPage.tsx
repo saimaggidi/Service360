@@ -26,8 +26,15 @@ import {
   Sparkles,
   Loader2,
   ShieldAlert,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { getActiveUser, isAdministrator } from "@/lib/permissions";
+import {
+  getNotificationVolume,
+  playLoudNotificationSound,
+  setNotificationVolume,
+} from "@/lib/notification-sound";
 import { authService } from "@/features/auth/services/auth.service";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DocumentBrandingTab } from "./DocumentBrandingTab";
@@ -78,6 +85,12 @@ export function SettingsPage() {
   const [enableWhatsApp, setEnableWhatsApp] = useState(true);
   const [auditLogs, setAuditLogs] = useState(true);
   const [autoBackup, setAutoBackup] = useState(false);
+  const [notifVolume, setNotifVolume] = useState<number>(() => getNotificationVolume());
+
+  const handleVolumeChange = (nextVol: number) => {
+    const saved = setNotificationVolume(nextVol);
+    setNotifVolume(saved);
+  };
 
   const handleSaveSettings = async () => {
     if (!canEditOrgBranding) {
@@ -289,6 +302,78 @@ export function SettingsPage() {
                   >
                     {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     {isSaving ? "Saving..." : "Save Alert Preferences"}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base font-bold flex items-center gap-2">
+                      {notifVolume === 0 ? (
+                        <VolumeX className="h-4 w-4 text-muted-foreground" />
+                      ) : (
+                        <Volume2 className="h-4 w-4 text-primary" />
+                      )}
+                      Notification Sound Level
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">
+                      Adjust alert volume for incoming staff punch-in/out, service completion, and support notifications.
+                    </CardDescription>
+                  </div>
+                  <Badge variant={notifVolume === 0 ? "secondary" : "default"} className="text-xs font-mono">
+                    {notifVolume === 0 ? "Muted" : `${notifVolume}%`}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <VolumeX className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={notifVolume}
+                    onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                    aria-label="Notification sound volume"
+                    className="w-full accent-primary cursor-pointer h-2 rounded-lg"
+                  />
+                  <Volume2 className="h-4 w-4 text-primary shrink-0" />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: "Mute", value: 0 },
+                      { label: "Low (30%)", value: 30 },
+                      { label: "Medium (65%)", value: 65 },
+                      { label: "Loud (100%)", value: 100 },
+                    ].map((preset) => (
+                      <Button
+                        key={preset.label}
+                        type="button"
+                        size="sm"
+                        variant={notifVolume === preset.value ? "default" : "outline"}
+                        onClick={() => handleVolumeChange(preset.value)}
+                        className="h-7 text-xs cursor-pointer"
+                      >
+                        {preset.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => playLoudNotificationSound(notifVolume)}
+                    disabled={notifVolume === 0}
+                    className="h-8 text-xs gap-1.5 cursor-pointer"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Test Sound
                   </Button>
                 </div>
               </CardContent>

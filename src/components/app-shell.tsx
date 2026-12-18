@@ -1,7 +1,6 @@
 import { Link, useRouterState, useRouter } from "@tanstack/react-router";
 import {
   Search,
-  Bell,
   Moon,
   Sun,
   LogOut,
@@ -52,6 +51,7 @@ import {
   MobileQuickCreateFab,
 } from "@/components/navigation/QuickCreateMenu";
 import { PwaInstallButton } from "@/components/pwa-install-button";
+import { AdminNotificationsBell } from "@/components/navigation/AdminNotificationsSheet";
 import {
   KeyboardShortcutsDrawer,
   useErpKeyboardShortcuts,
@@ -388,10 +388,7 @@ export function AppShell({
               <DesktopQuickCreateDropdown />
               <PwaInstallButton />
               <ThemeToggle />
-              <Button variant="ghost" size="icon" aria-label="Notifications" className="relative h-10 w-10 md:h-9 md:w-9">
-                <Bell className="h-4 w-4" />
-                <span className="absolute right-2 top-2 md:right-1.5 md:top-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
-              </Button>
+              <AdminNotificationsBell enabled={!isAuthChecking && hasPermission("notifications:view")} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0 flex items-center justify-center">

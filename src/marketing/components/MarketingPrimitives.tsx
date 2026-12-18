@@ -195,7 +195,7 @@ export function Interactive3DStage({
  */
 export function BrowserMockupFrame({
   title,
-  url = "app.vyavastha.erp",
+  url = "app.vyavast.erp",
   children,
   className,
   tilt = true,
@@ -234,7 +234,7 @@ export function BrowserMockupFrame({
 }
 
 /**
- * Rich architectural preview of the live Vyavastha ERP Executive Dashboard workspace,
+ * Rich architectural preview of the live VYAVAST ERP Executive Dashboard workspace,
  * using Odoo/Zoho-inspired jewel-tone accents and strictly verified module names.
  */
 export function ErpWorkspacePreview() {

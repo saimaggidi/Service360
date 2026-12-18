@@ -597,10 +597,10 @@ export function ComplaintsPage() {
             key={c.id}
             className="group border-border/70 shadow-[var(--shadow-elegant)] transition-all hover:border-primary/30"
           >
-            <CardContent className="flex flex-wrap items-center gap-3 p-4">
-              <div className="grid grid-cols-[1fr_auto] items-start gap-3 sm:flex sm:flex-wrap sm:items-center min-w-0 flex-1">
+            <CardContent className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 p-3.5 sm:p-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 min-w-0 flex-1">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <span className="font-mono text-xs text-primary font-bold">{c.id}</span>
                     <StatusBadge tone={pTone(c.priority)}>{c.priority}</StatusBadge>
                     <StatusBadge tone={sTone(c.status)}>{c.status}</StatusBadge>
@@ -618,25 +618,25 @@ export function ComplaintsPage() {
                         Linked SR: {c.serviceRequestNumber}
                       </Badge>
                     )}
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium bg-muted/40 px-2 py-0.5 rounded-full border border-border/60">
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium bg-muted/40 px-2 py-0.5 rounded-full border border-border/60 whitespace-nowrap">
                       <Clock className="h-3 w-3 text-muted-foreground/80 shrink-0" />
                       <span>Created: {c.raised || c.createdDate}</span>
                     </span>
                   </div>
-                  <div className="mt-1 font-medium">{c.subject}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <div className="mt-1.5 font-medium text-sm sm:text-base leading-snug break-words">{c.subject}</div>
+                  <div className="mt-1 text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="flex items-center gap-1">
                       <User className="h-3 w-3 text-muted-foreground shrink-0" />
                       <strong>{c.customer}</strong> {c.customerPhone ? `(${c.customerPhone})` : ""}
                     </span>
-                    <span>·</span>
+                    <span className="hidden sm:inline">·</span>
                     <span className="flex items-center gap-1">
                       <Users className="h-3 w-3 text-muted-foreground shrink-0" />
                       Assigned to <strong className="text-foreground">{c.assignee}</strong>
                     </span>
                     {c.scheduledDate && (
                       <>
-                        <span>·</span>
+                        <span className="hidden sm:inline">·</span>
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3 text-muted-foreground shrink-0" />
                           Visit: <strong className="text-foreground">{c.scheduledDate} {c.timeSlot ? `(${c.timeSlot})` : ""}</strong>
@@ -645,23 +645,23 @@ export function ComplaintsPage() {
                     )}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 self-start">
                   <div className={cn(
-                    "inline-flex items-center gap-1 text-xs font-medium rounded-full px-2 py-0.5",
+                    "inline-flex items-center gap-1 text-xs font-medium rounded-full px-2.5 py-0.5 whitespace-nowrap",
                     c.sla && c.sla !== "Not configured"
                       ? "text-warning-foreground bg-warning/25"
                       : "text-muted-foreground bg-muted/40 border border-border/50"
                   )}>
-                    <Clock className="h-3 w-3" />
+                    <Clock className="h-3 w-3 shrink-0" />
                     {c.sla || "Not configured"}
                   </div>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => handleOpenAssignDialog(c)} className="cursor-pointer h-8 text-xs font-bold border-slate-200">
+              <div className="flex items-center justify-end gap-2 w-full md:w-auto pt-2 border-t border-border/50 md:pt-0 md:border-t-0 shrink-0">
+                <Button size="sm" variant="outline" onClick={() => handleOpenAssignDialog(c)} className="cursor-pointer h-8 text-xs font-bold border-slate-200 flex-1 sm:flex-initial">
                   Assign
                 </Button>
-                <Button size="sm" onClick={() => handleOpenDetails(c)} className="cursor-pointer h-8 text-xs font-bold bg-primary text-white">Open</Button>
+                <Button size="sm" onClick={() => handleOpenDetails(c)} className="cursor-pointer h-8 text-xs font-bold bg-primary text-white flex-1 sm:flex-initial">Open</Button>
               </div>
             </CardContent>
           </Card>

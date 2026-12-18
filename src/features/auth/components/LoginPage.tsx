@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { hasPermission } from "@/lib/permissions";
 import { getFirstAuthorizedRoute } from "@/lib/route-permissions";
 import { useState, useEffect } from "react";
@@ -197,7 +197,11 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         />
 
         {/* Brand Lockup */}
-        <div className="relative z-10 flex items-center gap-3.5">
+        <Link
+          to="/"
+          className="relative z-10 flex items-center gap-3.5 w-fit hover:opacity-90 transition-opacity cursor-pointer"
+          title="Back to VYAVAST Home"
+        >
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white p-1.5 shadow-lg shadow-black/20">
             <img
               src="/brand/vyavast-icon.png"
@@ -215,7 +219,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
               Sales &amp; Service ERP Platform
             </span>
           </div>
-        </div>
+        </Link>
 
         {/* Editorial Headline & Capability Highlights */}
         <div className="relative z-10 my-auto space-y-6 py-8">
@@ -277,7 +281,11 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-5 sm:px-8 sm:py-10 bg-slate-50">
         <div className="w-full max-w-[480px] lg:max-w-[520px] space-y-4">
           {/* Compact Mobile & Tablet Brand Header */}
-          <div className="flex lg:hidden items-center justify-center gap-2.5 pb-1">
+          <Link
+            to="/"
+            className="flex lg:hidden items-center justify-center gap-2.5 pb-1 hover:opacity-90 transition-opacity cursor-pointer"
+            title="Back to VYAVAST Home"
+          >
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200/80 p-1.5 shadow-sm">
               <img
                 src="/brand/vyavast-icon.png"
@@ -295,7 +303,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                 Sales &amp; Service ERP
               </span>
             </div>
-          </div>
+          </Link>
 
           {/* Crisp White Auth Card */}
           <Card className="border border-slate-200/90 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08)] rounded-2xl text-slate-900 overflow-hidden">

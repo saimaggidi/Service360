@@ -38,13 +38,13 @@ export function AboutPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-4">
             <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
-              About Vyavastha ERP
+              About VYAVAST ERP
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight">
               Operational clarity for sales, service, inventory &amp; finance.
             </h1>
             <p className="text-base sm:text-lg text-sky-100/80 leading-relaxed">
-              Vyavastha ERP is designed for equipment dealerships and service organizations that
+              VYAVAST ERP is designed for equipment dealerships and service organizations that
               need tight coordination between CRM leads, field dispatches, spare-parts stores, AMC
               renewals, and GST billing.
             </p>
@@ -100,7 +100,7 @@ export function AboutPage() {
           <div className="lg:col-span-5">
             <img
               src="/marketing/illustrations/security-rbac-3d.jpg"
-              alt="Vyavastha ERP 6 permanent security roles 3D illustration"
+              alt="VYAVAST ERP 6 permanent security roles 3D illustration"
               loading="lazy"
               className="w-full h-auto rounded-2xl border border-slate-100 shadow-md"
             />

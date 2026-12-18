@@ -23,7 +23,7 @@ export function FeaturesPage() {
               Complete ERP capabilities across 6 operational pillars.
             </h1>
             <p className="text-base sm:text-lg text-sky-100/80 leading-relaxed">
-              Explore every verified module built into Vyavastha ERP—from public lead capture to
+              Explore every verified module built into VYAVAST ERP—from public lead capture to
               field service closure, GST invoicing, and role-based access control.
             </p>
           </div>

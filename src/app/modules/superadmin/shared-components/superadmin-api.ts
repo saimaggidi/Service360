@@ -210,6 +210,64 @@ export const superAdminApi = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
+
+  getSupportSummary() {
+    return request<any>("/api/superadmin/support/summary");
+  },
+
+  getEnquiries() {
+    return request<any[]>("/api/superadmin/support/enquiries");
+  },
+
+  updateEnquiryStatus(id: string, body: { status: string; superadminNotes?: string | null }) {
+    return request<{ ok: boolean }>(`/api/superadmin/support/enquiries/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  },
+
+  getSupportTickets() {
+    return request<any[]>("/api/superadmin/support/tickets");
+  },
+
+  updateSupportTicket(id: string, body: { status: string; superadminNotes?: string | null }) {
+    return request<{ ok: boolean }>(`/api/superadmin/support/tickets/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  },
+
+  getSuperAdminNotifications(limit = 40) {
+    return request<{
+      items: Array<{
+        id: string;
+        eventType: string;
+        title: string;
+        message: string;
+        organizationName?: string | null;
+        actorName?: string | null;
+        referenceId?: string | null;
+        referenceRoute?: string | null;
+        isRead: boolean;
+        createdAt: number;
+      }>;
+      unreadCount: number;
+    }>(`/api/superadmin/notifications?limit=${limit}`);
+  },
+
+  markSuperAdminNotificationRead(id: string) {
+    return request<{ ok: boolean }>(`/api/superadmin/notifications/${encodeURIComponent(id)}/read`, {
+      method: "PATCH",
+      body: JSON.stringify({}),
+    });
+  },
+
+  markAllSuperAdminNotificationsRead() {
+    return request<{ ok: boolean }>("/api/superadmin/notifications/read-all", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
 };
 
 export function formatUnixDateTime(ts?: number | null): string {

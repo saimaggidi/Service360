@@ -169,7 +169,7 @@ export function MarketingHomePage() {
 
             <div className="lg:col-span-7 relative">
               <ParallaxLayer speed={0.08}>
-                <BrowserMockupFrame title="Executive Dashboard" url="app.vyavastha.erp">
+                <BrowserMockupFrame title="Executive Dashboard" url="app.vyavast.erp">
                   <ErpWorkspacePreview />
                 </BrowserMockupFrame>
               </ParallaxLayer>
@@ -181,7 +181,7 @@ export function MarketingHomePage() {
               >
                 <img
                   src="/marketing/illustrations/hero-erp-3d.jpg"
-                  alt="Vyavastha 3D Operations Suite"
+                  alt="VYAVAST 3D Operations Suite"
                   className="w-full h-24 object-cover rounded-xl"
                 />
                 <div className="px-1 pt-1.5 text-[10px] font-semibold text-sky-200">
@@ -217,7 +217,7 @@ export function MarketingHomePage() {
             Every department powered by one unified platform.
           </h2>
           <p className="mt-3 text-sm sm:text-base text-slate-600">
-            Click any module tile below to inspect its verified capabilities inside Vyavastha ERP.
+            Click any module tile below to inspect its verified capabilities inside VYAVAST ERP.
           </p>
         </RevealSection>
 
@@ -409,7 +409,7 @@ export function MarketingHomePage() {
         </div>
       </section>
 
-      {/* 4. Before vs. With Vyavastha Comparison */}
+      {/* 4. Before vs. With VYAVAST Comparison */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <RevealSection className="text-center max-w-2xl mx-auto">
           <div className="text-xs font-bold uppercase tracking-wider text-[#1e3a5f]">
@@ -424,7 +424,7 @@ export function MarketingHomePage() {
           <RevealSection>
             <div className="h-full rounded-2xl border border-rose-200/80 bg-rose-50/40 p-6 space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-rose-700">
-                Without Vyavastha ERP
+                Without VYAVAST ERP
               </div>
               <ul className="space-y-3 text-sm text-slate-700">
                 {[
@@ -445,7 +445,7 @@ export function MarketingHomePage() {
           <RevealSection delayMs={80}>
             <div className="h-full rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-6 space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                With Vyavastha ERP
+                With VYAVAST ERP
               </div>
               <ul className="space-y-3 text-sm text-slate-800 font-medium">
                 {[
@@ -546,7 +546,7 @@ export function MarketingHomePage() {
                 Multi-Branch Ready
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                Ready to see Vyavastha ERP in action?
+                Ready to see VYAVAST ERP in action?
               </h2>
               <p className="text-sm text-sky-100/85">
                 Schedule a guided walkthrough of your sales, service, inventory, and RBAC workflows,

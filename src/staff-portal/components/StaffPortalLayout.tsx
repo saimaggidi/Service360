@@ -8,6 +8,7 @@ import {
   Home,
   IndianRupee,
   KeyRound,
+  LifeBuoy,
   LogOut,
   Package,
   Target,
@@ -25,6 +26,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { authService } from "@/features/auth/services/auth.service";
 import { getActiveUser } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { playLoudNotificationSound, unlockNotificationAudio } from "@/lib/notification-sound";
 import { staffPortalService } from "../services/staff-portal.service";
 
 interface FooterNavItem {
@@ -86,31 +88,11 @@ export function StaffPortalLayout({
   const initializedRef = useRef(false);
 
   const playChime = useCallback(() => {
-    try {
-      const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const now = ctx.currentTime;
-      [880, 1174.66].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + idx * 0.12);
-        gain.gain.setValueAtTime(0.001, now + idx * 0.12);
-        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.12 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.25);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.12);
-        osc.stop(now + idx * 0.12 + 0.26);
-      });
-      setTimeout(() => {
-        void ctx.close().catch(() => {});
-      }, 450);
-    } catch {
-      // Ignore audio autoplay restrictions
-    }
+    playLoudNotificationSound();
+  }, []);
+
+  useEffect(() => {
+    unlockNotificationAudio();
   }, []);
 
   const checkNewAssignments = useCallback(async () => {
@@ -286,6 +268,17 @@ export function StaffPortalLayout({
                 )}
               </Button>
             )}
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Support Us"
+              title="Support Us & Feedback"
+              onClick={() => void router.navigate({ to: "/staff-portal/support" as never })}
+              className="h-8 w-8 text-sky-100 hover:bg-white/15 hover:text-white"
+            >
+              <LifeBuoy className="h-4 w-4" />
+            </Button>
             <Button
               type="button"
               size="icon"

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { sanitizePhoneInput } from "@/lib/phone";
-import { CheckCircle2, Loader2, Mail, MessageSquare, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Loader2, Mail, MessageSquare, Phone, ShieldCheck } from "lucide-react";
 import { MarketingLayout } from "../components/MarketingLayout";
 import { publicEnquiryService } from "../services/enquiry.service";
 
@@ -53,7 +53,7 @@ export function ContactPage() {
               Contact Us
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-              Get in touch with the Vyavastha ERP team.
+              Get in touch with the VYAVAST ERP team.
             </h1>
             <p className="text-sm sm:text-base text-sky-100/80">
               Have questions about multi-branch setup, RBAC permissions, or onboarding your sales
@@ -91,6 +91,38 @@ export function ContactPage() {
                   </p>
                 </div>
               </div>
+
+              <div className="flex items-start gap-3 pt-2 border-t border-slate-100">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-500/10 text-sky-600">
+                  <Phone className="h-4 w-4" />
+                </span>
+                <div className="space-y-2 flex-1">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">Direct Call &amp; WhatsApp</h2>
+                    <p className="text-xs font-mono font-semibold text-slate-700 mt-0.5">
+                      +91 9182029042
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href="tel:+919182029042"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-sky-600" />
+                      Call Now
+                    </a>
+                    <a
+                      href="https://wa.me/919182029042?text=Hello%20VYAVAST%20ERP%20Team%2C%20I%20would%20like%20to%20connect."
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-slate-200/80 bg-white p-6 space-y-3">
@@ -123,7 +155,7 @@ export function ContactPage() {
                   </div>
                   <h2 className="text-xl font-bold text-slate-900">Message Received</h2>
                   <p className="text-sm text-slate-600 max-w-md mx-auto">
-                    Thank you for contacting Vyavastha ERP. We will respond to{" "}
+                    Thank you for contacting VYAVAST ERP. We will respond to{" "}
                     <span className="font-semibold text-slate-900">{email}</span>.
                   </p>
                   <Button
