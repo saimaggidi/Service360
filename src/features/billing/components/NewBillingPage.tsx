@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import {
   Select,
   SelectContent,
@@ -1486,9 +1487,11 @@ export function NewBillingPage() {
                     <Input
                       ref={mobileInputRef}
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       placeholder="Enter mobile number..."
                       value={customerPhone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                       onFocus={() => {
                         if (customerSuggestions.length > 0) {
                           setShowSuggestions(true);
@@ -1676,9 +1679,11 @@ export function NewBillingPage() {
                     <Input
                       ref={mobileInputRef}
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       placeholder="Enter phone number..."
                       value={customerPhone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                       className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
                     />
                   </div>

@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import { MarketingLayout } from "../components/MarketingLayout";
 import { TARGET_INDUSTRIES } from "../data/marketing-data";
@@ -188,9 +189,12 @@ export function DemoPage() {
                       </label>
                       <Input
                         id="demo-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+91 98765 43210"
+                        onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+                        placeholder="9876543210"
                         className="h-11"
                       />
                     </div>

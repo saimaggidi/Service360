@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import { Phone, User, Users, Loader2, MapPin, Package } from "lucide-react";
 import { customerService } from "@/features/customers/services/customer.service";
 import {
@@ -574,9 +575,11 @@ export function RaiseComplaintDrawer({
                   <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     placeholder="Enter mobile number..."
                     value={customerPhone}
-                    onChange={(e) => handlePhoneChange(e.target.value)}
+                    onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                     onFocus={() => {
                       if (customerSuggestions.length > 0) {
                         setShowSuggestions(true);

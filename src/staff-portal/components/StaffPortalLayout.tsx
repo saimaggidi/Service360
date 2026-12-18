@@ -235,7 +235,7 @@ export function StaffPortalLayout({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
       {/* Sticky Mobile-First Top Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-[#0b162d] text-white shadow-sm">
         <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-2 px-4">

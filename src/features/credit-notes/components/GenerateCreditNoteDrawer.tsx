@@ -56,6 +56,7 @@ import type {
 import type { CustomerOptionItem } from "@/types/customer.types";
 import type { CustomerProduct } from "@/types/customer-product.types";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import {
   ArrowLeft,
   ArrowRight,
@@ -1109,9 +1110,11 @@ export function GenerateCreditNoteDrawer({
                     <Input
                       id="cn-customer-phone"
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       placeholder="Enter mobile number..."
                       value={customerPhone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                       onFocus={() => {
                         setActiveSearchField("phone");
                         if (customerSuggestions.length > 0) setShowSuggestions(true);

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { authService } from "../services/auth.service";
 import { APP_CONFIG } from "@/app/config/app.config";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 
 interface LoginPageProps {
   initialTab?: "login" | "register";
@@ -126,6 +127,12 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
     }
     if (!regEmail.trim()) {
       const err = "Please provide a valid work email address.";
+      setRegError(err);
+      toast.error(err);
+      return;
+    }
+    if (regPhone.trim() && !isValidTenDigitPhone(regPhone)) {
+      const err = "Mobile number must be exactly 10 digits.";
       setRegError(err);
       toast.error(err);
       return;
@@ -440,9 +447,11 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                         name="tel"
                         autoComplete="tel"
                         type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         placeholder="9876543210"
                         value={regPhone}
-                        onChange={(e) => setRegPhone(e.target.value)}
+                        onChange={(e) => setRegPhone(sanitizePhoneInput(e.target.value))}
                         className="h-11 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 text-sm focus-visible:ring-[#163463]/20 focus-visible:border-[#163463]"
                       />
                     </div>

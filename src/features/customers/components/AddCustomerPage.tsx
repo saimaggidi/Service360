@@ -47,6 +47,7 @@ import type { CreateCustomerApiInput, UpdateCustomerApiInput } from "@/types/cus
 import { formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { useMasterOptions } from "@/features/masters";
 import { toast } from "sonner";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 
 export interface CustomerNewSearchProps {
   name?: string;
@@ -780,6 +781,15 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
     const isUuid = (val?: string): boolean =>
       Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim()));
 
+    if (!isValidTenDigitPhone(phone)) {
+      toast.error("Primary phone number must be exactly 10 digits.");
+      return;
+    }
+    if (whatsapp.trim() && !isValidTenDigitPhone(whatsapp)) {
+      toast.error("WhatsApp number must be exactly 10 digits.");
+      return;
+    }
+
     if (!isB2B && customerSourceType === "referral" && !isUuid(referralId)) {
       toast.error("Please select a valid referral partner.");
       return;
@@ -1246,10 +1256,13 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     </div>
                   </div>
                   <Input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     placeholder="Primary contact number (10-digit)"
                     value={formData.phone}
                     onChange={(e) => {
-                      const phone = e.target.value;
+                      const phone = sanitizePhoneInput(e.target.value);
                       setFormData((prev) => ({ ...prev, phone, ...(sameWhatsApp ? { whatsapp: phone } : {}) }));
                     }}
                     className="h-10 text-sm bg-background"
@@ -1265,10 +1278,13 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
                     WhatsApp Number
                   </Label>
                   <Input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     placeholder="WhatsApp number (leave blank if same)"
                     value={formData.whatsapp}
                     onChange={(e) => {
-                      const whatsapp = e.target.value;
+                      const whatsapp = sanitizePhoneInput(e.target.value);
                       if (whatsapp !== formData.phone) setSameWhatsApp(false);
                       updateField("whatsapp", whatsapp);
                     }}
