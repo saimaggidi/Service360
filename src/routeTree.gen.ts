@@ -18,6 +18,7 @@ import { Route as BillingRouteImport } from './routes/billing'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ComplaintsRouteImport } from './routes/complaints'
 import { Route as CreditNotesRouteImport } from './routes/credit-notes'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DuePaymentsRouteImport } from './routes/due-payments'
 import { Route as EmiRouteImport } from './routes/emi'
 import { Route as ExpensesRouteImport } from './routes/expenses'
@@ -146,6 +147,11 @@ const ComplaintsRoute = ComplaintsRouteImport.update({
 const CreditNotesRoute = CreditNotesRouteImport.update({
   id: '/credit-notes',
   path: '/credit-notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DuePaymentsRoute = DuePaymentsRouteImport.update({
@@ -589,6 +595,7 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
   '/credit-notes': typeof CreditNotesRoute
+  '/dashboard': typeof DashboardRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
@@ -684,6 +691,7 @@ export interface FileRoutesByTo {
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
   '/credit-notes': typeof CreditNotesRoute
+  '/dashboard': typeof DashboardRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
@@ -780,6 +788,7 @@ export interface FileRoutesById {
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
   '/credit-notes': typeof CreditNotesRoute
+  '/dashboard': typeof DashboardRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
@@ -877,6 +886,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/complaints'
     | '/credit-notes'
+    | '/dashboard'
     | '/due-payments'
     | '/emi'
     | '/expenses'
@@ -972,6 +982,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/complaints'
     | '/credit-notes'
+    | '/dashboard'
     | '/due-payments'
     | '/emi'
     | '/expenses'
@@ -1067,6 +1078,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/complaints'
     | '/credit-notes'
+    | '/dashboard'
     | '/due-payments'
     | '/emi'
     | '/expenses'
@@ -1164,6 +1176,7 @@ export interface RootRouteChildren {
   CalendarRoute: typeof CalendarRoute
   ComplaintsRoute: typeof ComplaintsRoute
   CreditNotesRoute: typeof CreditNotesRoute
+  DashboardRoute: typeof DashboardRoute
   DuePaymentsRoute: typeof DuePaymentsRoute
   EmiRoute: typeof EmiRoute
   ExpensesRoute: typeof ExpensesRoute
@@ -1294,6 +1307,13 @@ declare module '@tanstack/react-router' {
       path: '/credit-notes'
       fullPath: '/credit-notes'
       preLoaderRoute: typeof CreditNotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/due-payments': {
@@ -1964,6 +1984,7 @@ const rootRouteChildren: RootRouteChildren = {
   CalendarRoute: CalendarRoute,
   ComplaintsRoute: ComplaintsRoute,
   CreditNotesRoute: CreditNotesRoute,
+  DashboardRoute: DashboardRoute,
   DuePaymentsRoute: DuePaymentsRoute,
   EmiRoute: EmiRoute,
   ExpensesRoute: ExpensesRoute,

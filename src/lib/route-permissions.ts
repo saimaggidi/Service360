@@ -27,6 +27,7 @@ const PUBLIC_ROUTE_PREFIXES = [
  */
 export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   // Overview
+  { pattern: "/dashboard", permissions: ["dashboard:view"] },
   { pattern: "/", permissions: ["dashboard:view"] },
   { pattern: "/summary", permissions: ["summary:view"] },
 
@@ -160,7 +161,7 @@ export function getFirstAuthorizedRoute(
   checkPermission: (perm: PermissionKey) => boolean
 ): string {
   const preferredOrder = [
-    "/",
+    "/dashboard",
     "/summary",
     "/leads",
     "/services",
@@ -177,5 +178,5 @@ export function getFirstAuthorizedRoute(
       return route;
     }
   }
-  return "/";
+  return "/dashboard";
 }

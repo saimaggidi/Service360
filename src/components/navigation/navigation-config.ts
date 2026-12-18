@@ -74,7 +74,7 @@ export const ERP_NAV_SECTIONS: NavSection[] = [
   {
     label: "Overview",
     items: [
-      { title: "Dashboard", url: "/", icon: LayoutDashboard, permission: "dashboard:view" },
+      { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard, permission: "dashboard:view" },
       { title: "Summary", url: "/summary", icon: TrendingUp, permission: "summary:view" },
     ],
   },
@@ -145,8 +145,8 @@ export const MOBILE_BOTTOM_TABS: MobileBottomTab[] = [
     id: "home",
     label: "Home",
     icon: Home,
-    url: "/",
-    matchPrefixes: ["/"],
+    url: "/dashboard",
+    matchPrefixes: ["/dashboard"],
   },
   {
     id: "sales",

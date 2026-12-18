@@ -5,11 +5,12 @@ import {
   Moon,
   Sun,
   LogOut,
+  Keyboard,
   ChevronDown,
   ChevronRight,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { authService, useSessionTimeout } from "@/features/auth";
 
 import {
@@ -51,6 +52,10 @@ import {
   MobileQuickCreateFab,
 } from "@/components/navigation/QuickCreateMenu";
 import { PwaInstallButton } from "@/components/pwa-install-button";
+import {
+  KeyboardShortcutsDrawer,
+  useErpKeyboardShortcuts,
+} from "@/components/navigation/KeyboardShortcutsDrawer";
 
 const COLLAPSED_GROUPS_KEY = "service360_nav_collapsed_groups";
 
@@ -268,6 +273,12 @@ function ThemeToggle() {
     }
   }, [dark]);
 
+  useEffect(() => {
+    const handleToggleTheme = () => setDark((d) => !d);
+    window.addEventListener("vyavast-toggle-theme", handleToggleTheme);
+    return () => window.removeEventListener("vyavast-toggle-theme", handleToggleTheme);
+  }, []);
+
   return (
     <Button
       variant="ghost"
@@ -295,6 +306,20 @@ export function AppShell({
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
   const [isAuthChecking, setIsAuthChecking] = useState(true);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  const handleToggleGuide = useCallback(() => {
+    setShortcutsOpen((prev) => !prev);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    window.dispatchEvent(new Event("vyavast-toggle-theme"));
+  }, []);
+
+  const { pendingPrefix } = useErpKeyboardShortcuts({
+    onToggleGuide: handleToggleGuide,
+    onToggleTheme: handleToggleTheme,
+  });
 
   // Monitor user inactivity (3-hour auto-logout) and global auth events
   useSessionTimeout();
@@ -336,7 +361,7 @@ export function AppShell({
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:px-4">
             <SidebarTrigger className="shrink-0 hidden md:inline-flex" />
-            <Link to="/" className="flex items-center gap-2 md:hidden min-w-0">
+            <Link to="/dashboard" className="flex items-center gap-2 md:hidden min-w-0">
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary/10 p-1">
                 <img
                   src="/brand/vyavast-icon.png"
@@ -408,6 +433,19 @@ export function AppShell({
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => setShortcutsOpen(true)}
+                    className="text-xs font-medium cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Keyboard className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>Keyboard Shortcuts</span>
+                    </span>
+                    <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                      ?
+                    </kbd>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     onClick={() => {
                       authService.logout();
@@ -451,6 +489,20 @@ export function AppShell({
         </SidebarInset>
         <MobileBottomNav badges={badges} />
         <MobileQuickCreateFab />
+        <KeyboardShortcutsDrawer open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        {pendingPrefix && (
+          <div
+            aria-live="polite"
+            className="fixed bottom-20 right-4 lg:bottom-5 lg:right-5 z-50 flex items-center gap-1.5 rounded-lg border bg-popover/95 px-3 py-1.5 text-xs font-semibold text-popover-foreground shadow-lg backdrop-blur"
+          >
+            <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono uppercase">
+              {pendingPrefix}
+            </kbd>
+            <span className="text-muted-foreground">
+              + {pendingPrefix === "g" ? "Go to module…" : "Create new…"}
+            </span>
+          </div>
+        )}
       </div>
     </SidebarProvider>
   );
