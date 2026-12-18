@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import {
   Plus,
   Minus,
@@ -1579,9 +1580,12 @@ export function NewQuotationPage() {
 
                 <Field label="Customer Phone Number" required>
                   <Input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     placeholder="Enter 10-digit Phone"
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => setCustomerPhone(sanitizePhoneInput(e.target.value))}
                     required
                   />
                 </Field>

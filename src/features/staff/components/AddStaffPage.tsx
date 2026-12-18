@@ -45,6 +45,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { generateStrongPassword } from "@/features/users/utils/password-generator";
 import { toast } from "sonner";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import type { UploadedDoc, CreateStaffInput, UpdateStaffInput } from "@/types/staff.types";
 import { Card, CardContent } from "@/components/ui/card";
@@ -451,8 +452,12 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
         return;
       }
 
-      if (!phone.trim()) {
-        toast.error("Phone number is required");
+      if (!isValidTenDigitPhone(phone)) {
+        toast.error("Primary phone number must be exactly 10 digits");
+        return;
+      }
+      if (emergencyPhone.trim() && !isValidTenDigitPhone(emergencyPhone)) {
+        toast.error("Emergency contact number must be exactly 10 digits");
         return;
       }
 
@@ -765,9 +770,12 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
                     <span>Primary Phone Number</span> <span className="text-destructive font-bold">*</span>
                   </Label>
                   <Input
-                    placeholder="+91 98450 xxxxx"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10-digit mobile number"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
                     className="h-10 text-sm bg-background"
                     required
                   />
@@ -796,9 +804,12 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
                     <span>Emergency Contact Number</span>
                   </Label>
                   <Input
-                    placeholder="e.g. +91 99000 12345 (Family / Guardian)"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10-digit emergency number"
                     value={emergencyPhone}
-                    onChange={(e) => setEmergencyPhone(e.target.value)}
+                    onChange={(e) => setEmergencyPhone(sanitizePhoneInput(e.target.value))}
                     className="h-10 text-sm bg-background"
                   />
                 </div>

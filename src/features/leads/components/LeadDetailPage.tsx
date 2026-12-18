@@ -2,6 +2,7 @@ import { Link, useRouter, useParams } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -398,8 +399,8 @@ export function LeadDetailPage({ id }: { id?: string }) {
       toast.error("Customer Name is required");
       return;
     }
-    if (!editPhone.trim()) {
-      toast.error("Phone number is required");
+    if (!isValidTenDigitPhone(editPhone)) {
+      toast.error("Phone number must be exactly 10 digits");
       return;
     }
 
@@ -1929,8 +1930,11 @@ export function LeadDetailPage({ id }: { id?: string }) {
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-foreground">Phone Number *</label>
                   <Input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
+                    onChange={(e) => setEditPhone(sanitizePhoneInput(e.target.value))}
                     className="h-9 text-xs"
                     placeholder="10-digit mobile"
                   />

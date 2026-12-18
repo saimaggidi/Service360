@@ -529,7 +529,7 @@ export function PaginationBar({
   const endIndex = Math.min(startIndex + pageSize, totalItems);
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg", className)}>
+    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 mb-8 lg:mb-0 text-xs text-muted-foreground rounded-b-lg", className)}>
       <div className="flex items-center gap-2">
         <span>Show</span>
         <Select

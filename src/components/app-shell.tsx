@@ -443,7 +443,7 @@ export function AppShell({
             </div>
           )}
 
-          <main className="flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 lg:pb-6">
+          <main className="flex-1 px-4 pt-5 sm:px-6 sm:pt-6 pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
             {children}
           </main>
         </SidebarInset>

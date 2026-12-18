@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import { CheckCircle2, Loader2, Mail, MessageSquare, ShieldCheck } from "lucide-react";
 import { MarketingLayout } from "../components/MarketingLayout";
 import { publicEnquiryService } from "../services/enquiry.service";
@@ -177,9 +178,12 @@ export function ContactPage() {
                       </label>
                       <Input
                         id="contact-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+91 98765 43210"
+                        onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+                        placeholder="9876543210"
                         className="h-11"
                       />
                     </div>
