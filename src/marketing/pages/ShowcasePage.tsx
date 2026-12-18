@@ -14,7 +14,7 @@ const SHOWCASE_TABS = [
   {
     id: "workspace",
     label: "Executive Command Center",
-    url: "app.vyavastha.erp/",
+    url: "app.vyavast.erp/",
     summary:
       "Unified command center displaying live sales, service work queue, AMC renewals, inventory alerts, and Cash + UPI reconciliation.",
     points: [
@@ -26,7 +26,7 @@ const SHOWCASE_TABS = [
   {
     id: "signin",
     label: "Workspace Sign In",
-    url: "app.vyavastha.erp/login",
+    url: "app.vyavast.erp/login",
     summary:
       "Clean, responsive authentication experience with role-based session loading and automatic landing on each user's authorized workspace.",
     points: [
@@ -35,12 +35,12 @@ const SHOWCASE_TABS = [
       "Blocks unauthorized direct URLs with 403 Access Denied",
     ],
     image: "/marketing/auth-signin.png",
-    alt: "Vyavastha ERP Sign In screen",
+    alt: "VYAVAST ERP Sign In screen",
   },
   {
     id: "register",
     label: "Organization Onboarding",
-    url: "app.vyavastha.erp/login?tab=register",
+    url: "app.vyavast.erp/login?tab=register",
     summary:
       "Self-service multi-tenant organization onboarding that provisions isolated master catalogs and 6 permanent default security roles atomically.",
     points: [
@@ -49,7 +49,7 @@ const SHOWCASE_TABS = [
       "Ready for staff onboarding & WhatsApp credential sharing",
     ],
     image: "/marketing/auth-register.png",
-    alt: "Vyavastha ERP Organization Registration screen",
+    alt: "VYAVAST ERP Organization Registration screen",
   },
 ] as const;
 
@@ -67,7 +67,7 @@ export function ShowcasePage() {
               Product Showcase
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight">
-              Inside the Vyavastha ERP workspace.
+              Inside the VYAVAST ERP workspace.
             </h1>
             <p className="text-base sm:text-lg text-sky-100/80 leading-relaxed">
               Explore the actual application architecture, onboarding experience, and operational

@@ -23,6 +23,7 @@ import { Route as DuePaymentsRouteImport } from './routes/due-payments'
 import { Route as EmiRouteImport } from './routes/emi'
 import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as FollowUpsRouteImport } from './routes/follow-ups'
+import { Route as GstFilingRouteImport } from './routes/gst-filing'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as LeadsRouteImport } from './routes/leads'
 import { Route as LoginRouteImport } from './routes/login'
@@ -46,6 +47,7 @@ import { Route as StaffListRouteImport } from './routes/staff-list'
 import { Route as SummaryRouteImport } from './routes/summary'
 import { Route as SuperadminRouteImport } from './routes/superadmin'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
+import { Route as SupportRouteImport } from './routes/support'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as WarrantyRouteImport } from './routes/warranty'
 import { Route as MarketingAboutRouteImport } from './routes/_marketing/about'
@@ -80,6 +82,7 @@ import { Route as StaffPortalPaymentsRouteImport } from './routes/staff-portal.p
 import { Route as StaffPortalPayrollRouteImport } from './routes/staff-portal.payroll'
 import { Route as StaffPortalServicesRouteImport } from './routes/staff-portal.services'
 import { Route as StaffPortalSparesRouteImport } from './routes/staff-portal.spares'
+import { Route as StaffPortalSupportRouteImport } from './routes/staff-portal.support'
 import { Route as StaffPortalTargetsRouteImport } from './routes/staff-portal.targets'
 import { Route as SuperadminIndexRouteImport } from './routes/superadmin.index'
 import { Route as SuperadminActivityLogsRouteImport } from './routes/superadmin.activity-logs'
@@ -91,6 +94,7 @@ import { Route as SuperadminOrganizationsRouteImport } from './routes/superadmin
 import { Route as SuperadminProfileRouteImport } from './routes/superadmin.profile'
 import { Route as SuperadminReportsRouteImport } from './routes/superadmin.reports'
 import { Route as SuperadminSettingsRouteImport } from './routes/superadmin.settings'
+import { Route as SuperadminSupportRouteImport } from './routes/superadmin.support'
 import { Route as SuperadminUsageAnalyticsRouteImport } from './routes/superadmin.usage-analytics'
 import { Route as SuperadminUsersRouteImport } from './routes/superadmin.users'
 import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
@@ -172,6 +176,11 @@ const ExpensesRoute = ExpensesRouteImport.update({
 const FollowUpsRoute = FollowUpsRouteImport.update({
   id: '/follow-ups',
   path: '/follow-ups',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GstFilingRoute = GstFilingRouteImport.update({
+  id: '/gst-filing',
+  path: '/gst-filing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InventoryRoute = InventoryRouteImport.update({
@@ -287,6 +296,11 @@ const SuperadminRoute = SuperadminRouteImport.update({
 const SuppliersRoute = SuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UsersRoute = UsersRouteImport.update({
@@ -459,6 +473,11 @@ const StaffPortalSparesRoute = StaffPortalSparesRouteImport.update({
   path: '/staff-portal/spares',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffPortalSupportRoute = StaffPortalSupportRouteImport.update({
+  id: '/staff-portal/support',
+  path: '/staff-portal/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffPortalTargetsRoute = StaffPortalTargetsRouteImport.update({
   id: '/staff-portal/targets',
   path: '/staff-portal/targets',
@@ -513,6 +532,11 @@ const SuperadminReportsRoute = SuperadminReportsRouteImport.update({
 const SuperadminSettingsRoute = SuperadminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminSupportRoute = SuperadminSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
   getParentRoute: () => SuperadminRoute,
 } as any)
 const SuperadminUsageAnalyticsRoute =
@@ -600,6 +624,7 @@ export interface FileRoutesByFullPath {
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/gst-filing': typeof GstFilingRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
@@ -623,6 +648,7 @@ export interface FileRoutesByFullPath {
   '/summary': typeof SummaryRoute
   '/superadmin': typeof SuperadminRouteWithChildren
   '/suppliers': typeof SuppliersRoute
+  '/support': typeof SupportRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/about': typeof MarketingAboutRoute
@@ -655,6 +681,7 @@ export interface FileRoutesByFullPath {
   '/staff-portal/payroll': typeof StaffPortalPayrollRoute
   '/staff-portal/services': typeof StaffPortalServicesRoute
   '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/support': typeof StaffPortalSupportRoute
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
@@ -665,6 +692,7 @@ export interface FileRoutesByFullPath {
   '/superadmin/profile': typeof SuperadminProfileRoute
   '/superadmin/reports': typeof SuperadminReportsRoute
   '/superadmin/settings': typeof SuperadminSettingsRoute
+  '/superadmin/support': typeof SuperadminSupportRoute
   '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
   '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers/$id': typeof SuppliersIdRoute
@@ -696,6 +724,7 @@ export interface FileRoutesByTo {
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/gst-filing': typeof GstFilingRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
@@ -718,6 +747,7 @@ export interface FileRoutesByTo {
   '/staff-list': typeof StaffListRoute
   '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
+  '/support': typeof SupportRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/about': typeof MarketingAboutRoute
@@ -750,6 +780,7 @@ export interface FileRoutesByTo {
   '/staff-portal/payroll': typeof StaffPortalPayrollRoute
   '/staff-portal/services': typeof StaffPortalServicesRoute
   '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/support': typeof StaffPortalSupportRoute
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
@@ -760,6 +791,7 @@ export interface FileRoutesByTo {
   '/superadmin/profile': typeof SuperadminProfileRoute
   '/superadmin/reports': typeof SuperadminReportsRoute
   '/superadmin/settings': typeof SuperadminSettingsRoute
+  '/superadmin/support': typeof SuperadminSupportRoute
   '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
   '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers/$id': typeof SuppliersIdRoute
@@ -793,6 +825,7 @@ export interface FileRoutesById {
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/gst-filing': typeof GstFilingRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
@@ -816,6 +849,7 @@ export interface FileRoutesById {
   '/summary': typeof SummaryRoute
   '/superadmin': typeof SuperadminRouteWithChildren
   '/suppliers': typeof SuppliersRoute
+  '/support': typeof SupportRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
   '/_marketing/about': typeof MarketingAboutRoute
@@ -848,6 +882,7 @@ export interface FileRoutesById {
   '/staff-portal/payroll': typeof StaffPortalPayrollRoute
   '/staff-portal/services': typeof StaffPortalServicesRoute
   '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/support': typeof StaffPortalSupportRoute
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
@@ -858,6 +893,7 @@ export interface FileRoutesById {
   '/superadmin/profile': typeof SuperadminProfileRoute
   '/superadmin/reports': typeof SuperadminReportsRoute
   '/superadmin/settings': typeof SuperadminSettingsRoute
+  '/superadmin/support': typeof SuperadminSupportRoute
   '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
   '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers_/$id': typeof SuppliersIdRoute
@@ -891,6 +927,7 @@ export interface FileRouteTypes {
     | '/emi'
     | '/expenses'
     | '/follow-ups'
+    | '/gst-filing'
     | '/inventory'
     | '/leads'
     | '/login'
@@ -914,6 +951,7 @@ export interface FileRouteTypes {
     | '/summary'
     | '/superadmin'
     | '/suppliers'
+    | '/support'
     | '/users'
     | '/warranty'
     | '/about'
@@ -946,6 +984,7 @@ export interface FileRouteTypes {
     | '/staff-portal/payroll'
     | '/staff-portal/services'
     | '/staff-portal/spares'
+    | '/staff-portal/support'
     | '/staff-portal/targets'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
@@ -956,6 +995,7 @@ export interface FileRouteTypes {
     | '/superadmin/profile'
     | '/superadmin/reports'
     | '/superadmin/settings'
+    | '/superadmin/support'
     | '/superadmin/usage-analytics'
     | '/superadmin/users'
     | '/suppliers/$id'
@@ -987,6 +1027,7 @@ export interface FileRouteTypes {
     | '/emi'
     | '/expenses'
     | '/follow-ups'
+    | '/gst-filing'
     | '/inventory'
     | '/leads'
     | '/login'
@@ -1009,6 +1050,7 @@ export interface FileRouteTypes {
     | '/staff-list'
     | '/summary'
     | '/suppliers'
+    | '/support'
     | '/users'
     | '/warranty'
     | '/about'
@@ -1041,6 +1083,7 @@ export interface FileRouteTypes {
     | '/staff-portal/payroll'
     | '/staff-portal/services'
     | '/staff-portal/spares'
+    | '/staff-portal/support'
     | '/staff-portal/targets'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
@@ -1051,6 +1094,7 @@ export interface FileRouteTypes {
     | '/superadmin/profile'
     | '/superadmin/reports'
     | '/superadmin/settings'
+    | '/superadmin/support'
     | '/superadmin/usage-analytics'
     | '/superadmin/users'
     | '/suppliers/$id'
@@ -1083,6 +1127,7 @@ export interface FileRouteTypes {
     | '/emi'
     | '/expenses'
     | '/follow-ups'
+    | '/gst-filing'
     | '/inventory'
     | '/leads'
     | '/login'
@@ -1106,6 +1151,7 @@ export interface FileRouteTypes {
     | '/summary'
     | '/superadmin'
     | '/suppliers'
+    | '/support'
     | '/users'
     | '/warranty'
     | '/_marketing/about'
@@ -1138,6 +1184,7 @@ export interface FileRouteTypes {
     | '/staff-portal/payroll'
     | '/staff-portal/services'
     | '/staff-portal/spares'
+    | '/staff-portal/support'
     | '/staff-portal/targets'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
@@ -1148,6 +1195,7 @@ export interface FileRouteTypes {
     | '/superadmin/profile'
     | '/superadmin/reports'
     | '/superadmin/settings'
+    | '/superadmin/support'
     | '/superadmin/usage-analytics'
     | '/superadmin/users'
     | '/suppliers_/$id'
@@ -1181,6 +1229,7 @@ export interface RootRouteChildren {
   EmiRoute: typeof EmiRoute
   ExpensesRoute: typeof ExpensesRoute
   FollowUpsRoute: typeof FollowUpsRoute
+  GstFilingRoute: typeof GstFilingRoute
   InventoryRoute: typeof InventoryRoute
   LeadsRoute: typeof LeadsRoute
   LoginRoute: typeof LoginRoute
@@ -1204,6 +1253,7 @@ export interface RootRouteChildren {
   SummaryRoute: typeof SummaryRoute
   SuperadminRoute: typeof SuperadminRouteWithChildren
   SuppliersRoute: typeof SuppliersRoute
+  SupportRoute: typeof SupportRoute
   UsersRoute: typeof UsersRoute
   WarrantyRoute: typeof WarrantyRoute
   AmcNewRoute: typeof AmcNewRoute
@@ -1229,6 +1279,7 @@ export interface RootRouteChildren {
   StaffPortalPayrollRoute: typeof StaffPortalPayrollRoute
   StaffPortalServicesRoute: typeof StaffPortalServicesRoute
   StaffPortalSparesRoute: typeof StaffPortalSparesRoute
+  StaffPortalSupportRoute: typeof StaffPortalSupportRoute
   StaffPortalTargetsRoute: typeof StaffPortalTargetsRoute
   SuppliersIdRoute: typeof SuppliersIdRoute
   UsersIdRoute: typeof UsersIdRoute
@@ -1342,6 +1393,13 @@ declare module '@tanstack/react-router' {
       path: '/follow-ups'
       fullPath: '/follow-ups'
       preLoaderRoute: typeof FollowUpsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gst-filing': {
+      id: '/gst-filing'
+      path: '/gst-filing'
+      fullPath: '/gst-filing'
+      preLoaderRoute: typeof GstFilingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inventory': {
@@ -1503,6 +1561,13 @@ declare module '@tanstack/react-router' {
       path: '/suppliers'
       fullPath: '/suppliers'
       preLoaderRoute: typeof SuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/users': {
@@ -1743,6 +1808,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffPortalSparesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-portal/support': {
+      id: '/staff-portal/support'
+      path: '/staff-portal/support'
+      fullPath: '/staff-portal/support'
+      preLoaderRoute: typeof StaffPortalSupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/staff-portal/targets': {
       id: '/staff-portal/targets'
       path: '/staff-portal/targets'
@@ -1818,6 +1890,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/superadmin/settings'
       preLoaderRoute: typeof SuperadminSettingsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/support': {
+      id: '/superadmin/support'
+      path: '/support'
+      fullPath: '/superadmin/support'
+      preLoaderRoute: typeof SuperadminSupportRouteImport
       parentRoute: typeof SuperadminRoute
     }
     '/superadmin/usage-analytics': {
@@ -1948,6 +2027,7 @@ interface SuperadminRouteChildren {
   SuperadminProfileRoute: typeof SuperadminProfileRoute
   SuperadminReportsRoute: typeof SuperadminReportsRoute
   SuperadminSettingsRoute: typeof SuperadminSettingsRoute
+  SuperadminSupportRoute: typeof SuperadminSupportRoute
   SuperadminUsageAnalyticsRoute: typeof SuperadminUsageAnalyticsRoute
   SuperadminUsersRoute: typeof SuperadminUsersRoute
   SuperadminIndexRoute: typeof SuperadminIndexRoute
@@ -1964,6 +2044,7 @@ const SuperadminRouteChildren: SuperadminRouteChildren = {
   SuperadminProfileRoute: SuperadminProfileRoute,
   SuperadminReportsRoute: SuperadminReportsRoute,
   SuperadminSettingsRoute: SuperadminSettingsRoute,
+  SuperadminSupportRoute: SuperadminSupportRoute,
   SuperadminUsageAnalyticsRoute: SuperadminUsageAnalyticsRoute,
   SuperadminUsersRoute: SuperadminUsersRoute,
   SuperadminIndexRoute: SuperadminIndexRoute,
@@ -1989,6 +2070,7 @@ const rootRouteChildren: RootRouteChildren = {
   EmiRoute: EmiRoute,
   ExpensesRoute: ExpensesRoute,
   FollowUpsRoute: FollowUpsRoute,
+  GstFilingRoute: GstFilingRoute,
   InventoryRoute: InventoryRoute,
   LeadsRoute: LeadsRoute,
   LoginRoute: LoginRoute,
@@ -2012,6 +2094,7 @@ const rootRouteChildren: RootRouteChildren = {
   SummaryRoute: SummaryRoute,
   SuperadminRoute: SuperadminRouteWithChildren,
   SuppliersRoute: SuppliersRoute,
+  SupportRoute: SupportRoute,
   UsersRoute: UsersRoute,
   WarrantyRoute: WarrantyRoute,
   AmcNewRoute: AmcNewRoute,
@@ -2037,6 +2120,7 @@ const rootRouteChildren: RootRouteChildren = {
   StaffPortalPayrollRoute: StaffPortalPayrollRoute,
   StaffPortalServicesRoute: StaffPortalServicesRoute,
   StaffPortalSparesRoute: StaffPortalSparesRoute,
+  StaffPortalSupportRoute: StaffPortalSupportRoute,
   StaffPortalTargetsRoute: StaffPortalTargetsRoute,
   SuppliersIdRoute: SuppliersIdRoute,
   UsersIdRoute: UsersIdRoute,

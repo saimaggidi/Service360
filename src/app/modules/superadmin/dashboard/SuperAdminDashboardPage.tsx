@@ -40,17 +40,22 @@ export function SuperAdminDashboardPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [data, setData] = useState<any | null>(null);
+  const [supportSummary, setSupportSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await superAdminApi.getDashboard({
-        preset,
-        fromDate: preset === "custom" ? fromDate : undefined,
-        toDate: preset === "custom" ? toDate : undefined,
-      });
+      const [res, supRes] = await Promise.all([
+        superAdminApi.getDashboard({
+          preset,
+          fromDate: preset === "custom" ? fromDate : undefined,
+          toDate: preset === "custom" ? toDate : undefined,
+        }),
+        superAdminApi.getSupportSummary().catch(() => null),
+      ]);
       setData(res);
+      setSupportSummary(supRes);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load Super Admin dashboard");
     } finally {
@@ -304,6 +309,89 @@ export function SuperAdminDashboardPage() {
                         <div className="h-2 rounded-full bg-indigo-500" style={{ width: `${Math.min(100, pt.registrations * 20)}%` }} />
                         <span className="font-bold text-slate-900 tabular-nums">{pt.registrations}</span>
                       </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Free Demo Requests & Support Alerts */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-sm font-bold">
+                  Request Free Demo ({supportSummary?.demoRequestsTotal ?? 0})
+                </CardTitle>
+                <Link
+                  to="/superadmin/support"
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  View All
+                </Link>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {!(supportSummary?.recentDemos?.length > 0) ? (
+                  <div className="text-slate-500 py-6 text-center">
+                    No free demo requests received yet.
+                  </div>
+                ) : (
+                  supportSummary.recentDemos.map((d: any) => (
+                    <div
+                      key={d.id}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-100 p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">
+                          {d.fullName} {d.organizationName ? `· ${d.organizationName}` : ""}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {d.email} {d.phone ? `· ${d.phone}` : ""}
+                        </div>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] shrink-0">
+                        {d.status || "New"}
+                      </Badge>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-sm font-bold">
+                  Recent Support &amp; Feedback ({supportSummary?.supportTicketsOpen ?? 0} Open)
+                </CardTitle>
+                <Link
+                  to="/superadmin/support"
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  Manage Tickets
+                </Link>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {!(supportSummary?.recentTickets?.length > 0) ? (
+                  <div className="text-slate-500 py-6 text-center">
+                    No organization or staff support tickets yet.
+                  </div>
+                ) : (
+                  supportSummary.recentTickets.map((t: any) => (
+                    <div
+                      key={t.id}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-100 p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">
+                          {t.ticketNumber} · {t.subject}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {t.organizationName} · {t.submittedByName} ({t.portalSource})
+                        </div>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] shrink-0">
+                        {t.status}
+                      </Badge>
                     </div>
                   ))
                 )}

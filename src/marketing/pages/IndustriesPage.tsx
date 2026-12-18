@@ -19,7 +19,7 @@ export function IndustriesPage() {
             </h1>
             <p className="text-base sm:text-lg text-sky-100/80 leading-relaxed">
               From water purifier dealerships to solar, HVAC, CCTV, medical equipment, and
-              multi-branch power backup teams, Vyavastha ERP adapts to your catalog and service SLAs.
+              multi-branch power backup teams, VYAVAST ERP adapts to your catalog and service SLAs.
             </p>
           </div>
         </div>
@@ -58,7 +58,7 @@ export function IndustriesPage() {
 
         <div className="mt-14 text-center space-y-4">
           <h3 className="text-xl font-bold text-slate-900">
-            See how Vyavastha ERP fits your business model
+            See how VYAVAST ERP fits your business model
           </h3>
           <Button asChild size="lg" className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-2">
             <Link to="/demo">

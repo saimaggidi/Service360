@@ -52,6 +52,7 @@ export type PermissionKey =
   | "masters:manage"
   | "reports:view"
   | "audit:view"
+  | "notifications:view"
   | "settings:manage";
 
 export type { UserSession };

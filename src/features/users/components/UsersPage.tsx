@@ -138,6 +138,7 @@ export function UsersPage() {
   const [roleFilter, setRoleFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
+  const [permSearch, setPermSearch] = useState("");
 
   const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
     const chips: ActiveFilterChipItem[] = [];
@@ -747,8 +748,23 @@ export function UsersPage() {
                   . Toggle switches below to restrict or expand micro-level module and action access.
                 </p>
 
+                <Input
+                  value={permSearch}
+                  onChange={(e) => setPermSearch(e.target.value)}
+                  placeholder="Search permissions (e.g. notification, billing, staff)..."
+                  className="h-9 bg-background text-xs"
+                />
+
                 {MODULE_META.map((mod) => {
-                  const items = catalog.filter((c) => c.module === mod.key);
+                  const q = permSearch.trim().toLowerCase();
+                  const items = catalog.filter(
+                    (c) =>
+                      c.module === mod.key &&
+                      (!q ||
+                        c.name.toLowerCase().includes(q) ||
+                        c.code.toLowerCase().includes(q) ||
+                        (c.description || "").toLowerCase().includes(q)),
+                  );
                   if (items.length === 0) return null;
                   const allSelected = items.every((i) => tempPermissions.includes(i.code));
 

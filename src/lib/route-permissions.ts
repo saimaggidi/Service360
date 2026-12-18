@@ -30,6 +30,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/dashboard", permissions: ["dashboard:view"] },
   { pattern: "/", permissions: ["dashboard:view"] },
   { pattern: "/summary", permissions: ["summary:view"] },
+  { pattern: "/gst-filing", permissions: ["reports:view"] },
+  { pattern: "/support", permissions: [] },
 
   // Sales & CRM
   { pattern: "/leads/new", permissions: ["leads:create"] },

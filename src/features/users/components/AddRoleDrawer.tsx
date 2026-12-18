@@ -66,6 +66,7 @@ export function AddRoleDrawer({
   const [catalog, setCatalog] = useState<PermissionCatalogItem[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [permSearch, setPermSearch] = useState("");
 
   const resetForm = useCallback(() => {
     setRoleName("");
@@ -95,8 +96,17 @@ export function AddRoleDrawer({
   }, [open, resetForm, loadCatalog]);
 
   const groupedCatalog = useMemo(() => {
+    const q = permSearch.trim().toLowerCase();
     const groups = new Map<string, PermissionCatalogItem[]>();
     for (const item of catalog) {
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !item.code.toLowerCase().includes(q) &&
+        !(item.description || "").toLowerCase().includes(q)
+      ) {
+        continue;
+      }
       const list = groups.get(item.module) ?? [];
       list.push(item);
       groups.set(item.module, list);
@@ -106,7 +116,7 @@ export function AddRoleDrawer({
       label: MODULE_LABELS[m] ?? m,
       items: groups.get(m) ?? [],
     }));
-  }, [catalog]);
+  }, [catalog, permSearch]);
 
   const togglePermission = (code: string) => {
     setSelectedPermissions((prev) =>
@@ -303,6 +313,12 @@ export function AddRoleDrawer({
                 </Button>
               )}
             </div>
+            <Input
+              value={permSearch}
+              onChange={(e) => setPermSearch(e.target.value)}
+              placeholder="Search permissions (e.g. notification, billing, staff)..."
+              className="h-9 bg-background text-xs"
+            />
 
             {loadingCatalog ? (
               <div className="flex items-center gap-2 py-6 justify-center text-xs text-muted-foreground">

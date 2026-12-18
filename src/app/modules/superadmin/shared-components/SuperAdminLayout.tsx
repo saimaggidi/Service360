@@ -8,6 +8,7 @@ import {
   ChevronRight,
   FileSpreadsheet,
   LayoutDashboard,
+  LifeBuoy,
   LogIn,
   LogOut,
   MoreHorizontal,
@@ -53,6 +54,7 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import { superAdminApi, superAdminAuthStorage } from "./superadmin-api";
+import { SuperAdminNotificationsBell } from "./SuperAdminNotificationsSheet";
 
 const NAV_GROUPS = [
   {
@@ -77,6 +79,7 @@ const NAV_GROUPS = [
       { label: "Usage Analytics", to: "/superadmin/usage-analytics", icon: BarChart3 },
       { label: "Reports", to: "/superadmin/reports", icon: FileSpreadsheet },
       { label: "Notifications", to: "/superadmin/notifications", icon: Bell },
+      { label: "Support & Enquiries", to: "/superadmin/support", icon: LifeBuoy },
     ],
   },
   {
@@ -276,16 +279,7 @@ export function SuperAdminLayout({
             </form>
 
             <div className="ml-auto flex items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Notifications"
-                className="relative h-9 w-9"
-                onClick={() => void router.navigate({ to: "/superadmin/notifications" })}
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-destructive" />
-              </Button>
+              <SuperAdminNotificationsBell />
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

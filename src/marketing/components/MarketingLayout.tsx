@@ -25,7 +25,7 @@ export function BrandLogo({ darkSurface = false }: { darkSurface?: boolean }) {
       >
         <img
           src="/brand/vyavast-icon.png"
-          alt="Vyavastha ERP"
+          alt="VYAVAST ERP"
           className="h-full w-full object-contain"
         />
       </div>
@@ -199,7 +199,7 @@ export function MarketingFooter() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-white">Platform</h3>
             <ul className="mt-4 space-y-2.5 text-xs">
               <li><Link to="/" className="hover:text-white transition-colors">Home</Link></li>
-              <li><Link to="/about" className="hover:text-white transition-colors">About Vyavastha</Link></li>
+              <li><Link to="/about" className="hover:text-white transition-colors">About VYAVAST</Link></li>
               <li><Link to="/features" className="hover:text-white transition-colors">Features &amp; Modules</Link></li>
               <li><Link to="/showcase" className="hover:text-white transition-colors">Product Showcase</Link></li>
             </ul>
@@ -231,7 +231,7 @@ export function MarketingFooter() {
         </div>
 
         <div className="mt-12 border-t border-slate-800/80 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <div>© {new Date().getFullYear()} Vyavastha ERP. All rights reserved.</div>
+          <div>© {new Date().getFullYear()} VYAVAST ERP. All rights reserved.</div>
           <div>Sales · Service Dispatch · Inventory · AMC · GST Finance · RBAC</div>
         </div>
       </div>
