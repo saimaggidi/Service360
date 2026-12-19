@@ -82,6 +82,16 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
 
       const fullName = authRes.user.fullName?.trim() || `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
       toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
+
+      const redirectTarget =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("redirect")
+          : null;
+      if (redirectTarget && redirectTarget.startsWith("/") && !redirectTarget.startsWith("//")) {
+        router.navigate({ to: redirectTarget as never });
+        return;
+      }
+
       const portalAccess =
         authRes.user.portalAccess ??
         (authRes.user.staffContext ? (authRes.user.securityRole ? "both" : "staff_only") : "erp_only");

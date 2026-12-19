@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { Bell, CheckCheck, LifeBuoy, Mail, Sparkles } from "lucide-react";
+import { Bell, BellRing, CheckCheck, LifeBuoy, Mail, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import {
+  enableSuperAdminPushNotifications,
+  getPlatformPushGuidance,
+  isCurrentDeviceSubscribed,
+  sendSuperAdminTestPush,
+} from "@/lib/push-notifications";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +39,8 @@ export function SuperAdminNotificationsBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<SuperAdminNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
   const prevUnreadRef = useRef<number | null>(null);
 
   const fetchNotifications = useCallback(async () => {
@@ -69,16 +78,33 @@ export function SuperAdminNotificationsBell() {
   useEffect(() => {
     unlockNotificationAudio();
     void fetchNotifications();
+    void isCurrentDeviceSubscribed().then(setPushSubscribed);
     const timer = window.setInterval(() => {
       void fetchNotifications();
     }, 20_000);
     const onFocus = () => void fetchNotifications();
+    const onForegroundPush = () => void fetchNotifications();
     window.addEventListener("focus", onFocus);
+    window.addEventListener("vyavast-push-foreground", onForegroundPush);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("vyavast-push-foreground", onForegroundPush);
     };
   }, [fetchNotifications]);
+
+  const handleEnableSaPush = async () => {
+    try {
+      setEnablingPush(true);
+      await enableSuperAdminPushNotifications();
+      setPushSubscribed(true);
+      toast.success("Background push enabled for this Super Admin device!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not enable push");
+    } finally {
+      setEnablingPush(false);
+    }
+  };
 
   const handleMarkRead = async (item: SuperAdminNotificationItem) => {
     if (!item.isRead) {
@@ -168,6 +194,36 @@ export function SuperAdminNotificationsBell() {
                 >
                   <CheckCheck className="h-3.5 w-3.5" />
                   Mark all read
+                </Button>
+              )}
+            </div>
+            <div className="pt-2 flex flex-wrap items-center gap-2">
+              {!pushSubscribed ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={enablingPush || !getPlatformPushGuidance().supported}
+                  onClick={() => void handleEnableSaPush()}
+                  className="h-7 text-[11px] gap-1.5 cursor-pointer"
+                >
+                  <BellRing className="h-3.5 w-3.5" />
+                  {enablingPush ? "Enabling..." : "Enable Background Push"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    void sendSuperAdminTestPush()
+                      .then(() => toast.success("Test background push dispatched!"))
+                      .catch((e) => toast.error(e instanceof Error ? e.message : "Test failed"))
+                  }
+                  className="h-7 text-[11px] gap-1.5 cursor-pointer"
+                >
+                  <BellRing className="h-3.5 w-3.5 text-emerald-600" />
+                  Test Background Push
                 </Button>
               )}
             </div>

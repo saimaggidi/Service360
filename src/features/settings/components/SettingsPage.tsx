@@ -28,6 +28,7 @@ import {
   ShieldAlert,
   Volume2,
   VolumeX,
+  Smartphone,
 } from "lucide-react";
 import { getActiveUser, isAdministrator } from "@/lib/permissions";
 import {
@@ -35,6 +36,17 @@ import {
   playLoudNotificationSound,
   setNotificationVolume,
 } from "@/lib/notification-sound";
+import {
+  disableErpPushNotifications,
+  enableErpPushNotifications,
+  getErpPushStatus,
+  getPlatformPushGuidance,
+  isCurrentDeviceSubscribed,
+  sendErpTestPush,
+  updateErpPushPreferences,
+  type PushPreferences,
+  type PushStatusResponse,
+} from "@/lib/push-notifications";
 import { authService } from "@/features/auth/services/auth.service";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DocumentBrandingTab } from "./DocumentBrandingTab";
@@ -86,6 +98,64 @@ export function SettingsPage() {
   const [auditLogs, setAuditLogs] = useState(true);
   const [autoBackup, setAutoBackup] = useState(false);
   const [notifVolume, setNotifVolume] = useState<number>(() => getNotificationVolume());
+  const [pushStatus, setPushStatus] = useState<PushStatusResponse | null>(null);
+  const [deviceSubscribed, setDeviceSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushPrefs, setPushPrefs] = useState<PushPreferences>({
+    pushEnabled: true,
+    customerAlerts: true,
+    purchaseAlerts: true,
+    salesAlerts: true,
+    paymentAlerts: true,
+    inventoryAlerts: true,
+    serviceAlerts: true,
+    systemAlerts: true,
+  });
+
+  useEffect(() => {
+    void isCurrentDeviceSubscribed().then(setDeviceSubscribed);
+    void getErpPushStatus()
+      .then((status) => {
+        setPushStatus(status);
+        if (status?.preferences) setPushPrefs(status.preferences);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleToggleDevicePush = async () => {
+    try {
+      setPushBusy(true);
+      if (deviceSubscribed) {
+        await disableErpPushNotifications();
+        setDeviceSubscribed(false);
+        toast.info("Background push disabled on this device.");
+      } else {
+        await enableErpPushNotifications();
+        setDeviceSubscribed(true);
+        toast.success("Background push enabled on this device!");
+      }
+      const next = await getErpPushStatus().catch(() => null);
+      if (next) setPushStatus(next);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update push subscription");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handlePrefToggle = async (key: keyof PushPreferences, value: boolean) => {
+    const prev = pushPrefs;
+    const optimistic = { ...pushPrefs, [key]: value };
+    setPushPrefs(optimistic);
+    try {
+      const saved = await updateErpPushPreferences({ [key]: value });
+      setPushPrefs(saved);
+      toast.success("Notification preference saved");
+    } catch (err) {
+      setPushPrefs(prev);
+      toast.error(err instanceof Error ? err.message : "Failed to save preference");
+    }
+  };
 
   const handleVolumeChange = (nextVol: number) => {
     const saved = setNotificationVolume(nextVol);
@@ -375,6 +445,107 @@ export function SettingsPage() {
                     <Volume2 className="h-3.5 w-3.5" />
                     Test Sound
                   </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 shadow-[var(--shadow-elegant)]">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base font-bold flex items-center gap-2">
+                      <Smartphone className="h-4 w-4 text-primary" />
+                      Background Push Notifications
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">
+                      Receive real-time system notifications even when this browser tab is closed or your mobile screen is locked.
+                    </CardDescription>
+                  </div>
+                  <Badge variant={deviceSubscribed ? "default" : "secondary"} className="text-xs">
+                    {deviceSubscribed ? "This Device Active" : "Not Subscribed"}
+                    {pushStatus ? ` · ${pushStatus.activeDeviceCount} device(s)` : ""}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {getPlatformPushGuidance().reason && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+                    {getPlatformPushGuidance().reason}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={deviceSubscribed ? "outline" : "default"}
+                    disabled={pushBusy || !getPlatformPushGuidance().supported}
+                    onClick={() => void handleToggleDevicePush()}
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    {pushBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {deviceSubscribed ? "Disable on This Device" : "Enable Background Push"}
+                  </Button>
+                  {deviceSubscribed && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        void sendErpTestPush()
+                          .then(() => toast.success("Background push sent! Close or minimize this tab to test."))
+                          .catch((err) =>
+                            toast.error(err instanceof Error ? err.message : "Test push failed"),
+                          )
+                      }
+                      className="gap-1.5 cursor-pointer"
+                    >
+                      <BellRing className="h-3.5 w-3.5" />
+                      Send Test Background Push
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-primary/5">
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold block">Master Push Notifications</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      Enable or pause background push alerts across all your subscribed devices.
+                    </span>
+                  </div>
+                  <Switch
+                    checked={pushPrefs.pushEnabled}
+                    onCheckedChange={(v) => void handlePrefToggle("pushEnabled", v)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { key: "serviceAlerts", label: "Service Management", desc: "Assigned, accepted, completed & closed calls" },
+                      { key: "paymentAlerts", label: "Payments & 10 AM Due Reminders", desc: "Payment receipts, partials & daily 10 AM due alerts" },
+                      { key: "salesAlerts", label: "Sales & Invoices", desc: "New sales orders, invoices & cancellations" },
+                      { key: "customerAlerts", label: "Customer Management", desc: "New customers & profile updates" },
+                      { key: "purchaseAlerts", label: "Purchase Management", desc: "Purchase orders created, approved & cancelled" },
+                      { key: "inventoryAlerts", label: "Inventory Alerts", desc: "Low stock, out-of-stock & stock adjustments" },
+                      { key: "systemAlerts", label: "Support & System Announcements", desc: "Support ticket updates & system alerts" },
+                    ] as Array<{ key: keyof PushPreferences; label: string; desc: string }>
+                  ).map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between p-3 rounded-lg border bg-muted/20 gap-2"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-xs font-semibold block truncate">{item.label}</span>
+                        <span className="text-[10px] text-muted-foreground block">{item.desc}</span>
+                      </div>
+                      <Switch
+                        checked={pushPrefs[item.key]}
+                        disabled={!pushPrefs.pushEnabled}
+                        onCheckedChange={(v) => void handlePrefToggle(item.key, v)}
+                      />
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>

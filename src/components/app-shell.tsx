@@ -328,7 +328,15 @@ export function AppShell({
   useEffect(() => {
     const isLoggedIn = authService.isAuthenticated();
     if (!isLoggedIn) {
-      router.navigate({ to: "/login" });
+      const currentPath =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "";
+      const redirectParam =
+        currentPath && currentPath !== "/" && !currentPath.startsWith("/login")
+          ? `?redirect=${encodeURIComponent(currentPath)}`
+          : "";
+      router.navigate({ to: `/login${redirectParam}` as never });
     } else {
       setIsAuthChecking(false);
     }

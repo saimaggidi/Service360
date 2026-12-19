@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { Bell, CheckCheck, CheckCircle2, LifeBuoy, LogIn, LogOut } from "lucide-react";
+import { Bell, CheckCheck, CheckCircle2, IndianRupee, LifeBuoy, LogIn, LogOut } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,12 @@ import { cn } from "@/lib/utils";
 
 export interface AdminNotificationItem {
   id: string;
-  eventType: "staff_punch_in" | "staff_punch_out" | "service_completed" | "support_ticket_updated";
+  eventType:
+    | "staff_punch_in"
+    | "staff_punch_out"
+    | "service_completed"
+    | "support_ticket_updated"
+    | "due_payment_reminder";
   title: string;
   message: string;
   actorName?: string | null;
@@ -83,10 +88,13 @@ export function AdminNotificationsBell({ enabled }: { enabled: boolean }) {
       void fetchNotifications();
     }, 30_000);
     const onFocus = () => void fetchNotifications();
+    const onForegroundPush = () => void fetchNotifications();
     window.addEventListener("focus", onFocus);
+    window.addEventListener("vyavast-push-foreground", onForegroundPush);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("vyavast-push-foreground", onForegroundPush);
     };
   }, [enabled, fetchNotifications]);
 
@@ -127,6 +135,13 @@ export function AdminNotificationsBell({ enabled }: { enabled: boolean }) {
       return (
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-violet-500/10 text-violet-600">
           <LifeBuoy className="h-4 w-4" />
+        </span>
+      );
+    }
+    if (type === "due_payment_reminder") {
+      return (
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-rose-600">
+          <IndianRupee className="h-4 w-4" />
         </span>
       );
     }

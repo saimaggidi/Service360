@@ -231,13 +231,29 @@ import { RoutePermissionGuard } from "@/app/guards/RoutePermissionGuard";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     navigator.serviceWorker.register("/sw.js").catch(() => {
       // Ignore registration errors in unsupported/restricted environments
     });
-  }, []);
+
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string; payload?: unknown } | null;
+      if (!data?.type) return;
+      if (data.type === "PUSH_NAVIGATE" && typeof data.url === "string" && data.url.startsWith("/")) {
+        void router.navigate({ to: data.url as never });
+      } else if (data.type === "PUSH_RECEIVED_FOREGROUND") {
+        window.dispatchEvent(new CustomEvent("vyavast-push-foreground", { detail: data.payload }));
+      }
+    };
+
+    navigator.serviceWorker.addEventListener("message", onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onSwMessage);
+    };
+  }, [router]);
 
   return (
     <QueryClientProvider client={queryClient}>

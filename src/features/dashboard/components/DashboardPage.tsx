@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
+import { BackgroundPushPromptBanner } from "@/components/navigation/BackgroundPushPromptBanner";
 import { KpiCard } from "@/components/kpi-card";
 import { StatusBadge } from "@/components/data-primitives";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -278,6 +279,7 @@ export function DashboardPage() {
         </div>
       ) : (
         <>
+          <BackgroundPushPromptBanner />
           {/* KPI grid */}
           <section className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
             <PermittedCardLink to="/sales" permission="sales:view" className="block transition-transform hover:-translate-y-0.5">

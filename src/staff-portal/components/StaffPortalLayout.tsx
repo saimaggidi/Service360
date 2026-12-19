@@ -27,6 +27,12 @@ import { authService } from "@/features/auth/services/auth.service";
 import { getActiveUser } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { playLoudNotificationSound, unlockNotificationAudio } from "@/lib/notification-sound";
+import {
+  disableErpPushNotifications,
+  enableErpPushNotifications,
+  getPlatformPushGuidance,
+  isCurrentDeviceSubscribed,
+} from "@/lib/push-notifications";
 import { staffPortalService } from "../services/staff-portal.service";
 
 interface FooterNavItem {
@@ -85,7 +91,13 @@ export function StaffPortalLayout({
   const [notifPermission, setNotifPermission] = useState<string>(() =>
     typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported",
   );
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
   const initializedRef = useRef(false);
+
+  useEffect(() => {
+    void isCurrentDeviceSubscribed().then(setPushSubscribed);
+  }, []);
 
   const playChime = useCallback(() => {
     playLoudNotificationSound();
@@ -400,23 +412,52 @@ export function StaffPortalLayout({
             )}
           </SheetHeader>
           <div className="mt-3 space-y-2.5">
-            {notifPermission === "default" && (
+            {(!pushSubscribed || notifPermission !== "granted") && (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
-                <span>Enable browser notifications for instant new service alerts.</span>
+                <span>
+                  {getPlatformPushGuidance().reason ||
+                    "Enable background push alerts for instant service assignments even when the app is closed."}
+                </span>
+                {getPlatformPushGuidance().supported && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={enablingPush}
+                    className="h-7 text-xs shrink-0"
+                    onClick={async () => {
+                      try {
+                        setEnablingPush(true);
+                        await enableErpPushNotifications();
+                        setNotifPermission("granted");
+                        setPushSubscribed(true);
+                        toast.success("Background push alerts enabled!");
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Could not enable alerts");
+                      } finally {
+                        setEnablingPush(false);
+                      }
+                    }}
+                  >
+                    {enablingPush ? "Enabling..." : "Enable"}
+                  </Button>
+                )}
+              </div>
+            )}
+            {pushSubscribed && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                <span>Background push alerts are active on this device.</span>
                 <Button
                   type="button"
                   size="sm"
+                  variant="outline"
                   className="h-7 text-xs shrink-0"
                   onClick={async () => {
-                    try {
-                      const perm = await Notification.requestPermission();
-                      setNotifPermission(perm);
-                    } catch {
-                      // ignore
-                    }
+                    await disableErpPushNotifications().catch(() => {});
+                    setPushSubscribed(false);
+                    toast.info("Background push disabled for this device");
                   }}
                 >
-                  Enable
+                  Disable
                 </Button>
               </div>
             )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { AlertTriangle, Bell, CheckCheck, LifeBuoy, Loader2, Mail, Sparkles } from "lucide-react";
+import { AlertTriangle, Bell, Building2, CheckCheck, LifeBuoy, Loader2, Mail, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -121,6 +121,8 @@ export function NotificationsPage() {
                           <LifeBuoy className="h-4 w-4" />
                         ) : item.eventType === "demo_enquiry_created" ? (
                           <Sparkles className="h-4 w-4" />
+                        ) : item.eventType === "organization_status_changed" ? (
+                          <Building2 className="h-4 w-4" />
                         ) : (
                           <Mail className="h-4 w-4" />
                         )}
