@@ -12,6 +12,13 @@ class ApiClient {
 
   constructor(baseUrl: string = APP_CONFIG.apiBaseUrl) {
     this.baseUrl = baseUrl;
+    if (typeof window !== "undefined") {
+      const reset = () => {
+        this.inFlightGetRequests.clear();
+      };
+      window.addEventListener("auth:logout", reset);
+      window.addEventListener("storage-org-cache-cleared", reset);
+    }
   }
 
   public getBaseUrl(): string {

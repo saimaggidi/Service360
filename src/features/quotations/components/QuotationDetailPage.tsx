@@ -153,7 +153,7 @@ export function QuotationDetailPage() {
             qty: it.quantity,
             rate: it.offerPrice,
             mrp: it.mrp,
-            hsn: it.hsn || "8421",
+            hsn: it.hsn || "",
             discountType: it.discountType || "percent",
             discountValue: it.discountValue || 0,
             discountAmount: it.discountAmount || 0,

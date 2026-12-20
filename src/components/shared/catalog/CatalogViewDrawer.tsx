@@ -26,6 +26,41 @@ import { useMasterOptions } from "@/features/masters/hooks/useMasterOptions";
 import type { MasterAuditRecord, MasterColorRef } from "@/types/masters.types";
 import { cn } from "@/lib/utils";
 import { formatDisplayDateTime } from "@/lib/date-utils";
+
+function formatAuditValue(val: unknown): string {
+  if (val === null || val === undefined || val === "") return "—";
+  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+    return String(val);
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return "None";
+    return val
+      .map((entry) => {
+        if (entry && typeof entry === "object") {
+          const obj = entry as Record<string, unknown>;
+          return String(obj.name ?? obj.label ?? obj.title ?? obj.code ?? JSON.stringify(obj));
+        }
+        return String(entry);
+      })
+      .join(", ");
+  }
+  if (typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    if ("code" in obj || "gst" in obj || "chapter" in obj) {
+      const parts: string[] = [];
+      if (obj.code) parts.push(`HSN ${String(obj.code)}`);
+      if (obj.gst !== undefined && obj.gst !== null) parts.push(`GST ${String(obj.gst)}%`);
+      if (obj.chapter) parts.push(`Ch. ${String(obj.chapter)}`);
+      if (parts.length > 0) return parts.join(" · ");
+    }
+    if ("name" in obj && obj.name) return String(obj.name);
+    if ("label" in obj && obj.label) return String(obj.label);
+    const entries = Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== "");
+    if (entries.length === 0) return "—";
+    return entries.map(([k, v]) => `${k}: ${formatAuditValue(v)}`).join(", ");
+  }
+  return String(val);
+}
 import {
   ArrowLeft,
   Pencil,
@@ -1076,11 +1111,11 @@ export function CatalogViewDrawer({
                                     <div className="text-right break-words flex-1 min-w-0 leading-relaxed">
                                       {Boolean(diff?.old) && (
                                         <span className="line-through text-red-500 mr-2 break-words">
-                                          {String(diff.old)}
+                                          {formatAuditValue(diff.old)}
                                         </span>
                                       )}
                                       <span className="text-emerald-600 font-semibold break-words">
-                                        {String(diff?.new ?? diff)}
+                                        {formatAuditValue(diff?.new ?? diff)}
                                       </span>
                                     </div>
                                   </div>
@@ -1107,6 +1142,7 @@ export function CatalogViewDrawer({
         <AdjustStockDrawer
           open={adjustStockOpen}
           item={item}
+          itemType={type === "spare" ? "spare" : "product"}
           onClose={() => setAdjustStockOpen(false)}
           onAdjustmentComplete={handleAdjustmentComplete}
         />

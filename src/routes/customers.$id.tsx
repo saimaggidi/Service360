@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { customerService } from "@/features/customers/services/customer.service";
-import { customers as mockCustomers } from "@/lib/mock-data";
 import { CustomerDetailPage } from "@/features/customers/components/CustomerDetailPage";
 import type { Customer } from "@/types/customer.types";
 

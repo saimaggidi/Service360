@@ -377,7 +377,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
               <span>Grand Total</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
             </div>
-            {data.balanceDue !== undefined && (
+            {data.balanceDue !== undefined && data.balanceDue > 0 && (
               <div className="flex justify-between text-[11px] font-bold text-amber-700 pt-0.5">
                 <span>Balance Due</span>
                 <span className="font-mono">{formatInr(data.balanceDue)}</span>
@@ -619,6 +619,12 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
             <span>Taxable Value</span>
             <span className="font-mono font-semibold">{formatInr(data.taxableAmount)}</span>
           </div>
+          {data.discountTotal !== undefined && data.discountTotal > 0 && (
+            <div className="flex justify-between text-emerald-700">
+              <span>Discount</span>
+              <span className="font-mono">-{formatInr(data.discountTotal)}</span>
+            </div>
+          )}
           <TaxBreakdownRows data={data} />
           <div className="flex justify-between border-t border-slate-700 pt-1.5 text-sm font-black">
             <span>Invoice Total</span>
@@ -630,8 +636,8 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
               <span className="font-mono">{formatInr(data.paidAmount)}</span>
             </div>
           )}
-          {data.balanceDue !== undefined && (
-            <div className={`flex justify-between font-bold ${data.balanceDue > 0 ? "text-amber-700" : "text-slate-600"}`}>
+          {data.balanceDue !== undefined && data.balanceDue > 0 && (
+            <div className="flex justify-between font-bold text-amber-700">
               <span>Balance Due</span>
               <span className="font-mono">{formatInr(data.balanceDue)}</span>
             </div>
@@ -977,19 +983,25 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
               <span>Taxable Subtotal</span>
               <span className="font-mono">{formatInr(data.taxableAmount)}</span>
             </div>
+            {data.discountTotal !== undefined && data.discountTotal > 0 && (
+              <div className="flex justify-between text-emerald-700">
+                <span>Discount</span>
+                <span className="font-mono">-{formatInr(data.discountTotal)}</span>
+              </div>
+            )}
             <TaxBreakdownRows data={data} rowClassName="flex justify-between text-slate-600" />
             <div className="flex justify-between border-t border-emerald-200 pt-1.5 text-sm font-black text-emerald-950">
               <span>Net Payable</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
             </div>
-            {data.paidAmount !== undefined && (
+            {data.paidAmount !== undefined && data.paidAmount > 0 && (
               <div className="flex justify-between text-[10px] text-emerald-700">
                 <span>Amount Paid</span>
                 <span className="font-mono">{formatInr(data.paidAmount)}</span>
               </div>
             )}
-            {data.balanceDue !== undefined && (
-              <div className={`flex justify-between text-[11px] font-bold ${data.balanceDue > 0 ? "text-amber-700" : "text-slate-600"}`}>
+            {data.balanceDue !== undefined && data.balanceDue > 0 && (
+              <div className="flex justify-between text-[11px] font-bold text-amber-700">
                 <span>Balance Due</span>
                 <span className="font-mono">{formatInr(data.balanceDue)}</span>
               </div>
@@ -1147,14 +1159,14 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
               <span>Grand Total</span>
               <span className="font-mono">{formatInr(data.grandTotal)}</span>
             </div>
-            {data.paidAmount !== undefined && (
+            {data.paidAmount !== undefined && data.paidAmount > 0 && (
               <div className="flex justify-between text-[10px] font-semibold text-emerald-700 pt-0.5">
                 <span>Amount Paid</span>
                 <span className="font-mono">{formatInr(data.paidAmount)}</span>
               </div>
             )}
-            {data.balanceDue !== undefined && (
-              <div className={`flex justify-between text-[11px] font-bold ${data.balanceDue > 0 ? "text-amber-700" : "text-slate-600"}`}>
+            {data.balanceDue !== undefined && data.balanceDue > 0 && (
+              <div className="flex justify-between text-[11px] font-bold text-amber-700">
                 <span>Balance Due</span>
                 <span className="font-mono">{formatInr(data.balanceDue)}</span>
               </div>
@@ -1282,19 +1294,25 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
             <span>Taxable Subtotal</span>
             <span className="font-mono">{formatInr(data.taxableAmount)}</span>
           </div>
+          {data.discountTotal !== undefined && data.discountTotal > 0 && (
+            <div className="flex justify-between text-emerald-700">
+              <span>Discount</span>
+              <span className="font-mono">-{formatInr(data.discountTotal)}</span>
+            </div>
+          )}
           <TaxBreakdownRows data={data} />
           <div className="flex justify-between border-t border-slate-400 pt-1.5 text-sm font-black">
             <span>Total Payable</span>
             <span className="font-mono">{formatInr(data.grandTotal)}</span>
           </div>
-          {data.paidAmount !== undefined && (
+          {data.paidAmount !== undefined && data.paidAmount > 0 && (
             <div className="flex justify-between text-[10px] font-semibold text-emerald-700 pt-0.5">
               <span>Amount Paid</span>
               <span className="font-mono">{formatInr(data.paidAmount)}</span>
             </div>
           )}
-          {data.balanceDue !== undefined && (
-            <div className={`flex justify-between text-[10.5px] font-bold ${data.balanceDue > 0 ? "text-amber-700" : "text-slate-600"}`}>
+          {data.balanceDue !== undefined && data.balanceDue > 0 && (
+            <div className="flex justify-between text-[10.5px] font-bold text-amber-700">
               <span>Balance Due</span>
               <span className="font-mono">{formatInr(data.balanceDue)}</span>
             </div>

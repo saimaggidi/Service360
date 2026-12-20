@@ -2,6 +2,7 @@ import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { APP_CONFIG } from "@/app/config/app.config";
 import { getActiveUser, setActiveUser } from "@/lib/permissions";
 import { clearPersistedNavigationState } from "@/lib/navigation-history";
+import { clearOrganizationScopedCaches } from "@/services/storage/repository.service";
 import type { RegisterInput, LoginInput, AuthResponse, AuthUser, UserSession } from "@/types/auth.types";
 
 const INACTIVITY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours default
@@ -88,6 +89,7 @@ class AuthService {
     };
 
     if (typeof window !== "undefined") {
+      clearOrganizationScopedCaches(user.organizationId);
       localStorage.setItem(STORAGE_KEYS.TOKEN, token);
       localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "true");
       this.recordActivity();
@@ -252,6 +254,7 @@ class AuthService {
       localStorage.removeItem(STORAGE_KEYS.LAST_ACTIVITY);
       localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "false");
       clearPersistedNavigationState();
+      clearOrganizationScopedCaches();
       window.dispatchEvent(new Event("storage"));
       window.dispatchEvent(new CustomEvent("auth:logout"));
     }

@@ -75,7 +75,7 @@ export function CatalogFormDrawer({
   const masterKeysToLoad = useMemo(() => {
     if (!open) return [];
     if (type === "spare") {
-      return ["brands", "colors", "taxes", "units"];
+      return ["brands", "colors", "product-categories", "taxes", "units"];
     }
     if (type === "product") {
       return [
@@ -104,9 +104,12 @@ export function CatalogFormDrawer({
     loading: loadingOptions,
   } = useMasterOptions(masterKeysToLoad, open);
 
+  const initializedAddKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!open) {
       mediaSessionRef.current = null;
+      initializedAddKeyRef.current = null;
     }
     const mediaSessionKey = `${type}:${item?.id ?? "new"}`;
     const carriedMedia =
@@ -314,7 +317,8 @@ export function CatalogFormDrawer({
           order: item.order ?? item.displayOrder ?? 10,
           displayOrder: item.displayOrder ?? item.order ?? 10,
         });
-      } else {
+      } else if (initializedAddKeyRef.current !== mediaSessionKey) {
+        initializedAddKeyRef.current = mediaSessionKey;
         // Initial values for ADD mode
         if (type === "product") {
           const randomCode = `PRD-${Math.floor(100 + Math.random() * 900)}`;
@@ -707,10 +711,20 @@ export function CatalogFormDrawer({
                           loading={loadingOptions}
                           options={categories}
                           onChange={(val, opt) => {
+                            const matchedCat = categories.find(
+                              (c) => (opt?.id && c.id === opt.id) || c.name === val
+                            );
+                            const catHsn = String(
+                              (opt?.meta as Record<string, unknown> | undefined)?.hsn ||
+                                matchedCat?.hsn ||
+                                (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
+                                ""
+                            ).trim();
                             setFormData({
                               ...formData,
                               category: val,
-                              categoryId: opt?.id,
+                              categoryId: opt?.id || matchedCat?.id,
+                              ...(catHsn ? { hsn: catHsn } : {}),
                             });
                           }}
                         />
@@ -989,16 +1003,34 @@ export function CatalogFormDrawer({
                       </Field>
 
                       <Field label="Category (Optional)">
-                        <Input
-                          placeholder="e.g. Filtration"
+                        <SearchableSelect
                           value={formData.category || formData.categoryName || ""}
-                          onChange={(e) =>
+                          placeholder={
+                            loadingOptions
+                              ? "Loading categories..."
+                              : "Select category"
+                          }
+                          searchPlaceholder="Search category..."
+                          loading={loadingOptions}
+                          options={categories}
+                          onChange={(val, opt) => {
+                            const matchedCat = categories.find(
+                              (c) => (opt?.id && c.id === opt.id) || c.name === val
+                            );
+                            const catHsn = String(
+                              (opt?.meta as Record<string, unknown> | undefined)?.hsn ||
+                                matchedCat?.hsn ||
+                                (matchedCat?.meta as Record<string, unknown> | undefined)?.hsn ||
+                                ""
+                            ).trim();
                             setFormData({
                               ...formData,
-                              category: e.target.value,
-                              categoryName: e.target.value,
-                            })
-                          }
+                              category: val,
+                              categoryName: val,
+                              categoryId: opt?.id || matchedCat?.id,
+                              ...(catHsn ? { hsn: catHsn } : {}),
+                            });
+                          }}
                         />
                       </Field>
                     </div>

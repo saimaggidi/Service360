@@ -8,7 +8,7 @@ const initialInvoices: InvoiceItem[] = [
 ];
 
 class BillingService {
-  private repo = new StorageRepository<InvoiceItem>("invoices", initialInvoices);
+  private repo = new StorageRepository<InvoiceItem>("invoices", []);
 
   public getInvoices(): InvoiceItem[] {
     return this.repo.getAll();

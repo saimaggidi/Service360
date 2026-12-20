@@ -8,7 +8,7 @@ const initialContracts: AmcContractItem[] = [
 ];
 
 class ContractService {
-  private repo = new StorageRepository<AmcContractItem>("amc_contracts", initialContracts);
+  private repo = new StorageRepository<AmcContractItem>("amc_contracts", []);
 
   public getContracts(): AmcContractItem[] {
     return this.repo.getAll();

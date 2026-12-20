@@ -38,11 +38,21 @@ class StockAdjustmentService {
   private repo = new StorageRepository<StockAdjustmentRecord>("stock_adjustments", []);
   private fetchedItems = new Set<string>();
 
+  constructor() {
+    if (typeof window !== "undefined") {
+      const reset = () => {
+        this.fetchedItems.clear();
+      };
+      window.addEventListener("auth:logout", reset);
+      window.addEventListener("storage-org-cache-cleared", reset);
+    }
+  }
+
   public getAll(): StockAdjustmentRecord[] {
     return this.repo.getAll();
   }
 
-  public getAdjustmentsForItem(itemId: string, itemCode?: string): StockAdjustmentRecord[] {
+  public getAdjustmentsForItem(itemId: string, _itemCode?: string): StockAdjustmentRecord[] {
     if (itemId && !this.fetchedItems.has(itemId)) {
       this.fetchedItems.add(itemId);
       this.fetchAdjustmentsForItem(itemId).catch((err) => {
@@ -51,11 +61,7 @@ class StockAdjustmentService {
     }
 
     const all = this.getAll();
-    return all.filter(
-      (a) =>
-        String(a.itemId) === String(itemId) ||
-        (itemCode && a.itemCode && a.itemCode.toLowerCase() === itemCode.toLowerCase())
-    );
+    return all.filter((a) => String(a.itemId) === String(itemId));
   }
 
   public async fetchAdjustmentsForItem(itemId: string): Promise<StockAdjustmentRecord[]> {
@@ -104,61 +110,31 @@ class StockAdjustmentService {
   public async createAdjustment(input: CreateStockAdjustmentInput): Promise<StockAdjustmentRecord> {
     const isSpare = input.itemType === "spare";
 
-    try {
-      // 1. Attempt Live Backend API call
-      const payload = {
-        itemId: input.itemId,
-        itemType: isSpare ? "spare_part" : "product",
-        damagedQuantity: input.damagedQuantity,
-        reason: input.reason.trim(),
-        remarks: input.reason.trim(),
-        attachmentUrl: input.attachmentUrl || null,
-        attachmentName: input.attachmentName || null,
-        adjustmentType: "DAMAGED",
-      };
-
-      const response = await apiClient.post<StockAdjustmentSingleApiResponse>(
-        "/api/inventory/stock-adjustments",
-        payload
-      );
-
-      if (response && response.data) {
-        const record = mapDtoToRecord(response.data);
-        record.attachmentName = input.attachmentName;
-        if (input.attachmentUrl) record.attachmentUrl = input.attachmentUrl;
-        this.repo.create(record);
-        return record;
-      }
-    } catch (err: unknown) {
-      console.warn("Backend API stock adjustment failed, utilizing fallback local creation:", err);
-    }
-
-    // 2. Fallback to local storage if API is unreachable or offline
-    const adjustmentNumber = this.generateAdjustmentNumber();
-    const remainingStock = Math.max(0, input.previousStock - input.damagedQuantity);
-
-    const record: StockAdjustmentRecord = {
-      id: adjustmentNumber,
-      adjustmentNumber,
+    const payload = {
       itemId: input.itemId,
-      itemCode: input.itemCode,
-      itemName: input.itemName,
-      itemType: input.itemType || "product",
-      sku: input.sku || "—",
-      brand: input.brand || "—",
-      uom: input.uom || "PCS",
+      itemType: isSpare ? "spare_part" : "product",
       damagedQuantity: input.damagedQuantity,
-      previousStock: input.previousStock,
-      remainingStock,
       reason: input.reason.trim(),
-      adjustedBy: input.adjustedBy || "Admin",
-      status: "Completed",
-      createdAt: new Date().toISOString(),
-      attachmentName: input.attachmentName,
-      attachmentUrl: input.attachmentUrl,
+      remarks: input.remarks?.trim() || input.reason.trim(),
+      attachmentUrl: input.attachmentUrl || null,
+      attachmentName: input.attachmentName || null,
+      adjustmentType: "DAMAGED",
     };
 
-    return this.repo.create(record);
+    const response = await apiClient.post<StockAdjustmentSingleApiResponse>(
+      "/api/inventory/stock-adjustments",
+      payload
+    );
+
+    if (!response || !response.data) {
+      throw new Error("Stock adjustment failed: server returned no record.");
+    }
+
+    const record = mapDtoToRecord(response.data);
+    record.attachmentName = input.attachmentName;
+    if (input.attachmentUrl) record.attachmentUrl = input.attachmentUrl;
+    this.repo.create(record);
+    return record;
   }
 
   public subscribe(callback: (items: StockAdjustmentRecord[]) => void): () => void {

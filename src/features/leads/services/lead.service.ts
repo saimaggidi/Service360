@@ -1,4 +1,5 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import type {
   LeadApiItem,
   LeadDetailApiResponse,
@@ -21,11 +22,23 @@ class LeadService {
   private inMemoryCache: LeadApiItem[] = [];
   private inFlightLeadDetailRequests = new Map<string, Promise<LeadDetailApiResponse>>();
 
+  constructor() {
+    if (typeof window !== "undefined") {
+      const reset = () => {
+        this.inMemoryCache = [];
+        this.inFlightLeadDetailRequests.clear();
+      };
+      window.addEventListener("auth:logout", reset);
+      window.addEventListener("storage-org-cache-cleared", reset);
+    }
+  }
+
   public getCachedLeads(): LeadApiItem[] {
     if (this.inMemoryCache.length > 0) return this.inMemoryCache;
     if (typeof window !== "undefined") {
       try {
-        const saved = localStorage.getItem("service360_cached_leads");
+        const key = getOrgScopedStorageKey("cached_leads");
+        const saved = key ? localStorage.getItem(key) : null;
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) {
@@ -137,7 +150,10 @@ class LeadService {
         this.inMemoryCache = result.data;
         if (typeof window !== "undefined") {
           try {
-            localStorage.setItem("service360_cached_leads", JSON.stringify(result.data));
+            const key = getOrgScopedStorageKey("cached_leads");
+            if (key) {
+              localStorage.setItem(key, JSON.stringify(result.data));
+            }
           } catch {}
         }
       }

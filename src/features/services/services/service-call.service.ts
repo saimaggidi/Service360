@@ -44,7 +44,7 @@ const initialCalls: ServiceCallItem[] = [
 ];
 
 class ServiceCallService {
-  private repo = new StorageRepository<ServiceCallItem>("service_calls", initialCalls);
+  private repo = new StorageRepository<ServiceCallItem>("service_calls", []);
 
   public getCalls(): ServiceCallItem[] {
     return this.repo.getAll();

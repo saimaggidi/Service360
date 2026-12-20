@@ -17,10 +17,8 @@ test("public routes are always accessible without permissions", () => {
   const none = checkerFor([]);
   assert.equal(isPublicRoute("/login"), true);
   assert.equal(isPublicRoute("/register"), true);
-  assert.equal(isPublicRoute("/leads/public-form"), true);
   assert.equal(canAccessRoute("/login", none), true);
   assert.equal(canAccessRoute("/register", none), true);
-  assert.equal(canAccessRoute("/leads/public-form", none), true);
 });
 
 test("Dashboard-only user (e.g. RAM 4488) can access only /dashboard and / and is denied all other routes", () => {

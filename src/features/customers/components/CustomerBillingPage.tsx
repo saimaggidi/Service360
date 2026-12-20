@@ -2,7 +2,6 @@ import { Link, useRouter, notFound, useLoaderData } from "@tanstack/react-router
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BackButton } from "@/components/shared";
-import { customers } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";

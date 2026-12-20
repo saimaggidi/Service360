@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { StatusBadge, StatCard } from "@/components/data-primitives";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { quotationService } from "../services/quotation.service";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import type {
   QuotationListDto,
   QuotationQueryParams,
@@ -333,7 +334,8 @@ export function QuotationsPage() {
         setTotalPages(res.totalPages && res.totalPages > 0 ? res.totalPages : 1);
         if (typeof window !== "undefined") {
           try {
-            localStorage.setItem("quotations_list", JSON.stringify(items));
+            const key = getOrgScopedStorageKey("quotations_list");
+            if (key) localStorage.setItem(key, JSON.stringify(items));
           } catch {
             // ignore storage errors
           }

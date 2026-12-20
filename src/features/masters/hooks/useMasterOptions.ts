@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore, useCallback } from "react";
 import { mastersService } from "../services/masters.service";
+import { getActiveUser } from "@/lib/permissions";
 import type { MasterRecord, MasterResourceKey } from "@/types/masters.types";
 
 export interface MasterOptionItem {
@@ -9,6 +10,7 @@ export interface MasterOptionItem {
   color?: string;
   rate?: number;
   sku?: string;
+  hsn?: string;
   price?: number;
   cost?: number;
   isActive?: boolean;
@@ -150,6 +152,7 @@ const RESOURCE_TRANSFORMERS: Record<string, (record: MasterRecord) => MasterOpti
     id: safeStr(r.productCategoryId || r.id || r._id || r.code || r.name),
     name: safeStr(r.name || r.categoryName),
     code: safeStr(r.code),
+    hsn: safeStr(r.hsn || (r.meta as Record<string, unknown> | undefined)?.hsn),
     meta: r,
   }),
   "spare-parts": (r) => ({
@@ -280,7 +283,7 @@ const STATE_KEY_MAP: Record<string, MasterOptionListKey> = {
 };
 
 // Global Store State
-const storeState: MasterStoreState = {
+let storeState: MasterStoreState = {
   brands: [],
   colors: [],
   taxes: [],
@@ -317,9 +320,39 @@ function getSnapshot(): MasterStoreState {
   return storeSnapshot;
 }
 
-// Global in-memory cache timestamps and in-flight deduplication map
+// Global in-memory cache timestamps and in-flight deduplication map (org-scoped & cleared on logout)
 const cacheTimestamps: Record<string, number> = {};
 const inFlightPromises: Record<string, Promise<MasterOptionItem[]> | undefined> = {};
+let activeCacheOrgId: string = "";
+
+export function resetMasterOptionsCache(): void {
+  storeState = {
+    brands: [],
+    colors: [],
+    taxes: [],
+    units: [],
+    categories: [],
+    spareParts: [],
+    products: [],
+    warranties: [],
+    warrantyTypes: [],
+    customerTypes: [],
+    customerCategories: [],
+    customerTags: [],
+    leadSources: [],
+    locations: [],
+    loading: false,
+  };
+  for (const k of Object.keys(cacheTimestamps)) delete cacheTimestamps[k];
+  for (const k of Object.keys(inFlightPromises)) delete inFlightPromises[k];
+  activeCacheOrgId = "";
+  emitChange();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("auth:logout", resetMasterOptionsCache);
+  window.addEventListener("storage-org-cache-cleared", resetMasterOptionsCache);
+}
 
 /**
  * Fetches a single resource with deduplication across all components and background caching
@@ -328,8 +361,18 @@ export async function fetchMasterOptionResource(
   resource: MasterResourceKey,
   forceRefresh = false
 ): Promise<MasterOptionItem[]> {
+  const currentOrgId = getActiveUser()?.organizationId?.trim() || "";
+  if (!currentOrgId) {
+    return [];
+  }
+  if (activeCacheOrgId && activeCacheOrgId !== currentOrgId) {
+    resetMasterOptionsCache();
+  }
+  activeCacheOrgId = currentOrgId;
+
+  const cacheKey = `${currentOrgId}:${resource}`;
   const now = Date.now();
-  const cachedTime = cacheTimestamps[resource];
+  const cachedTime = cacheTimestamps[cacheKey];
 
   // Return existing memory state if fresh
   if (!forceRefresh && cachedTime && now - cachedTime < CACHE_TTL_MS) {
@@ -340,8 +383,8 @@ export async function fetchMasterOptionResource(
   }
 
   // Deduplicate in-flight requests
-  if (inFlightPromises[resource]) {
-    return inFlightPromises[resource]!;
+  if (inFlightPromises[cacheKey]) {
+    return inFlightPromises[cacheKey]!;
   }
 
   const transformer = RESOURCE_TRANSFORMERS[resource] || ((r: MasterRecord) => ({ id: safeStr(r.id || r.code), name: safeStr(r.name) }));
@@ -356,6 +399,25 @@ export async function fetchMasterOptionResource(
           { signal: AbortSignal.timeout(6000) }
         );
         records = extractRawList(optionsResponse);
+        if (
+          resource === "product-categories" &&
+          records.length > 0 &&
+          records.every(
+            (r) =>
+              r.hsn === undefined &&
+              (r.meta as Record<string, unknown> | undefined)?.hsn === undefined
+          )
+        ) {
+          const listResponse = await mastersService.list(
+            resource,
+            { limit: 100, isActive: true },
+            { signal: AbortSignal.timeout(6000) }
+          );
+          const listRecords = extractRawList(listResponse);
+          if (listRecords.length > 0) {
+            records = listRecords;
+          }
+        }
       } catch {
         const response = await mastersService.list(
           resource,
@@ -383,7 +445,7 @@ export async function fetchMasterOptionResource(
         }
 
         if (deduped.length > 0) {
-          cacheTimestamps[resource] = Date.now();
+          cacheTimestamps[cacheKey] = Date.now();
           const stateKey = STATE_KEY_MAP[resource];
           if (stateKey) {
             storeState[stateKey] = deduped;
@@ -396,14 +458,14 @@ export async function fetchMasterOptionResource(
       // Gracefully retain current or fallback defaults on error
     }
 
-    cacheTimestamps[resource] = Date.now();
+    cacheTimestamps[cacheKey] = Date.now();
     const stateKey = STATE_KEY_MAP[resource];
     return (stateKey && storeState[stateKey]) ? storeState[stateKey] : [];
   })().finally(() => {
-    delete inFlightPromises[resource];
+    delete inFlightPromises[cacheKey];
   });
 
-  inFlightPromises[resource] = promise;
+  inFlightPromises[cacheKey] = promise;
   return promise;
 }
 

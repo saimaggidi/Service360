@@ -17,7 +17,6 @@ const PUBLIC_ROUTE_PREFIXES = [
   "/contact",
   "/login",
   "/register",
-  "/leads/public-form",
   "/public",
 ];
 
