@@ -114,13 +114,44 @@ class ApiClient {
     return url.toString();
   }
 
+  private humanizeErrorMessage(rawMessage: string): string {
+    const trimmed = rawMessage.trim();
+    if (!trimmed) return "Request failed";
+    if (/e11000\s+duplicate\s+key|duplicate\s+key\s+value\s+violates\s+unique\s+constraint/i.test(trimmed)) {
+      const lower = trimmed.toLowerCase();
+      if (lower.includes("mobilenumber") || lower.includes("mobile_number") || lower.includes("mobile")) {
+        return "Mobile number is already registered";
+      }
+      if (lower.includes("phone")) {
+        return "Phone number already exists";
+      }
+      if (lower.includes("email")) {
+        return "Email address is already registered";
+      }
+      if (lower.includes("sku")) {
+        return "SKU already exists";
+      }
+      if (lower.includes("barcode")) {
+        return "Barcode already exists";
+      }
+      if (lower.includes("code")) {
+        return "Code already exists";
+      }
+      if (lower.includes("name")) {
+        return "Name already exists";
+      }
+      return "A record with these details already exists";
+    }
+    return trimmed;
+  }
+
   private extractErrorMessage(data: unknown, statusText: string): string {
     if (!data) return statusText || "Request failed";
-    if (typeof data === "string") return data;
+    if (typeof data === "string") return this.humanizeErrorMessage(data);
     if (typeof data === "object" && data !== null) {
       const obj = data as Record<string, unknown>;
-      if (typeof obj.message === "string") return obj.message;
-      if (typeof obj.error === "string") return obj.error;
+      if (typeof obj.message === "string") return this.humanizeErrorMessage(obj.message);
+      if (typeof obj.error === "string") return this.humanizeErrorMessage(obj.error);
       const errors = obj.errors;
       if (
         typeof errors === "object" &&
@@ -128,16 +159,18 @@ class ApiClient {
         !Array.isArray(errors)
       ) {
         const errObj = errors as Record<string, unknown>;
-        if (typeof errObj.message === "string") return errObj.message;
+        if (typeof errObj.message === "string") return this.humanizeErrorMessage(errObj.message);
       }
       if (Array.isArray(errors)) {
-        return errors
-          .map((e: unknown) =>
-            typeof e === "object" && e !== null && "message" in e
-              ? String((e as Record<string, unknown>).message)
-              : String(e),
-          )
-          .join(", ");
+        return this.humanizeErrorMessage(
+          errors
+            .map((e: unknown) =>
+              typeof e === "object" && e !== null && "message" in e
+                ? String((e as Record<string, unknown>).message)
+                : String(e),
+            )
+            .join(", ")
+        );
       }
     }
     return statusText || "Request failed";
