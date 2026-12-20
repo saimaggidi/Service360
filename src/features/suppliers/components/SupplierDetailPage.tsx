@@ -11,6 +11,22 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { mediaService } from "@/features/media/media.service";
 import {
@@ -46,14 +62,20 @@ import {
   AlertCircle,
   Truck,
   Download,
+  Printer,
   Calendar,
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SupplierRecord } from "@/types/supplier.types";
+import type { PurchaseOrderDto } from "@/types/purchase.types";
 import { formatDisplayDate, formatDisplayDateTime, formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { suppliersService } from "../services/suppliers.service";
 import { purchaseService } from "@/features/finance/services/purchase.service";
+import { PurchaseOrderDocumentCard } from "@/features/finance/components/PurchaseOrderDocumentCard";
+import { useCompanyBranding } from "@/features/settings";
+import { downloadDocumentPdf, printDocumentA4 } from "@/features/invoice-templates";
+import { mastersService } from "@/features/masters/services/masters.service";
 import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import { SupplierFormDrawer } from "./SupplierFormDrawer";
 
@@ -120,12 +142,16 @@ export interface SupplierLedgerRow {
 }
 
 export interface PurchasedProductItem {
+  sl: string;
+  poCode: string;
+  poUuid: string;
+  orderDate: string;
   name: string;
-  lastDate: string;
-  lastPrice: number;
-  totalQty: number;
-  totalPrice: number;
-  avgPrice: number;
+  sku?: string;
+  qty: number;
+  unitCost: number;
+  gstRate: number;
+  lineTotal: number;
 }
 
 function StatBlock({
@@ -196,80 +222,244 @@ export function SupplierDetailPage() {
     fetchSupplier();
   }, [fetchSupplier]);
 
-  // Purchase Orders - fetched live from backend API
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderRecord[]>([]);
+  // Purchase Orders - fetched live from backend API & hydrated for full items/payments
+  const { branding } = useCompanyBranding();
+  const [poDtos, setPoDtos] = useState<PurchaseOrderDto[]>([]);
+  const [poRefreshTick, setPoRefreshTick] = useState(0);
 
-  useEffect(() => {
+  const loadSupplierPOs = useCallback(async () => {
     if (!id) return;
-    let cancelled = false;
-
-    const mapDto = (po: Awaited<ReturnType<typeof purchaseService.list>>["data"][number]): PurchaseOrderRecord => ({
-      id: po.code || po.orderNo || po.id,
-      supplierId: po.supplierId || "",
-      supplierName: po.supplierName || "",
-      orderDate: formatDisplayDate(po.orderDate),
-      expectedDate: po.expectedDeliveryDate ? formatDisplayDate(po.expectedDeliveryDate) : undefined,
-      items: (po.items || []).map((it) => ({
-        id: it.productId || it.sparePartId || it.itemId,
-        name: it.itemName || it.productName || it.name || "Item",
-        sku: it.sku,
-        cost: Number(it.unitCost ?? it.cost ?? 0),
-        quantity: Number(it.quantity ?? it.qty ?? 1),
-        qty: Number(it.qty ?? it.quantity ?? 1),
-        tax: Number(it.gstRate ?? it.tax ?? 0),
-        subtotal: Number(it.taxableAmount ?? it.subtotal ?? 0),
-      })),
-      subtotal: po.subtotal,
-      taxTotal: po.taxAmount,
-      freight: po.otherCharges,
-      grandTotal: po.grandTotal,
-      deliveryStatus: po.deliveryStatus,
-      paymentStatus: po.paymentStatus,
-      totalPaid: po.totalPaid ?? po.amountPaid ?? 0,
-      notes: po.notes || undefined,
-    });
-
-    (async () => {
-      try {
-        const res = await purchaseService.list({
-          ...(isMediaUuid(id) ? { supplierId: id } : {}),
-          limit: 100,
-        });
-        let rows = Array.isArray(res?.data) ? res.data : [];
-        if (rows.length === 0 && supplier?.name) {
-          const byName = await purchaseService.list({ search: supplier.name, limit: 100 });
-          rows = Array.isArray(byName?.data) ? byName.data : [];
-        }
-        if (!cancelled) {
-          setPurchaseOrders(rows.map(mapDto));
-        }
-      } catch {
-        if (!cancelled) setPurchaseOrders([]);
+    try {
+      const res = await purchaseService.list({
+        ...(isMediaUuid(id) ? { supplierId: id } : {}),
+        limit: 100,
+      });
+      let rows = Array.isArray(res?.data) ? res.data : [];
+      if (rows.length === 0 && supplier?.name) {
+        const byName = await purchaseService.list({ search: supplier.name, limit: 100 });
+        rows = Array.isArray(byName?.data) ? byName.data : [];
       }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+      const hydrated = await Promise.all(
+        rows.map(async (po) => {
+          if (po.items && po.items.length > 0 && po.payments) return po;
+          try {
+            const full = await purchaseService.getById(po.id);
+            return full || po;
+          } catch {
+            return po;
+          }
+        })
+      );
+      setPoDtos(hydrated);
+    } catch {
+      setPoDtos([]);
+    }
   }, [id, supplier?.name]);
 
-  // Filter POs for this supplier
-  const supplierPOs = useMemo(() => {
+  useEffect(() => {
+    void loadSupplierPOs();
+  }, [loadSupplierPOs, poRefreshTick]);
+
+  const supplierPoDtos = useMemo(() => {
     if (!supplier) return [];
     const targetName = supplier.name.trim().toLowerCase();
-    return purchaseOrders.filter(
+    return poDtos.filter(
       (po) =>
         po.supplierId === id ||
         (po.supplierId && supplier.id && po.supplierId === supplier.id) ||
         po.supplierName.trim().toLowerCase() === targetName
     );
-  }, [purchaseOrders, id, supplier]);
+  }, [poDtos, id, supplier]);
+
+  const supplierPOs = useMemo<Array<PurchaseOrderRecord & { uuid: string; balanceDue: number }>>(() => {
+    return supplierPoDtos.map((po) => {
+      const paid = po.totalPaid ?? po.amountPaid ?? 0;
+      const balanceDue = Math.max(0, po.balanceDue ?? po.duePayment ?? po.grandTotal - paid);
+      return {
+        uuid: po.id,
+        id: po.code || po.orderNo || po.id,
+        supplierId: po.supplierId || "",
+        supplierName: po.supplierName || "",
+        orderDate: formatDisplayDate(po.orderDate),
+        expectedDate: po.expectedDeliveryDate ? formatDisplayDate(po.expectedDeliveryDate) : undefined,
+        items: (po.items || []).map((it) => ({
+          id: it.productId || it.sparePartId || it.itemId,
+          name: it.itemName || it.productName || it.name || "Item",
+          sku: it.sku,
+          cost: Number(it.unitCost ?? it.cost ?? 0),
+          quantity: Number(it.quantity ?? it.qty ?? 1),
+          qty: Number(it.qty ?? it.quantity ?? 1),
+          tax: Number(it.gstRate ?? it.tax ?? 0),
+          subtotal: Number(it.taxableAmount ?? it.subtotal ?? 0),
+        })),
+        subtotal: po.subtotal,
+        taxTotal: po.taxAmount,
+        freight: po.otherCharges,
+        grandTotal: po.grandTotal,
+        deliveryStatus: po.deliveryStatus,
+        paymentStatus: po.paymentStatus,
+        totalPaid: paid,
+        balanceDue,
+        notes: po.notes || undefined,
+      };
+    });
+  }, [supplierPoDtos]);
 
   // Edit Supplier Drawer state
   const [isEditDrawerOpen, setIsEditDrawerOpen] = useState(false);
 
-  // Selected PO Sheet View
-  const [selectedPO, setSelectedPO] = useState<PurchaseOrderRecord | null>(null);
+  // Selected PO Full Invoice Sheet View
+  const [selectedPO, setSelectedPO] = useState<(PurchaseOrderRecord & { uuid?: string; balanceDue?: number }) | null>(null);
+  const [selectedPoDetail, setSelectedPoDetail] = useState<PurchaseOrderDto | null>(null);
+  const [loadingSelectedPo, setLoadingSelectedPo] = useState(false);
+  const [downloadingPoPdf, setDownloadingPoPdf] = useState(false);
+
+  const handleOpenPoDetails = async (po: PurchaseOrderRecord & { uuid?: string; balanceDue?: number }) => {
+    setSelectedPO(po);
+    const targetId = po.uuid || po.id;
+    const existing = supplierPoDtos.find((d) => d.id === targetId || d.code === po.id || d.orderNo === po.id) || null;
+    setSelectedPoDetail(existing);
+    setLoadingSelectedPo(true);
+    try {
+      const fresh = await purchaseService.getById(targetId);
+      if (fresh) {
+        setSelectedPoDetail(fresh);
+      }
+    } catch {
+      // keep existing hydrated PO if available
+    } finally {
+      setLoadingSelectedPo(false);
+    }
+  };
+
+  // Unpaid Purchase Invoice Clearance Modal state
+  const [clearDueOpen, setClearDueOpen] = useState(false);
+  const [clearDueTargetPo, setClearDueTargetPo] = useState<PurchaseOrderDto | null>(null);
+  const [clearDueAmount, setClearDueAmount] = useState("");
+  const [clearDueModeId, setClearDueModeId] = useState("");
+  const [clearDueDate, setClearDueDate] = useState(() => formatDateISO(new Date()));
+  const [clearDueRef, setClearDueRef] = useState("");
+  const [clearDueNotes, setClearDueNotes] = useState("");
+  const [clearDueSubmitting, setClearDueSubmitting] = useState(false);
+  const [paymentModeOptions, setPaymentModeOptions] = useState<Array<{ id: string; name: string; isDefault?: boolean }>>([]);
+
+  const openClearDueModal = useCallback(async (targetPo?: PurchaseOrderDto | null) => {
+    const unpaidPos = supplierPoDtos.filter((p) => {
+      const paid = p.totalPaid ?? p.amountPaid ?? 0;
+      const due = Math.max(0, p.balanceDue ?? p.duePayment ?? p.grandTotal - paid);
+      return due > 0 && p.deliveryStatus !== "Cancelled" && p.deliveryStatus !== "Draft";
+    });
+    const totalUnpaid = unpaidPos.reduce((s, p) => {
+      const paid = p.totalPaid ?? p.amountPaid ?? 0;
+      return s + Math.max(0, p.balanceDue ?? p.duePayment ?? p.grandTotal - paid);
+    }, 0);
+
+    setClearDueTargetPo(targetPo || null);
+    if (targetPo) {
+      const paid = targetPo.totalPaid ?? targetPo.amountPaid ?? 0;
+      const due = Math.max(0, targetPo.balanceDue ?? targetPo.duePayment ?? targetPo.grandTotal - paid);
+      setClearDueAmount(String(due));
+    } else {
+      setClearDueAmount(String(totalUnpaid));
+    }
+    setClearDueDate(formatDateISO(new Date()));
+    setClearDueRef("");
+    setClearDueNotes("");
+    setClearDueOpen(true);
+
+    if (paymentModeOptions.length === 0) {
+      try {
+        const res = await mastersService.getOptions("payment-modes");
+        const list = Array.isArray(res) ? res : [];
+        const mapped = list
+          .filter((m) => m && m.id && m.name)
+          .map((m) => ({
+            id: String(m.id),
+            name: String(m.name),
+            isDefault: Boolean((m as { isDefault?: boolean }).isDefault),
+          }));
+        setPaymentModeOptions(mapped);
+        const def = mapped.find((m) => m.isDefault) || mapped[0];
+        if (def) setClearDueModeId(def.id);
+      } catch {
+        setPaymentModeOptions([]);
+      }
+    } else if (!clearDueModeId && paymentModeOptions.length > 0) {
+      const def = paymentModeOptions.find((m) => m.isDefault) || paymentModeOptions[0];
+      if (def) setClearDueModeId(def.id);
+    }
+  }, [supplierPoDtos, paymentModeOptions, clearDueModeId]);
+
+  const fifoAllocations = useMemo(() => {
+    const amt = Math.max(0, Number(clearDueAmount) || 0);
+    if (clearDueTargetPo) {
+      const paid = clearDueTargetPo.totalPaid ?? clearDueTargetPo.amountPaid ?? 0;
+      const due = Math.max(0, clearDueTargetPo.balanceDue ?? clearDueTargetPo.duePayment ?? clearDueTargetPo.grandTotal - paid);
+      const alloc = Math.min(amt, due);
+      return alloc > 0 ? [{ po: clearDueTargetPo, allocated: alloc, due }] : [];
+    }
+    const sorted = [...supplierPoDtos]
+      .filter((p) => {
+        const paid = p.totalPaid ?? p.amountPaid ?? 0;
+        const due = Math.max(0, p.balanceDue ?? p.duePayment ?? p.grandTotal - paid);
+        return due > 0 && p.deliveryStatus !== "Cancelled" && p.deliveryStatus !== "Draft";
+      })
+      .sort((a, b) => (toSafeDate(a.orderDate)?.getTime() ?? 0) - (toSafeDate(b.orderDate)?.getTime() ?? 0));
+
+    let remaining = amt;
+    const out: Array<{ po: PurchaseOrderDto; allocated: number; due: number }> = [];
+    for (const po of sorted) {
+      if (remaining <= 0) break;
+      const paid = po.totalPaid ?? po.amountPaid ?? 0;
+      const due = Math.max(0, po.balanceDue ?? po.duePayment ?? po.grandTotal - paid);
+      const alloc = Math.min(remaining, due);
+      if (alloc > 0) {
+        out.push({ po, allocated: alloc, due });
+        remaining = Math.max(0, Math.round((remaining - alloc) * 100) / 100);
+      }
+    }
+    return out;
+  }, [clearDueAmount, clearDueTargetPo, supplierPoDtos]);
+
+  const handleSubmitClearDue = async () => {
+    if (!clearDueModeId) {
+      toast.error("Please select a payment mode");
+      return;
+    }
+    if (fifoAllocations.length === 0) {
+      toast.error("Enter a valid payment amount");
+      return;
+    }
+    setClearDueSubmitting(true);
+    try {
+      const dateEpoch = Math.floor((new Date(`${clearDueDate}T12:00:00`).getTime() || Date.now()) / 1000);
+      let lastUpdated: PurchaseOrderDto | null = null;
+      for (const item of fifoAllocations) {
+        lastUpdated = await purchaseService.addPayment(item.po.id, {
+          paymentModeId: clearDueModeId,
+          amount: item.allocated,
+          paymentDate: dateEpoch,
+          referenceNo: clearDueRef.trim() || null,
+          notes: clearDueNotes.trim() || `Supplier payable clearance (${item.po.code || item.po.orderNo})`,
+        });
+      }
+      toast.success(
+        fifoAllocations.length === 1
+          ? `Payment of ₹${fifoAllocations[0].allocated.toLocaleString("en-IN")} recorded for ${fifoAllocations[0].po.code || fifoAllocations[0].po.orderNo}`
+          : `Cleared ₹${fifoAllocations.reduce((s, a) => s + a.allocated, 0).toLocaleString("en-IN")} across ${fifoAllocations.length} purchase orders`
+      );
+      setClearDueOpen(false);
+      if (selectedPoDetail && lastUpdated && selectedPoDetail.id === lastUpdated.id) {
+        setSelectedPoDetail(lastUpdated);
+      }
+      setPoRefreshTick((t) => t + 1);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to record payment";
+      toast.error(msg);
+    } finally {
+      setClearDueSubmitting(false);
+    }
+  };
 
   // Documents (live via /api/media?entityType=supplier_document)
   const [docs, setDocs] = useState<MediaAsset[]>([]);
@@ -365,88 +555,84 @@ export function SupplierDetailPage() {
   // Calculations for KPIs
   const totalCount = supplierPOs.length;
   const totalValue = supplierPOs.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
-  const totalPaid = supplierPOs.reduce((sum, o) => {
-    const paid =
-      o.totalPaid ||
-      (o.paymentStatus === "Paid"
-        ? o.grandTotal
-        : o.paymentStatus === "Partially Paid"
-        ? o.grandTotal * 0.5
-        : 0);
-    return sum + paid;
-  }, 0);
+  const totalPaid = supplierPOs.reduce((sum, o) => sum + (o.totalPaid ?? 0), 0);
   const dueAmount = Math.max(0, totalValue - totalPaid);
 
-  // Products Purchased aggregation
+  // Products Purchased sequence-wise from real hydrated PO items
   const purchasedProducts = useMemo<PurchasedProductItem[]>(() => {
-    const map: Record<string, { name: string; lastDate: string; lastPrice: number; totalQty: number; totalPrice: number }> = {};
-    supplierPOs.forEach((po) => {
-      if (po.items) {
-        po.items.forEach((item: PurchaseOrderItem) => {
-          const key = item.name || "Spare Part";
-          const qty = item.quantity || item.qty || 1;
-          const cost = item.cost || 0;
-          if (!map[key]) {
-            map[key] = {
-              name: key,
-              lastDate: po.orderDate,
-              lastPrice: cost,
-              totalQty: qty,
-              totalPrice: cost * qty,
-            };
-          } else {
-            const entry = map[key];
-            entry.totalQty += qty;
-            entry.totalPrice += cost * qty;
-            const poTime = toSafeDate(po.orderDate)?.getTime() ?? 0;
-            const entryTime = toSafeDate(entry.lastDate)?.getTime() ?? 0;
-            if (poTime > entryTime) {
-              entry.lastDate = po.orderDate;
-              entry.lastPrice = cost;
-            }
-          }
+    const sortedPos = [...supplierPoDtos].sort(
+      (a, b) => (toSafeDate(a.orderDate)?.getTime() ?? 0) - (toSafeDate(b.orderDate)?.getTime() ?? 0)
+    );
+    const lines: PurchasedProductItem[] = [];
+    sortedPos.forEach((po) => {
+      const poCode = po.code || po.orderNo || po.id;
+      (po.items || []).forEach((it) => {
+        const qty = Number(it.quantity ?? it.qty ?? 1);
+        const unitCost = Number(it.unitCost ?? it.cost ?? 0);
+        const gstRate = Number(it.gstRate ?? it.tax ?? 0);
+        const lineTotal = Number(it.lineTotal ?? it.total ?? it.taxableAmount ?? unitCost * qty);
+        lines.push({
+          sl: String(lines.length + 1).padStart(2, "0"),
+          poCode,
+          poUuid: po.id,
+          orderDate: formatDisplayDate(po.orderDate),
+          name: it.itemName || it.productName || it.name || "Item",
+          sku: it.sku,
+          qty,
+          unitCost,
+          gstRate,
+          lineTotal,
         });
-      }
+      });
     });
-    return Object.values(map).map((p) => ({
-      ...p,
-      avgPrice: Math.round(p.totalPrice / p.totalQty),
-    }));
-  }, [supplierPOs]);
+    return lines;
+  }, [supplierPoDtos]);
 
-  // Payment History
+  // Real Payment History from hydrated PO payments
   const paymentHistory = useMemo<SupplierPaymentRecord[]>(() => {
     const history: SupplierPaymentRecord[] = [];
-    supplierPOs.forEach((po) => {
-      const paidAmt =
-        po.totalPaid ||
-        (po.paymentStatus === "Paid"
-          ? po.grandTotal
-          : po.paymentStatus === "Partially Paid"
-          ? po.grandTotal * 0.5
-          : 0);
-      if (paidAmt > 0) {
-        history.push({
-          date: po.orderDate,
-          mode: "NEFT / Bank Transfer",
-          ref: `${po.id}-PAY`,
-          amount: paidAmt,
-          status: "Cleared",
+    supplierPoDtos.forEach((po) => {
+      const poCode = po.code || po.orderNo || po.id;
+      if (Array.isArray(po.payments) && po.payments.length > 0) {
+        po.payments.forEach((p, idx) => {
+          const amt = Number(p.amount || 0);
+          if (amt > 0) {
+            const pExtra = p as { paymentModeName?: string; paymentMode?: string };
+            history.push({
+              date: formatDisplayDate(p.paymentDate ?? po.orderDate),
+              mode: pExtra.paymentModeName || pExtra.paymentMode || "Payment",
+              ref: p.referenceNo || `${poCode}-PAY-${idx + 1}`,
+              amount: amt,
+              status: "Cleared",
+            });
+          }
         });
+      } else {
+        const paidAmt = po.totalPaid ?? po.amountPaid ?? 0;
+        if (paidAmt > 0) {
+          history.push({
+            date: formatDisplayDate(po.orderDate),
+            mode: "Payment",
+            ref: `${poCode}-PAY`,
+            amount: paidAmt,
+            status: "Cleared",
+          });
+        }
       }
     });
     return history.sort((a, b) => (toSafeDate(b.date)?.getTime() ?? 0) - (toSafeDate(a.date)?.getTime() ?? 0));
-  }, [supplierPOs]);
+  }, [supplierPoDtos]);
 
   // Ledger calculation
   const ledgerRows = useMemo<SupplierLedgerRow[]>(() => {
     const rows: SupplierLedgerRow[] = [];
     let running = 0;
-    supplierPOs.forEach((po) => {
+    supplierPoDtos.forEach((po) => {
+      const poCode = po.code || po.orderNo || po.id;
       running += po.grandTotal || 0;
       rows.push({
-        date: po.orderDate,
-        ref: po.id,
+        date: formatDisplayDate(po.orderDate),
+        ref: poCode,
         type: "Purchase Invoice",
         debit: 0,
         credit: po.grandTotal || 0,
@@ -454,19 +640,12 @@ export function SupplierDetailPage() {
         remarks: `Inventory stock consignment from ${supplier?.name || "supplier"}`,
       });
 
-      const paidAmt =
-        po.totalPaid ||
-        (po.paymentStatus === "Paid"
-          ? po.grandTotal
-          : po.paymentStatus === "Partially Paid"
-          ? po.grandTotal * 0.5
-          : 0);
-
+      const paidAmt = po.totalPaid ?? po.amountPaid ?? 0;
       if (paidAmt > 0) {
         running -= paidAmt;
         rows.push({
-          date: po.orderDate,
-          ref: `${po.id}-PAY`,
+          date: formatDisplayDate(po.orderDate),
+          ref: `${poCode}-PAY`,
           type: "Payment Settlement",
           debit: paidAmt,
           credit: 0,
@@ -634,6 +813,17 @@ export function SupplierDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {dueAmount > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 font-bold border-emerald-600/40 text-emerald-700 hover:bg-emerald-500/10 cursor-pointer"
+                  onClick={() => void openClearDueModal(null)}
+                >
+                  <CreditCard className="h-4 w-4" />
+                  Clear Payables (₹{dueAmount.toLocaleString("en-IN")})
+                </Button>
+              )}
               <Button
                 size="sm"
                 className="gap-1.5 font-bold bg-primary text-white hover:bg-primary/95 cursor-pointer shadow-xs"
@@ -752,14 +942,29 @@ export function SupplierDetailPage() {
                         </StatusBadge>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs font-bold gap-1 cursor-pointer"
-                          onClick={() => setSelectedPO(po)}
-                        >
-                          <Eye className="h-3.5 w-3.5" /> Details
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {po.balanceDue > 0 && po.deliveryStatus !== "Cancelled" && po.deliveryStatus !== "Draft" && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs font-bold gap-1 border-emerald-600/40 text-emerald-700 hover:bg-emerald-500/10 cursor-pointer"
+                              onClick={() => {
+                                const dto = supplierPoDtos.find((d) => d.id === po.uuid);
+                                void openClearDueModal(dto || null);
+                              }}
+                            >
+                              <CreditCard className="h-3.5 w-3.5" /> Clear Due
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs font-bold gap-1 cursor-pointer"
+                            onClick={() => void handleOpenPoDetails(po)}
+                          >
+                            <Eye className="h-3.5 w-3.5" /> Details
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -780,31 +985,49 @@ export function SupplierDetailPage() {
         <TabsContent value="products" className="space-y-0 mt-4">
           <Card className="overflow-hidden border-border/70 shadow-[var(--shadow-elegant)] bg-card">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm sm:min-w-full min-w-[800px]">
+              <table className="w-full text-sm sm:min-w-full min-w-[850px]">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3">Product / Spare Part Name</th>
-                    <th className="px-4 py-3 text-center">Total Qty Procured</th>
-                    <th className="px-4 py-3">Avg Unit Cost</th>
-                    <th className="px-4 py-3">Last Unit Price</th>
-                    <th className="px-4 py-3">Last Purchase Date</th>
-                    <th className="px-4 py-3 text-right">Total Spent</th>
+                    <th className="px-4 py-3 w-14">SL #</th>
+                    <th className="px-4 py-3">PO Number</th>
+                    <th className="px-4 py-3">Purchase Date</th>
+                    <th className="px-4 py-3">Product / Spare Part</th>
+                    <th className="px-4 py-3 text-center">Qty</th>
+                    <th className="px-4 py-3 text-right">Unit Cost</th>
+                    <th className="px-4 py-3 text-center">GST</th>
+                    <th className="px-4 py-3 text-right">Line Total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {purchasedProducts.map((p, idx) => (
-                    <tr key={idx} className="border-b last:border-0 align-middle hover:bg-muted/30">
-                      <td className="px-4 py-3 font-semibold text-foreground">{p.name}</td>
-                      <td className="px-4 py-3 text-center font-bold text-primary">{p.totalQty} units</td>
-                      <td className="px-4 py-3 text-muted-foreground">₹{p.avgPrice.toLocaleString("en-IN")}</td>
-                      <td className="px-4 py-3 font-medium text-foreground">₹{p.lastPrice.toLocaleString("en-IN")}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(p.lastDate)}</td>
-                      <td className="px-4 py-3 text-right font-bold text-foreground">₹{p.totalPrice.toLocaleString("en-IN")}</td>
+                  {purchasedProducts.map((p) => (
+                    <tr key={`${p.poUuid}-${p.sl}`} className="border-b last:border-0 align-middle hover:bg-muted/30">
+                      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{p.sl}</td>
+                      <td className="px-4 py-3 font-bold text-primary">
+                        <button
+                          type="button"
+                          className="hover:underline cursor-pointer"
+                          onClick={() => {
+                            const poRow = supplierPOs.find((r) => r.uuid === p.poUuid);
+                            if (poRow) void handleOpenPoDetails(poRow);
+                          }}
+                        >
+                          {p.poCode}
+                        </button>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{formatDisplayDate(p.orderDate)}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-foreground">{p.name}</div>
+                        {p.sku && <div className="text-[11px] font-mono text-muted-foreground">SKU: {p.sku}</div>}
+                      </td>
+                      <td className="px-4 py-3 text-center font-bold text-primary">{p.qty}</td>
+                      <td className="px-4 py-3 text-right text-muted-foreground">₹{p.unitCost.toLocaleString("en-IN")}</td>
+                      <td className="px-4 py-3 text-center text-xs text-muted-foreground">{p.gstRate}%</td>
+                      <td className="px-4 py-3 text-right font-bold text-foreground">₹{p.lineTotal.toLocaleString("en-IN")}</td>
                     </tr>
                   ))}
                   {purchasedProducts.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="p-10 text-center text-muted-foreground italic">
+                      <td colSpan={8} className="p-10 text-center text-muted-foreground italic">
                         No catalog items procured from this supplier yet.
                       </td>
                     </tr>
@@ -1061,85 +1284,213 @@ export function SupplierDetailPage() {
         }}
       />
 
-      {/* PO Detail Sheet */}
-      <Sheet open={!!selectedPO} onOpenChange={(open) => !open && setSelectedPO(null)}>
-        <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
+      {/* Full Purchase Invoice Detail Sheet */}
+      <Sheet open={!!selectedPO} onOpenChange={(open) => { if (!open) { setSelectedPO(null); setSelectedPoDetail(null); } }}>
+        <SheetContent className="w-full sm:max-w-4xl overflow-y-auto">
           {selectedPO && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               <SheetHeader className="pb-3 border-b border-border/50">
-                <div className="flex items-center justify-between">
-                  <SheetTitle className="text-base font-bold flex items-center gap-2">
-                    <ShoppingBag className="h-5 w-5 text-primary" />
-                    {selectedPO.id}
-                  </SheetTitle>
-                  <StatusBadge tone={deliveryToneMap[selectedPO.deliveryStatus] ?? "muted"}>
-                    {selectedPO.deliveryStatus}
-                  </StatusBadge>
+                <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+                  <div>
+                    <SheetTitle className="text-base font-bold flex items-center gap-2">
+                      <ShoppingBag className="h-5 w-5 text-primary" />
+                      Purchase Invoice — {selectedPO.id}
+                    </SheetTitle>
+                    <SheetDescription className="text-xs text-muted-foreground mt-0.5">
+                      Issued on {formatDisplayDate(selectedPO.orderDate)} to {selectedPO.supplierName}
+                    </SheetDescription>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedPoDetail &&
+                      Math.max(
+                        0,
+                        selectedPoDetail.balanceDue ??
+                          selectedPoDetail.duePayment ??
+                          selectedPoDetail.grandTotal - (selectedPoDetail.totalPaid ?? selectedPoDetail.amountPaid ?? 0)
+                      ) > 0 &&
+                      selectedPoDetail.deliveryStatus !== "Cancelled" &&
+                      selectedPoDetail.deliveryStatus !== "Draft" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs font-bold gap-1 border-emerald-600/40 text-emerald-700 hover:bg-emerald-500/10 cursor-pointer"
+                          onClick={() => void openClearDueModal(selectedPoDetail)}
+                        >
+                          <CreditCard className="h-3.5 w-3.5" /> Clear Due
+                        </Button>
+                      )}
+                    {selectedPoDetail && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs gap-1 cursor-pointer"
+                          onClick={() => printDocumentA4(selectedPoDetail.orderNo || selectedPoDetail.code || "Purchase-Invoice")}
+                        >
+                          <Printer className="h-3.5 w-3.5" /> Print
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="h-8 text-xs gap-1 cursor-pointer"
+                          disabled={downloadingPoPdf}
+                          onClick={async () => {
+                            if (!selectedPoDetail || downloadingPoPdf) return;
+                            setDownloadingPoPdf(true);
+                            try {
+                              await downloadDocumentPdf({
+                                documentType: "purchase_invoice",
+                                documentId: selectedPoDetail.id,
+                                documentNumber: selectedPoDetail.orderNo || selectedPoDetail.code || selectedPoDetail.id,
+                                templateName: branding.purchaseTemplateName || branding.selectedTemplateName,
+                                templateVersion: branding.selectedTemplateVersion,
+                              });
+                              toast.success("Purchase Invoice PDF downloaded.");
+                            } catch {
+                              printDocumentA4(selectedPoDetail.orderNo || selectedPoDetail.code || "Purchase-Invoice");
+                            } finally {
+                              setDownloadingPoPdf(false);
+                            }
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5" /> {downloadingPoPdf ? "Downloading..." : "Download PDF"}
+                        </Button>
+                        <Button size="sm" variant="ghost" asChild className="h-8 text-xs gap-1">
+                          <Link
+                            to="/purchase/$id"
+                            params={{ id: selectedPoDetail.code || selectedPoDetail.orderNo || selectedPoDetail.id }}
+                            search={{ backTo: `/suppliers/${id}` } as Record<string, string>}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" /> Full Page
+                          </Link>
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <SheetDescription className="text-xs text-muted-foreground mt-1">
-                  Issued on {formatDisplayDate(selectedPO.orderDate)} to {selectedPO.supplierName}
-                </SheetDescription>
               </SheetHeader>
 
-              <div className="grid grid-cols-2 gap-3 p-3 bg-muted/40 rounded-lg border text-xs">
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">Warehouse</span>
-                  <span className="font-semibold text-foreground">{selectedPO.warehouse}</span>
+              {loadingSelectedPo && !selectedPoDetail ? (
+                <div className="py-16 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                  <span>Loading full purchase invoice...</span>
                 </div>
-                <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">Expected Date</span>
-                  <span className="font-semibold text-foreground">{formatDisplayDate(selectedPO.expectedDate)}</span>
+              ) : selectedPoDetail ? (
+                <div className="overflow-x-auto pb-4">
+                  <PurchaseOrderDocumentCard po={selectedPoDetail} branding={branding} />
                 </div>
-              </div>
-
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase text-muted-foreground tracking-wider">Line Items</h4>
-                <div className="border rounded-lg overflow-hidden text-xs">
-                  <table className="w-full">
-                    <thead className="bg-muted/50 font-semibold border-b">
-                      <tr>
-                        <th className="p-2 text-left">Item Name</th>
-                        <th className="p-2 text-center">Qty</th>
-                        <th className="p-2 text-right">Cost</th>
-                        <th className="p-2 text-right">Subtotal</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedPO.items?.map((item: PurchaseOrderItem, idx: number) => (
-                        <tr key={idx} className="border-b last:border-0">
-                          <td className="p-2 font-medium">{item.name}</td>
-                          <td className="p-2 text-center">{item.quantity || item.qty}</td>
-                          <td className="p-2 text-right">₹{item.cost?.toLocaleString("en-IN")}</td>
-                          <td className="p-2 text-right font-bold">₹{item.subtotal?.toLocaleString("en-IN")}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              ) : (
+                <div className="p-8 text-center text-xs text-muted-foreground">
+                  Unable to load purchase invoice details.
                 </div>
-              </div>
-
-              <div className="p-3 bg-muted/30 rounded-lg border space-y-1 text-xs">
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Subtotal:</span>
-                  <span>₹{selectedPO.subtotal?.toLocaleString("en-IN")}</span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Tax Total:</span>
-                  <span>₹{selectedPO.taxTotal?.toLocaleString("en-IN")}</span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Freight:</span>
-                  <span>₹{selectedPO.freight?.toLocaleString("en-IN")}</span>
-                </div>
-                <div className="flex justify-between font-bold text-sm text-foreground pt-1 border-t">
-                  <span>Grand Total:</span>
-                  <span>₹{selectedPO.grandTotal?.toLocaleString("en-IN")}</span>
-                </div>
-              </div>
+              )}
             </div>
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Unpaid Purchase Invoice Clearance Dialog (Single PO or FIFO Multi-PO) */}
+      <Dialog open={clearDueOpen} onOpenChange={setClearDueOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-emerald-600" />
+              {clearDueTargetPo
+                ? `Clear Due — ${clearDueTargetPo.code || clearDueTargetPo.orderNo}`
+                : "Clear Supplier Payables (FIFO)"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Record payment against unpaid purchase order(s). This automatically updates Supplier Payables and the Payments ledger.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Payment Amount (₹)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  step="any"
+                  value={clearDueAmount}
+                  onChange={(e) => setClearDueAmount(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Payment Date</Label>
+                <Input
+                  type="date"
+                  value={clearDueDate}
+                  onChange={(e) => setClearDueDate(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Payment Mode</Label>
+                <Select value={clearDueModeId} onValueChange={setClearDueModeId}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Select payment mode" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {paymentModeOptions.map((m) => (
+                      <SelectItem key={m.id} value={m.id} className="text-xs">
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Reference / UTR #</Label>
+                <Input
+                  placeholder="Optional UTR / Cheque #"
+                  value={clearDueRef}
+                  onChange={(e) => setClearDueRef(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Notes (Optional)</Label>
+              <Input
+                placeholder="Settlement remarks"
+                value={clearDueNotes}
+                onChange={(e) => setClearDueNotes(e.target.value)}
+              />
+            </div>
+
+            {fifoAllocations.length > 0 && (
+              <div className="rounded-lg border bg-muted/30 p-3 space-y-1.5 text-xs">
+                <div className="font-semibold text-foreground">Allocation Preview</div>
+                {fifoAllocations.map((a) => (
+                  <div key={a.po.id} className="flex items-center justify-between text-muted-foreground">
+                    <span>
+                      {a.po.code || a.po.orderNo} ({formatDisplayDate(a.po.orderDate)})
+                    </span>
+                    <span className="font-mono font-semibold text-emerald-700">
+                      ₹{a.allocated.toLocaleString("en-IN")} / ₹{a.due.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setClearDueOpen(false)} disabled={clearDueSubmitting}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void handleSubmitClearDue()}
+              disabled={clearDueSubmitting || fifoAllocations.length === 0 || !clearDueModeId}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {clearDueSubmitting ? "Recording..." : "Record Payment"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

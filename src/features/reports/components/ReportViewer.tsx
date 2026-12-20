@@ -117,6 +117,32 @@ interface ReportViewerProps {
 function getStatusTone(raw: string): StatusTone {
   const s = raw.toLowerCase();
   if (
+    s.includes("reject") ||
+    s.includes("cancel") ||
+    s.includes("expired") ||
+    s.includes("not converted") ||
+    s.includes("out of stock") ||
+    s.includes("absent") ||
+    s.includes("90+") ||
+    s.includes("missed") ||
+    s.includes("revers") ||
+    s.includes("damag") ||
+    s.includes("missing") ||
+    s === "unpaid"
+  ) {
+    return "destructive";
+  }
+  if (
+    s.includes("low") ||
+    s.includes("pending") ||
+    s.includes("late") ||
+    s.includes("61-90") ||
+    s === "due" ||
+    s.includes("partial")
+  ) {
+    return "warning";
+  }
+  if (
     s.includes("complet") ||
     s.includes("paid") ||
     s.includes("accept") ||
@@ -132,26 +158,8 @@ function getStatusTone(raw: string): StatusTone {
   ) {
     return "success";
   }
-  if (
-    s.includes("reject") ||
-    s.includes("cancel") ||
-    s.includes("expired") ||
-    s.includes("not converted") ||
-    s.includes("out of stock") ||
-    s.includes("absent") ||
-    s.includes("90+") ||
-    s.includes("missed") ||
-    s.includes("revers") ||
-    s.includes("damag") ||
-    s.includes("missing")
-  ) {
-    return "destructive";
-  }
   if (s.includes("draft") || s.includes("inactive") || s === "existing") {
     return "muted";
-  }
-  if (s.includes("low") || s.includes("pending") || s.includes("late") || s.includes("61-90") || s === "due") {
-    return "warning";
   }
   return "info";
 }
