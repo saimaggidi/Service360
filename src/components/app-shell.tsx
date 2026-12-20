@@ -1,15 +1,15 @@
 import { Link, useRouterState, useRouter } from "@tanstack/react-router";
 import {
   Search,
-  Bell,
   Moon,
   Sun,
   LogOut,
+  Keyboard,
   ChevronDown,
   ChevronRight,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { authService, useSessionTimeout } from "@/features/auth";
 
 import {
@@ -50,6 +50,12 @@ import {
   DesktopQuickCreateDropdown,
   MobileQuickCreateFab,
 } from "@/components/navigation/QuickCreateMenu";
+import { PwaInstallButton } from "@/components/pwa-install-button";
+import { AdminNotificationsBell } from "@/components/navigation/AdminNotificationsSheet";
+import {
+  KeyboardShortcutsDrawer,
+  useErpKeyboardShortcuts,
+} from "@/components/navigation/KeyboardShortcutsDrawer";
 
 const COLLAPSED_GROUPS_KEY = "service360_nav_collapsed_groups";
 
@@ -267,6 +273,12 @@ function ThemeToggle() {
     }
   }, [dark]);
 
+  useEffect(() => {
+    const handleToggleTheme = () => setDark((d) => !d);
+    window.addEventListener("vyavast-toggle-theme", handleToggleTheme);
+    return () => window.removeEventListener("vyavast-toggle-theme", handleToggleTheme);
+  }, []);
+
   return (
     <Button
       variant="ghost"
@@ -294,6 +306,20 @@ export function AppShell({
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
   const [isAuthChecking, setIsAuthChecking] = useState(true);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  const handleToggleGuide = useCallback(() => {
+    setShortcutsOpen((prev) => !prev);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    window.dispatchEvent(new Event("vyavast-toggle-theme"));
+  }, []);
+
+  const { pendingPrefix } = useErpKeyboardShortcuts({
+    onToggleGuide: handleToggleGuide,
+    onToggleTheme: handleToggleTheme,
+  });
 
   // Monitor user inactivity (3-hour auto-logout) and global auth events
   useSessionTimeout();
@@ -330,12 +356,12 @@ export function AppShell({
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-dvh w-full bg-background overflow-x-hidden">
+      <div className="flex min-h-dvh w-full bg-background overflow-x-clip">
         <AppSidebar badges={badges} />
         <SidebarInset className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:px-4">
             <SidebarTrigger className="shrink-0 hidden md:inline-flex" />
-            <Link to="/" className="flex items-center gap-2 md:hidden min-w-0">
+            <Link to="/dashboard" className="flex items-center gap-2 md:hidden min-w-0">
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary/10 p-1">
                 <img
                   src="/brand/vyavast-icon.png"
@@ -360,11 +386,9 @@ export function AppShell({
             </div>
             <div className="ml-auto flex items-center gap-1">
               <DesktopQuickCreateDropdown />
+              <PwaInstallButton />
               <ThemeToggle />
-              <Button variant="ghost" size="icon" aria-label="Notifications" className="relative h-10 w-10 md:h-9 md:w-9">
-                <Bell className="h-4 w-4" />
-                <span className="absolute right-2 top-2 md:right-1.5 md:top-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
-              </Button>
+              <AdminNotificationsBell enabled={!isAuthChecking && hasPermission("notifications:view")} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0 flex items-center justify-center">
@@ -395,13 +419,29 @@ export function AppShell({
                           </Badge>
                         )}
                       </div>
-                      {currentUser.organizationId && (
-                        <p className="text-[10px] text-muted-foreground font-mono pt-0.5">
-                          Org: {currentUser.organizationId.slice(0, 8)}...
+                      {(currentUser.organizationName || currentUser.organizationId) && (
+                        <p className="text-[11px] text-muted-foreground pt-0.5 truncate">
+                          Org:{" "}
+                          {currentUser.organizationName ||
+                            currentUser.branch ||
+                            `${currentUser.organizationId?.slice(0, 8)}...`}
                         </p>
                       )}
                     </div>
                   </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => setShortcutsOpen(true)}
+                    className="text-xs font-medium cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Keyboard className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>Keyboard Shortcuts</span>
+                    </span>
+                    <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                      ?
+                    </kbd>
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     onClick={() => {
@@ -440,12 +480,26 @@ export function AppShell({
             </div>
           )}
 
-          <main className="flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 md:pb-6">
+          <main className="flex-1 px-4 pt-5 sm:px-6 sm:pt-6 pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
             {children}
           </main>
         </SidebarInset>
         <MobileBottomNav badges={badges} />
         <MobileQuickCreateFab />
+        <KeyboardShortcutsDrawer open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        {pendingPrefix && (
+          <div
+            aria-live="polite"
+            className="fixed bottom-20 right-4 lg:bottom-5 lg:right-5 z-50 flex items-center gap-1.5 rounded-lg border bg-popover/95 px-3 py-1.5 text-xs font-semibold text-popover-foreground shadow-lg backdrop-blur"
+          >
+            <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono uppercase">
+              {pendingPrefix}
+            </kbd>
+            <span className="text-muted-foreground">
+              + {pendingPrefix === "g" ? "Go to module…" : "Create new…"}
+            </span>
+          </div>
+        )}
       </div>
     </SidebarProvider>
   );

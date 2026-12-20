@@ -23,6 +23,7 @@ import {
   type UpdateSupplierInput,
 } from "@/types/supplier.types";
 import { toast } from "sonner";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 import { Loader2, Palette } from "lucide-react";
 
 export interface SupplierFormDrawerProps {
@@ -159,6 +160,10 @@ export function SupplierFormDrawer({
     const trimmedName = formName.trim();
     if (!trimmedName) {
       toast.error("Supplier Name is required.");
+      return;
+    }
+    if (formPhone.trim() && !isValidTenDigitPhone(formPhone)) {
+      toast.error("Supplier phone number must be exactly 10 digits.");
       return;
     }
 
@@ -300,8 +305,11 @@ export function SupplierFormDrawer({
               </Field>
               <Field label="Phone">
                 <Input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={formPhone}
-                  onChange={(e) => setFormPhone(e.target.value)}
+                  onChange={(e) => setFormPhone(sanitizePhoneInput(e.target.value))}
                   placeholder="e.g. 9876543210"
                   className="bg-background"
                 />

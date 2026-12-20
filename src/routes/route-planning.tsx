@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { withUnderDevelopmentNotice } from "@/components/shared/UnderDevelopmentModal";
 import { RoutePlanningPage } from "@/features/route-planning/components/RoutePlanningPage";
 
 export const Route = createFileRoute("/route-planning")({
@@ -13,5 +14,5 @@ export const Route = createFileRoute("/route-planning")({
       { property: "og:description", content: "Customer location intelligence & service dispatch." },
     ],
   }),
-  component: RoutePlanningPage,
+  component: withUnderDevelopmentNotice(RoutePlanningPage, "Route & Planning"),
 });

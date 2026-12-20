@@ -1,4 +1,6 @@
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
+import { hasPermission } from "@/lib/permissions";
+import { getFirstAuthorizedRoute } from "@/lib/route-permissions";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +22,7 @@ import {
 } from "lucide-react";
 import { authService } from "../services/auth.service";
 import { APP_CONFIG } from "@/app/config/app.config";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 
 interface LoginPageProps {
   initialTab?: "login" | "register";
@@ -79,7 +82,19 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
 
       const fullName = authRes.user.fullName?.trim() || `${authRes.user.firstName || ""} ${authRes.user.lastName || ""}`.trim() || authRes.user.email;
       toast.success(`Welcome back, ${fullName}! Successfully signed in.`);
-      router.navigate({ to: "/" });
+      const portalAccess =
+        authRes.user.portalAccess ??
+        (authRes.user.staffContext ? (authRes.user.securityRole ? "both" : "staff_only") : "erp_only");
+      if (portalAccess === "staff_only") {
+        router.navigate({ to: "/staff-portal" as never });
+        return;
+      }
+      if (portalAccess === "both") {
+        router.navigate({ to: "/portal-select" as never });
+        return;
+      }
+      const landingRoute = getFirstAuthorizedRoute(hasPermission);
+      router.navigate({ to: landingRoute as never });
     } catch (apiErr) {
       const errorMsg =
         apiErr instanceof Error && apiErr.message
@@ -116,6 +131,12 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       toast.error(err);
       return;
     }
+    if (regPhone.trim() && !isValidTenDigitPhone(regPhone)) {
+      const err = "Mobile number must be exactly 10 digits.";
+      setRegError(err);
+      toast.error(err);
+      return;
+    }
     if (!regPassword || regPassword.length < 8) {
       const err = "Password must be at least 8 characters long.";
       setRegError(err);
@@ -139,7 +160,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       toast.success(`Welcome, ${fullName}! Organization "${regOrgName}" registered successfully.`);
 
       // Navigate to main workspace
-      router.navigate({ to: "/" });
+      router.navigate({ to: "/dashboard" });
     } catch (err) {
       const errorMsg =
         err instanceof Error && err.message
@@ -153,9 +174,9 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
   };
 
   return (
-    <div className="min-h-dvh w-full overflow-x-hidden bg-slate-50 flex flex-col md:flex-row">
-      {/* Desktop & Tablet Left Brand Showcase Panel */}
-      <aside className="hidden md:flex md:w-[44%] lg:w-[46%] relative flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0f2547] via-[#163463] to-[#1d4580] p-8 lg:p-12 text-white">
+    <div className="min-h-dvh w-full overflow-x-hidden bg-slate-50 flex flex-col lg:flex-row">
+      {/* Desktop Left Brand Showcase Panel */}
+      <aside className="hidden lg:flex lg:w-[46%] relative flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0f2547] via-[#163463] to-[#1d4580] p-8 xl:p-12 text-white">
         {/* Subtle Architectural Grid & Soft Radial Glow */}
         <div
           aria-hidden="true"
@@ -176,7 +197,11 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
         />
 
         {/* Brand Lockup */}
-        <div className="relative z-10 flex items-center gap-3.5">
+        <Link
+          to="/"
+          className="relative z-10 flex items-center gap-3.5 w-fit hover:opacity-90 transition-opacity cursor-pointer"
+          title="Back to VYAVAST Home"
+        >
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white p-1.5 shadow-lg shadow-black/20">
             <img
               src="/brand/vyavast-icon.png"
@@ -194,7 +219,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
               Sales &amp; Service ERP Platform
             </span>
           </div>
-        </div>
+        </Link>
 
         {/* Editorial Headline & Capability Highlights */}
         <div className="relative z-10 my-auto space-y-6 py-8">
@@ -255,8 +280,12 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
       {/* Light Auth Workspace (Mobile Fullscreen + Desktop Right Pane) */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-5 sm:px-8 sm:py-10 bg-slate-50">
         <div className="w-full max-w-[480px] lg:max-w-[520px] space-y-4">
-          {/* Compact Mobile Brand Header (Zero-Scroll Above-the-Fold) */}
-          <div className="flex md:hidden items-center justify-center gap-2.5 pb-1">
+          {/* Compact Mobile & Tablet Brand Header */}
+          <Link
+            to="/"
+            className="flex lg:hidden items-center justify-center gap-2.5 pb-1 hover:opacity-90 transition-opacity cursor-pointer"
+            title="Back to VYAVAST Home"
+          >
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200/80 p-1.5 shadow-sm">
               <img
                 src="/brand/vyavast-icon.png"
@@ -274,7 +303,7 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                 Sales &amp; Service ERP
               </span>
             </div>
-          </div>
+          </Link>
 
           {/* Crisp White Auth Card */}
           <Card className="border border-slate-200/90 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08)] rounded-2xl text-slate-900 overflow-hidden">
@@ -426,9 +455,11 @@ export function LoginPage({ initialTab = "login" }: LoginPageProps) {
                         name="tel"
                         autoComplete="tel"
                         type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         placeholder="9876543210"
                         value={regPhone}
-                        onChange={(e) => setRegPhone(e.target.value)}
+                        onChange={(e) => setRegPhone(sanitizePhoneInput(e.target.value))}
                         className="h-11 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 text-sm focus-visible:ring-[#163463]/20 focus-visible:border-[#163463]"
                       />
                     </div>

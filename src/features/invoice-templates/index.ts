@@ -5,4 +5,5 @@ export * from "./invoice-tax.utils";
 export * from "./invoice-pdf.utils";
 export * from "./invoice-share.service";
 export { InvoiceTemplateRenderer } from "./components/InvoiceTemplateRenderer";
+export { ScaledA4Preview } from "./components/ScaledA4Preview";
 export { ShareDocumentDialog } from "./components/ShareDocumentDialog";

@@ -34,6 +34,7 @@ import { staffService } from "@/features/staff/services/staff.service";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { StaffOption } from "@/types/staff.types";
 import type {
+  CustomerServiceRequest,
   ServiceRequestType,
   ServiceRequestPriority,
 } from "@/types/customer-service-request.types";
@@ -110,6 +111,9 @@ export function NewCustomerServicePage() {
 
   // Asynchronous Domain Data States
   const [products, setProducts] = useState<CustomerProductServiceOption[]>([]);
+  const [activeServiceByProduct, setActiveServiceByProduct] = useState<
+    Record<string, CustomerServiceRequest>
+  >({});
   const [serviceCategories, setServiceCategories] = useState<string[]>([]);
   const [techniciansList, setTechniciansList] = useState<StaffOption[]>([]);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
@@ -290,13 +294,16 @@ export function NewCustomerServicePage() {
     async function loadData() {
       setIsLoadingData(true);
       try {
-        const [loadedProducts, loadedPricing, loadedStaff] =
+        const [loadedProducts, loadedPricing, loadedStaff, loadedRequests] =
           await Promise.allSettled([
             customer.id && customer.id !== "unknown"
               ? customerProductService.getOptionsByCustomer(customer.id)
               : Promise.resolve([]),
             mastersService.getOptions("service-types"),
             staffService.getFieldAgents(),
+            customer.id && customer.id !== "unknown"
+              ? customerServiceRequestService.listByCustomer(customer.id)
+              : Promise.resolve([]),
           ]);
 
         if (!isMounted) return;
@@ -304,6 +311,22 @@ export function NewCustomerServicePage() {
         // Process Products + Coverage
         const prods = loadedProducts.status === "fulfilled" ? loadedProducts.value : [];
         setProducts(prods);
+
+        const reqs = loadedRequests.status === "fulfilled" ? loadedRequests.value : [];
+        const activeMap: Record<string, CustomerServiceRequest> = {};
+        for (const r of reqs) {
+          if (
+            r.customerProductId &&
+            (r.status === "Scheduled" ||
+              r.status === "Assigned" ||
+              r.status === "In Progress" ||
+              (r.status === "Completed" && r.approvalStatus === "pending")) &&
+            !activeMap[r.customerProductId]
+          ) {
+            activeMap[r.customerProductId] = r;
+          }
+        }
+        setActiveServiceByProduct(activeMap);
 
         // Process Service Categories from Inventory -> Service & Pricing
         let categories: string[] = [];
@@ -382,6 +405,10 @@ export function NewCustomerServicePage() {
     return activeTechnicians.find((t) => t.id === selectedTechId) || null;
   }, [activeTechnicians, selectedTechId]);
 
+  const activeProductService = selectedProductId
+    ? activeServiceByProduct[selectedProductId] ?? null
+    : null;
+
   // Form Submission
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -404,6 +431,13 @@ export function NewCustomerServicePage() {
     const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
     if (!currentProduct || !currentProduct.id) {
       toast.error("A registered product asset is required for scheduling a service request. Please register an equipment product for this customer first.");
+      return;
+    }
+    if (activeServiceByProduct[currentProduct.id]) {
+      const existing = activeServiceByProduct[currentProduct.id];
+      toast.error(
+        `An active service (${existing.requestNumber}, status: ${existing.status}) is already scheduled for this customer and product.`
+      );
       return;
     }
 
@@ -555,11 +589,15 @@ export function NewCustomerServicePage() {
                             <SelectValue placeholder={isLoadingData ? "Loading products..." : products.length === 0 ? "No products registered" : "Select Product"} />
                           </SelectTrigger>
                           <SelectContent>
-                            {products.map((p) => (
-                              <SelectItem key={p.id} value={p.id}>
-                                {p.productName} {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
-                              </SelectItem>
-                            ))}
+                            {products.map((p) => {
+                              const activeSvc = activeServiceByProduct[p.id];
+                              return (
+                                <SelectItem key={p.id} value={p.id}>
+                                  {p.productName} {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
+                                  {activeSvc ? ` · Active: ${activeSvc.requestNumber}` : ""}
+                                </SelectItem>
+                              );
+                            })}
                             {products.length === 0 && (
                               <SelectItem value="manual-asset">General Equipment / Asset</SelectItem>
                             )}
@@ -570,6 +608,16 @@ export function NewCustomerServicePage() {
                         <p className="text-[11px] text-muted-foreground mt-1 italic">
                           ℹ️ {coverageInfo.reason}
                         </p>
+                      )}
+                      {activeProductService && (
+                        <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                          <AlertOctagon className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                          <span>
+                            An active service (<strong>{activeProductService.requestNumber}</strong>, status:{" "}
+                            <strong>{activeProductService.status}</strong>) is already scheduled for this customer and
+                            product. Complete/close or cancel it before scheduling a new service.
+                          </span>
+                        </div>
                       )}
                     </div>
 
@@ -817,7 +865,7 @@ export function NewCustomerServicePage() {
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting || isLoadingData}
+              disabled={isSubmitting || isLoadingData || Boolean(activeProductService)}
               className="h-10 px-6 text-xs font-bold gap-1.5 bg-primary hover:bg-primary/95 text-white shadow-md cursor-pointer"
             >
               {isSubmitting ? (

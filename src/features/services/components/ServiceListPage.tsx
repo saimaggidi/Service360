@@ -416,7 +416,14 @@ export function ServiceListPage() {
   const totalItems = data?.pagination.total ?? 0;
 
   const sortedItems = useMemo(() => {
-    if (!sortBy || !sortOrder) return items;
+    if (!sortBy || !sortOrder) {
+      return [...items].sort((a, b) => {
+        const aActive = Boolean(a.openServiceNumber);
+        const bActive = Boolean(b.openServiceNumber);
+        if (aActive !== bActive) return aActive ? -1 : 1;
+        return 0;
+      });
+    }
     return [...items].sort((a, b) =>
       compareSortValues(a[sortBy], b[sortBy], sortOrder, "date")
     );
@@ -948,7 +955,13 @@ export function ServiceListPage() {
 
                     <td className="px-4 py-3 align-top">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <StatusBadge tone={dueTone[row.dueStatus]}>{row.dueStatus}</StatusBadge>
+                        {row.openServiceNumber ? (
+                          <StatusBadge tone="success">
+                            Active · {row.openServiceNumber}
+                          </StatusBadge>
+                        ) : (
+                          <StatusBadge tone={dueTone[row.dueStatus]}>{row.dueStatus}</StatusBadge>
+                        )}
                         {row.missedCyclesCount > 0 && (
                           <button
                             type="button"
@@ -962,16 +975,25 @@ export function ServiceListPage() {
                           </button>
                         )}
                       </div>
-                      <div className="mt-1 text-xs font-medium text-foreground">
-                        {row.nextServiceDate ? formatDisplayDate(row.nextServiceDate) : "—"}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {formatDueDaysLabel(row.daysUntilDue)}
-                        {row.openServiceNumber ? ` · Open: ${row.openServiceNumber}` : ""}
-                        {activeTab === "pending" && row.missedCyclesCount > 0
-                          ? ` · ${row.missedCyclesCount} cycle${row.missedCyclesCount > 1 ? "s" : ""} missed`
-                          : ""}
-                      </div>
+                      {row.openServiceNumber ? (
+                        <div className="mt-1 text-xs font-medium text-muted-foreground">
+                          {row.openServiceStatus === "Pending Approval"
+                            ? "Pending Office Approval"
+                            : row.openServiceStatus || "In Progress"}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="mt-1 text-xs font-medium text-foreground">
+                            {row.nextServiceDate ? formatDisplayDate(row.nextServiceDate) : "—"}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {formatDueDaysLabel(row.daysUntilDue)}
+                            {activeTab === "pending" && row.missedCyclesCount > 0
+                              ? ` · ${row.missedCyclesCount} cycle${row.missedCyclesCount > 1 ? "s" : ""} missed`
+                              : ""}
+                          </div>
+                        </>
+                      )}
                     </td>
 
                     <td className="px-4 py-3 align-top text-right">
@@ -979,10 +1001,16 @@ export function ServiceListPage() {
                         size="sm"
                         variant="outline"
                         className="h-8 gap-1 text-xs"
+                        disabled={Boolean(row.openServiceNumber)}
+                        title={
+                          row.openServiceNumber
+                            ? `Active service (${row.openServiceNumber}) is already scheduled. Close or cancel it first.`
+                            : "Schedule a new service"
+                        }
                         onClick={() => handleScheduleService(row)}
                       >
                         <CalendarClock className="h-3.5 w-3.5" />
-                        Schedule
+                        {row.openServiceNumber ? "Active" : "Schedule"}
                       </Button>
                     </td>
                   </tr>

@@ -1,7 +1,8 @@
-import { apiClient } from "@/services/api/api-client";
-import { setActiveUser } from "@/lib/permissions";
+import { apiClient, unwrapApiData } from "@/services/api/api-client";
+import { APP_CONFIG } from "@/app/config/app.config";
+import { getActiveUser, setActiveUser } from "@/lib/permissions";
 import { clearPersistedNavigationState } from "@/lib/navigation-history";
-import type { RegisterInput, LoginInput, AuthResponse, UserSession } from "@/types/auth.types";
+import type { RegisterInput, LoginInput, AuthResponse, AuthUser, UserSession } from "@/types/auth.types";
 
 const INACTIVITY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours default
 const STORAGE_KEYS = {
@@ -62,6 +63,7 @@ class AuthService {
     const derivedFirstName = user.firstName || nameParts[0] || "";
     const derivedLastName = user.lastName || nameParts.slice(1).join(" ") || "";
 
+    const roleName = user.securityRole?.name || "Unassigned";
     const userSession: UserSession = {
       id: user.userId || `USR-${Date.now()}`,
       userId: user.userId,
@@ -69,12 +71,19 @@ class AuthService {
       firstName: derivedFirstName,
       lastName: derivedLastName,
       email: user.email,
-      role: "Administrator", // First registered user / primary account has administrator capabilities
+      role: roleName,
       branch: extra?.organizationName || user.organizationName || "HQ / Main Branch",
       organizationId: user.organizationId,
       organizationName: extra?.organizationName || user.organizationName || "Service360 Enterprise",
       roleId: user.roleId,
+      securityRole: user.securityRole ?? null,
+      permissions: Array.isArray(user.permissions) ? user.permissions : [],
+      staffContext: user.staffContext ?? null,
+      portalAccess:
+        user.portalAccess ??
+        (user.staffContext ? (user.securityRole ? "both" : "staff_only") : "erp_only"),
       mobileNumber: extra?.mobileNumber || user.mobileNumber,
+      mustChangePassword: Boolean(user.mustChangePassword),
       token: token,
     };
 
@@ -164,11 +173,81 @@ class AuthService {
     }
   }
 
+  private lastRefreshAt = 0;
+  private refreshPromise: Promise<void> | null = null;
+
+  /**
+   * Refreshes the active user's securityRole & permissions from GET /api/auth/me
+   * (throttled to avoid redundant calls on rapid route transitions).
+   */
+  public async refreshSession(force = false): Promise<void> {
+    if (typeof window === "undefined") return;
+    if (!this.isAuthenticated()) return;
+    const now = Date.now();
+    if (!force && now - this.lastRefreshAt < 30_000) return;
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshPromise = (async () => {
+      try {
+        const res = await apiClient.get<AuthUser | { data?: AuthUser }>("/api/auth/me");
+        const me = unwrapApiData(res);
+        if (me && me.userId) {
+          const current = getActiveUser();
+          setActiveUser({
+            ...current,
+            userId: me.userId,
+            name: me.fullName || current.name,
+            email: me.email || current.email,
+            role: me.securityRole?.name || current.role,
+            organizationId: me.organizationId || current.organizationId,
+            organizationName: me.organizationName || current.organizationName,
+            roleId: me.roleId || current.roleId,
+            securityRole: me.securityRole ?? null,
+            permissions: Array.isArray(me.permissions) ? me.permissions : [],
+            staffContext: me.staffContext ?? null,
+            portalAccess:
+              me.portalAccess ??
+              (me.staffContext ? (me.securityRole ? "both" : "staff_only") : "erp_only"),
+            mustChangePassword:
+              me.mustChangePassword !== undefined
+                ? Boolean(me.mustChangePassword)
+                : current.mustChangePassword,
+          });
+          this.lastRefreshAt = Date.now();
+        }
+      } catch {
+        // Ignore transient network failures; 401 is handled globally by apiClient
+      } finally {
+        this.refreshPromise = null;
+      }
+    })();
+
+    return this.refreshPromise;
+  }
+
   /**
    * Clears session and logs out cleanly
    */
   public logout(): void {
     if (typeof window !== "undefined") {
+      const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+      if (token) {
+        try {
+          const logoutBase = (
+            import.meta.env?.DEV
+              ? import.meta.env?.VITE_API_BASE_URL || ""
+              : APP_CONFIG.apiBaseUrl
+          ).replace(/\/+$/, "");
+          void fetch(`${logoutBase}/api/auth/logout`, {
+            method: "POST",
+            keepalive: true,
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => {});
+        } catch {
+          // ignore network errors on logout telemetry
+        }
+      }
+      this.lastRefreshAt = 0;
       localStorage.removeItem(STORAGE_KEYS.TOKEN);
       localStorage.removeItem(STORAGE_KEYS.LAST_ACTIVITY);
       localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "false");

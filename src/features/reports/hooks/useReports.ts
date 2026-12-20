@@ -86,12 +86,12 @@ function readPinnedKeys(): ReportKey[] {
   }
 }
 
-export function useReports() {
+export function useReports(initialReportKey: ReportKey | null = null) {
   const [catalog, setCatalog] = useState<ReportCatalogItemDto[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  const [activeKey, setActiveKey] = useState<ReportKey | null>(null);
+  const [activeKey, setActiveKey] = useState<ReportKey | null>(initialReportKey);
   const [pinnedKeys, setPinnedKeys] = useState<ReportKey[]>(() => readPinnedKeys());
 
   const [preset, setPreset] = useState<ReportPeriodPreset>("30d");

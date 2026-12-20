@@ -27,6 +27,7 @@ import {
 import { customerServiceRequestService } from "@/features/customers/services/customer-service-request.service";
 import { customerSparePartService } from "@/features/customers/services/customer-spare-part.service";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
+import { mastersService } from "@/features/masters/services/masters.service";
 import type {
   CustomerServiceRequest,
   CompleteAndCloseServiceRequestPayload,
@@ -302,12 +303,26 @@ export function ServiceCompletionClosureModal({
         Promise.allSettled([
           customerProductService.listByCustomer(serviceRequest.customerId),
           amcContractService.getContractsByCustomer(serviceRequest.customerId),
+          mastersService.list("service-types", { limit: 100 }),
         ])
-          .then(([prodsRes, amcRes]) => {
+          .then(([prodsRes, amcRes, serviceTypesRes]) => {
             const prods =
               prodsRes.status === "fulfilled" && Array.isArray(prodsRes.value) ? prodsRes.value : [];
             const amcs =
               amcRes.status === "fulfilled" && Array.isArray(amcRes.value) ? amcRes.value : [];
+            const serviceTypes =
+              serviceTypesRes.status === "fulfilled" && Array.isArray(serviceTypesRes.value?.data)
+                ? serviceTypesRes.value.data
+                : [];
+            const matchedServiceType = serviceTypes.find(
+              (st) =>
+                String(st.name || "").trim().toLowerCase() ===
+                String(serviceRequest.serviceCategory || "").trim().toLowerCase()
+            );
+            const configuredPrice = Number(
+              (matchedServiceType as { price?: number | string } | undefined)?.price ?? 0
+            );
+            const defaultServiceFee = configuredPrice > 0 ? configuredPrice : 350;
 
             setRegisteredProducts(prods);
 
@@ -341,7 +356,7 @@ export function ServiceCompletionClosureModal({
             if (!isEditMode) {
               setIsFullCoverage(hasCoverage);
               setPartIsCovered(hasCoverage);
-              setLabourFee(hasCoverage ? 0 : 350);
+              setLabourFee(hasCoverage ? 0 : defaultServiceFee);
             }
           })
           .catch((err) => {
@@ -367,6 +382,24 @@ export function ServiceCompletionClosureModal({
           setIsFullCoverage(isAmcOrWarrantyType);
           setPartIsCovered(isAmcOrWarrantyType);
           setLabourFee(isAmcOrWarrantyType ? 0 : 350);
+          mastersService
+            .list("service-types", { limit: 100 })
+            .then((res) => {
+              if (cancelled) return;
+              const serviceTypes = Array.isArray(res?.data) ? res.data : [];
+              const matched = serviceTypes.find(
+                (st) =>
+                  String(st.name || "").trim().toLowerCase() ===
+                  String(serviceRequest.serviceCategory || "").trim().toLowerCase()
+              );
+              const configuredPrice = Number(
+                (matched as { price?: number | string } | undefined)?.price ?? 0
+              );
+              if (configuredPrice > 0) {
+                setLabourFee(isAmcOrWarrantyType ? 0 : configuredPrice);
+              }
+            })
+            .catch(() => {});
         }
       }
 

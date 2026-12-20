@@ -210,6 +210,14 @@ export function StaffListPage() {
         (s.role?.name && s.role.name.toLowerCase() === roleFilter.toLowerCase());
 
       return matchesSearch && matchesStatus && matchesStaffType && matchesRole;
+    }).sort((a, b) => {
+      const rank = (s: typeof a) => {
+        if (s.todayDutyStatus === "On Duty") return 0;
+        if (s.todayDutyStatus === "On Break") return 1;
+        if (s.isOnDuty) return 0;
+        return 2;
+      };
+      return rank(a) - rank(b);
     });
   }, [staffList, q, statusFilter, staffTypeFilter, roleFilter]);
 
@@ -457,7 +465,7 @@ export function StaffListPage() {
                   <th className="px-4 py-3 font-semibold">STAFF</th>
                   <th className="px-4 py-3 font-semibold">ROLE / DESIGNATION</th>
                   <th className="px-4 py-3 font-semibold">STAFF TYPE</th>
-                  <th className="px-4 py-3 font-semibold">SHIFT TIMINGS</th>
+                  <th className="px-4 py-3 font-semibold">DUTY STATUS</th>
                   <th className="px-4 py-3 font-semibold">STATUS</th>
                   <th className="px-4 py-3 text-right font-semibold">ACTIONS</th>
                 </tr>
@@ -532,12 +540,20 @@ export function StaffListPage() {
                         )}
                       </td>
                       <td className="px-4 py-4 text-xs whitespace-nowrap">
-                        <div className="font-medium text-foreground">{shiftDisplay}</div>
-                        {staff.dailyWorkingHours ? (
-                          <div className="text-[11px] text-muted-foreground">
-                            {staff.dailyWorkingHours} hrs/day • {staff.monthlyWeekOffs || 0} offs
-                          </div>
-                        ) : null}
+                        <StatusBadge
+                          tone={
+                            staff.todayDutyStatus === "On Break"
+                              ? "destructive"
+                              : staff.todayDutyStatus === "On Duty" || staff.isOnDuty
+                              ? "success"
+                              : "muted"
+                          }
+                        >
+                          {staff.todayDutyStatus || (staff.isOnDuty ? "On Duty" : "Off Duty")}
+                        </StatusBadge>
+                        {shiftDisplay && shiftDisplay !== "—" && (
+                          <div className="mt-1 text-[11px] text-muted-foreground">{shiftDisplay}</div>
+                        )}
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap">
                         <StatusBadge tone={isStaffActive ? "success" : "muted"}>

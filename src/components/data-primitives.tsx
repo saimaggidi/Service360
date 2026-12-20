@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { TableSortHeader } from "@/components/shared/TableSortHeader";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,6 +11,8 @@ import {
   Download,
   Plus,
   MoreHorizontal,
+  ArrowUp,
+  ArrowDown,
   ArrowUpDown,
   Eye,
   type LucideIcon,
@@ -31,7 +34,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Select,
   SelectContent,
@@ -59,7 +62,7 @@ export function StatusBadge({
   children: React.ReactNode;
 }) {
   return (
-    <Badge variant="outline" className={cn("font-medium", toneClass[tone])}>
+    <Badge variant="outline" className={cn("font-medium whitespace-nowrap shrink-0", toneClass[tone])}>
       {children}
     </Badge>
   );
@@ -270,6 +273,8 @@ export function DataTable<T extends { id: string | number }>({
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(controlledPageSize || defaultPageSize);
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc" | null>(null);
 
   useEffect(() => {
     if (controlledPageSize !== undefined) {
@@ -280,17 +285,62 @@ export function DataTable<T extends { id: string | number }>({
   const listData = rows ?? data ?? [];
   const emptyContent = empty ?? emptyMessage ?? "No results";
 
+  const sortedData = useMemo(() => {
+    if (!sortKey || !sortOrder) return listData;
+    const dir = sortOrder === "asc" ? 1 : -1;
+    const getStockRank = (row: Record<string, unknown>) => {
+      const qty = Number(row.stock ?? 0);
+      const status = String(row.status ?? "");
+      const reorder = Number(row.reorder ?? 0);
+      if (qty <= 0 || status === "Out of Stock") return 0;
+      if (status === "Low Stock" || (reorder > 0 && qty <= reorder)) return 1;
+      return 2;
+    };
+    return [...listData].sort((a, b) => {
+      const ra = a as Record<string, unknown>;
+      const rb = b as Record<string, unknown>;
+      if (sortKey === "stock") {
+        const rankDiff = (getStockRank(ra) - getStockRank(rb)) * dir;
+        if (rankDiff !== 0) return rankDiff;
+      }
+      const av = ra[sortKey];
+      const bv = rb[sortKey];
+      if (av === bv) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      const an = typeof av === "number" ? av : Number(av);
+      const bn = typeof bv === "number" ? bv : Number(bv);
+      if (Number.isFinite(an) && Number.isFinite(bn) && String(av).trim() !== "" && String(bv).trim() !== "") {
+        return (an - bn) * dir;
+      }
+      return String(av).localeCompare(String(bv), undefined, { numeric: true }) * dir;
+    });
+  }, [listData, sortKey, sortOrder]);
+
   useEffect(() => {
     setCurrentPage(1);
   }, [listData.length]);
 
-  const totalItems = listData.length;
+  const totalItems = sortedData.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const activePage = Math.min(currentPage, totalPages);
 
   const startIndex = (activePage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const paginatedRows = listData.slice(startIndex, endIndex);
+  const paginatedRows = sortedData.slice(startIndex, endIndex);
+
+  const handleToggleSort = (key: string) => {
+    if (sortKey !== key) {
+      setSortKey(key);
+      setSortOrder("asc");
+    } else if (sortOrder === "asc") {
+      setSortOrder("desc");
+    } else {
+      setSortKey(null);
+      setSortOrder(null);
+    }
+    setCurrentPage(1);
+  };
 
   const normalizedColumns = columns.map((c, idx) => ({
     key: c.key ?? c.id ?? c.accessorKey ?? `col-${idx}`,
@@ -319,7 +369,7 @@ export function DataTable<T extends { id: string | number }>({
       <div className="overflow-x-auto">
         <table className={cn("w-full text-sm", minWidth)}>
           <thead>
-            <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+            <tr className="border-b bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground font-semibold whitespace-nowrap">
               {!hideCheckbox && (
                 <th className="w-10 px-4 py-3 font-semibold">
                   <input type="checkbox" className="rounded border-border" />
@@ -340,10 +390,42 @@ export function DataTable<T extends { id: string | number }>({
                     c.className,
                   )}
                 >
-                  <span className="inline-flex items-center gap-1">
-                    {typeof c.header === "function" ? c.header({ column: c }) : c.header}
-                    {c.sortable && <ArrowUpDown className="h-3 w-3 opacity-50" />}
-                  </span>
+                  {c.sortable && typeof c.header === "string" ? (
+                    <TableSortHeader
+                      label={c.header}
+                      sortKey={c.key}
+                      activeSortBy={sortKey}
+                      activeSortOrder={sortOrder}
+                      variant="amount"
+                      align={c.align === "right" ? "right" : "left"}
+                      ascLabel={c.key === "stock" ? "Out of Stock / Low First" : undefined}
+                      descLabel={c.key === "stock" ? "In Stock / High First" : undefined}
+                      onSort={(key, order) => {
+                        setSortKey(key);
+                        setSortOrder(order);
+                        setCurrentPage(1);
+                      }}
+                    />
+                  ) : c.sortable ? (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort(c.key)}
+                      className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-foreground transition-colors"
+                    >
+                      {typeof c.header === "function" ? c.header({ column: c }) : c.header}
+                      {sortKey === c.key && sortOrder === "asc" ? (
+                        <ArrowUp className="h-3 w-3 text-primary" />
+                      ) : sortKey === c.key && sortOrder === "desc" ? (
+                        <ArrowDown className="h-3 w-3 text-primary" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-50" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      {typeof c.header === "function" ? c.header({ column: c }) : c.header}
+                    </span>
+                  )}
                 </th>
               ))}
               {showFallbackAction && (
@@ -447,7 +529,7 @@ export function PaginationBar({
   const endIndex = Math.min(startIndex + pageSize, totalItems);
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 text-xs text-muted-foreground rounded-b-lg", className)}>
+    <div className={cn("flex flex-wrap items-center justify-between gap-4 border-t bg-muted/20 px-4 py-3 mb-8 lg:mb-0 text-xs text-muted-foreground rounded-b-lg", className)}>
       <div className="flex items-center gap-2">
         <span>Show</span>
         <Select

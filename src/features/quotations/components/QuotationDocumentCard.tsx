@@ -3,6 +3,7 @@ import type { useCompanyBranding } from "@/features/settings";
 import type { QuotationDetailData } from "./QuotationDetailPage";
 import {
   InvoiceTemplateRenderer,
+  ScaledA4Preview,
   mapQuotationToTemplateData,
   resolveTemplateForKind,
 } from "@/features/invoice-templates";
@@ -48,11 +49,13 @@ export function QuotationDocumentCard({
 
   return (
     <div className="print-area">
-      <InvoiceTemplateRenderer
-        templateName={templateName}
-        data={data}
-        branding={branding}
-      />
+      <ScaledA4Preview>
+        <InvoiceTemplateRenderer
+          templateName={templateName}
+          data={data}
+          branding={branding}
+        />
+      </ScaledA4Preview>
     </div>
   );
 }

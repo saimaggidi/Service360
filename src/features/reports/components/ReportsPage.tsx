@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import {
   Table2,
 } from "lucide-react";
 import { useReports } from "../hooks/useReports";
+import type { ReportKey } from "@/types/reports.types";
 import { ReportsCatalogView } from "./ReportsCatalogView";
 import { ReportViewer } from "./ReportViewer";
 import { GstFilingView } from "./GstFilingView";
@@ -21,7 +23,8 @@ import { GstFilingView } from "./GstFilingView";
 /**
  * Zoho-style ERP Reports Center backed by live /api/reports endpoints.
  */
-export function ReportsPage() {
+export function ReportsPage({ initialReportKey }: { initialReportKey?: ReportKey } = {}) {
+  const router = useRouter();
   const [viewMode, setViewMode] = useState<"table" | "chart">("table");
   const {
     catalog,
@@ -65,7 +68,7 @@ export function ReportsPage() {
     closeReport,
     togglePin,
     handleExportCsv,
-  } = useReports();
+  } = useReports(initialReportKey ?? null);
 
   const isPinned = activeMeta ? pinnedKeys.includes(activeMeta.key) : false;
 
@@ -81,9 +84,17 @@ export function ReportsPage() {
               className="h-8 w-8 shrink-0 cursor-pointer rounded-full border border-border/70 hover:bg-muted"
               onClick={() => {
                 setViewMode("table");
+                if (initialReportKey) {
+                  if (typeof window !== "undefined" && window.history.length > 1) {
+                    router.history.back();
+                  } else {
+                    void router.navigate({ to: "/dashboard" });
+                  }
+                  return;
+                }
                 closeReport();
               }}
-              title="Back to Reports Catalog"
+              title={initialReportKey ? "Back" : "Back to Reports Catalog"}
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>

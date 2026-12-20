@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
@@ -39,6 +40,7 @@ import type { ProductWarranty } from "@/types/customer-warranty.types";
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import type { StaffOption } from "@/types/staff.types";
 import type {
+  CustomerServiceRequest,
   ServiceRequestType,
   ServiceRequestPriority,
 } from "@/types/customer-service-request.types";
@@ -113,6 +115,9 @@ export function NewServicePage() {
   const [products, setProducts] = useState<CustomerProduct[]>([]);
   const [warranties, setWarranties] = useState<ProductWarranty[]>([]);
   const [amcContracts, setAmcContracts] = useState<CustomerAmcContractItem[]>([]);
+  const [activeServiceByProduct, setActiveServiceByProduct] = useState<
+    Record<string, CustomerServiceRequest>
+  >({});
   const [serviceCategories, setServiceCategories] = useState<string[]>([]);
   const [techniciansList, setTechniciansList] = useState<StaffOption[]>([]);
 
@@ -281,12 +286,13 @@ export function NewServicePage() {
       activeCustomerIdRef.current = targetCustomerId;
       setIsLoadingCustomerAssets(true);
       try {
-        const [loadedProducts, loadedWarranties, loadedAmcs, loadedProfile] =
+        const [loadedProducts, loadedWarranties, loadedAmcs, loadedProfile, loadedRequests] =
           await Promise.allSettled([
             customerProductService.listByCustomer(targetCustomerId),
             customerWarrantyService.getWarrantiesByCustomer(targetCustomerId),
             amcContractService.getContractsByCustomer(targetCustomerId),
             customerService.resolveCustomer(targetCustomerId),
+            customerServiceRequestService.listByCustomer(targetCustomerId),
           ]);
 
         // Stale check: verify response still belongs to the latest selected customer
@@ -302,6 +308,22 @@ export function NewServicePage() {
 
         const amcs = loadedAmcs.status === "fulfilled" ? loadedAmcs.value : [];
         setAmcContracts(amcs);
+
+        const reqs = loadedRequests.status === "fulfilled" ? loadedRequests.value : [];
+        const activeMap: Record<string, CustomerServiceRequest> = {};
+        for (const r of reqs) {
+          if (
+            r.customerProductId &&
+            (r.status === "Scheduled" ||
+              r.status === "Assigned" ||
+              r.status === "In Progress" ||
+              (r.status === "Completed" && r.approvalStatus === "pending")) &&
+            !activeMap[r.customerProductId]
+          ) {
+            activeMap[r.customerProductId] = r;
+          }
+        }
+        setActiveServiceByProduct(activeMap);
 
         if (loadedProfile.status === "fulfilled" && loadedProfile.value) {
           const profile = loadedProfile.value;
@@ -530,6 +552,7 @@ export function NewServicePage() {
     activeCustomerIdRef.current = c.id;
     setCustomerId(c.id);
     setSelectedProductId("");
+    setActiveServiceByProduct({});
     setCustomEquipmentName("");
     setCustomerName(c.name || "");
     if (c.phone) {
@@ -557,6 +580,10 @@ export function NewServicePage() {
     if (!selectedTechId || selectedTechId === "unassigned") return null;
     return activeTechnicians.find((t) => t.id === selectedTechId) || null;
   }, [activeTechnicians, selectedTechId]);
+
+  const activeProductService = selectedProductId
+    ? activeServiceByProduct[selectedProductId] ?? null
+    : null;
 
   // ─────────────────────────────────────────────────────────────
   // 7. Form Submission & Scheduling
@@ -589,6 +616,13 @@ export function NewServicePage() {
     const currentProduct = products.find((p) => p.id === selectedProductId) || products[0];
     if (!currentProduct && !customEquipmentName.trim()) {
       toast.error("Equipment / appliance name is required. Please specify the equipment to be serviced.");
+      return;
+    }
+    if (currentProduct && activeServiceByProduct[currentProduct.id]) {
+      const existing = activeServiceByProduct[currentProduct.id];
+      toast.error(
+        `An active service (${existing.requestNumber}, status: ${existing.status}) is already scheduled for this customer and product.`
+      );
       return;
     }
 
@@ -792,9 +826,11 @@ export function NewServicePage() {
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       placeholder="Enter mobile number..."
                       value={customerPhone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                       onFocus={() => {
                         if (customerSuggestions.length > 0) {
                           setShowSuggestions(true);
@@ -973,12 +1009,16 @@ export function NewServicePage() {
                             />
                           </SelectTrigger>
                           <SelectContent>
-                            {products.map((p) => (
-                              <SelectItem key={p.id} value={p.id}>
-                                {p.productName}{" "}
-                                {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
-                              </SelectItem>
-                            ))}
+                            {products.map((p) => {
+                              const activeSvc = activeServiceByProduct[p.id];
+                              return (
+                                <SelectItem key={p.id} value={p.id}>
+                                  {p.productName}{" "}
+                                  {p.serialNumber ? `(S/N: ${p.serialNumber})` : ""}
+                                  {activeSvc ? ` · Active: ${activeSvc.requestNumber}` : ""}
+                                </SelectItem>
+                              );
+                            })}
                           </SelectContent>
                         </Select>
                       ) : (
@@ -993,6 +1033,16 @@ export function NewServicePage() {
                         <p className="text-[11px] text-muted-foreground mt-1 italic">
                           ℹ️ {coverageInfo.reason}
                         </p>
+                      )}
+                      {activeProductService && (
+                        <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                          <AlertOctagon className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                          <span>
+                            An active service (<strong>{activeProductService.requestNumber}</strong>, status:{" "}
+                            <strong>{activeProductService.status}</strong>) is already scheduled for this product.
+                            Complete/close or cancel it before scheduling another.
+                          </span>
+                        </div>
                       )}
                     </div>
 
@@ -1260,7 +1310,7 @@ export function NewServicePage() {
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || Boolean(activeProductService)}
               className="h-10 px-8 font-bold bg-primary hover:bg-primary/95 text-primary-foreground shadow-md cursor-pointer gap-2"
             >
               {isSubmitting ? (

@@ -21,6 +21,7 @@ import type { MasterLookupItem } from "../hooks/useLeads";
 import type { LeadApiItem, CreateLeadInput } from "@/types/lead.types";
 import { toSafeDate } from "@/lib/date-utils";
 import { toast } from "sonner";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -226,8 +227,8 @@ export function LeadFormDrawer({
       toast.error("Customer Name is required");
       return;
     }
-    if (!formPhone.trim()) {
-      toast.error("Phone number is required");
+    if (!isValidTenDigitPhone(formPhone)) {
+      toast.error("Phone number must be exactly 10 digits");
       return;
     }
     if (!formAddress.trim()) {
@@ -361,9 +362,12 @@ export function LeadFormDrawer({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Phone Number" required>
               <Input
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
                 placeholder="10-digit mobile number"
                 value={formPhone}
-                onChange={(e) => setFormPhone(e.target.value)}
+                onChange={(e) => setFormPhone(sanitizePhoneInput(e.target.value))}
                 className="h-10 bg-background text-sm font-normal"
                 required
               />

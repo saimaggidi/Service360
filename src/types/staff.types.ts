@@ -27,14 +27,20 @@ export interface CreateStaffInput {
   monthlyBaseSalary: number;
   shiftStartTime?: string | null;
   shiftEndTime?: string | null;
+  isOnDuty?: boolean;
+  todayDutyStatus?: "On Duty" | "On Break" | "Off Duty";
   dailyWorkingHours?: number | null;
   monthlyWeekOffs?: number | null;
   notes?: string | null;
+  reportsTo?: string | null;
+  bloodGroup?: string | null;
+  skills?: string[] | null;
   isActive: boolean;
+  portalPassword?: string | null;
 }
 
 // Update payload shares the same contract as creation payload
-export type UpdateStaffInput = CreateStaffInput;
+export type UpdateStaffInput = Partial<CreateStaffInput>;
 
 export interface StaffDto {
   id: string;
@@ -52,12 +58,18 @@ export interface StaffDto {
   monthlyBaseSalary?: number | null;
   shiftStartTime?: string | null;
   shiftEndTime?: string | null;
+  isOnDuty?: boolean;
+  todayDutyStatus?: "On Duty" | "On Break" | "Off Duty";
   dailyWorkingHours?: number | null;
   monthlyWeekOffs?: number | null;
   notes?: string | null;
+  reportsTo?: string | null;
+  bloodGroup?: string | null;
+  skills?: string[] | null;
   isActive: boolean;
   createdAt?: number | string | null;
   updatedAt?: number | string | null;
+  portalCredentials?: { email: string; password: string } | null;
 }
 
 export interface StaffListParams {
@@ -97,6 +109,9 @@ export interface StaffOption {
   code?: string;
   name: string;
   phone?: string | null;
+  email?: string | null;
   staffType?: StaffType;
   role?: { id: string; name: string } | null;
+  hasPortalAccount?: boolean;
+  hasErpAccess?: boolean;
 }

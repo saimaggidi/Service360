@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/sheet";
 import { Gift, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { isValidTenDigitPhone, sanitizePhoneInput } from "@/lib/phone";
 import type {
   CreateReferralInput,
   ReferralDto,
@@ -103,8 +104,8 @@ export function AddReferralDrawer({
       return;
     }
     const trimmedPhone = phone.trim();
-    if (trimmedPhone.replace(/\D/g, "").length < 7) {
-      toast.error("Please enter a valid mobile number.");
+    if (!isValidTenDigitPhone(trimmedPhone)) {
+      toast.error("Mobile number must be exactly 10 digits.");
       return;
     }
     if (!referralCategory.trim()) {
@@ -279,9 +280,12 @@ export function AddReferralDrawer({
                 </Label>
                 <Input
                   id="ref-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   placeholder="e.g. 9876543210"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
                   required
                 />
               </div>

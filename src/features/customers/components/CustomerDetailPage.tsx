@@ -3905,6 +3905,15 @@ export function CustomerDetailPage() {
 
                     const setupStatus = computeOverallSetupStatus(p.installationStatus, p.registrationStatus, p.installationRequired);
                     const isPendingSetup = setupStatus !== "Completed" && setupStatus !== "Active";
+                    const productUuid = p.raw?.id || p.id;
+                    const activeProductService = liveServiceRequests.find(
+                      (sr) =>
+                        sr.customerProductId === productUuid &&
+                        (sr.status === "Scheduled" ||
+                          sr.status === "Assigned" ||
+                          sr.status === "In Progress" ||
+                          (sr.status === "Completed" && sr.approvalStatus === "pending"))
+                    );
 
                     // Try to find matching services in mock/local services list
                     const completedServicesCount = serviceList.filter(
@@ -4143,9 +4152,32 @@ export function CustomerDetailPage() {
                                 >
                                   View
                                 </Button>
-                                <Button size="sm" className="flex-1 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm">
+                                <Button
+                                  size="sm"
+                                  className="flex-1 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+                                  disabled={Boolean(activeProductService)}
+                                  title={
+                                    activeProductService
+                                      ? `Active service (${activeProductService.requestNumber}) is already scheduled. Close or cancel it first.`
+                                      : "Schedule a new service for this product"
+                                  }
+                                  onClick={() =>
+                                    router.navigate({
+                                      to: "/customers/$id/new-service",
+                                      params: { id: customer.id },
+                                      search: {
+                                        customerProductId: productUuid,
+                                        lockProduct: true,
+                                        productName: p.name,
+                                        serialNumber: pSerialNo !== "—" ? pSerialNo : undefined,
+                                      },
+                                    })
+                                  }
+                                >
                                   <Wrench className="h-3.5 w-3.5" />
-                                  Schedule Service
+                                  {activeProductService
+                                    ? `Active (${activeProductService.requestNumber})`
+                                    : "Schedule Service"}
                                 </Button>
                               </>
                             )}
@@ -9248,9 +9280,9 @@ export function CustomerDetailPage() {
 
       {/* Sales Invoice Document Modal (Reusing standard SalesInvoiceDocumentCard from Billing) */}
       <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
-        <DialogContent className="sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden shadow-2xl">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-[calc(100vw-2rem)] sm:max-w-4xl border-border bg-card max-h-[88dvh] sm:max-h-[92dvh] flex flex-col p-0 overflow-hidden shadow-2xl">
           {/* Modal Header & Actions Bar */}
-          <div className="p-4 border-b flex justify-between items-center bg-muted/20 shrink-0 no-print gap-3">
+          <div className="p-3 sm:p-4 pr-12 border-b flex flex-wrap justify-between items-center bg-muted/20 shrink-0 no-print gap-2 sm:gap-3">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
                 <Receipt className="h-5 w-5" />
@@ -9306,7 +9338,7 @@ export function CustomerDetailPage() {
           </div>
 
           {/* Scrollable Modal Content */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/70 dark:bg-slate-950/40">
+          <div className="flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-100/70 dark:bg-slate-950/40">
             {isInvoiceLoading ? (
               <div className="flex flex-col items-center justify-center p-16 space-y-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />

@@ -610,6 +610,8 @@ export function PublicLeadFormPage() {
                   <Input
                     id="cust-phone"
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     placeholder="Enter 10-digit mobile number"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}

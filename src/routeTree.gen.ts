@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as MarketingRouteImport } from './routes/_marketing'
 import { Route as AmcRouteImport } from './routes/amc'
 import { Route as AssignedCallsRouteImport } from './routes/assigned-calls'
 import { Route as AuditRouteImport } from './routes/audit'
@@ -17,16 +18,19 @@ import { Route as BillingRouteImport } from './routes/billing'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ComplaintsRouteImport } from './routes/complaints'
 import { Route as CreditNotesRouteImport } from './routes/credit-notes'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DuePaymentsRouteImport } from './routes/due-payments'
 import { Route as EmiRouteImport } from './routes/emi'
 import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as FollowUpsRouteImport } from './routes/follow-ups'
+import { Route as GstFilingRouteImport } from './routes/gst-filing'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as LeadsRouteImport } from './routes/leads'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MastersRouteImport } from './routes/masters'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as PerformanceRouteImport } from './routes/performance'
+import { Route as PortalSelectRouteImport } from './routes/portal-select'
 import { Route as PurchaseRouteImport } from './routes/purchase'
 import { Route as QuotationsRouteImport } from './routes/quotations'
 import { Route as ReferralsRouteImport } from './routes/referrals'
@@ -41,9 +45,18 @@ import { Route as ServicesRouteImport } from './routes/services'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StaffListRouteImport } from './routes/staff-list'
 import { Route as SummaryRouteImport } from './routes/summary'
+import { Route as SuperadminRouteImport } from './routes/superadmin'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
+import { Route as SupportRouteImport } from './routes/support'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as WarrantyRouteImport } from './routes/warranty'
+import { Route as MarketingAboutRouteImport } from './routes/_marketing/about'
+import { Route as MarketingContactRouteImport } from './routes/_marketing/contact'
+import { Route as MarketingDemoRouteImport } from './routes/_marketing/demo'
+import { Route as MarketingFeaturesRouteImport } from './routes/_marketing/features'
+import { Route as MarketingIndustriesRouteImport } from './routes/_marketing/industries'
+import { Route as MarketingShowcaseRouteImport } from './routes/_marketing/showcase'
+import { Route as MarketingWelcomeRouteImport } from './routes/_marketing/welcome'
 import { Route as AmcNewRouteImport } from './routes/amc_.new'
 import { Route as BillingIdRouteImport } from './routes/billing_.$id'
 import { Route as BillingNewRouteImport } from './routes/billing_.new'
@@ -63,17 +76,46 @@ import { Route as SalesNewRouteImport } from './routes/sales_.new'
 import { Route as ServicesNewRouteImport } from './routes/services_.new'
 import { Route as StaffListStaffIdRouteImport } from './routes/staff-list_.$staffId'
 import { Route as StaffListNewRouteImport } from './routes/staff-list_.new'
+import { Route as StaffPortalIndexRouteImport } from './routes/staff-portal.index'
+import { Route as StaffPortalAttendanceRouteImport } from './routes/staff-portal.attendance'
+import { Route as StaffPortalPaymentsRouteImport } from './routes/staff-portal.payments'
+import { Route as StaffPortalPayrollRouteImport } from './routes/staff-portal.payroll'
+import { Route as StaffPortalServicesRouteImport } from './routes/staff-portal.services'
+import { Route as StaffPortalSparesRouteImport } from './routes/staff-portal.spares'
+import { Route as StaffPortalSupportRouteImport } from './routes/staff-portal.support'
+import { Route as StaffPortalTargetsRouteImport } from './routes/staff-portal.targets'
+import { Route as SuperadminIndexRouteImport } from './routes/superadmin.index'
+import { Route as SuperadminActivityLogsRouteImport } from './routes/superadmin.activity-logs'
+import { Route as SuperadminDashboardRouteImport } from './routes/superadmin.dashboard'
+import { Route as SuperadminLoginHistoryRouteImport } from './routes/superadmin.login-history'
+import { Route as SuperadminLogoutActivityRouteImport } from './routes/superadmin.logout-activity'
+import { Route as SuperadminNotificationsRouteImport } from './routes/superadmin.notifications'
+import { Route as SuperadminOrganizationsRouteImport } from './routes/superadmin.organizations'
+import { Route as SuperadminProfileRouteImport } from './routes/superadmin.profile'
+import { Route as SuperadminReportsRouteImport } from './routes/superadmin.reports'
+import { Route as SuperadminSettingsRouteImport } from './routes/superadmin.settings'
+import { Route as SuperadminSupportRouteImport } from './routes/superadmin.support'
+import { Route as SuperadminUsageAnalyticsRouteImport } from './routes/superadmin.usage-analytics'
+import { Route as SuperadminUsersRouteImport } from './routes/superadmin.users'
 import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
 import { Route as UsersIdRouteImport } from './routes/users_.$id'
+import { Route as AbhimanyuSuperadminLoginRouteImport } from './routes/abhimanyu.superadmin.login'
 import { Route as BillingIdReturnRouteImport } from './routes/billing_.$id_.return'
 import { Route as CustomersIdAddProductRouteImport } from './routes/customers.$id_.add-product'
 import { Route as CustomersIdBillingRouteImport } from './routes/customers.$id_.billing'
 import { Route as CustomersIdNewServiceRouteImport } from './routes/customers.$id_.new-service'
 import { Route as StaffListStaffIdEditRouteImport } from './routes/staff-list_.$staffId_.edit'
+import { Route as StaffPortalServicesServiceIdRouteImport } from './routes/staff-portal.services_.$serviceId'
+import { Route as SuperadminOrganizationsOrgIdRouteImport } from './routes/superadmin.organizations_.$orgId'
+import { Route as StaffPortalServicesServiceIdCloseRouteImport } from './routes/staff-portal.services_.$serviceId_.close'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketingRoute = MarketingRouteImport.update({
+  id: '/_marketing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AmcRoute = AmcRouteImport.update({
@@ -111,6 +153,11 @@ const CreditNotesRoute = CreditNotesRouteImport.update({
   path: '/credit-notes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DuePaymentsRoute = DuePaymentsRouteImport.update({
   id: '/due-payments',
   path: '/due-payments',
@@ -129,6 +176,11 @@ const ExpensesRoute = ExpensesRouteImport.update({
 const FollowUpsRoute = FollowUpsRouteImport.update({
   id: '/follow-ups',
   path: '/follow-ups',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GstFilingRoute = GstFilingRouteImport.update({
+  id: '/gst-filing',
+  path: '/gst-filing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InventoryRoute = InventoryRouteImport.update({
@@ -159,6 +211,11 @@ const PaymentsRoute = PaymentsRouteImport.update({
 const PerformanceRoute = PerformanceRouteImport.update({
   id: '/performance',
   path: '/performance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalSelectRoute = PortalSelectRouteImport.update({
+  id: '/portal-select',
+  path: '/portal-select',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PurchaseRoute = PurchaseRouteImport.update({
@@ -231,9 +288,19 @@ const SummaryRoute = SummaryRouteImport.update({
   path: '/summary',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SuperadminRoute = SuperadminRouteImport.update({
+  id: '/superadmin',
+  path: '/superadmin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SuppliersRoute = SuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UsersRoute = UsersRouteImport.update({
@@ -245,6 +312,41 @@ const WarrantyRoute = WarrantyRouteImport.update({
   id: '/warranty',
   path: '/warranty',
   getParentRoute: () => rootRouteImport,
+} as any)
+const MarketingAboutRoute = MarketingAboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingContactRoute = MarketingContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingDemoRoute = MarketingDemoRouteImport.update({
+  id: '/demo',
+  path: '/demo',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingFeaturesRoute = MarketingFeaturesRouteImport.update({
+  id: '/features',
+  path: '/features',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingIndustriesRoute = MarketingIndustriesRouteImport.update({
+  id: '/industries',
+  path: '/industries',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingShowcaseRoute = MarketingShowcaseRouteImport.update({
+  id: '/showcase',
+  path: '/showcase',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingWelcomeRoute = MarketingWelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => MarketingRoute,
 } as any)
 const AmcNewRoute = AmcNewRouteImport.update({
   id: '/amc_/new',
@@ -341,6 +443,113 @@ const StaffListNewRoute = StaffListNewRouteImport.update({
   path: '/staff-list/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffPortalIndexRoute = StaffPortalIndexRouteImport.update({
+  id: '/staff-portal/',
+  path: '/staff-portal/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalAttendanceRoute = StaffPortalAttendanceRouteImport.update({
+  id: '/staff-portal/attendance',
+  path: '/staff-portal/attendance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalPaymentsRoute = StaffPortalPaymentsRouteImport.update({
+  id: '/staff-portal/payments',
+  path: '/staff-portal/payments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalPayrollRoute = StaffPortalPayrollRouteImport.update({
+  id: '/staff-portal/payroll',
+  path: '/staff-portal/payroll',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalServicesRoute = StaffPortalServicesRouteImport.update({
+  id: '/staff-portal/services',
+  path: '/staff-portal/services',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalSparesRoute = StaffPortalSparesRouteImport.update({
+  id: '/staff-portal/spares',
+  path: '/staff-portal/spares',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalSupportRoute = StaffPortalSupportRouteImport.update({
+  id: '/staff-portal/support',
+  path: '/staff-portal/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPortalTargetsRoute = StaffPortalTargetsRouteImport.update({
+  id: '/staff-portal/targets',
+  path: '/staff-portal/targets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuperadminIndexRoute = SuperadminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminActivityLogsRoute = SuperadminActivityLogsRouteImport.update({
+  id: '/activity-logs',
+  path: '/activity-logs',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminDashboardRoute = SuperadminDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminLoginHistoryRoute = SuperadminLoginHistoryRouteImport.update({
+  id: '/login-history',
+  path: '/login-history',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminLogoutActivityRoute =
+  SuperadminLogoutActivityRouteImport.update({
+    id: '/logout-activity',
+    path: '/logout-activity',
+    getParentRoute: () => SuperadminRoute,
+  } as any)
+const SuperadminNotificationsRoute = SuperadminNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminOrganizationsRoute = SuperadminOrganizationsRouteImport.update({
+  id: '/organizations',
+  path: '/organizations',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminProfileRoute = SuperadminProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminReportsRoute = SuperadminReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminSettingsRoute = SuperadminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminSupportRoute = SuperadminSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminUsageAnalyticsRoute =
+  SuperadminUsageAnalyticsRouteImport.update({
+    id: '/usage-analytics',
+    path: '/usage-analytics',
+    getParentRoute: () => SuperadminRoute,
+  } as any)
+const SuperadminUsersRoute = SuperadminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => SuperadminRoute,
+} as any)
 const SuppliersIdRoute = SuppliersIdRouteImport.update({
   id: '/suppliers_/$id',
   path: '/suppliers/$id',
@@ -351,6 +560,12 @@ const UsersIdRoute = UsersIdRouteImport.update({
   path: '/users/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AbhimanyuSuperadminLoginRoute =
+  AbhimanyuSuperadminLoginRouteImport.update({
+    id: '/abhimanyu/superadmin/login',
+    path: '/abhimanyu/superadmin/login',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const BillingIdReturnRoute = BillingIdReturnRouteImport.update({
   id: '/billing_/$id_/return',
   path: '/billing/$id/return',
@@ -376,6 +591,24 @@ const StaffListStaffIdEditRoute = StaffListStaffIdEditRouteImport.update({
   path: '/staff-list/$staffId/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffPortalServicesServiceIdRoute =
+  StaffPortalServicesServiceIdRouteImport.update({
+    id: '/staff-portal/services_/$serviceId',
+    path: '/staff-portal/services/$serviceId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SuperadminOrganizationsOrgIdRoute =
+  SuperadminOrganizationsOrgIdRouteImport.update({
+    id: '/organizations_/$orgId',
+    path: '/organizations/$orgId',
+    getParentRoute: () => SuperadminRoute,
+  } as any)
+const StaffPortalServicesServiceIdCloseRoute =
+  StaffPortalServicesServiceIdCloseRouteImport.update({
+    id: '/staff-portal/services_/$serviceId_/close',
+    path: '/staff-portal/services/$serviceId/close',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -386,16 +619,19 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
   '/credit-notes': typeof CreditNotesRoute
+  '/dashboard': typeof DashboardRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/gst-filing': typeof GstFilingRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
+  '/portal-select': typeof PortalSelectRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
@@ -410,9 +646,18 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/staff-list': typeof StaffListRoute
   '/summary': typeof SummaryRoute
+  '/superadmin': typeof SuperadminRouteWithChildren
   '/suppliers': typeof SuppliersRoute
+  '/support': typeof SupportRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
+  '/about': typeof MarketingAboutRoute
+  '/contact': typeof MarketingContactRoute
+  '/demo': typeof MarketingDemoRoute
+  '/features': typeof MarketingFeaturesRoute
+  '/industries': typeof MarketingIndustriesRoute
+  '/showcase': typeof MarketingShowcaseRoute
+  '/welcome': typeof MarketingWelcomeRoute
   '/amc/new': typeof AmcNewRoute
   '/billing/$id': typeof BillingIdRoute
   '/billing/new': typeof BillingNewRoute
@@ -431,14 +676,39 @@ export interface FileRoutesByFullPath {
   '/services/new': typeof ServicesNewRoute
   '/staff-list/$staffId': typeof StaffListStaffIdRoute
   '/staff-list/new': typeof StaffListNewRoute
+  '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
+  '/staff-portal/payments': typeof StaffPortalPaymentsRoute
+  '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/services': typeof StaffPortalServicesRoute
+  '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/support': typeof StaffPortalSupportRoute
+  '/staff-portal/targets': typeof StaffPortalTargetsRoute
+  '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
+  '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/superadmin/login-history': typeof SuperadminLoginHistoryRoute
+  '/superadmin/logout-activity': typeof SuperadminLogoutActivityRoute
+  '/superadmin/notifications': typeof SuperadminNotificationsRoute
+  '/superadmin/organizations': typeof SuperadminOrganizationsRoute
+  '/superadmin/profile': typeof SuperadminProfileRoute
+  '/superadmin/reports': typeof SuperadminReportsRoute
+  '/superadmin/settings': typeof SuperadminSettingsRoute
+  '/superadmin/support': typeof SuperadminSupportRoute
+  '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
+  '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
+  '/staff-portal/': typeof StaffPortalIndexRoute
+  '/superadmin/': typeof SuperadminIndexRoute
+  '/abhimanyu/superadmin/login': typeof AbhimanyuSuperadminLoginRoute
   '/billing/$id/return': typeof BillingIdReturnRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
   '/staff-list/$staffId/edit': typeof StaffListStaffIdEditRoute
+  '/staff-portal/services/$serviceId': typeof StaffPortalServicesServiceIdRoute
+  '/superadmin/organizations/$orgId': typeof SuperadminOrganizationsOrgIdRoute
+  '/staff-portal/services/$serviceId/close': typeof StaffPortalServicesServiceIdCloseRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -449,16 +719,19 @@ export interface FileRoutesByTo {
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
   '/credit-notes': typeof CreditNotesRoute
+  '/dashboard': typeof DashboardRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/gst-filing': typeof GstFilingRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
+  '/portal-select': typeof PortalSelectRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
@@ -474,8 +747,16 @@ export interface FileRoutesByTo {
   '/staff-list': typeof StaffListRoute
   '/summary': typeof SummaryRoute
   '/suppliers': typeof SuppliersRoute
+  '/support': typeof SupportRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
+  '/about': typeof MarketingAboutRoute
+  '/contact': typeof MarketingContactRoute
+  '/demo': typeof MarketingDemoRoute
+  '/features': typeof MarketingFeaturesRoute
+  '/industries': typeof MarketingIndustriesRoute
+  '/showcase': typeof MarketingShowcaseRoute
+  '/welcome': typeof MarketingWelcomeRoute
   '/amc/new': typeof AmcNewRoute
   '/billing/$id': typeof BillingIdRoute
   '/billing/new': typeof BillingNewRoute
@@ -494,18 +775,44 @@ export interface FileRoutesByTo {
   '/services/new': typeof ServicesNewRoute
   '/staff-list/$staffId': typeof StaffListStaffIdRoute
   '/staff-list/new': typeof StaffListNewRoute
+  '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
+  '/staff-portal/payments': typeof StaffPortalPaymentsRoute
+  '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/services': typeof StaffPortalServicesRoute
+  '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/support': typeof StaffPortalSupportRoute
+  '/staff-portal/targets': typeof StaffPortalTargetsRoute
+  '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
+  '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/superadmin/login-history': typeof SuperadminLoginHistoryRoute
+  '/superadmin/logout-activity': typeof SuperadminLogoutActivityRoute
+  '/superadmin/notifications': typeof SuperadminNotificationsRoute
+  '/superadmin/organizations': typeof SuperadminOrganizationsRoute
+  '/superadmin/profile': typeof SuperadminProfileRoute
+  '/superadmin/reports': typeof SuperadminReportsRoute
+  '/superadmin/settings': typeof SuperadminSettingsRoute
+  '/superadmin/support': typeof SuperadminSupportRoute
+  '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
+  '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
   '/customers': typeof CustomersIndexRoute
+  '/staff-portal': typeof StaffPortalIndexRoute
+  '/superadmin': typeof SuperadminIndexRoute
+  '/abhimanyu/superadmin/login': typeof AbhimanyuSuperadminLoginRoute
   '/billing/$id/return': typeof BillingIdReturnRoute
   '/customers/$id/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id/billing': typeof CustomersIdBillingRoute
   '/customers/$id/new-service': typeof CustomersIdNewServiceRoute
   '/staff-list/$staffId/edit': typeof StaffListStaffIdEditRoute
+  '/staff-portal/services/$serviceId': typeof StaffPortalServicesServiceIdRoute
+  '/superadmin/organizations/$orgId': typeof SuperadminOrganizationsOrgIdRoute
+  '/staff-portal/services/$serviceId/close': typeof StaffPortalServicesServiceIdCloseRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_marketing': typeof MarketingRouteWithChildren
   '/amc': typeof AmcRoute
   '/assigned-calls': typeof AssignedCallsRoute
   '/audit': typeof AuditRoute
@@ -513,16 +820,19 @@ export interface FileRoutesById {
   '/calendar': typeof CalendarRoute
   '/complaints': typeof ComplaintsRoute
   '/credit-notes': typeof CreditNotesRoute
+  '/dashboard': typeof DashboardRoute
   '/due-payments': typeof DuePaymentsRoute
   '/emi': typeof EmiRoute
   '/expenses': typeof ExpensesRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/gst-filing': typeof GstFilingRoute
   '/inventory': typeof InventoryRoute
   '/leads': typeof LeadsRoute
   '/login': typeof LoginRoute
   '/masters': typeof MastersRoute
   '/payments': typeof PaymentsRoute
   '/performance': typeof PerformanceRoute
+  '/portal-select': typeof PortalSelectRoute
   '/purchase': typeof PurchaseRoute
   '/quotations': typeof QuotationsRoute
   '/referrals': typeof ReferralsRoute
@@ -537,9 +847,18 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/staff-list': typeof StaffListRoute
   '/summary': typeof SummaryRoute
+  '/superadmin': typeof SuperadminRouteWithChildren
   '/suppliers': typeof SuppliersRoute
+  '/support': typeof SupportRoute
   '/users': typeof UsersRoute
   '/warranty': typeof WarrantyRoute
+  '/_marketing/about': typeof MarketingAboutRoute
+  '/_marketing/contact': typeof MarketingContactRoute
+  '/_marketing/demo': typeof MarketingDemoRoute
+  '/_marketing/features': typeof MarketingFeaturesRoute
+  '/_marketing/industries': typeof MarketingIndustriesRoute
+  '/_marketing/showcase': typeof MarketingShowcaseRoute
+  '/_marketing/welcome': typeof MarketingWelcomeRoute
   '/amc_/new': typeof AmcNewRoute
   '/billing_/$id': typeof BillingIdRoute
   '/billing_/new': typeof BillingNewRoute
@@ -558,14 +877,39 @@ export interface FileRoutesById {
   '/services_/new': typeof ServicesNewRoute
   '/staff-list_/$staffId': typeof StaffListStaffIdRoute
   '/staff-list_/new': typeof StaffListNewRoute
+  '/staff-portal/attendance': typeof StaffPortalAttendanceRoute
+  '/staff-portal/payments': typeof StaffPortalPaymentsRoute
+  '/staff-portal/payroll': typeof StaffPortalPayrollRoute
+  '/staff-portal/services': typeof StaffPortalServicesRoute
+  '/staff-portal/spares': typeof StaffPortalSparesRoute
+  '/staff-portal/support': typeof StaffPortalSupportRoute
+  '/staff-portal/targets': typeof StaffPortalTargetsRoute
+  '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
+  '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/superadmin/login-history': typeof SuperadminLoginHistoryRoute
+  '/superadmin/logout-activity': typeof SuperadminLogoutActivityRoute
+  '/superadmin/notifications': typeof SuperadminNotificationsRoute
+  '/superadmin/organizations': typeof SuperadminOrganizationsRoute
+  '/superadmin/profile': typeof SuperadminProfileRoute
+  '/superadmin/reports': typeof SuperadminReportsRoute
+  '/superadmin/settings': typeof SuperadminSettingsRoute
+  '/superadmin/support': typeof SuperadminSupportRoute
+  '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
+  '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers_/$id': typeof SuppliersIdRoute
   '/users_/$id': typeof UsersIdRoute
   '/customers/': typeof CustomersIndexRoute
+  '/staff-portal/': typeof StaffPortalIndexRoute
+  '/superadmin/': typeof SuperadminIndexRoute
+  '/abhimanyu/superadmin/login': typeof AbhimanyuSuperadminLoginRoute
   '/billing_/$id_/return': typeof BillingIdReturnRoute
   '/customers/$id_/add-product': typeof CustomersIdAddProductRoute
   '/customers/$id_/billing': typeof CustomersIdBillingRoute
   '/customers/$id_/new-service': typeof CustomersIdNewServiceRoute
   '/staff-list_/$staffId_/edit': typeof StaffListStaffIdEditRoute
+  '/staff-portal/services_/$serviceId': typeof StaffPortalServicesServiceIdRoute
+  '/superadmin/organizations_/$orgId': typeof SuperadminOrganizationsOrgIdRoute
+  '/staff-portal/services_/$serviceId_/close': typeof StaffPortalServicesServiceIdCloseRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -578,16 +922,19 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/complaints'
     | '/credit-notes'
+    | '/dashboard'
     | '/due-payments'
     | '/emi'
     | '/expenses'
     | '/follow-ups'
+    | '/gst-filing'
     | '/inventory'
     | '/leads'
     | '/login'
     | '/masters'
     | '/payments'
     | '/performance'
+    | '/portal-select'
     | '/purchase'
     | '/quotations'
     | '/referrals'
@@ -602,9 +949,18 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff-list'
     | '/summary'
+    | '/superadmin'
     | '/suppliers'
+    | '/support'
     | '/users'
     | '/warranty'
+    | '/about'
+    | '/contact'
+    | '/demo'
+    | '/features'
+    | '/industries'
+    | '/showcase'
+    | '/welcome'
     | '/amc/new'
     | '/billing/$id'
     | '/billing/new'
@@ -623,14 +979,39 @@ export interface FileRouteTypes {
     | '/services/new'
     | '/staff-list/$staffId'
     | '/staff-list/new'
+    | '/staff-portal/attendance'
+    | '/staff-portal/payments'
+    | '/staff-portal/payroll'
+    | '/staff-portal/services'
+    | '/staff-portal/spares'
+    | '/staff-portal/support'
+    | '/staff-portal/targets'
+    | '/superadmin/activity-logs'
+    | '/superadmin/dashboard'
+    | '/superadmin/login-history'
+    | '/superadmin/logout-activity'
+    | '/superadmin/notifications'
+    | '/superadmin/organizations'
+    | '/superadmin/profile'
+    | '/superadmin/reports'
+    | '/superadmin/settings'
+    | '/superadmin/support'
+    | '/superadmin/usage-analytics'
+    | '/superadmin/users'
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers/'
+    | '/staff-portal/'
+    | '/superadmin/'
+    | '/abhimanyu/superadmin/login'
     | '/billing/$id/return'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
     | '/staff-list/$staffId/edit'
+    | '/staff-portal/services/$serviceId'
+    | '/superadmin/organizations/$orgId'
+    | '/staff-portal/services/$serviceId/close'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -641,16 +1022,19 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/complaints'
     | '/credit-notes'
+    | '/dashboard'
     | '/due-payments'
     | '/emi'
     | '/expenses'
     | '/follow-ups'
+    | '/gst-filing'
     | '/inventory'
     | '/leads'
     | '/login'
     | '/masters'
     | '/payments'
     | '/performance'
+    | '/portal-select'
     | '/purchase'
     | '/quotations'
     | '/referrals'
@@ -666,8 +1050,16 @@ export interface FileRouteTypes {
     | '/staff-list'
     | '/summary'
     | '/suppliers'
+    | '/support'
     | '/users'
     | '/warranty'
+    | '/about'
+    | '/contact'
+    | '/demo'
+    | '/features'
+    | '/industries'
+    | '/showcase'
+    | '/welcome'
     | '/amc/new'
     | '/billing/$id'
     | '/billing/new'
@@ -686,17 +1078,43 @@ export interface FileRouteTypes {
     | '/services/new'
     | '/staff-list/$staffId'
     | '/staff-list/new'
+    | '/staff-portal/attendance'
+    | '/staff-portal/payments'
+    | '/staff-portal/payroll'
+    | '/staff-portal/services'
+    | '/staff-portal/spares'
+    | '/staff-portal/support'
+    | '/staff-portal/targets'
+    | '/superadmin/activity-logs'
+    | '/superadmin/dashboard'
+    | '/superadmin/login-history'
+    | '/superadmin/logout-activity'
+    | '/superadmin/notifications'
+    | '/superadmin/organizations'
+    | '/superadmin/profile'
+    | '/superadmin/reports'
+    | '/superadmin/settings'
+    | '/superadmin/support'
+    | '/superadmin/usage-analytics'
+    | '/superadmin/users'
     | '/suppliers/$id'
     | '/users/$id'
     | '/customers'
+    | '/staff-portal'
+    | '/superadmin'
+    | '/abhimanyu/superadmin/login'
     | '/billing/$id/return'
     | '/customers/$id/add-product'
     | '/customers/$id/billing'
     | '/customers/$id/new-service'
     | '/staff-list/$staffId/edit'
+    | '/staff-portal/services/$serviceId'
+    | '/superadmin/organizations/$orgId'
+    | '/staff-portal/services/$serviceId/close'
   id:
     | '__root__'
     | '/'
+    | '/_marketing'
     | '/amc'
     | '/assigned-calls'
     | '/audit'
@@ -704,16 +1122,19 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/complaints'
     | '/credit-notes'
+    | '/dashboard'
     | '/due-payments'
     | '/emi'
     | '/expenses'
     | '/follow-ups'
+    | '/gst-filing'
     | '/inventory'
     | '/leads'
     | '/login'
     | '/masters'
     | '/payments'
     | '/performance'
+    | '/portal-select'
     | '/purchase'
     | '/quotations'
     | '/referrals'
@@ -728,9 +1149,18 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff-list'
     | '/summary'
+    | '/superadmin'
     | '/suppliers'
+    | '/support'
     | '/users'
     | '/warranty'
+    | '/_marketing/about'
+    | '/_marketing/contact'
+    | '/_marketing/demo'
+    | '/_marketing/features'
+    | '/_marketing/industries'
+    | '/_marketing/showcase'
+    | '/_marketing/welcome'
     | '/amc_/new'
     | '/billing_/$id'
     | '/billing_/new'
@@ -749,18 +1179,44 @@ export interface FileRouteTypes {
     | '/services_/new'
     | '/staff-list_/$staffId'
     | '/staff-list_/new'
+    | '/staff-portal/attendance'
+    | '/staff-portal/payments'
+    | '/staff-portal/payroll'
+    | '/staff-portal/services'
+    | '/staff-portal/spares'
+    | '/staff-portal/support'
+    | '/staff-portal/targets'
+    | '/superadmin/activity-logs'
+    | '/superadmin/dashboard'
+    | '/superadmin/login-history'
+    | '/superadmin/logout-activity'
+    | '/superadmin/notifications'
+    | '/superadmin/organizations'
+    | '/superadmin/profile'
+    | '/superadmin/reports'
+    | '/superadmin/settings'
+    | '/superadmin/support'
+    | '/superadmin/usage-analytics'
+    | '/superadmin/users'
     | '/suppliers_/$id'
     | '/users_/$id'
     | '/customers/'
+    | '/staff-portal/'
+    | '/superadmin/'
+    | '/abhimanyu/superadmin/login'
     | '/billing_/$id_/return'
     | '/customers/$id_/add-product'
     | '/customers/$id_/billing'
     | '/customers/$id_/new-service'
     | '/staff-list_/$staffId_/edit'
+    | '/staff-portal/services_/$serviceId'
+    | '/superadmin/organizations_/$orgId'
+    | '/staff-portal/services_/$serviceId_/close'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  MarketingRoute: typeof MarketingRouteWithChildren
   AmcRoute: typeof AmcRoute
   AssignedCallsRoute: typeof AssignedCallsRoute
   AuditRoute: typeof AuditRoute
@@ -768,16 +1224,19 @@ export interface RootRouteChildren {
   CalendarRoute: typeof CalendarRoute
   ComplaintsRoute: typeof ComplaintsRoute
   CreditNotesRoute: typeof CreditNotesRoute
+  DashboardRoute: typeof DashboardRoute
   DuePaymentsRoute: typeof DuePaymentsRoute
   EmiRoute: typeof EmiRoute
   ExpensesRoute: typeof ExpensesRoute
   FollowUpsRoute: typeof FollowUpsRoute
+  GstFilingRoute: typeof GstFilingRoute
   InventoryRoute: typeof InventoryRoute
   LeadsRoute: typeof LeadsRoute
   LoginRoute: typeof LoginRoute
   MastersRoute: typeof MastersRoute
   PaymentsRoute: typeof PaymentsRoute
   PerformanceRoute: typeof PerformanceRoute
+  PortalSelectRoute: typeof PortalSelectRoute
   PurchaseRoute: typeof PurchaseRoute
   QuotationsRoute: typeof QuotationsRoute
   ReferralsRoute: typeof ReferralsRoute
@@ -792,7 +1251,9 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   StaffListRoute: typeof StaffListRoute
   SummaryRoute: typeof SummaryRoute
+  SuperadminRoute: typeof SuperadminRouteWithChildren
   SuppliersRoute: typeof SuppliersRoute
+  SupportRoute: typeof SupportRoute
   UsersRoute: typeof UsersRoute
   WarrantyRoute: typeof WarrantyRoute
   AmcNewRoute: typeof AmcNewRoute
@@ -813,14 +1274,25 @@ export interface RootRouteChildren {
   ServicesNewRoute: typeof ServicesNewRoute
   StaffListStaffIdRoute: typeof StaffListStaffIdRoute
   StaffListNewRoute: typeof StaffListNewRoute
+  StaffPortalAttendanceRoute: typeof StaffPortalAttendanceRoute
+  StaffPortalPaymentsRoute: typeof StaffPortalPaymentsRoute
+  StaffPortalPayrollRoute: typeof StaffPortalPayrollRoute
+  StaffPortalServicesRoute: typeof StaffPortalServicesRoute
+  StaffPortalSparesRoute: typeof StaffPortalSparesRoute
+  StaffPortalSupportRoute: typeof StaffPortalSupportRoute
+  StaffPortalTargetsRoute: typeof StaffPortalTargetsRoute
   SuppliersIdRoute: typeof SuppliersIdRoute
   UsersIdRoute: typeof UsersIdRoute
   CustomersIndexRoute: typeof CustomersIndexRoute
+  StaffPortalIndexRoute: typeof StaffPortalIndexRoute
+  AbhimanyuSuperadminLoginRoute: typeof AbhimanyuSuperadminLoginRoute
   BillingIdReturnRoute: typeof BillingIdReturnRoute
   CustomersIdAddProductRoute: typeof CustomersIdAddProductRoute
   CustomersIdBillingRoute: typeof CustomersIdBillingRoute
   CustomersIdNewServiceRoute: typeof CustomersIdNewServiceRoute
   StaffListStaffIdEditRoute: typeof StaffListStaffIdEditRoute
+  StaffPortalServicesServiceIdRoute: typeof StaffPortalServicesServiceIdRoute
+  StaffPortalServicesServiceIdCloseRoute: typeof StaffPortalServicesServiceIdCloseRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -830,6 +1302,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_marketing': {
+      id: '/_marketing'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof MarketingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/amc': {
@@ -881,6 +1360,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CreditNotesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/due-payments': {
       id: '/due-payments'
       path: '/due-payments'
@@ -907,6 +1393,13 @@ declare module '@tanstack/react-router' {
       path: '/follow-ups'
       fullPath: '/follow-ups'
       preLoaderRoute: typeof FollowUpsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gst-filing': {
+      id: '/gst-filing'
+      path: '/gst-filing'
+      fullPath: '/gst-filing'
+      preLoaderRoute: typeof GstFilingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inventory': {
@@ -949,6 +1442,13 @@ declare module '@tanstack/react-router' {
       path: '/performance'
       fullPath: '/performance'
       preLoaderRoute: typeof PerformanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal-select': {
+      id: '/portal-select'
+      path: '/portal-select'
+      fullPath: '/portal-select'
+      preLoaderRoute: typeof PortalSelectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/purchase': {
@@ -1049,11 +1549,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SummaryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/superadmin': {
+      id: '/superadmin'
+      path: '/superadmin'
+      fullPath: '/superadmin'
+      preLoaderRoute: typeof SuperadminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/suppliers': {
       id: '/suppliers'
       path: '/suppliers'
       fullPath: '/suppliers'
       preLoaderRoute: typeof SuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/users': {
@@ -1069,6 +1583,55 @@ declare module '@tanstack/react-router' {
       fullPath: '/warranty'
       preLoaderRoute: typeof WarrantyRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_marketing/about': {
+      id: '/_marketing/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof MarketingAboutRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/contact': {
+      id: '/_marketing/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof MarketingContactRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/demo': {
+      id: '/_marketing/demo'
+      path: '/demo'
+      fullPath: '/demo'
+      preLoaderRoute: typeof MarketingDemoRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/features': {
+      id: '/_marketing/features'
+      path: '/features'
+      fullPath: '/features'
+      preLoaderRoute: typeof MarketingFeaturesRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/industries': {
+      id: '/_marketing/industries'
+      path: '/industries'
+      fullPath: '/industries'
+      preLoaderRoute: typeof MarketingIndustriesRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/showcase': {
+      id: '/_marketing/showcase'
+      path: '/showcase'
+      fullPath: '/showcase'
+      preLoaderRoute: typeof MarketingShowcaseRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/welcome': {
+      id: '/_marketing/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof MarketingWelcomeRouteImport
+      parentRoute: typeof MarketingRoute
     }
     '/amc_/new': {
       id: '/amc_/new'
@@ -1203,6 +1766,153 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffListNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-portal/': {
+      id: '/staff-portal/'
+      path: '/staff-portal'
+      fullPath: '/staff-portal/'
+      preLoaderRoute: typeof StaffPortalIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/attendance': {
+      id: '/staff-portal/attendance'
+      path: '/staff-portal/attendance'
+      fullPath: '/staff-portal/attendance'
+      preLoaderRoute: typeof StaffPortalAttendanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/payments': {
+      id: '/staff-portal/payments'
+      path: '/staff-portal/payments'
+      fullPath: '/staff-portal/payments'
+      preLoaderRoute: typeof StaffPortalPaymentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/payroll': {
+      id: '/staff-portal/payroll'
+      path: '/staff-portal/payroll'
+      fullPath: '/staff-portal/payroll'
+      preLoaderRoute: typeof StaffPortalPayrollRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/services': {
+      id: '/staff-portal/services'
+      path: '/staff-portal/services'
+      fullPath: '/staff-portal/services'
+      preLoaderRoute: typeof StaffPortalServicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/spares': {
+      id: '/staff-portal/spares'
+      path: '/staff-portal/spares'
+      fullPath: '/staff-portal/spares'
+      preLoaderRoute: typeof StaffPortalSparesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/support': {
+      id: '/staff-portal/support'
+      path: '/staff-portal/support'
+      fullPath: '/staff-portal/support'
+      preLoaderRoute: typeof StaffPortalSupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-portal/targets': {
+      id: '/staff-portal/targets'
+      path: '/staff-portal/targets'
+      fullPath: '/staff-portal/targets'
+      preLoaderRoute: typeof StaffPortalTargetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/superadmin/': {
+      id: '/superadmin/'
+      path: '/'
+      fullPath: '/superadmin/'
+      preLoaderRoute: typeof SuperadminIndexRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/activity-logs': {
+      id: '/superadmin/activity-logs'
+      path: '/activity-logs'
+      fullPath: '/superadmin/activity-logs'
+      preLoaderRoute: typeof SuperadminActivityLogsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/dashboard': {
+      id: '/superadmin/dashboard'
+      path: '/dashboard'
+      fullPath: '/superadmin/dashboard'
+      preLoaderRoute: typeof SuperadminDashboardRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/login-history': {
+      id: '/superadmin/login-history'
+      path: '/login-history'
+      fullPath: '/superadmin/login-history'
+      preLoaderRoute: typeof SuperadminLoginHistoryRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/logout-activity': {
+      id: '/superadmin/logout-activity'
+      path: '/logout-activity'
+      fullPath: '/superadmin/logout-activity'
+      preLoaderRoute: typeof SuperadminLogoutActivityRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/notifications': {
+      id: '/superadmin/notifications'
+      path: '/notifications'
+      fullPath: '/superadmin/notifications'
+      preLoaderRoute: typeof SuperadminNotificationsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/organizations': {
+      id: '/superadmin/organizations'
+      path: '/organizations'
+      fullPath: '/superadmin/organizations'
+      preLoaderRoute: typeof SuperadminOrganizationsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/profile': {
+      id: '/superadmin/profile'
+      path: '/profile'
+      fullPath: '/superadmin/profile'
+      preLoaderRoute: typeof SuperadminProfileRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/reports': {
+      id: '/superadmin/reports'
+      path: '/reports'
+      fullPath: '/superadmin/reports'
+      preLoaderRoute: typeof SuperadminReportsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/settings': {
+      id: '/superadmin/settings'
+      path: '/settings'
+      fullPath: '/superadmin/settings'
+      preLoaderRoute: typeof SuperadminSettingsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/support': {
+      id: '/superadmin/support'
+      path: '/support'
+      fullPath: '/superadmin/support'
+      preLoaderRoute: typeof SuperadminSupportRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/usage-analytics': {
+      id: '/superadmin/usage-analytics'
+      path: '/usage-analytics'
+      fullPath: '/superadmin/usage-analytics'
+      preLoaderRoute: typeof SuperadminUsageAnalyticsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/users': {
+      id: '/superadmin/users'
+      path: '/users'
+      fullPath: '/superadmin/users'
+      preLoaderRoute: typeof SuperadminUsersRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
     '/suppliers_/$id': {
       id: '/suppliers_/$id'
       path: '/suppliers/$id'
@@ -1215,6 +1925,13 @@ declare module '@tanstack/react-router' {
       path: '/users/$id'
       fullPath: '/users/$id'
       preLoaderRoute: typeof UsersIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/abhimanyu/superadmin/login': {
+      id: '/abhimanyu/superadmin/login'
+      path: '/abhimanyu/superadmin/login'
+      fullPath: '/abhimanyu/superadmin/login'
+      preLoaderRoute: typeof AbhimanyuSuperadminLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/billing_/$id_/return': {
@@ -1252,11 +1969,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffListStaffIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff-portal/services_/$serviceId': {
+      id: '/staff-portal/services_/$serviceId'
+      path: '/staff-portal/services/$serviceId'
+      fullPath: '/staff-portal/services/$serviceId'
+      preLoaderRoute: typeof StaffPortalServicesServiceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/superadmin/organizations_/$orgId': {
+      id: '/superadmin/organizations_/$orgId'
+      path: '/organizations/$orgId'
+      fullPath: '/superadmin/organizations/$orgId'
+      preLoaderRoute: typeof SuperadminOrganizationsOrgIdRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/staff-portal/services_/$serviceId_/close': {
+      id: '/staff-portal/services_/$serviceId_/close'
+      path: '/staff-portal/services/$serviceId/close'
+      fullPath: '/staff-portal/services/$serviceId/close'
+      preLoaderRoute: typeof StaffPortalServicesServiceIdCloseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface MarketingRouteChildren {
+  MarketingAboutRoute: typeof MarketingAboutRoute
+  MarketingContactRoute: typeof MarketingContactRoute
+  MarketingDemoRoute: typeof MarketingDemoRoute
+  MarketingFeaturesRoute: typeof MarketingFeaturesRoute
+  MarketingIndustriesRoute: typeof MarketingIndustriesRoute
+  MarketingShowcaseRoute: typeof MarketingShowcaseRoute
+  MarketingWelcomeRoute: typeof MarketingWelcomeRoute
+}
+
+const MarketingRouteChildren: MarketingRouteChildren = {
+  MarketingAboutRoute: MarketingAboutRoute,
+  MarketingContactRoute: MarketingContactRoute,
+  MarketingDemoRoute: MarketingDemoRoute,
+  MarketingFeaturesRoute: MarketingFeaturesRoute,
+  MarketingIndustriesRoute: MarketingIndustriesRoute,
+  MarketingShowcaseRoute: MarketingShowcaseRoute,
+  MarketingWelcomeRoute: MarketingWelcomeRoute,
+}
+
+const MarketingRouteWithChildren = MarketingRoute._addFileChildren(
+  MarketingRouteChildren,
+)
+
+interface SuperadminRouteChildren {
+  SuperadminActivityLogsRoute: typeof SuperadminActivityLogsRoute
+  SuperadminDashboardRoute: typeof SuperadminDashboardRoute
+  SuperadminLoginHistoryRoute: typeof SuperadminLoginHistoryRoute
+  SuperadminLogoutActivityRoute: typeof SuperadminLogoutActivityRoute
+  SuperadminNotificationsRoute: typeof SuperadminNotificationsRoute
+  SuperadminOrganizationsRoute: typeof SuperadminOrganizationsRoute
+  SuperadminProfileRoute: typeof SuperadminProfileRoute
+  SuperadminReportsRoute: typeof SuperadminReportsRoute
+  SuperadminSettingsRoute: typeof SuperadminSettingsRoute
+  SuperadminSupportRoute: typeof SuperadminSupportRoute
+  SuperadminUsageAnalyticsRoute: typeof SuperadminUsageAnalyticsRoute
+  SuperadminUsersRoute: typeof SuperadminUsersRoute
+  SuperadminIndexRoute: typeof SuperadminIndexRoute
+  SuperadminOrganizationsOrgIdRoute: typeof SuperadminOrganizationsOrgIdRoute
+}
+
+const SuperadminRouteChildren: SuperadminRouteChildren = {
+  SuperadminActivityLogsRoute: SuperadminActivityLogsRoute,
+  SuperadminDashboardRoute: SuperadminDashboardRoute,
+  SuperadminLoginHistoryRoute: SuperadminLoginHistoryRoute,
+  SuperadminLogoutActivityRoute: SuperadminLogoutActivityRoute,
+  SuperadminNotificationsRoute: SuperadminNotificationsRoute,
+  SuperadminOrganizationsRoute: SuperadminOrganizationsRoute,
+  SuperadminProfileRoute: SuperadminProfileRoute,
+  SuperadminReportsRoute: SuperadminReportsRoute,
+  SuperadminSettingsRoute: SuperadminSettingsRoute,
+  SuperadminSupportRoute: SuperadminSupportRoute,
+  SuperadminUsageAnalyticsRoute: SuperadminUsageAnalyticsRoute,
+  SuperadminUsersRoute: SuperadminUsersRoute,
+  SuperadminIndexRoute: SuperadminIndexRoute,
+  SuperadminOrganizationsOrgIdRoute: SuperadminOrganizationsOrgIdRoute,
+}
+
+const SuperadminRouteWithChildren = SuperadminRoute._addFileChildren(
+  SuperadminRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  MarketingRoute: MarketingRouteWithChildren,
   AmcRoute: AmcRoute,
   AssignedCallsRoute: AssignedCallsRoute,
   AuditRoute: AuditRoute,
@@ -1264,16 +2065,19 @@ const rootRouteChildren: RootRouteChildren = {
   CalendarRoute: CalendarRoute,
   ComplaintsRoute: ComplaintsRoute,
   CreditNotesRoute: CreditNotesRoute,
+  DashboardRoute: DashboardRoute,
   DuePaymentsRoute: DuePaymentsRoute,
   EmiRoute: EmiRoute,
   ExpensesRoute: ExpensesRoute,
   FollowUpsRoute: FollowUpsRoute,
+  GstFilingRoute: GstFilingRoute,
   InventoryRoute: InventoryRoute,
   LeadsRoute: LeadsRoute,
   LoginRoute: LoginRoute,
   MastersRoute: MastersRoute,
   PaymentsRoute: PaymentsRoute,
   PerformanceRoute: PerformanceRoute,
+  PortalSelectRoute: PortalSelectRoute,
   PurchaseRoute: PurchaseRoute,
   QuotationsRoute: QuotationsRoute,
   ReferralsRoute: ReferralsRoute,
@@ -1288,7 +2092,9 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   StaffListRoute: StaffListRoute,
   SummaryRoute: SummaryRoute,
+  SuperadminRoute: SuperadminRouteWithChildren,
   SuppliersRoute: SuppliersRoute,
+  SupportRoute: SupportRoute,
   UsersRoute: UsersRoute,
   WarrantyRoute: WarrantyRoute,
   AmcNewRoute: AmcNewRoute,
@@ -1309,14 +2115,26 @@ const rootRouteChildren: RootRouteChildren = {
   ServicesNewRoute: ServicesNewRoute,
   StaffListStaffIdRoute: StaffListStaffIdRoute,
   StaffListNewRoute: StaffListNewRoute,
+  StaffPortalAttendanceRoute: StaffPortalAttendanceRoute,
+  StaffPortalPaymentsRoute: StaffPortalPaymentsRoute,
+  StaffPortalPayrollRoute: StaffPortalPayrollRoute,
+  StaffPortalServicesRoute: StaffPortalServicesRoute,
+  StaffPortalSparesRoute: StaffPortalSparesRoute,
+  StaffPortalSupportRoute: StaffPortalSupportRoute,
+  StaffPortalTargetsRoute: StaffPortalTargetsRoute,
   SuppliersIdRoute: SuppliersIdRoute,
   UsersIdRoute: UsersIdRoute,
   CustomersIndexRoute: CustomersIndexRoute,
+  StaffPortalIndexRoute: StaffPortalIndexRoute,
+  AbhimanyuSuperadminLoginRoute: AbhimanyuSuperadminLoginRoute,
   BillingIdReturnRoute: BillingIdReturnRoute,
   CustomersIdAddProductRoute: CustomersIdAddProductRoute,
   CustomersIdBillingRoute: CustomersIdBillingRoute,
   CustomersIdNewServiceRoute: CustomersIdNewServiceRoute,
   StaffListStaffIdEditRoute: StaffListStaffIdEditRoute,
+  StaffPortalServicesServiceIdRoute: StaffPortalServicesServiceIdRoute,
+  StaffPortalServicesServiceIdCloseRoute:
+    StaffPortalServicesServiceIdCloseRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

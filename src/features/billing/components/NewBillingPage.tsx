@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { sanitizePhoneInput } from "@/lib/phone";
 import {
   Select,
   SelectContent,
@@ -1486,9 +1487,11 @@ export function NewBillingPage() {
                     <Input
                       ref={mobileInputRef}
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       placeholder="Enter mobile number..."
                       value={customerPhone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                       onFocus={() => {
                         if (customerSuggestions.length > 0) {
                           setShowSuggestions(true);
@@ -1577,8 +1580,8 @@ export function NewBillingPage() {
                   />
                 </div>
 
-                {/* Checkbox when Spare Parts only (Flow Diagram Branch) */}
-                {!hasProducts && (
+                {/* Checkbox when Spare Parts only (Flow Diagram Branch) & New Customer only */}
+                {!hasProducts && !customerId && (
                   <div className="col-span-full pt-1">
                     <div className="flex items-center gap-2.5 p-3 rounded-lg border border-border/80 bg-muted/20">
                       <input
@@ -1676,9 +1679,11 @@ export function NewBillingPage() {
                     <Input
                       ref={mobileInputRef}
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       placeholder="Enter phone number..."
                       value={customerPhone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      onChange={(e) => handlePhoneChange(sanitizePhoneInput(e.target.value))}
                       className="pl-9 pr-8 h-10 text-xs font-medium bg-background"
                     />
                   </div>
@@ -2217,6 +2222,12 @@ export function NewBillingPage() {
                         placeholder="0.00"
                         value={payAmount}
                         onChange={(e) => setPayAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addPayment();
+                          }
+                        }}
                         className="pl-6"
                       />
                     </div>

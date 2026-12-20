@@ -51,6 +51,13 @@ import {
   Pencil,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { hasPermission } from "@/lib/permissions";
+import { usersService } from "../services/users.service";
+import {
+  securityRolesService,
+  type PermissionCatalogItem,
+  type SecurityRoleItem,
+} from "../services/security-roles.service";
 
 interface OfficeStaffOption {
   id: string;
@@ -544,38 +551,91 @@ export function UserDetailPage() {
     return { completedCount, pendingCashTotal };
   }, [tasks]);
 
-  // Load custom permissions from localStorage, falling back to role template
-  const [permissions, setPermissions] = useState<string[]>(() => {
-    if (typeof window === "undefined") return rolePermissions[staff.role] || [];
-    const saved = localStorage.getItem(`staff_permissions_${id}`);
-    if (saved) return JSON.parse(saved);
-    return rolePermissions[staff.role] || [];
-  });
+  // Backend RBAC state for the user's assigned security role
+  const canManageUsers = hasPermission("users:manage");
+  const canManageRoles = hasPermission("roles:manage");
+  const [securityRoleId, setSecurityRoleId] = useState<string>("");
+  const [securityRoles, setSecurityRoles] = useState<SecurityRoleItem[]>([]);
+  const [permissionsCatalog, setPermissionsCatalog] = useState<PermissionCatalogItem[]>([]);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [savingPermission, setSavingPermission] = useState(false);
 
-  // Keep permissions synced if the role changes during profile edit
   useEffect(() => {
-    const saved = localStorage.getItem(`staff_permissions_${id}`);
-    if (!saved) {
-      setPermissions(rolePermissions[staff.role] || []);
+    let cancelled = false;
+    const loadRbac = async () => {
+      try {
+        const [apiUser, rolesList, catalogList] = await Promise.all([
+          usersService.getById(id).catch(() => null),
+          securityRolesService.list().catch(() => []),
+          securityRolesService.getPermissionsCatalog().catch(() => []),
+        ]);
+        if (cancelled) return;
+
+        setSecurityRoles(rolesList);
+        setPermissionsCatalog(catalogList);
+
+        const matchedRole =
+          rolesList.find((r) => r.id === apiUser?.securityRoleId) ??
+          rolesList.find((r) => r.name.toLowerCase() === staff.role.toLowerCase()) ??
+          null;
+
+        if (matchedRole) {
+          setSecurityRoleId(matchedRole.id);
+          setPermissions(matchedRole.permissions);
+        }
+        if (apiUser) {
+          setStaff((prev) => ({
+            ...prev,
+            name: apiUser.fullName || prev.name,
+            email: apiUser.email || prev.email,
+            role: apiUser.securityRole?.name || prev.role,
+            status: apiUser.isActive ? "Active" : "Suspended",
+            phone: apiUser.staffPhone || apiUser.mobileNumber || prev.phone,
+          }));
+        }
+      } catch {
+        // Fallback silently if user is a legacy mock ID
+      }
+    };
+    void loadRbac();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, staff.role]);
+
+  const activeSecurityRole = useMemo(
+    () => securityRoles.find((r) => r.id === securityRoleId) ?? null,
+    [securityRoles, securityRoleId]
+  );
+
+  const handleTogglePermission = async (permCode: string) => {
+    if (!canManageRoles) {
+      toast.error("Access Denied: You do not have permission to modify security roles.");
+      return;
     }
-  }, [staff.role, id]);
+    if (!activeSecurityRole) {
+      toast.error("No backend security role is linked to this user.");
+      return;
+    }
 
-  const handleTogglePermission = (perm: string) => {
-    setPermissions(prev => {
-      const updated = prev.includes(perm)
-        ? prev.filter(p => p !== perm)
-        : [...prev, perm];
-      localStorage.setItem(`staff_permissions_${id}`, JSON.stringify(updated));
-      return updated;
-    });
-    toast.success(`Permission updated.`);
-  };
+    const previous = permissions;
+    const updated = previous.includes(permCode)
+      ? previous.filter((p) => p !== permCode)
+      : [...previous, permCode];
 
-  const handleRestoreDefaultPermissions = () => {
-    const defaults = rolePermissions[staff.role] || [];
-    setPermissions(defaults);
-    localStorage.setItem(`staff_permissions_${id}`, JSON.stringify(defaults));
-    toast.info(`Restored default permissions for the ${staff.role} role template.`);
+    setPermissions(updated);
+    try {
+      setSavingPermission(true);
+      const saved = await securityRolesService.updatePermissions(activeSecurityRole.id, updated);
+      setPermissions(saved.permissions);
+      setSecurityRoles((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
+      toast.success(`Updated permissions for ${activeSecurityRole.name}.`);
+    } catch (err: unknown) {
+      setPermissions(previous);
+      toast.error(err instanceof Error ? err.message : "Failed to update permissions");
+    } finally {
+      setSavingPermission(false);
+    }
   };
 
   const fuelTotal = staff.salary.fuelLiters * staff.salary.fuelRate;
@@ -718,7 +778,11 @@ export function UserDetailPage() {
               <StatusBadge tone="primary">
                 {staff.role}
               </StatusBadge>
-              <Select value={staff.status} onValueChange={handleUpdateStatus}>
+              <Select
+                value={staff.status}
+                onValueChange={handleUpdateStatus}
+                disabled={!canManageUsers}
+              >
                 <SelectTrigger className="h-7 w-[105px] cursor-pointer text-xs border-slate-200 bg-slate-50 font-semibold px-2">
                   <SelectValue />
                 </SelectTrigger>
@@ -753,17 +817,19 @@ export function UserDetailPage() {
               </span>
             </div>
           </div>
-          <div className="flex gap-2 shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleStartEdit}
-              className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              Edit Profile
-            </Button>
-          </div>
+          {canManageUsers && (
+            <div className="flex gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleStartEdit}
+                className="cursor-pointer gap-1.5 h-8 text-xs font-semibold"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Edit Profile
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -786,113 +852,68 @@ export function UserDetailPage() {
           <Card className="border-border/70 shadow-[var(--shadow-elegant)] bg-card p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3.5">
               <div>
-                <h3 className="font-bold text-sm text-foreground">Role-Based System Access (RBAC)</h3>
-                <p className="text-xs text-muted-foreground">List of ERP system accesses authorized for this user. Toggles save automatically.</p>
+                <h3 className="font-bold text-sm text-foreground">
+                  Role-Based System Access ({activeSecurityRole?.name ?? staff.role})
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Permissions are managed at the security role level and persisted to the backend RBAC matrix.
+                </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleRestoreDefaultPermissions}
-                className="text-xs font-bold gap-1 cursor-pointer"
-              >
-                Reset to {staff.role} Defaults
-              </Button>
+              <Badge variant="secondary" className="text-xs font-semibold">
+                {permissions.length} / {permissionsCatalog.length} Active
+              </Badge>
             </div>
 
-            <div className="grid gap-6 md:grid-cols-2">
-              {/* Category 1: CRM & Sales */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-primary uppercase tracking-wider">CRM & Sales</h4>
-                <div className="space-y-2">
-                  {[
-                    "View Leads & Accounts",
-                    "Create & Edit CRM Leads",
-                    "Convert Leads to Accounts",
-                    "Approve Quotation Discounts"
-                  ].map((perm) => (
-                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
-                      <div className="space-y-0.5 pr-2">
-                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
-                      </div>
-                      <Switch
-                        checked={permissions.includes(perm)}
-                        onCheckedChange={() => handleTogglePermission(perm)}
-                      />
-                    </div>
-                  ))}
-                </div>
+            {permissionsCatalog.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No backend permissions catalog loaded.
               </div>
-
-              {/* Category 2: Operations & Inventory */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Operations & Inventory</h4>
-                <div className="space-y-2">
-                  {[
-                    "View Inventory & Stock Levels",
-                    "Adjust Inventory Quantities",
-                    "Schedule Dispatch Calls",
-                    "Configure Warehouses",
-                    "Check Parts Availability"
-                  ].map((perm) => (
-                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
-                      <div className="space-y-0.5 pr-2">
-                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
+            ) : (
+              <div className="grid gap-6 md:grid-cols-2">
+                {[
+                  { key: "overview", label: "Overview & Dashboard", colorClass: "text-slate-600 dark:text-slate-300" },
+                  { key: "crm_sales", label: "CRM & Sales", colorClass: "text-primary" },
+                  { key: "operations", label: "Operations & Inventory", colorClass: "text-emerald-600 dark:text-emerald-400" },
+                  { key: "contracts", label: "Contracts & Support", colorClass: "text-sky-600 dark:text-sky-400" },
+                  { key: "finance", label: "Finance & Claims", colorClass: "text-amber-600 dark:text-amber-400" },
+                  { key: "admin", label: "System Administration", colorClass: "text-purple-600 dark:text-purple-400" },
+                ].map((mod) => {
+                  const modPerms = permissionsCatalog.filter((p) => p.module === mod.key);
+                  if (modPerms.length === 0) return null;
+                  return (
+                    <div key={mod.key} className="space-y-3">
+                      <h4 className={`text-xs font-bold uppercase tracking-wider ${mod.colorClass}`}>
+                        {mod.label}
+                      </h4>
+                      <div className="space-y-2">
+                        {modPerms.map((perm) => (
+                          <div
+                            key={perm.code}
+                            className="flex items-center justify-between p-3 rounded-lg border bg-muted/10"
+                          >
+                            <div className="space-y-0.5 pr-2">
+                              <span className="text-xs font-semibold text-foreground/90 block">
+                                {perm.name}
+                              </span>
+                              {perm.description && (
+                                <span className="text-[11px] text-muted-foreground block">
+                                  {perm.description}
+                                </span>
+                              )}
+                            </div>
+                            <Switch
+                              checked={permissions.includes(perm.code)}
+                              disabled={!canManageRoles || !activeSecurityRole || savingPermission}
+                              onCheckedChange={() => void handleTogglePermission(perm.code)}
+                            />
+                          </div>
+                        ))}
                       </div>
-                      <Switch
-                        checked={permissions.includes(perm)}
-                        onCheckedChange={() => handleTogglePermission(perm)}
-                      />
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-
-              {/* Category 3: Finance & Claims */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">Finance & Claims</h4>
-                <div className="space-y-2">
-                  {[
-                    "View Payments & ledger",
-                    "Approve Staff Claims",
-                    "Generate Tax Invoices",
-                    "Issue Payments Refunds"
-                  ].map((perm) => (
-                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
-                      <div className="space-y-0.5 pr-2">
-                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
-                      </div>
-                      <Switch
-                        checked={permissions.includes(perm)}
-                        onCheckedChange={() => handleTogglePermission(perm)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Category 4: System Administration */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider">System Administration</h4>
-                <div className="space-y-2">
-                  {[
-                    "Manage User Access",
-                    "Manage System Masters",
-                    "Inspect Audit Trail Logs",
-                    "Modify ERP Settings"
-                  ].map((perm) => (
-                    <div key={perm} className="flex items-center justify-between p-3 rounded-lg border bg-muted/10">
-                      <div className="space-y-0.5 pr-2">
-                        <span className="text-xs font-semibold text-foreground/90 block">{perm}</span>
-                      </div>
-                      <Switch
-                        checked={permissions.includes(perm)}
-                        onCheckedChange={() => handleTogglePermission(perm)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            )}
           </Card>
         </TabsContent>
         {/* TAB 2: AUDIT LOG */}
