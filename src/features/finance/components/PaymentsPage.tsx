@@ -148,7 +148,7 @@ export function PaymentsPage() {
   const [todayBreakdownOpen, setTodayBreakdownOpen] = useState(false);
 
   // Date bounds
-  const [datePreset, setDatePreset] = usePersistedViewState<PaymentsDatePreset>("payments:datePreset", "today");
+  const [datePreset, setDatePreset] = usePersistedViewState<PaymentsDatePreset>("payments:datePreset", "all");
   const [customFromDate, setCustomFromDate] = useState("");
   const [customToDate, setCustomToDate] = useState("");
   const resolvedDates = useMemo(
@@ -423,7 +423,7 @@ export function PaymentsPage() {
         notes: claim.description || "Recorded from Payments Ledger",
       });
       toast.success(
-        `Expense ${saved.code || ""} recorded (${formatInrAmount(saved.amount, true)})`,
+        `Expense ${saved.code || ""} recorded (${formatInrAmount(saved.amount)})`,
       );
       refreshAll();
     } catch (err: unknown) {
@@ -700,7 +700,7 @@ export function PaymentsPage() {
             label="Total Sales"
             value={
               overview
-                ? formatInrAmount(overview.periodSales ?? overview.totalCredit, true)
+                ? formatInrAmount(overview.periodSales ?? overview.totalCredit)
                 : "—"
             }
             hint={
@@ -713,7 +713,7 @@ export function PaymentsPage() {
           />
           <StatCard
             label="Total Collected"
-            value={overview ? formatInrAmount(overview.totalCredit, true) : "—"}
+            value={overview ? formatInrAmount(overview.totalCredit) : "—"}
             hint={
               overview
                 ? `${overview.realizedCreditCount} inflows · Due cleared ${formatInrAmount(overview.dueClearedAmount)}`
@@ -726,7 +726,7 @@ export function PaymentsPage() {
             label="Total Due"
             value={
               overview
-                ? formatInrAmount(overview.pendingCustomerDueAmount, true)
+                ? formatInrAmount(overview.pendingCustomerDueAmount)
                 : "—"
             }
             hint={
@@ -745,7 +745,7 @@ export function PaymentsPage() {
             label="Total Expenses"
             value={
               overview
-                ? formatInrAmount(overview.expensePaidAmount, true)
+                ? formatInrAmount(overview.expensePaidAmount)
                 : "—"
             }
             hint={
@@ -789,7 +789,7 @@ export function PaymentsPage() {
                   <span>Opening Cash</span>
                 </div>
                 <div className="font-mono text-base font-extrabold text-foreground">
-                  {formatInrAmount(overview.todaySummary.openingCash, true)}
+                  {formatInrAmount(overview.todaySummary.openingCash)}
                 </div>
               </div>
 
@@ -799,7 +799,7 @@ export function PaymentsPage() {
                   <span>Total Sales Today</span>
                 </div>
                 <div className="font-mono text-base font-extrabold text-foreground">
-                  {formatInrAmount(overview.todaySummary.salesToday, true)}
+                  {formatInrAmount(overview.todaySummary.salesToday)}
                 </div>
               </div>
 
@@ -809,7 +809,7 @@ export function PaymentsPage() {
                   <span>Collected (Cash + Others)</span>
                 </div>
                 <div className="font-mono text-base font-extrabold text-emerald-600">
-                  {formatInrAmount(overview.todaySummary.collectedToday, true)}
+                  {formatInrAmount(overview.todaySummary.collectedToday)}
                 </div>
               </div>
 
@@ -819,7 +819,7 @@ export function PaymentsPage() {
                   <span>Due Today</span>
                 </div>
                 <div className="font-mono text-base font-extrabold text-destructive">
-                  {formatInrAmount(overview.todaySummary.dueToday, true)}
+                  {formatInrAmount(overview.todaySummary.dueToday)}
                 </div>
               </div>
 
@@ -835,7 +835,6 @@ export function PaymentsPage() {
                   {formatInrAmount(
                     overview.todaySummary.outgoingToday ??
                       overview.todaySummary.expensesToday,
-                    true,
                   )}
                 </div>
               </div>
@@ -849,7 +848,7 @@ export function PaymentsPage() {
                   <span>Closing Cash</span>
                 </div>
                 <div className="font-mono text-base font-extrabold text-emerald-600">
-                  {formatInrAmount(overview.todaySummary.closingCash, true)}
+                  {formatInrAmount(overview.todaySummary.closingCash)}
                 </div>
               </div>
 
@@ -871,7 +870,6 @@ export function PaymentsPage() {
                 >
                   {formatInrAmount(
                     overview.todaySummary.staffCashInHandToday ?? 0,
-                    true,
                   )}
                 </div>
                 <div className="text-[10px] text-muted-foreground">
@@ -894,11 +892,11 @@ export function PaymentsPage() {
                     >
                       <span className="font-semibold">{staff.staffName}:</span>
                       <span className="font-mono font-bold">
-                        {formatInrAmount(staff.remainingAmount, true)}
+                        {formatInrAmount(staff.remainingAmount)}
                       </span>
                       <span className="text-[10px] opacity-80">
-                        (Collected {formatInrAmount(staff.collectedAmount, true)} · Submitted{" "}
-                        {formatInrAmount(staff.submittedAmount, true)})
+                        (Collected {formatInrAmount(staff.collectedAmount)} · Submitted{" "}
+                        {formatInrAmount(staff.submittedAmount)})
                       </span>
                     </Badge>
                   ))}
@@ -1320,8 +1318,8 @@ export function PaymentsPage() {
                               </td>
                               <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-foreground whitespace-nowrap">
                                 {tx.documentTotal !== undefined && tx.documentTotal !== null
-                                  ? formatInrAmount(tx.documentTotal, true)
-                                  : formatInrAmount(tx.amount, true)}
+                                  ? formatInrAmount(tx.documentTotal)
+                                  : formatInrAmount(tx.amount)}
                               </td>
                               <td className="px-3 py-2.5 text-right whitespace-nowrap">
                                 <span
@@ -1335,7 +1333,7 @@ export function PaymentsPage() {
                                   )}
                                 >
                                   {isCredit ? "+" : "-"}
-                                  {formatInrAmount(tx.amount, true)}
+                                  {formatInrAmount(tx.amount)}
                                 </span>
                               </td>
                               <td className="px-3 py-2.5 text-right font-mono text-xs whitespace-nowrap">
@@ -1348,7 +1346,7 @@ export function PaymentsPage() {
                                         : "text-muted-foreground",
                                     )}
                                   >
-                                    {formatInrAmount(tx.remainingDue, true)}
+                                    {formatInrAmount(tx.remainingDue)}
                                   </span>
                                 ) : (
                                   <span className="text-muted-foreground">—</span>
@@ -1499,7 +1497,7 @@ export function PaymentsPage() {
                                 )}
                               >
                                 {isCredit ? "+" : "-"}
-                                {formatInrAmount(tx.amount, true)}
+                                {formatInrAmount(tx.amount)}
                               </div>
                             </div>
 
@@ -1674,13 +1672,13 @@ export function PaymentsPage() {
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right font-mono text-emerald-600 font-semibold">
-                      +{formatInrAmount(ch.creditAmount, true)}
+                      +{formatInrAmount(ch.creditAmount)}
                     </td>
                     <td className="px-3 py-2 text-right font-mono text-destructive font-semibold">
-                      -{formatInrAmount(ch.debitAmount, true)}
+                      -{formatInrAmount(ch.debitAmount)}
                     </td>
                     <td className="px-3 py-2 text-right font-mono font-bold text-foreground">
-                      {formatInrAmount(ch.netAmount, true)}
+                      {formatInrAmount(ch.netAmount)}
                     </td>
                   </tr>
                 ))}
@@ -1701,13 +1699,13 @@ export function PaymentsPage() {
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-emerald-600">
-                        +{formatInrAmount(totCredit, true)}
+                        +{formatInrAmount(totCredit)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-destructive">
-                        -{formatInrAmount(totDebit, true)}
+                        -{formatInrAmount(totDebit)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono">
-                        {formatInrAmount(totNet, true)}
+                        {formatInrAmount(totNet)}
                       </td>
                     </tr>
                   </tfoot>
