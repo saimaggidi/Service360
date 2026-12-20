@@ -1,7 +1,6 @@
 export { LeadsPage } from "./components/LeadsPage";
 export { LeadFormDrawer, type LeadFormDrawerProps } from "./components/LeadFormDrawer";
 export { LeadDetailPage } from "./components/LeadDetailPage";
-export { PublicLeadFormPage } from "./components/PublicLeadFormPage";
 export { BulkUploadValidationDialog } from "./components/BulkUploadValidationDialog";
 export { leadService } from "./services/lead.service";
 export { useLeads } from "./hooks/useLeads";

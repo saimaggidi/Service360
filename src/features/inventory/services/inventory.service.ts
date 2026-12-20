@@ -57,7 +57,7 @@ const initialInventory: InventoryItem[] = [
 ];
 
 class InventoryService {
-  private repo = new StorageRepository<InventoryItem>("inventory", initialInventory);
+  private repo = new StorageRepository<InventoryItem>("inventory", []);
 
   public getInventory(): InventoryItem[] {
     return this.repo.getAll();

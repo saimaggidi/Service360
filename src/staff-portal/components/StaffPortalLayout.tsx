@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
@@ -101,8 +102,9 @@ export function StaffPortalLayout({
       const res = await staffPortalService.listServices("assigned_open");
       const items: any[] = res?.items ?? [];
       const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
-      const seenStorageKey = `staff_seen_assigned_${staffKey}`;
-      const listStorageKey = `staff_notifs_${staffKey}`;
+      const seenStorageKey = getOrgScopedStorageKey(`staff_seen_assigned_${staffKey}`);
+      const listStorageKey = getOrgScopedStorageKey(`staff_notifs_${staffKey}`);
+      if (!seenStorageKey || !listStorageKey) return;
 
       let seenIds: string[] = [];
       try {
@@ -196,7 +198,8 @@ export function StaffPortalLayout({
     const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
     const updated = notifications.map((n) => ({ ...n, read: true }));
     setNotifications(updated);
-    localStorage.setItem(`staff_notifs_${staffKey}`, JSON.stringify(updated));
+    const listKey = getOrgScopedStorageKey(`staff_notifs_${staffKey}`);
+    if (listKey) localStorage.setItem(listKey, JSON.stringify(updated));
   };
 
   const isActive = (to: string) => {
@@ -434,7 +437,8 @@ export function StaffPortalLayout({
                     const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
                     const updated = notifications.map((x) => (x.id === n.id ? { ...x, read: true } : x));
                     setNotifications(updated);
-                    localStorage.setItem(`staff_notifs_${staffKey}`, JSON.stringify(updated));
+                    const listKey = getOrgScopedStorageKey(`staff_notifs_${staffKey}`);
+                    if (listKey) localStorage.setItem(listKey, JSON.stringify(updated));
                     setNotifOpen(false);
                     void router.navigate({
                       to: "/staff-portal/services/$serviceId",

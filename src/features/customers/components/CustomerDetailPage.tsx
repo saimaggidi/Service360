@@ -4,10 +4,7 @@ import { BackButton } from "@/components/shared";
 import { StatusBadge, StatCard, type StatusTone } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
 import { usePersistedViewState } from "@/lib/navigation-history";
-import {
-  serviceCalls as mockServiceCalls,
-  warranties,
-} from "@/lib/mock-data";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import { amcContractService } from "@/features/contracts/services/amc-contract.service";
 import type { CustomerAmcContractItem } from "@/types/amc-contract.types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1623,9 +1620,10 @@ export function CustomerDetailPage() {
   };
 
   const [serviceList, setServiceList] = useState<ServiceCallItem[]>(() => {
-    if (typeof window === "undefined") return mockServiceCalls.filter((s) => s.customer.toLowerCase() === customer.name.toLowerCase());
-    const saved = localStorage.getItem(`services_${customer.id}`);
-    return saved ? JSON.parse(saved) : mockServiceCalls.filter((s) => s.customer.toLowerCase() === customer.name.toLowerCase());
+    if (typeof window === "undefined") return [];
+    const key = getOrgScopedStorageKey(`services_${customer.id}`);
+    const saved = key ? localStorage.getItem(key) : null;
+    return saved ? JSON.parse(saved) : [];
   });
 
   // Dialog open states
@@ -1921,13 +1919,10 @@ export function CustomerDetailPage() {
   }, [selectedProductDetails?.id, selectedProductDetails?.serialNo, selectedProductDetails?.serialNumber, customerAmcContracts]);
 
   const [customerWarrantyList] = useState<any[]>(() => {
-    let allWarranties = [...warranties];
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("warranties_list");
-      if (saved) {
-        allWarranties = JSON.parse(saved);
-      }
-    }
+    if (typeof window === "undefined") return [];
+    const key = getOrgScopedStorageKey("warranties_list");
+    const saved = key ? localStorage.getItem(key) : null;
+    const allWarranties: any[] = saved ? JSON.parse(saved) : [];
     return allWarranties.filter(
       (w) => w.customer.toLowerCase() === customer.name.toLowerCase()
     );
@@ -2497,7 +2492,7 @@ export function CustomerDetailPage() {
     return { totalBilled, totalSettled, balance };
   }, [filteredLedgerRows]);
 
-  const handleOpenWarrantyDetails = (w: (typeof warranties)[number]) => {
+  const handleOpenWarrantyDetails = (w: any) => {
     const phoneMap: Record<string, string> = {
       "Acme Manufacturing": "+91 98450 12345",
       "Green Valley Apts": "+91 98765 43210",
@@ -2528,7 +2523,7 @@ export function CustomerDetailPage() {
     setIsWarrantyDialogOpen(true);
   };
 
-  const handleConvertToAMC = (row: (typeof warranties)[number]) => {
+  const handleConvertToAMC = (row: any) => {
     if (typeof window !== "undefined") {
       sessionStorage.setItem("amc_prefill_customer", row.customer);
       sessionStorage.setItem("amc_prefill_product", row.product);
@@ -2559,7 +2554,7 @@ export function CustomerDetailPage() {
     router.navigate({ to: "/amc/new" });
   };
 
-  const handleWhatsAppReminder = (row: (typeof warranties)[number]) => {
+  const handleWhatsAppReminder = (row: any) => {
     const message = `Hello ${row.customer},\n\nThis is a friendly reminder from Synergy Sales & Service that the warranty for your product (${row.product}) registered under ID ${row.id} is expiring on ${row.expiry}.\n\nWe recommend renewing your coverage or converting to an Annual Maintenance Contract (AMC) to ensure uninterrupted service support.\n\nPlease let us know if you would like to proceed.\n\nThank you!`;
     const rawPhone = (row as { phone?: string }).phone?.replace(/[^0-9]/g, "") || "";
     const finalPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;

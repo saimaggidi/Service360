@@ -315,7 +315,7 @@ export function populateItemFromCatalog(
     sparePartId: isSpare ? prod.id : undefined,
     name: prod.name,
     sku: prod.code || "",
-    hsn: prod.hsn || "8421",
+    hsn: prod.hsn || "",
     cost,
     mrp,
     sellPrice,
@@ -513,7 +513,7 @@ export function NewPurchasePage() {
               const priceVal = costVal > 0 ? costVal : Number(r.sellPrice ?? mrpVal ?? 0);
               const nameVal = extractSafeString((r.name || r.code) as StringOrRecord, "Product");
               const codeVal = extractSafeString((r.code || r.sku || r.barcode) as StringOrRecord, "") || undefined;
-              const hsnVal = extractSafeString(r.hsn as StringOrRecord, "8421") || "8421";
+              const hsnVal = extractSafeString(r.hsn as StringOrRecord, "") || "";
               const categoryVal = extractSafeString((r.category || (r as { type?: string }).type) as StringOrRecord, "") || undefined;
               const gstRateVal = resolveProductGstRate(r, taxRateMap);
 
@@ -630,7 +630,7 @@ export function NewPurchasePage() {
               price: costVal,
               sellPrice: Number(item.sellPrice ?? item.price ?? mrpVal ?? 0),
               cost: costVal,
-              hsn: item.hsn || "8421",
+              hsn: item.hsn || "",
               category: item.category || item.type || undefined,
               isActive: item.isActive !== false,
               gstRate: gst,
@@ -867,7 +867,7 @@ export function NewPurchasePage() {
                 sparePartId: it.sparePartId || "",
                 name: it.productName || it.name || "",
                 sku: it.sku || "",
-                hsn: it.hsn || "8421",
+                hsn: it.hsn || "",
                 cost: costVal,
                 mrp: mrpVal,
                 qty: qtyVal,
@@ -1036,7 +1036,7 @@ export function NewPurchasePage() {
               sparePartId: it.sparePartId || undefined,
               name: it.itemName || rawItem.name || rawItem.productName || "Item",
               sku: it.sku || "",
-              hsn: it.hsn || "8421",
+              hsn: it.hsn || "",
               cost,
               mrp: it.unitMrp || cost,
               sellPrice: it.unitMrp || cost,
@@ -1310,12 +1310,22 @@ export function NewPurchasePage() {
         const poIdentifier = createdPo.code || createdPo.orderNo || createdPo.id;
         if (status === "Draft") {
           toast.success(`Draft Purchase Order "${poIdentifier}" saved successfully!`);
-          router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || createdPo.id } });
+          router.navigate({
+            to: "/purchase/$id",
+            params: { id: poIdentifier || createdPo.id },
+            search: { backTo: "/purchase" } as Record<string, string>,
+            replace: true,
+          });
         } else {
           toast.success(`Purchase Order "${poIdentifier}" placed and completed successfully!`, {
             description: "Status is now Completed and inventory stock has been added.",
           });
-          router.navigate({ to: "/purchase/$id", params: { id: poIdentifier || createdPo.id } });
+          router.navigate({
+            to: "/purchase/$id",
+            params: { id: poIdentifier || createdPo.id },
+            search: { backTo: "/purchase" } as Record<string, string>,
+            replace: true,
+          });
         }
       }
     } catch (err: unknown) {

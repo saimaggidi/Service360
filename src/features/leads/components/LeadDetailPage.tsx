@@ -1882,9 +1882,15 @@ export function LeadDetailPage({ id }: { id?: string }) {
                                     </div>
                                   )}
 
-                                  {item.performedBy && (
+                                  {(item.performedByName || item.performedBy) && (
                                     <div className="text-[10px] text-muted-foreground pt-0.5">
-                                      Logged by: <strong className="text-foreground">{item.performedBy}</strong>
+                                      Logged by:{" "}
+                                      <strong className="text-foreground">
+                                        {item.performedByName ||
+                                          (item.performedBy && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(item.performedBy)
+                                            ? "Team Member"
+                                            : item.performedBy)}
+                                      </strong>
                                     </div>
                                   )}
                                 </div>

@@ -58,31 +58,6 @@ import type {
   MasterEntityRef,
   ZoneEntityRef,
 } from "@/types/customer.types";
-import { customers as defaultCustomersData } from "@/lib/mock-data";
-
-interface RawMockCustomer {
-  id?: string;
-  name: string;
-  phone?: string;
-  contact?: string;
-  city?: string;
-  status?: string;
-  value?: number;
-}
-
-const initialCustomers: Customer[] = (defaultCustomersData as RawMockCustomer[]).map((c, index: number) => ({
-  id: c.id || `CUS-${1000 + index}`,
-  sl: String(index + 1).padStart(2, "0"),
-  name: c.name,
-  phone: c.phone || "",
-  email: c.contact ? `${c.contact.toLowerCase().replace(/\s+/g, ".")}@example.com` : undefined,
-  address: `${c.city || "Bengaluru"}, India`,
-  city: c.city || "Bengaluru",
-  status: (c.status === "Inactive" || c.status === "VIP" || c.status === "Blacklisted" ? c.status : "Active") as CustomerStatus,
-  joinedDate: "2025-01-15",
-  totalSpent: c.value || 0,
-  productsCount: 0,
-}));
 
 export interface CreateCustomerExtraData {
   customerSegment?: "B2C" | "B2B";
@@ -101,10 +76,21 @@ export interface CreateCustomerExtraData {
 }
 
 class CustomerService {
-  private repo = new StorageRepository<Customer>("customers", initialCustomers);
+  private repo = new StorageRepository<Customer>("customers", []);
 
   private inFlightCustomerList = new Map<string, Promise<CustomerListApiResponse>>();
   private inFlightStatsPromise: Promise<CustomerStatsApiResponse> | null = null;
+
+  constructor() {
+    if (typeof window !== "undefined") {
+      const reset = () => {
+        this.inFlightCustomerList.clear();
+        this.inFlightStatsPromise = null;
+      };
+      window.addEventListener("auth:logout", reset);
+      window.addEventListener("storage-org-cache-cleared", reset);
+    }
+  }
 
   /**
    * GET /api/customers/options
@@ -156,17 +142,11 @@ class CustomerService {
       }
     }
     if (!c) {
-      const mockFound = (defaultCustomersData as RawMockCustomer[]).find((x) => x.id === id);
-      if (mockFound) {
-        c = mockFound as unknown as Customer;
-      }
-    }
-    if (!c) {
       c = this.mapApiItemToCustomer({
         id,
         code: id,
         name: "Customer Profile",
-        phone: "+91 98450 00000",
+        phone: "",
         status: "Active",
       });
     }

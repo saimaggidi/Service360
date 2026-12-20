@@ -63,7 +63,11 @@ export function NavigationHistoryProvider({ children }: { children: ReactNode })
 
   useEffect(() => {
     setStack((prev) => {
-      const next = pushHistoryPath(prev, currentPath);
+      const base =
+        currentPath.includes("backTo=") && prev.length > 0 && /\/new(\?|$)/.test(prev[prev.length - 1])
+          ? prev.slice(0, -1)
+          : prev;
+      const next = pushHistoryPath(base, currentPath);
       if (next !== prev) {
         writeStoredStack(next);
       }

@@ -1236,7 +1236,16 @@ export function NewBillingPage() {
           }
           const invoiceIdentifier = updatedInv.invoiceNumber || updatedInv.id || editId;
           toast.success(`Invoice "${invoiceIdentifier}" updated successfully!`);
-          router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
+          const backTarget =
+          typeof window !== "undefined" && window.location.pathname.startsWith("/sales")
+            ? "/sales"
+            : "/billing";
+        router.navigate({
+          to: "/billing/$id",
+          params: { id: invoiceIdentifier },
+          search: { backTo: backTarget } as Record<string, string>,
+          replace: true,
+        });
           return;
         }
 
@@ -1274,7 +1283,16 @@ export function NewBillingPage() {
           toast.success(`Draft Invoice "${invoiceIdentifier}" saved as draft.`);
         }
 
-        router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
+        const backTarget =
+          typeof window !== "undefined" && window.location.pathname.startsWith("/sales")
+            ? "/sales"
+            : "/billing";
+        router.navigate({
+          to: "/billing/$id",
+          params: { id: invoiceIdentifier },
+          search: { backTo: backTarget } as Record<string, string>,
+          replace: true,
+        });
       } else {
         const created = await salesService.createOrder(payload);
         if (invoiceFile?.mediaId && isMediaUuid(created.id)) {
@@ -1299,7 +1317,16 @@ export function NewBillingPage() {
             description: "Status is now Completed and inventory stock has been deducted.",
           });
         }
-        router.navigate({ to: "/billing/$id", params: { id: invoiceIdentifier } });
+        const backTarget =
+          typeof window !== "undefined" && window.location.pathname.startsWith("/sales")
+            ? "/sales"
+            : "/billing";
+        router.navigate({
+          to: "/billing/$id",
+          params: { id: invoiceIdentifier },
+          search: { backTo: backTarget } as Record<string, string>,
+          replace: true,
+        });
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

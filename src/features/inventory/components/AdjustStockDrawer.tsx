@@ -22,6 +22,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { mastersService } from "@/features/masters/services/masters.service";
 import { stockAdjustmentService } from "../services/stock-adjustment.service";
 import type { StockAdjustmentRecord } from "@/types/stock-adjustment.types";
 import type { CatalogViewItem } from "@/components/shared/catalog/CatalogViewDrawer";
@@ -41,6 +49,7 @@ import {
 interface AdjustStockDrawerProps {
   open: boolean;
   item: CatalogViewItem | null;
+  itemType?: "product" | "spare";
   onClose: () => void;
   onAdjustmentComplete: (
     updatedItem: CatalogViewItem,
@@ -51,6 +60,7 @@ interface AdjustStockDrawerProps {
 export function AdjustStockDrawer({
   open,
   item,
+  itemType,
   onClose,
   onAdjustmentComplete,
 }: AdjustStockDrawerProps) {
@@ -62,6 +72,9 @@ export function AdjustStockDrawer({
   const itemBrand = item?.brand && item?.brand !== "—" ? item.brand : "—";
 
   // Form state
+  const [selectedReason, setSelectedReason] = useState<string>("");
+  const [reasonOptions, setReasonOptions] = useState<Array<{ id: string; name: string; isDefault?: boolean }>>([]);
+  const [loadingReasons, setLoadingReasons] = useState<boolean>(false);
   const [damagedQtyStr, setDamagedQtyStr] = useState<string>("");
   const [remarks, setRemarks] = useState<string>("");
   const [attachment, setAttachment] = useState<{
@@ -77,16 +90,47 @@ export function AdjustStockDrawer({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Reset form when drawer opens/closes or item changes
+  // Reset form and fetch Stock Adjustment Reason options when drawer opens
   useEffect(() => {
-    if (open) {
-      setDamagedQtyStr("");
-      setRemarks("");
-      setAttachment(null);
-      setTouched(false);
-      setConfirmOpen(false);
-      setIsSubmitting(false);
-    }
+    if (!open) return;
+    setSelectedReason("");
+    setDamagedQtyStr("");
+    setRemarks("");
+    setAttachment(null);
+    setTouched(false);
+    setConfirmOpen(false);
+    setIsSubmitting(false);
+
+    let cancelled = false;
+    setLoadingReasons(true);
+    mastersService
+      .getOptions("stock-adjustment-reasons")
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res) ? res : [];
+        const mapped = list
+          .filter((r) => r && r.name)
+          .map((r) => ({
+            id: String(r.id || r.code || r.name),
+            name: String(r.name),
+            isDefault: Boolean((r as { isDefault?: boolean }).isDefault),
+          }));
+        setReasonOptions(mapped);
+        const def = mapped.find((r) => r.isDefault);
+        if (def) {
+          setSelectedReason(def.name);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setReasonOptions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingReasons(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, item?.id]);
 
   // Numeric parsing
@@ -120,21 +164,18 @@ export function AdjustStockDrawer({
     return null;
   }, [damagedQtyStr, currentStock, uom, touched]);
 
-  const remarksError = useMemo(() => {
+  const reasonError = useMemo(() => {
     if (!touched) return null;
-    if (!remarks.trim()) {
-      return "Reason / Remarks are required to record damage";
-    }
-    if (remarks.trim().length < 5) {
-      return "Please provide a more descriptive remark (at least 5 characters)";
+    if (!selectedReason.trim()) {
+      return "Stock adjustment reason is required";
     }
     return null;
-  }, [remarks, touched]);
+  }, [selectedReason, touched]);
 
   const isValid =
+    Boolean(selectedReason.trim()) &&
     damagedQuantity > 0 &&
     damagedQuantity <= currentStock &&
-    remarks.trim().length >= 5 &&
     !qtyError;
 
   // Handle file upload
@@ -179,10 +220,10 @@ export function AdjustStockDrawer({
     setTouched(true);
 
     if (!isValid) {
-      if (qtyError) {
+      if (reasonError) {
+        toast.error(reasonError);
+      } else if (qtyError) {
         toast.error(qtyError);
-      } else if (remarksError) {
-        toast.error(remarksError);
       }
       return;
     }
@@ -201,13 +242,14 @@ export function AdjustStockDrawer({
         itemId: item.id,
         itemCode: itemCode,
         itemName,
-        itemType: (item.meta?.type as "product" | "spare") || "product",
+        itemType: itemType || (item.meta?.type as "product" | "spare") || "product",
         sku: itemSku,
         brand: itemBrand,
         uom,
         damagedQuantity,
         previousStock: currentStock,
-        reason: remarks.trim(),
+        reason: selectedReason.trim(),
+        remarks: remarks.trim() || selectedReason.trim(),
         adjustedBy: "Admin",
         attachmentName: attachment?.name,
         attachmentUrl: attachment?.url,
@@ -378,7 +420,60 @@ export function AdjustStockDrawer({
 
             {/* Stock Adjustment Form Fields */}
             <div className="space-y-4 pt-1">
-              {/* 1. Damaged Quantity (Required) */}
+              {/* 1. Stock Adjustment Reason (Required) */}
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="stock-adjustment-reason-select"
+                  className="text-xs font-semibold text-foreground flex items-center gap-1"
+                >
+                  Stock Adjustment Reason <span className="text-destructive">*</span>
+                </Label>
+                <Select
+                  value={selectedReason}
+                  onValueChange={(val) => {
+                    setSelectedReason(val);
+                    setTouched(true);
+                  }}
+                  disabled={loadingReasons}
+                >
+                  <SelectTrigger
+                    id="stock-adjustment-reason-select"
+                    className={cn(
+                      "h-9 text-xs",
+                      reasonError && "border-destructive focus:ring-destructive"
+                    )}
+                  >
+                    <SelectValue
+                      placeholder={
+                        loadingReasons
+                          ? "Loading reasons..."
+                          : "Select stock adjustment reason"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {reasonOptions.length === 0 ? (
+                      <div className="px-2 py-2 text-xs text-muted-foreground text-center">
+                        {loadingReasons ? "Loading..." : "No reasons found"}
+                      </div>
+                    ) : (
+                      reasonOptions.map((opt) => (
+                        <SelectItem key={opt.id} value={opt.name} className="text-xs">
+                          {opt.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+                {reasonError && (
+                  <p className="text-xs text-destructive font-medium flex items-center gap-1 mt-1">
+                    <AlertTriangle className="h-3 w-3" />
+                    {reasonError}
+                  </p>
+                )}
+              </div>
+
+              {/* 2. Damaged Quantity (Required) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label
@@ -425,13 +520,13 @@ export function AdjustStockDrawer({
                 )}
               </div>
 
-              {/* 2. Reason / Remarks (Required) */}
+              {/* 3. Remarks (Optional) */}
               <div className="space-y-1.5">
                 <Label
                   htmlFor="damage-remarks-input"
                   className="text-xs font-semibold text-foreground flex items-center gap-1"
                 >
-                  Reason / Remarks <span className="text-destructive">*</span>
+                  Remarks (Optional)
                 </Label>
                 <Textarea
                   id="damage-remarks-input"
@@ -439,18 +534,8 @@ export function AdjustStockDrawer({
                   value={remarks}
                   placeholder="e.g. Two units damaged during transportation, defective during inspection..."
                   onChange={(e) => setRemarks(e.target.value)}
-                  onBlur={() => setTouched(true)}
-                  className={cn(
-                    "text-xs leading-relaxed resize-none",
-                    remarksError && "border-destructive focus-visible:ring-destructive"
-                  )}
+                  className="text-xs leading-relaxed resize-none"
                 />
-                {remarksError && (
-                  <p className="text-xs text-destructive font-medium flex items-center gap-1 mt-1">
-                    <AlertTriangle className="h-3 w-3" />
-                    {remarksError}
-                  </p>
-                )}
               </div>
 
               {/* 3. Attachment (Optional) */}

@@ -223,8 +223,18 @@ export function normalizePurchaseOrderRecord(raw: unknown): PurchaseOrderDto {
   const otherCharges = Number(r.otherCharges || r.freight || r.shipping || 0);
   const grandTotal = Number(r.grandTotal ?? r.total ?? r.totalAmount ?? subtotal + taxAmount + otherCharges);
 
-  const totalPaid = Number(r.amountPaid ?? r.paidAmount ?? r.totalPaid ?? 0);
-  const duePayment = Number(r.balanceDue ?? r.duePayment ?? Math.max(0, grandTotal - totalPaid));
+  const rawPaymentsList = Array.isArray(r.payments) ? r.payments : [];
+  const paymentsSum = rawPaymentsList.reduce((acc: number, p: unknown) => {
+    if (p && typeof p === "object") {
+      return acc + Number((p as Record<string, unknown>).amount || 0);
+    }
+    return acc;
+  }, 0);
+
+  const rawPaid = Number(r.amountPaid ?? r.paidAmount ?? r.totalPaid ?? 0);
+  const totalPaid = rawPaid > 0 ? rawPaid : paymentsSum;
+  const duePayment = Math.max(0, Number(r.balanceDue ?? r.duePayment ?? (grandTotal - totalPaid)));
+  const discountAmount = Number(r.discountAmount ?? r.discountAmt ?? 0);
 
   const rawOverallStatus = String(r.status || r.deliveryStatus || "").toLowerCase();
   const rawPS = String(r.paymentStatus || "").toLowerCase();
@@ -273,6 +283,7 @@ export function normalizePurchaseOrderRecord(raw: unknown): PurchaseOrderDto {
       tax,
       taxableAmount: itemSubtotal,
       subtotal: itemSubtotal,
+      discountAmount: Number(it.discountAmount ?? 0),
       taxAmount: itemTax,
       lineTotal,
       total: lineTotal,
@@ -296,6 +307,7 @@ export function normalizePurchaseOrderRecord(raw: unknown): PurchaseOrderDto {
     deliveryStatus,
     paymentStatus,
     subtotal,
+    discountAmt: discountAmount,
     taxAmount,
     cgstAmount: r.cgstAmount !== undefined ? Number(r.cgstAmount) : undefined,
     sgstAmount: r.sgstAmount !== undefined ? Number(r.sgstAmount) : undefined,

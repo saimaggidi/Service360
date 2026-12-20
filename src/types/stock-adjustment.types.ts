@@ -30,6 +30,7 @@ export interface CreateStockAdjustmentInput {
   damagedQuantity: number;
   previousStock: number;
   reason: string;
+  remarks?: string;
   adjustedBy?: string;
   attachmentName?: string;
   attachmentUrl?: string;

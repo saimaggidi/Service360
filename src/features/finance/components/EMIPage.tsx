@@ -1,4 +1,5 @@
 import { useSearch, useNavigate } from "@tanstack/react-router";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -200,15 +201,14 @@ export function EMIPage() {
   const [selectedAgreement, setSelectedAgreement] = useState<any>(null);
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
 
-  // Sync with storage
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("emi_agreements_list");
+      const key = getOrgScopedStorageKey("emi_agreements_list");
+      const saved = key ? localStorage.getItem(key) : null;
       if (saved) {
         setAgreements(JSON.parse(saved));
       } else {
-        localStorage.setItem("emi_agreements_list", JSON.stringify(initialAgreements));
-        setAgreements(initialAgreements);
+        setAgreements([]);
       }
     }
   }, []);
@@ -216,7 +216,10 @@ export function EMIPage() {
   const saveToStorage = (newList: any[]) => {
     setAgreements(newList);
     if (typeof window !== "undefined") {
-      localStorage.setItem("emi_agreements_list", JSON.stringify(newList));
+      const key = getOrgScopedStorageKey("emi_agreements_list");
+      if (key) {
+        localStorage.setItem(key, JSON.stringify(newList));
+      }
     }
   };
 

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { leadService } from "../services/lead.service";
 import { mastersService } from "@/features/masters/services/masters.service";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import type { MasterOptionItem } from "@/types/masters.types";
 import type {
   LeadApiItem,
@@ -410,8 +411,9 @@ export function useLeads(initialParams?: LeadQueryParams) {
 
     // 2. Sync local caches without blocking
     try {
-      const saved = localStorage.getItem("service360_cached_leads");
-      if (saved) {
+      const cachedLeadsKey = getOrgScopedStorageKey("cached_leads");
+      const saved = cachedLeadsKey ? localStorage.getItem(cachedLeadsKey) : null;
+      if (saved && cachedLeadsKey) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           const updated = (parsed as LeadApiItem[]).map((item) => {
@@ -429,12 +431,13 @@ export function useLeads(initialParams?: LeadQueryParams) {
             }
             return item;
           });
-          localStorage.setItem("service360_cached_leads", JSON.stringify(updated));
+          localStorage.setItem(cachedLeadsKey, JSON.stringify(updated));
         }
       }
 
-      const leadsList = localStorage.getItem("leads_list");
-      if (leadsList) {
+      const leadsListKey = getOrgScopedStorageKey("leads_list");
+      const leadsList = leadsListKey ? localStorage.getItem(leadsListKey) : null;
+      if (leadsList && leadsListKey) {
         const parsed = JSON.parse(leadsList);
         if (Array.isArray(parsed)) {
           const updated = (parsed as LeadApiItem[]).map((item) => {
@@ -452,7 +455,7 @@ export function useLeads(initialParams?: LeadQueryParams) {
             }
             return item;
           });
-          localStorage.setItem("leads_list", JSON.stringify(updated));
+          localStorage.setItem(leadsListKey, JSON.stringify(updated));
         }
       }
     } catch {

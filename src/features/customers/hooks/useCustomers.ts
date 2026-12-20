@@ -8,9 +8,20 @@ export function useCustomers() {
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
   useEffect(() => {
-    return customerService.subscribe((updated) => {
+    const unsubscribe = customerService.subscribe((updated) => {
       setCustomers(updated);
     });
+    customerService
+      .listCustomers({ limit: 100 })
+      .then((res) => {
+        if (Array.isArray(res.data)) {
+          setCustomers(res.data.map((item) => customerService.mapApiItemToCustomer(item)));
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn("Failed to fetch organization customers:", err);
+      });
+    return unsubscribe;
   }, []);
 
   const filteredCustomers = useMemo(() => {

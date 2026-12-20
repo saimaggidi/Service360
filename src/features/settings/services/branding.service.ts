@@ -1,8 +1,9 @@
 import type { CompanyBranding } from "@/types/branding.types";
 import { getActiveUser } from "@/lib/permissions";
 import { apiClient } from "@/services/api/api-client";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 
-const STORAGE_KEY = "service360_company_branding";
+const STORAGE_BASE_KEY = "company_branding";
 
 interface InvoiceBrandingApiResponse {
   success?: boolean;
@@ -76,12 +77,23 @@ class BrandingService {
   private inMemory: CompanyBranding | null = null;
   private listeners: Array<(data: CompanyBranding) => void> = [];
 
+  constructor() {
+    if (typeof window !== "undefined") {
+      const reset = () => {
+        this.inMemory = null;
+      };
+      window.addEventListener("auth:logout", reset);
+      window.addEventListener("storage-org-cache-cleared", reset);
+    }
+  }
+
   public getBranding(): CompanyBranding {
     if (this.inMemory) return this.inMemory;
 
     if (typeof window !== "undefined") {
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
+        const key = getOrgScopedStorageKey(STORAGE_BASE_KEY);
+        const saved = key ? localStorage.getItem(key) : null;
         if (saved) {
           const parsed = JSON.parse(saved) as Partial<CompanyBranding>;
           this.inMemory = {
@@ -104,7 +116,10 @@ class BrandingService {
 
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        const key = getOrgScopedStorageKey(STORAGE_BASE_KEY);
+        if (key) {
+          localStorage.setItem(key, JSON.stringify(updated));
+        }
         window.dispatchEvent(
           new CustomEvent("company-branding-changed", { detail: updated })
         );

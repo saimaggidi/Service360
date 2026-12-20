@@ -93,7 +93,7 @@ export const WORKFLOW_STEPS: WorkflowStep[] = [
   {
     step: "01",
     title: "Lead Capture",
-    detail: "Capture enquiries from walk-ins, referrals, bulk imports, or your public lead form.",
+    detail: "Capture enquiries from walk-ins, referrals, and bulk imports.",
   },
   {
     step: "02",
@@ -216,9 +216,9 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     summary: "Structured customer acquisition from initial lead to confirmed sales order.",
     modules: [
       {
-        name: "Leads & Public Lead Form",
+        name: "Leads & Pipeline",
         route: "/leads",
-        description: "Lead funnel, bulk upload validation, source attribution, and public enquiry capture.",
+        description: "Lead funnel, bulk upload validation, source attribution, and conversion tracking.",
       },
       {
         name: "Follow-ups",

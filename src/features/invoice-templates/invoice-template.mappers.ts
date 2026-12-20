@@ -49,14 +49,14 @@ export function mapSalesOrderToTemplateData(
             taxableAmount: order.taxableAmount || Math.round((order.grandTotal || 0) / 1.18),
             taxAmount: order.taxAmount || 0,
             lineTotal: order.grandTotal || 0,
-            hsn: "8421",
+            hsn: "",
           },
         ];
 
   const items: InvoiceTemplateLineItem[] = rawItems.map((it, idx) => ({
     id: it.id || `so-item-${idx}`,
     name: it.itemName || "Item",
-    hsn: it.hsn || (it.itemType === "service" ? "9987" : "8421"),
+    hsn: it.hsn || "",
     itemType: it.itemType,
     quantity: Math.max(1, Number(it.quantity || 1)),
     unitPrice: Number(it.unitMrp || it.unitPrice || 0),
@@ -154,7 +154,7 @@ export function mapPurchaseOrderToTemplateData(
     return {
       id: it.itemId || `po-item-${idx}`,
       name: it.itemName || it.name || it.productName || "Item",
-      hsn: it.hsn || "8421",
+      hsn: it.hsn || "",
       itemType: it.itemType,
       quantity: qty,
       unitPrice,
@@ -251,7 +251,7 @@ export function mapQuotationToTemplateData(
     return {
       id: it.id || `qt-item-${idx}`,
       name: it.name || "Quoted Item",
-      hsn: it.hsn || "8421",
+      hsn: it.hsn || "",
       quantity: qty,
       unitPrice,
       discountAmount: disc,

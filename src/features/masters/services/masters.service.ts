@@ -1,6 +1,6 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { toMediaAssets } from "@/features/media/media.types";
-import { StorageRepository } from "@/services/storage/repository.service";
+import { StorageRepository, getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import { toSafeDate } from "@/lib/date-utils";
 import { parseColorData } from "@/types/masters.types";
 import type {
@@ -620,7 +620,7 @@ export function masterRecordToRow(record: MasterRecord, resourceOrKey?: string):
   };
 }
 
-const CATALOG_META_STORAGE_KEY = "service360_catalog_meta_overrides";
+const CATALOG_META_STORAGE_KEY = "catalog_meta_overrides";
 
 export function saveCatalogMetaOverride(
   idOrSku: string,
@@ -628,13 +628,15 @@ export function saveCatalogMetaOverride(
 ) {
   if (typeof window === "undefined" || !idOrSku) return;
   try {
-    const raw = localStorage.getItem(CATALOG_META_STORAGE_KEY) || "{}";
+    const key = getOrgScopedStorageKey(CATALOG_META_STORAGE_KEY);
+    if (!key) return;
+    const raw = localStorage.getItem(key) || "{}";
     const parsed = JSON.parse(raw);
     parsed[idOrSku] = {
       ...(parsed[idOrSku] || {}),
       ...metaData,
     };
-    localStorage.setItem(CATALOG_META_STORAGE_KEY, JSON.stringify(parsed));
+    localStorage.setItem(key, JSON.stringify(parsed));
   } catch (e: unknown) {
     // ignore
   }
@@ -645,7 +647,9 @@ export function getCatalogMetaOverride(
 ): Record<string, any> | null {
   if (typeof window === "undefined" || !idOrSku) return null;
   try {
-    const raw = localStorage.getItem(CATALOG_META_STORAGE_KEY) || "{}";
+    const key = getOrgScopedStorageKey(CATALOG_META_STORAGE_KEY);
+    if (!key) return null;
+    const raw = localStorage.getItem(key) || "{}";
     const parsed = JSON.parse(raw);
     return parsed[idOrSku] || null;
   } catch (e: unknown) {
@@ -1047,6 +1051,20 @@ class MastersService {
   private allCountsCache: { data: MasterTableCount[]; timestamp: number } | null = null;
   private resourceCountsInFlight: Record<string, Promise<MasterCounts> | undefined> = {};
   private listInFlight: Record<string, Promise<MasterListResult> | undefined> = {};
+
+  constructor() {
+    if (typeof window !== "undefined") {
+      const reset = () => {
+        this.allCountsInFlight = null;
+        this.allCountsCache = null;
+        this.resourceCountsInFlight = {};
+        this.listInFlight = {};
+        this.optionsInFlightCache.clear();
+      };
+      window.addEventListener("auth:logout", reset);
+      window.addEventListener("storage-org-cache-cleared", reset);
+    }
+  }
 
   /**
    * Checks if a master key corresponds to a backend REST resource

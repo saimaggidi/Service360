@@ -1,5 +1,5 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
-import { StorageRepository } from "@/services/storage/repository.service";
+import { StorageRepository, getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import type {
   Quotation,
   CreateQuotationInput,
@@ -84,7 +84,8 @@ class QuotationService {
 
     // 2. Check cached quotations list or single quote in storage
     if (typeof window !== "undefined") {
-      const savedList = localStorage.getItem("quotations_list");
+      const quotationsListKey = getOrgScopedStorageKey("quotations_list");
+      const savedList = quotationsListKey ? localStorage.getItem(quotationsListKey) : null;
       if (savedList) {
         try {
           const list: QuotationListDto[] = JSON.parse(savedList);

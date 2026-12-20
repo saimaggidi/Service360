@@ -155,21 +155,6 @@ export function LeadsPage() {
   };
 
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
-  const [leadFormDialogOpen, setLeadFormDialogOpen] = useState(false);
-  const [publicFormUrl, setPublicFormUrl] = useState("");
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setPublicFormUrl(`${window.location.origin}/leads/public-form`);
-    }
-  }, []);
-
-  const handleCopyUrl = () => {
-    if (publicFormUrl) {
-      navigator.clipboard.writeText(publicFormUrl);
-      toast.success("Public lead form link copied to clipboard!");
-    }
-  };
 
   // Drawer State for Add Lead
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -504,17 +489,6 @@ export function LeadsPage() {
           >
             <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin text-primary")} />
             <span className="hidden sm:inline">Refresh</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setLeadFormDialogOpen(true)}
-            className="h-8 gap-1.5 cursor-pointer bg-background hover:bg-accent border-border font-bold text-xs"
-            title="Share Public Lead Form Link"
-          >
-            <ExternalLink className="h-3.5 w-3.5 text-primary" />
-            <span>Lead Form</span>
           </Button>
 
           <Button
@@ -1094,59 +1068,6 @@ export function LeadsPage() {
         productMrpMap={productMrpMap}
         onImportLeads={handleImportBulkLeads}
       />
-
-      {/* Public Lead Form Link Dialog */}
-      <Dialog open={leadFormDialogOpen} onOpenChange={setLeadFormDialogOpen}>
-        <DialogContent className="sm:max-w-md bg-card border-border">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-foreground font-bold">
-              <FileSpreadsheet className="h-5 w-5 text-primary animate-pulse" />
-              Public Lead Form Link
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground text-sm">
-              Share this link with customers so they can request product quotes or demos directly. Submissions will automatically register as new leads.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 my-3">
-            <div className="flex items-center gap-2 border bg-muted/40 p-2.5 rounded-lg border-border">
-              <span className="text-xs font-mono text-muted-foreground break-all select-all flex-1">
-                {publicFormUrl}
-              </span>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={handleCopyUrl}
-                className="shrink-0 flex items-center gap-1 font-semibold cursor-pointer"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                Copy
-              </Button>
-            </div>
-          </div>
-
-          <DialogFooter className="sm:justify-between flex gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => setLeadFormDialogOpen(false)}
-              className="cursor-pointer"
-            >
-              Close
-            </Button>
-            <Button asChild className="cursor-pointer font-bold">
-              <a
-                href="/leads/public-form"
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5"
-              >
-                <ExternalLink className="h-4 w-4" />
-                Open Form
-              </a>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Dedicated Add New Lead Form Drawer */}
       <LeadFormDrawer

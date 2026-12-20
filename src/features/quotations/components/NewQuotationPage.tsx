@@ -43,7 +43,10 @@ import {
   Loader2,
 } from "lucide-react";
 import { useCustomers } from "@/features/customers/hooks/useCustomers";
+import { leadService } from "@/features/leads/services/lead.service";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import type { Customer } from "@/types/customer.types";
+import type { LeadApiItem } from "@/types/lead.types";
 import { mastersService } from "@/features/masters/services/masters.service";
 import type { MasterRecord, MasterListResult, MasterOptionItem } from "@/types/masters.types";
 import { quotationService } from "../services/quotation.service";
@@ -454,6 +457,9 @@ export function NewQuotationPage() {
 
   const [customerName, setCustomerName] = useState(search.name || search.customer || "");
   const [customerPhone, setCustomerPhone] = useState(search.phone || "");
+  const [linkedLeadId, setLinkedLeadId] = useState<string>(search.leadId || "");
+  const [matchedLead, setMatchedLead] = useState<LeadApiItem | null>(null);
+  const [checkingLeadPhone, setCheckingLeadPhone] = useState(false);
   const [leadSource, setLeadSource] = useState<string>(() => {
     if (search.source) {
       if (search.source.startsWith("Referral:")) return "Reference Person";
@@ -946,6 +952,8 @@ export function NewQuotationPage() {
 
   const handleClearCustomer = useCallback(() => {
     setSelectedCustomer(null);
+    setMatchedLead(null);
+    setLinkedLeadId("");
     setCustomerName("");
     setCustomerPhone("");
     setAddress("");
@@ -959,6 +967,59 @@ export function NewQuotationPage() {
       setLeadSource("");
     }
   }, [leadSources]);
+
+  // Recognize existing organization lead when entering a 10-digit phone number
+  useEffect(() => {
+    if (isEditMode || selectedCustomer) {
+      setMatchedLead(null);
+      return;
+    }
+    const digits = customerPhone.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) {
+      setMatchedLead(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setCheckingLeadPhone(true);
+      try {
+        const res = await leadService.getLeads({ search: digits, limit: 10 });
+        if (cancelled) return;
+        const leads = Array.isArray(res?.data) ? res.data : [];
+        const match = leads.find((l: LeadApiItem) => {
+          const leadDigits = String(l.phone || "").replace(/\D/g, "").slice(-10);
+          return leadDigits === digits;
+        });
+        if (match) {
+          const leadDisplayName =
+            match.customerName || (match as unknown as { name?: string }).name || "";
+          setMatchedLead(match);
+          setLinkedLeadId(match.id);
+          if (leadDisplayName) {
+            setCustomerName((prev) => (prev.trim() ? prev : leadDisplayName));
+          }
+          if (match.address) {
+            setAddress((prev) => (prev.trim() ? prev : match.address || ""));
+          }
+          if (match.leadSourceId) {
+            setLeadSource((prev) => prev || match.leadSourceId || "");
+          }
+        } else {
+          setMatchedLead(null);
+        }
+      } catch {
+        if (!cancelled) setMatchedLead(null);
+      } finally {
+        if (!cancelled) setCheckingLeadPhone(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [customerPhone, isEditMode, selectedCustomer]);
 
   // Initial lookup by query params
   useEffect(() => {
@@ -1244,7 +1305,7 @@ export function NewQuotationPage() {
       leadSourceId,
       referrerName: isReferenceLeadSource && referrerName.trim() ? referrerName.trim() : null,
       referrerPhone: isReferenceLeadSource && referrerPhone.trim() ? referrerPhone.trim() : null,
-      leadId: (search.leadId as string) || null,
+      leadId: linkedLeadId || (search.leadId as string) || null,
       quoteDate: quoteDateSec,
       validUntil: validUntilSec,
       gstOption: (gstOption.toLowerCase() === "included" ? "included" : "excluded"),
@@ -1340,11 +1401,23 @@ export function NewQuotationPage() {
         } else {
           list.unshift(detailData);
         }
-        localStorage.setItem("quotations_list", JSON.stringify(list));
+        const listKey = getOrgScopedStorageKey("quotations_list");
+        if (listKey) {
+          localStorage.setItem(listKey, JSON.stringify(list));
+        }
       }
 
       toast.success(`Quotation ${displayId} ${isEditMode ? "updated" : "created"} successfully!`);
-      router.navigate({ to: "/quotations/$id", params: { id: displayId } });
+      if (!isEditMode) {
+        router.navigate({
+          to: "/quotations/$id",
+          params: { id: displayId },
+          search: { backTo: "/quotations" } as Record<string, string>,
+          replace: true,
+        });
+      } else {
+        router.navigate({ to: "/quotations/$id", params: { id: displayId } });
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to ${isEditMode ? "update" : "create"} quotation: ${message}`);
@@ -1585,9 +1658,58 @@ export function NewQuotationPage() {
                     maxLength={10}
                     placeholder="Enter 10-digit Phone"
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(sanitizePhoneInput(e.target.value))}
+                    onChange={(e) => {
+                      const nextPhone = sanitizePhoneInput(e.target.value);
+                      setCustomerPhone(nextPhone);
+                      if (nextPhone.replace(/\D/g, "").length < 10) {
+                        setMatchedLead(null);
+                      }
+                    }}
                     required
                   />
+                  {checkingLeadPhone && (
+                    <p className="mt-1 text-[11px] text-muted-foreground flex items-center gap-1">
+                      <Loader2 className="h-3 w-3 animate-spin" /> Checking existing leads...
+                    </p>
+                  )}
+                  {matchedLead && !selectedCustomer && (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-2.5 py-1.5 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-semibold text-blue-700 dark:text-blue-300">
+                          Existing Lead Recognized:
+                        </span>{" "}
+                        <span className="font-medium text-foreground">
+                          {matchedLead.customerName}
+                        </span>
+                        {matchedLead.code && (
+                          <span className="ml-1 text-[11px] text-muted-foreground">
+                            ({matchedLead.code})
+                          </span>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-[11px] shrink-0 border-blue-500/40 bg-background hover:bg-blue-500/10"
+                        onClick={() => {
+                          setLinkedLeadId(matchedLead.id);
+                          if (matchedLead.customerName) {
+                            setCustomerName(matchedLead.customerName);
+                          }
+                          if (matchedLead.address) {
+                            setAddress(matchedLead.address);
+                          }
+                          if (matchedLead.leadSourceId) {
+                            setLeadSource(matchedLead.leadSourceId);
+                          }
+                          toast.success(`Linked existing lead "${matchedLead.customerName}"`);
+                        }}
+                      >
+                        {linkedLeadId === matchedLead.id ? "Linked" : "Apply Lead"}
+                      </Button>
+                    </div>
+                  )}
                 </Field>
               </div>
 

@@ -222,7 +222,7 @@ function normalizeSalesAnalyticsDto(raw: Partial<SalesAnalyticsDto> | null | und
 }
 
 class SalesService {
-  private repo = new StorageRepository<SaleItem>("sales", initialSales);
+  private repo = new StorageRepository<SaleItem>("sales", []);
 
   /**
    * GET /api/sales-orders/analytics
