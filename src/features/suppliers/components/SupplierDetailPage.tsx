@@ -53,6 +53,8 @@ import { cn } from "@/lib/utils";
 import type { SupplierRecord } from "@/types/supplier.types";
 import { formatDisplayDate, formatDisplayDateTime, formatDateISO, toSafeDate } from "@/lib/date-utils";
 import { suppliersService } from "../services/suppliers.service";
+import { purchaseService } from "@/features/finance/services/purchase.service";
+import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 import { SupplierFormDrawer } from "./SupplierFormDrawer";
 
 export interface PurchaseOrderItem {
@@ -194,17 +196,73 @@ export function SupplierDetailPage() {
     fetchSupplier();
   }, [fetchSupplier]);
 
-  // Purchase Orders - live / local cache with zero fake dummy fallback
-  const [purchaseOrders] = useState<PurchaseOrderRecord[]>(() => {
-    if (typeof window === "undefined") return [];
-    const saved = localStorage.getItem("service360_purchase_orders");
-    return saved ? JSON.parse(saved) : [];
-  });
+  // Purchase Orders - fetched live from backend API
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderRecord[]>([]);
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+
+    const mapDto = (po: Awaited<ReturnType<typeof purchaseService.list>>["data"][number]): PurchaseOrderRecord => ({
+      id: po.code || po.orderNo || po.id,
+      supplierId: po.supplierId || "",
+      supplierName: po.supplierName || "",
+      orderDate: formatDisplayDate(po.orderDate),
+      expectedDate: po.expectedDeliveryDate ? formatDisplayDate(po.expectedDeliveryDate) : undefined,
+      items: (po.items || []).map((it) => ({
+        id: it.productId || it.sparePartId || it.itemId,
+        name: it.itemName || it.productName || it.name || "Item",
+        sku: it.sku,
+        cost: Number(it.unitCost ?? it.cost ?? 0),
+        quantity: Number(it.quantity ?? it.qty ?? 1),
+        qty: Number(it.qty ?? it.quantity ?? 1),
+        tax: Number(it.gstRate ?? it.tax ?? 0),
+        subtotal: Number(it.taxableAmount ?? it.subtotal ?? 0),
+      })),
+      subtotal: po.subtotal,
+      taxTotal: po.taxAmount,
+      freight: po.otherCharges,
+      grandTotal: po.grandTotal,
+      deliveryStatus: po.deliveryStatus,
+      paymentStatus: po.paymentStatus,
+      totalPaid: po.totalPaid ?? po.amountPaid ?? 0,
+      notes: po.notes || undefined,
+    });
+
+    (async () => {
+      try {
+        const res = await purchaseService.list({
+          ...(isMediaUuid(id) ? { supplierId: id } : {}),
+          limit: 100,
+        });
+        let rows = Array.isArray(res?.data) ? res.data : [];
+        if (rows.length === 0 && supplier?.name) {
+          const byName = await purchaseService.list({ search: supplier.name, limit: 100 });
+          rows = Array.isArray(byName?.data) ? byName.data : [];
+        }
+        if (!cancelled) {
+          setPurchaseOrders(rows.map(mapDto));
+        }
+      } catch {
+        if (!cancelled) setPurchaseOrders([]);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, supplier?.name]);
 
   // Filter POs for this supplier
   const supplierPOs = useMemo(() => {
     if (!supplier) return [];
-    return purchaseOrders.filter((po) => po.supplierId === id || po.supplierName === supplier.name);
+    const targetName = supplier.name.trim().toLowerCase();
+    return purchaseOrders.filter(
+      (po) =>
+        po.supplierId === id ||
+        (po.supplierId && supplier.id && po.supplierId === supplier.id) ||
+        po.supplierName.trim().toLowerCase() === targetName
+    );
   }, [purchaseOrders, id, supplier]);
 
   // Edit Supplier Drawer state
@@ -279,7 +337,8 @@ export function SupplierDetailPage() {
   // Internal Notes
   const [internalNotes, setInternalNotes] = useState<SupplierInternalNote[]>(() => {
     if (typeof window === "undefined" || !id) return [];
-    const saved = localStorage.getItem(`supplier_notes_${id}`);
+    const key = getOrgScopedStorageKey(`supplier_notes_${id}`);
+    const saved = key ? localStorage.getItem(key) : null;
     return saved ? JSON.parse(saved) : [];
   });
   const [newNoteContent, setNewNoteContent] = useState("");
@@ -296,7 +355,8 @@ export function SupplierDetailPage() {
     const updated = [...internalNotes, note];
     setInternalNotes(updated);
     if (typeof window !== "undefined") {
-      localStorage.setItem(`supplier_notes_${id}`, JSON.stringify(updated));
+      const key = getOrgScopedStorageKey(`supplier_notes_${id}`);
+      if (key) localStorage.setItem(key, JSON.stringify(updated));
     }
     setNewNoteContent("");
     toast.success("Internal note logged!");

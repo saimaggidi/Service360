@@ -95,6 +95,7 @@ export type Customer = {
   referralName?: string | null;
   customerSourceColor?: string;
   sourceLeadId?: string;
+  sourceLeadCode?: string;
   dob?: string | number;
   specialDay?: string;
   specialDate?: string | number;
@@ -160,6 +161,7 @@ export interface CreateCustomerApiInput {
   address?: string | null;
   status?: "Active" | "Inactive" | "Blocked" | string;
   sourceLeadId?: string | null;
+  sourceLeadCode?: string | null;
 }
 
 export type UpdateCustomerApiInput = Partial<CreateCustomerApiInput>;
@@ -204,6 +206,7 @@ export interface CustomerApiItem {
   address?: string | null;
   status: "Active" | "Inactive" | "VIP" | "Blacklisted" | "Blocked" | string;
   sourceLeadId?: string | null;
+  sourceLeadCode?: string | null;
   referralId?: string | null;
   totalSpent?: number;
   productsCount?: number;

@@ -366,6 +366,7 @@ export interface ExtendedCustomer extends Omit<Partial<Customer>, "status"> {
   customerSourceId?: string;
   customerSourceColor?: string;
   sourceLeadId?: string;
+  sourceLeadCode?: string;
   dob?: string | number;
   specialDay?: string;
   specialDate?: string | number;
@@ -2949,7 +2950,7 @@ export function CustomerDetailPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="truncate text-xl font-bold sm:text-2xl text-foreground">{customer.name}</h2>
                   <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 bg-muted/50 border-border/80 text-foreground font-semibold">
-                    {customer.code || customer.sl || customer.id}
+                    {customer.code || customer.sl || (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(customer.id)) ? "—" : customer.id)}
                   </Badge>
                   {isGuest ? (
                     <Badge variant="outline" className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 text-xs font-bold px-2.5 py-0.5">
@@ -3016,9 +3017,13 @@ export function CustomerDetailPage() {
                       {customer.customerTag}
                     </Badge>
                   )}
-                  {customer.sourceLeadId && (
+                  {(customer.sourceLeadCode || customer.sourceLeadId) && (
                     <Badge variant="secondary" className="text-xs font-mono bg-primary/10 text-primary border-primary/20">
-                      Lead Ref: {customer.sourceLeadId}
+                      Lead Ref:{" "}
+                      {customer.sourceLeadCode ||
+                        (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(customer.sourceLeadId))
+                          ? "Linked Lead"
+                          : customer.sourceLeadId)}
                     </Badge>
                   )}
                 </div>
@@ -3707,11 +3712,14 @@ export function CustomerDetailPage() {
                           {customer.customerSource || customer.operationalDetails?.referenceSource || "Direct Walk-in"}
                         </span>
                       </div>
-                      {customer.sourceLeadId && (
+                      {(customer.sourceLeadCode || customer.sourceLeadId) && (
                         <div className="flex items-center justify-between">
                           <span className="text-muted-foreground text-[11px]">Converted Lead ID:</span>
                           <span className="font-mono text-primary font-medium">
-                            {customer.sourceLeadId}
+                            {customer.sourceLeadCode ||
+                              (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(customer.sourceLeadId))
+                                ? "Linked Lead"
+                                : customer.sourceLeadId)}
                           </span>
                         </div>
                       )}
