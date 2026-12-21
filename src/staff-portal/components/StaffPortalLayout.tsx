@@ -6,14 +6,15 @@ import {
   Bell,
   BellRing,
   CalendarDays,
+  ChevronRight,
   Home,
   IndianRupee,
   KeyRound,
   LifeBuoy,
   LogOut,
+  Menu,
   Package,
   Target,
-  UserCheck,
   Wallet,
   Wrench,
 } from "lucide-react";
@@ -34,6 +35,7 @@ interface FooterNavItem {
   label: string;
   to: string;
   icon: React.ComponentType<{ className?: string }>;
+  isMenuTrigger?: boolean;
 }
 
 const OFFICE_NAV_ITEMS: FooterNavItem[] = [
@@ -41,6 +43,7 @@ const OFFICE_NAV_ITEMS: FooterNavItem[] = [
   { label: "Attendance", to: "/staff-portal/attendance", icon: CalendarDays },
   { label: "Payroll", to: "/staff-portal/payroll", icon: IndianRupee },
   { label: "Targets", to: "/staff-portal/targets", icon: Target },
+  { label: "Menu", to: "#menu", icon: Menu, isMenuTrigger: true },
 ];
 
 const AGENT_NAV_ITEMS: FooterNavItem[] = [
@@ -48,7 +51,7 @@ const AGENT_NAV_ITEMS: FooterNavItem[] = [
   { label: "Services", to: "/staff-portal/services", icon: Wrench },
   { label: "Spares", to: "/staff-portal/spares", icon: Package },
   { label: "Payments", to: "/staff-portal/payments", icon: Wallet },
-  { label: "My HR", to: "/staff-portal/attendance", icon: UserCheck },
+  { label: "Menu", to: "#menu", icon: Menu, isMenuTrigger: true },
 ];
 
 export function StaffPortalLayout({
@@ -67,6 +70,7 @@ export function StaffPortalLayout({
   const hasDualPortal = activeUser.portalAccess === "both";
   const navItems = isFieldAgent ? AGENT_NAV_ITEMS : OFFICE_NAV_ITEMS;
   const [pwOpen, setPwOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [savingPw, setSavingPw] = useState(false);
@@ -240,72 +244,21 @@ export function StaffPortalLayout({
           </Link>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {hasDualPortal && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-8 gap-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs px-2.5"
-                onClick={() => router.navigate({ to: "/portal-select" as never })}
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Switch Portal</span>
-                <span className="sm:hidden">ERP</span>
-              </Button>
-            )}
-            {isFieldAgent && (
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label="Notifications"
-                title="Assigned Service Notifications"
-                onClick={() => setNotifOpen(true)}
-                className="relative h-8 w-8 text-sky-100 hover:bg-white/15 hover:text-white"
-              >
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </span>
-                )}
-              </Button>
-            )}
             <Button
               type="button"
               size="icon"
               variant="ghost"
-              aria-label="Support Us"
-              title="Support Us & Feedback"
-              onClick={() => void router.navigate({ to: "/staff-portal/support" as never })}
-              className="h-8 w-8 text-sky-100 hover:bg-white/15 hover:text-white"
+              aria-label="Notifications"
+              title="Notifications"
+              onClick={() => setNotifOpen(true)}
+              className="relative h-9 w-9 text-sky-100 hover:bg-white/15 hover:text-white"
             >
-              <LifeBuoy className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="Change password"
-              title="Change Password"
-              onClick={() => {
-                setCurrentPassword("");
-                setNewPassword("");
-                setPwOpen(true);
-              }}
-              className="h-8 w-8 text-sky-100 hover:bg-white/15 hover:text-white"
-            >
-              <KeyRound className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="Sign out"
-              onClick={handleLogout}
-              className="h-8 w-8 text-sky-100 hover:bg-white/15 hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
+              <Bell className="h-4.5 w-4.5" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
             </Button>
           </div>
         </div>
@@ -319,33 +272,6 @@ export function StaffPortalLayout({
             {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
         </div>
-
-        {/* Field Agent quick sub-links when inside My HR */}
-        {isFieldAgent &&
-          (pathname.startsWith("/staff-portal/attendance") ||
-            pathname.startsWith("/staff-portal/payroll") ||
-            pathname.startsWith("/staff-portal/targets")) && (
-            <div className="grid grid-cols-3 gap-2 rounded-xl bg-white p-1.5 border border-slate-200 shadow-2xs">
-              {[
-                { label: "Attendance", to: "/staff-portal/attendance" },
-                { label: "Payroll", to: "/staff-portal/payroll" },
-                { label: "Targets", to: "/staff-portal/targets" },
-              ].map((sub) => (
-                <Link
-                  key={sub.to}
-                  to={sub.to as never}
-                  className={cn(
-                    "rounded-lg py-2 text-center text-xs font-semibold transition-colors",
-                    pathname === sub.to
-                      ? "bg-[#1e3a5f] text-white"
-                      : "text-slate-600 hover:bg-slate-100",
-                  )}
-                >
-                  {sub.label}
-                </Link>
-              ))}
-            </div>
-          )}
 
         {children}
       </main>
@@ -363,6 +289,37 @@ export function StaffPortalLayout({
         >
           {navItems.map((item) => {
             const Icon = item.icon;
+            if (item.isMenuTrigger) {
+              const menuActive =
+                menuOpen ||
+                (isFieldAgent &&
+                  (pathname.startsWith("/staff-portal/attendance") ||
+                    pathname.startsWith("/staff-portal/payroll") ||
+                    pathname.startsWith("/staff-portal/targets"))) ||
+                pathname.startsWith("/staff-portal/support");
+              return (
+                <button
+                  key="hamburger-menu"
+                  type="button"
+                  aria-label="Open menu"
+                  onClick={() => setMenuOpen(true)}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors px-1 cursor-pointer",
+                    menuActive ? "text-[#1e3a5f] font-bold" : "text-slate-500 hover:text-slate-900",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "grid h-7 w-11 place-items-center rounded-full transition-colors",
+                      menuActive ? "bg-[#1e3a5f]/10 text-[#1e3a5f]" : "bg-transparent",
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="truncate max-w-full">{item.label}</span>
+                </button>
+              );
+            }
             const active = isActive(item.to);
             return (
               <Link
@@ -388,13 +345,149 @@ export function StaffPortalLayout({
         </div>
       </nav>
 
+      {/* Left Hamburger Navigation Drawer */}
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="w-[290px] sm:w-[320px] p-0 flex flex-col">
+          <SheetHeader className="bg-[#0b162d] text-white px-5 py-4 text-left border-b border-slate-800">
+            <div className="flex items-center gap-2.5">
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white p-1">
+                <img
+                  src="/brand/vyavast-icon.png"
+                  alt="VYAVAST"
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <SheetTitle className="text-sm font-bold text-white truncate">
+                  {activeUser.name || "Staff Portal"}
+                </SheetTitle>
+                <p className="text-[11px] text-sky-200/80 truncate">
+                  {activeUser.staffContext?.staffType || activeUser.role || "Staff Member"}
+                </p>
+              </div>
+            </div>
+          </SheetHeader>
+
+          <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+            <div className="space-y-1">
+              <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                HR &amp; Performance
+              </div>
+              {[
+                { label: "Attendance", to: "/staff-portal/attendance", icon: CalendarDays },
+                { label: "Payrolls", to: "/staff-portal/payroll", icon: IndianRupee },
+                { label: "Targets", to: "/staff-portal/targets", icon: Target },
+              ].map((entry) => {
+                const EntryIcon = entry.icon;
+                const active = pathname === entry.to || pathname.startsWith(`${entry.to}/`);
+                return (
+                  <button
+                    key={entry.to}
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void router.navigate({ to: entry.to as never });
+                    }}
+                    className={cn(
+                      "w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
+                      active
+                        ? "bg-[#1e3a5f]/10 text-[#1e3a5f] font-semibold"
+                        : "text-slate-700 hover:bg-slate-100",
+                    )}
+                  >
+                    <span className="flex items-center gap-3">
+                      <EntryIcon className="h-4 w-4 shrink-0" />
+                      <span>{entry.label}</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-slate-400" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-slate-100 pt-4 space-y-1">
+              <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Support &amp; Account
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void router.navigate({ to: "/staff-portal/support" as never });
+                }}
+                className={cn(
+                  "w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
+                  pathname.startsWith("/staff-portal/support")
+                    ? "bg-[#1e3a5f]/10 text-[#1e3a5f] font-semibold"
+                    : "text-slate-700 hover:bg-slate-100",
+                )}
+              >
+                <span className="flex items-center gap-3">
+                  <LifeBuoy className="h-4 w-4 shrink-0" />
+                  <span>Customer Support &amp; Feedback</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setCurrentPassword("");
+                  setNewPassword("");
+                  setPwOpen(true);
+                }}
+                className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-3">
+                  <KeyRound className="h-4 w-4 shrink-0" />
+                  <span>Change Password</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </button>
+
+              {hasDualPortal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void router.navigate({ to: "/portal-select" as never });
+                  }}
+                  className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <ArrowLeftRight className="h-4 w-4 shrink-0" />
+                    <span>Switch Portal</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-amber-500" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-slate-200 p-3">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                handleLogout();
+              }}
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-2.5 text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Logout</span>
+            </button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
       {/* Notifications Sheet */}
       <Sheet open={notifOpen} onOpenChange={setNotifOpen}>
         <SheetContent side="bottom" className="rounded-t-2xl max-w-2xl mx-auto max-h-[80vh] overflow-y-auto">
           <SheetHeader className="flex flex-row items-center justify-between gap-2 pb-2 border-b">
             <SheetTitle className="flex items-center gap-2 text-base">
               <BellRing className="h-4 w-4 text-[#1e3a5f]" />
-              Service Notifications
+              Notifications
             </SheetTitle>
             {unreadCount > 0 && (
               <Button type="button" variant="ghost" size="sm" className="text-xs h-7" onClick={markAllRead}>
@@ -426,7 +519,7 @@ export function StaffPortalLayout({
 
             {notifications.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500">
-                No new assigned service notifications yet.
+                No new notifications yet.
               </div>
             ) : (
               notifications.map((n) => (

@@ -2,16 +2,20 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
+  CalendarDays,
   ChevronRight,
   Clock,
   Loader2,
   MapPin,
   Phone,
   Wrench,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService } from "../services/staff-portal.service";
 
@@ -34,11 +38,20 @@ export function FieldAgentServicesPage() {
     };
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [completedMonth, setCompletedMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [completedDate, setCompletedDate] = useState("");
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const svcRes = await staffPortalService.listServices(activeTab);
+      const filters = {
+        month: !completedDate && completedMonth ? completedMonth : undefined,
+        date: completedDate || undefined,
+      };
+      const svcRes = await staffPortalService.listServices(activeTab, filters);
       setServices(svcRes?.items ?? []);
       if (svcRes?.stats) {
         setStats(svcRes.stats);
@@ -48,7 +61,7 @@ export function FieldAgentServicesPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab]);
+  }, [activeTab, completedMonth, completedDate]);
 
   useEffect(() => {
     void load();
@@ -96,31 +109,77 @@ export function FieldAgentServicesPage() {
           </button>
         </div>
 
-        {/* AMC / Warranty / Paid Breakdown Strip on Completed Tab */}
-        {activeTab === "completed_approved" && stats && (
-          <div className="grid grid-cols-4 gap-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-2.5 text-center">
-              <div className="text-[10px] font-medium text-slate-500">Total</div>
-              <div className="text-base font-bold text-slate-900">{stats.completedCount}</div>
-            </div>
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-2.5 text-center">
-              <div className="text-[10px] font-medium text-indigo-700">AMC</div>
-              <div className="text-base font-bold text-indigo-900">
-                {stats.completedByType.amc}
+        {/* Month & Date-Wise Filter + AMC / Warranty / Paid Breakdown on Completed Tab */}
+        {activeTab === "completed_approved" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                <CalendarDays className="h-3.5 w-3.5 text-[#1e3a5f]" />
+                <span>Filter:</span>
               </div>
+              <Input
+                type="month"
+                aria-label="Filter completed services by month"
+                value={completedMonth}
+                onChange={(e) => {
+                  setCompletedMonth(e.target.value);
+                  if (e.target.value) setCompletedDate("");
+                }}
+                className="h-8 w-[145px] text-xs"
+              />
+              <Input
+                type="date"
+                aria-label="Filter completed services by date"
+                value={completedDate}
+                onChange={(e) => {
+                  setCompletedDate(e.target.value);
+                  if (e.target.value) setCompletedMonth(e.target.value.slice(0, 7));
+                }}
+                className="h-8 w-[140px] text-xs"
+              />
+              {(completedMonth || completedDate) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setCompletedMonth("");
+                    setCompletedDate("");
+                  }}
+                  className="h-8 px-2 text-xs text-slate-600 hover:text-slate-900"
+                >
+                  <X className="h-3.5 w-3.5 mr-1" />
+                  Clear
+                </Button>
+              )}
             </div>
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-2.5 text-center">
-              <div className="text-[10px] font-medium text-emerald-700">Warranty</div>
-              <div className="text-base font-bold text-emerald-900">
-                {stats.completedByType.warranty}
+
+            {stats && (
+              <div className="grid grid-cols-4 gap-2">
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5 text-center">
+                  <div className="text-[10px] font-medium text-slate-500">Total</div>
+                  <div className="text-base font-bold text-slate-900">{stats.completedCount}</div>
+                </div>
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-2.5 text-center">
+                  <div className="text-[10px] font-medium text-indigo-700">AMC</div>
+                  <div className="text-base font-bold text-indigo-900">
+                    {stats.completedByType.amc}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-2.5 text-center">
+                  <div className="text-[10px] font-medium text-emerald-700">Warranty</div>
+                  <div className="text-base font-bold text-emerald-900">
+                    {stats.completedByType.warranty}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-2.5 text-center">
+                  <div className="text-[10px] font-medium text-blue-700">Paid</div>
+                  <div className="text-base font-bold text-blue-900">
+                    {stats.completedByType.paidService}
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-2.5 text-center">
-              <div className="text-[10px] font-medium text-blue-700">Paid</div>
-              <div className="text-base font-bold text-blue-900">
-                {stats.completedByType.paidService}
-              </div>
-            </div>
+            )}
           </div>
         )}
 

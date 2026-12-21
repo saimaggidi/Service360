@@ -166,9 +166,9 @@ export const staffPortalService = {
   },
 
   async applyLeave(payload: {
+    leaveType: "Full Day Leave" | "Half Day Leave";
     fromDate: string;
-    toDate: string;
-    isHalfDay?: boolean;
+    toDate?: string;
     reason: string;
   }) {
     const res = await apiClient.post<{ success: boolean; data: any }>(
@@ -210,8 +210,13 @@ export const staffPortalService = {
 
   // --- Field Agent Operations ---
 
-  async listServices(status?: string) {
-    const query = status && status !== "all" ? `?status=${encodeURIComponent(status)}` : "";
+  async listServices(status?: string, filters?: { month?: string; date?: string }) {
+    const params = new URLSearchParams();
+    if (status && status !== "all") params.set("status", status);
+    if (filters?.month) params.set("month", filters.month);
+    if (filters?.date) params.set("date", filters.date);
+    const qs = params.toString();
+    const query = qs ? `?${qs}` : "";
     const res = await apiClient.get<{
       success: boolean;
       data: {

@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { IndianRupee, Loader2, Plus, Receipt, Wallet } from "lucide-react";
+import { IndianRupee, Loader2, Receipt, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -13,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService, type StaffPortalPayrollDto } from "../services/staff-portal.service";
 
@@ -29,11 +26,6 @@ export function StaffPortalPayrollPage() {
   });
   const [data, setData] = useState<StaffPortalPayrollDto | null>(null);
   const [loading, setLoading] = useState(true);
-  const [claimOpen, setClaimOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [notes, setNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [payoutTypeFilter, setPayoutTypeFilter] = useState("all");
 
   const filteredPayoutLogs = useMemo(() => {
@@ -78,32 +70,8 @@ export function StaffPortalPayrollPage() {
     void load();
   }, [load]);
 
-  const handleSubmitClaim = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setSubmitting(true);
-      await staffPortalService.createAllowanceClaim({
-        title: title.trim(),
-        category: "Reimbursement",
-        amount: Number(amount),
-        monthYear: month,
-        notes: notes.trim() || undefined,
-      });
-      toast.success("Allowance claim submitted");
-      setClaimOpen(false);
-      setTitle("");
-      setAmount("");
-      setNotes("");
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to submit allowance claim");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
-    <StaffPortalLayout title="Payroll & Allowances" subtitle="Monthly salary slip & reimbursement claims">
+    <StaffPortalLayout title="Payrolls & Allowances" subtitle="Monthly salaries, allowances & payout records">
       <div className="flex items-center justify-between gap-2">
         <Input
           type="month"
@@ -111,14 +79,9 @@ export function StaffPortalPayrollPage() {
           onChange={(e) => setMonth(e.target.value)}
           className="h-10 w-44 bg-white"
         />
-        <Button
-          size="sm"
-          onClick={() => setClaimOpen(true)}
-          className="h-10 bg-emerald-600 hover:bg-emerald-500 text-white gap-1.5"
-        >
-          <Plus className="h-4 w-4" />
-          Claim Allowance
-        </Button>
+        <Badge variant="outline" className="h-8 px-3 bg-white text-slate-700 font-semibold">
+          {data?.monthYear || month}
+        </Badge>
       </div>
 
       {loading || !data ? (
@@ -164,9 +127,17 @@ export function StaffPortalPayrollPage() {
                   </span>
                 </div>
               )}
+              {data.structure.medicalAllowance > 0 && (
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-600">Medical Allowance</span>
+                  <span className="font-semibold text-emerald-600">
+                    +{formatInr(data.structure.medicalAllowance)}
+                  </span>
+                </div>
+              )}
               {data.structure.specialAllowance > 0 && (
                 <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-600">Monthly Incentive</span>
+                  <span className="text-slate-600">Monthly Incentive / Special Allowance</span>
                   <span className="font-semibold text-emerald-600">
                     +{formatInr(data.structure.specialAllowance)}
                   </span>
@@ -185,12 +156,12 @@ export function StaffPortalPayrollPage() {
 
           <div className="space-y-2">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Allowance Claims ({data.allowances.length})
+              Allowances ({data.allowances.length})
             </div>
             {data.allowances.length === 0 ? (
               <Card className="border-dashed border-slate-300">
                 <CardContent className="p-5 text-center text-xs text-slate-500">
-                  No allowance claims for {data.monthYear}.
+                  No additional allowances recorded for {data.monthYear}.
                 </CardContent>
               </Card>
             ) : (
@@ -318,37 +289,6 @@ export function StaffPortalPayrollPage() {
           </div>
         </>
       )}
-
-      <Sheet open={claimOpen} onOpenChange={setClaimOpen}>
-        <SheetContent side="bottom" className="rounded-t-2xl max-w-2xl mx-auto">
-          <SheetHeader>
-            <SheetTitle>Submit Allowance Claim</SheetTitle>
-          </SheetHeader>
-          <form onSubmit={handleSubmitClaim} className="mt-4 space-y-3">
-            <div>
-              <Label className="text-xs">Title (e.g. Fuel / Travel Allowance)</Label>
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} required />
-            </div>
-            <div>
-              <Label className="text-xs">Amount (INR)</Label>
-              <Input
-                type="number"
-                min="1"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <Label className="text-xs">Notes (Optional)</Label>
-              <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </div>
-            <Button type="submit" disabled={submitting} className="w-full min-h-11 bg-emerald-600 text-white">
-              {submitting ? "Submitting..." : "Submit Claim"}
-            </Button>
-          </form>
-        </SheetContent>
-      </Sheet>
     </StaffPortalLayout>
   );
 }

@@ -421,7 +421,14 @@ export function AppShell({
               <DesktopQuickCreateDropdown />
               <PwaInstallButton />
               <ThemeToggle />
-              <AdminNotificationsBell enabled={!isAuthChecking && hasPermission("notifications:view")} />
+              <AdminNotificationsBell
+                enabled={
+                  !isAuthChecking &&
+                  (hasPermission("notifications:view") ||
+                    hasPermission("staff:view") ||
+                    hasPermission("staff:manage"))
+                }
+              />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0 flex items-center justify-center">
