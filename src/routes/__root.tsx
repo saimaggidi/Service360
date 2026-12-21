@@ -228,15 +228,24 @@ function RootShell({ children }: { children: ReactNode }) {
 import { Toaster } from "@/components/ui/sonner";
 import { NavigationHistoryProvider } from "@/lib/navigation-history";
 import { RoutePermissionGuard } from "@/app/guards/RoutePermissionGuard";
+import { syncPushSubscription } from "@/lib/push-notifications";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Ignore registration errors in unsupported/restricted environments
-    });
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(() => {
+        // Keep this device's push subscription bound to the logged-in user (no prompt).
+        if (localStorage.getItem("service360_is_logged_in") === "true") {
+          void syncPushSubscription();
+        }
+      })
+      .catch(() => {
+        // Ignore registration errors in unsupported/restricted environments
+      });
   }, []);
 
   return (

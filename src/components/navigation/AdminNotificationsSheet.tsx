@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/sheet";
 import { apiClient } from "@/services/api/api-client";
 import { playLoudNotificationSound, unlockNotificationAudio } from "@/lib/notification-sound";
+import { PUSH_RECEIVED_MESSAGE, isPushActiveOnThisDevice } from "@/lib/push-notifications";
+import { PushNotificationToggle } from "@/components/notifications/PushNotificationToggle";
 import { cn } from "@/lib/utils";
 
 export interface AdminNotificationItem {
@@ -57,7 +59,10 @@ export function AdminNotificationsBell({ enabled }: { enabled: boolean }) {
 
       if (prevUnreadRef.current !== null && nextUnread > prevUnreadRef.current) {
         playLoudNotificationSound();
+        // With Web Push active, the service worker already showed a system notification.
+        const pushActive = await isPushActiveOnThisDevice().catch(() => false);
         if (
+          !pushActive &&
           typeof window !== "undefined" &&
           "Notification" in window &&
           Notification.permission === "granted"
@@ -89,9 +94,16 @@ export function AdminNotificationsBell({ enabled }: { enabled: boolean }) {
     }, 30_000);
     const onFocus = () => void fetchNotifications();
     window.addEventListener("focus", onFocus);
+    // A push arrived while this tab is open: refresh the bell immediately.
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === PUSH_RECEIVED_MESSAGE) void fetchNotifications();
+    };
+    const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
+    sw?.addEventListener("message", onSwMessage);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      sw?.removeEventListener("message", onSwMessage);
     };
   }, [enabled, fetchNotifications]);
 
@@ -207,6 +219,7 @@ export function AdminNotificationsBell({ enabled }: { enabled: boolean }) {
           </SheetHeader>
 
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5">
+            <PushNotificationToggle description="staff punch in / punch out" />
             {items.length === 0 ? (
               <div className="py-12 text-center text-xs text-muted-foreground">
                 No staff punch-in, punch-out, or service completion notifications yet.

@@ -29,7 +29,9 @@ import { authService } from "@/features/auth/services/auth.service";
 import { getActiveUser } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { playLoudNotificationSound, unlockNotificationAudio } from "@/lib/notification-sound";
-import { staffPortalService } from "../services/staff-portal.service";
+import { staffPortalService, type StaffNotificationItem } from "../services/staff-portal.service";
+import { PUSH_RECEIVED_MESSAGE, isPushActiveOnThisDevice } from "@/lib/push-notifications";
+import { PushNotificationToggle } from "@/components/notifications/PushNotificationToggle";
 
 interface FooterNavItem {
   label: string;
@@ -75,135 +77,99 @@ export function StaffPortalLayout({
   const [newPassword, setNewPassword] = useState("");
   const [savingPw, setSavingPw] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<
-    Array<{
-      id: string;
-      requestNumber: string;
-      customerName: string;
-      productName?: string | null;
-      scheduledDate?: string;
-      timeSlot?: string;
-      read: boolean;
-      createdAt: number;
-    }>
-  >([]);
-  const [notifPermission, setNotifPermission] = useState<string>(() =>
-    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported",
-  );
-  const initializedRef = useRef(false);
-
-  const playChime = useCallback(() => {
-    playLoudNotificationSound();
-  }, []);
+  const [notifications, setNotifications] = useState<StaffNotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const prevUnreadRef = useRef<number | null>(null);
 
   useEffect(() => {
     unlockNotificationAudio();
-  }, []);
-
-  const checkNewAssignments = useCallback(async () => {
-    if (!isFieldAgent) return;
+    // One-time cleanup of the old per-device notification list (now stored on the server).
     try {
-      const res = await staffPortalService.listServices("assigned_open");
-      const items: any[] = res?.items ?? [];
       const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
-      const seenStorageKey = getOrgScopedStorageKey(`staff_seen_assigned_${staffKey}`);
-      const listStorageKey = getOrgScopedStorageKey(`staff_notifs_${staffKey}`);
-      if (!seenStorageKey || !listStorageKey) return;
-
-      let seenIds: string[] = [];
-      try {
-        seenIds = JSON.parse(localStorage.getItem(seenStorageKey) || "[]");
-      } catch {
-        seenIds = [];
+      for (const key of [`staff_seen_assigned_${staffKey}`, `staff_notifs_${staffKey}`]) {
+        const scoped = getOrgScopedStorageKey(key);
+        if (scoped) localStorage.removeItem(scoped);
       }
-      const seenSet = new Set(seenIds);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeUser.staffContext?.staffMemberId, activeUser.id]);
 
-      let storedList: typeof notifications = [];
-      try {
-        storedList = JSON.parse(localStorage.getItem(listStorageKey) || "[]");
-      } catch {
-        storedList = [];
-      }
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const { items, unreadCount: nextUnread } = await staffPortalService.listNotifications(30);
+      const prev = prevUnreadRef.current;
+      prevUnreadRef.current = nextUnread;
+      setNotifications(items);
+      setUnreadCount(nextUnread);
 
-      if (!initializedRef.current && seenIds.length === 0) {
-        // First time ever on this device: seed current assigned items as notifications
-        const seeded = items.slice(0, 5).map((sr) => ({
-          id: sr.serviceRequestId,
-          requestNumber: sr.requestNumber,
-          customerName: sr.customerName || "Customer",
-          productName: sr.productName || null,
-          scheduledDate: sr.scheduledDate,
-          timeSlot: sr.timeSlot,
-          read: false,
-          createdAt: Date.now(),
-        }));
-        localStorage.setItem(seenStorageKey, JSON.stringify(items.map((i) => i.serviceRequestId)));
-        localStorage.setItem(listStorageKey, JSON.stringify(seeded));
-        setNotifications(seeded);
-        initializedRef.current = true;
-        return;
-      }
-
-      initializedRef.current = true;
-      const newlyAssigned = items.filter((sr) => !seenSet.has(sr.serviceRequestId));
-      if (newlyAssigned.length > 0) {
-        const added = newlyAssigned.map((sr) => ({
-          id: sr.serviceRequestId,
-          requestNumber: sr.requestNumber,
-          customerName: sr.customerName || "Customer",
-          productName: sr.productName || null,
-          scheduledDate: sr.scheduledDate,
-          timeSlot: sr.timeSlot,
-          read: false,
-          createdAt: Date.now(),
-        }));
-        const nextList = [...added, ...storedList.filter((n) => !added.some((a) => a.id === n.id))].slice(0, 20);
-        const nextSeen = Array.from(new Set([...seenIds, ...items.map((i) => i.serviceRequestId)]));
-        localStorage.setItem(seenStorageKey, JSON.stringify(nextSeen));
-        localStorage.setItem(listStorageKey, JSON.stringify(nextList));
-        setNotifications(nextList);
-
-        playChime();
-        const latest = newlyAssigned[0];
-        const titleMsg =
-          newlyAssigned.length === 1
-            ? `New Service Assigned: ${latest.requestNumber}`
-            : `${newlyAssigned.length} New Services Assigned`;
-        const bodyMsg = `${latest.customerName || "Customer"}${latest.productName ? ` · ${latest.productName}` : ""}`;
-        toast.info(`${titleMsg} — ${bodyMsg}`);
-
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      // Alert in-app only when the count goes up after the first load.
+      if (prev !== null && nextUnread > prev) {
+        playLoudNotificationSound();
+        const newest = items.find((n) => !n.isRead);
+        if (newest) toast.info(`${newest.title} — ${newest.message}`);
+        // With Web Push active, the service worker has already shown a system notification.
+        const pushActive = await isPushActiveOnThisDevice().catch(() => false);
+        if (
+          !pushActive &&
+          newest &&
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
           try {
-            new Notification(titleMsg, { body: bodyMsg, icon: "/brand/vyavast-icon.png" });
+            new Notification(newest.title, { body: newest.message, icon: "/brand/vyavast-icon.png" });
           } catch {
             // ignore Notification constructor errors
           }
         }
-      } else {
-        setNotifications(storedList);
       }
     } catch {
       // silent polling failure
     }
-  }, [isFieldAgent, activeUser.staffContext?.staffMemberId, activeUser.id, playChime]);
+  }, []);
 
   useEffect(() => {
-    if (!isFieldAgent) return;
-    void checkNewAssignments();
-    const timer = window.setInterval(() => {
-      void checkNewAssignments();
-    }, 25000);
-    return () => window.clearInterval(timer);
-  }, [isFieldAgent, checkNewAssignments]);
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
+    void fetchNotifications();
+    const timer = window.setInterval(() => void fetchNotifications(), 25_000);
+    const onFocus = () => void fetchNotifications();
+    window.addEventListener("focus", onFocus);
+    // A push arrived while this tab is open: refresh the inbox immediately.
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === PUSH_RECEIVED_MESSAGE) void fetchNotifications();
+    };
+    const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
+    sw?.addEventListener("message", onSwMessage);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      sw?.removeEventListener("message", onSwMessage);
+    };
+  }, [fetchNotifications]);
 
   const markAllRead = () => {
-    const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
-    const updated = notifications.map((n) => ({ ...n, read: true }));
-    setNotifications(updated);
-    const listKey = getOrgScopedStorageKey(`staff_notifs_${staffKey}`);
-    if (listKey) localStorage.setItem(listKey, JSON.stringify(updated));
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadCount(0);
+    prevUnreadRef.current = 0;
+    void staffPortalService.markAllNotificationsRead().catch(() => {});
+  };
+
+  const openNotification = (n: StaffNotificationItem) => {
+    if (!n.isRead) {
+      setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+      prevUnreadRef.current = Math.max(0, (prevUnreadRef.current ?? 1) - 1);
+      void staffPortalService.markNotificationRead(n.id).catch(() => {});
+    }
+    setNotifOpen(false);
+    if (n.eventType === "service_assigned" && n.referenceId) {
+      void router.navigate({
+        to: "/staff-portal/services/$serviceId",
+        params: { serviceId: n.referenceId },
+      });
+    } else if (n.referenceRoute?.startsWith("/staff-portal")) {
+      void router.navigate({ to: n.referenceRoute as never });
+    }
   };
 
   const isActive = (to: string) => {
@@ -496,68 +462,36 @@ export function StaffPortalLayout({
             )}
           </SheetHeader>
           <div className="mt-3 space-y-2.5">
-            {notifPermission === "default" && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
-                <span>Enable browser notifications for instant new service alerts.</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7 text-xs shrink-0"
-                  onClick={async () => {
-                    try {
-                      const perm = await Notification.requestPermission();
-                      setNotifPermission(perm);
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                >
-                  Enable
-                </Button>
-              </div>
-            )}
+            <PushNotificationToggle description="new service calls assigned to you" />
 
             {notifications.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500">
-                No new notifications yet.
+                No notifications yet.
               </div>
             ) : (
               notifications.map((n) => (
                 <button
                   key={n.id}
                   type="button"
-                  onClick={() => {
-                    const staffKey = activeUser.staffContext?.staffMemberId || activeUser.id || "agent";
-                    const updated = notifications.map((x) => (x.id === n.id ? { ...x, read: true } : x));
-                    setNotifications(updated);
-                    const listKey = getOrgScopedStorageKey(`staff_notifs_${staffKey}`);
-                    if (listKey) localStorage.setItem(listKey, JSON.stringify(updated));
-                    setNotifOpen(false);
-                    void router.navigate({
-                      to: "/staff-portal/services/$serviceId",
-                      params: { serviceId: n.id },
-                    });
-                  }}
+                  onClick={() => openNotification(n)}
                   className={cn(
                     "w-full text-left rounded-xl border p-3 transition-colors",
-                    n.read ? "bg-white border-slate-200" : "bg-blue-50/60 border-blue-200",
+                    n.isRead ? "bg-white border-slate-200" : "bg-blue-50/60 border-blue-200",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900">
-                      Recently Assigned: {n.requestNumber}
-                    </span>
-                    {!n.read && <Badge className="bg-blue-600 text-white text-[9px] px-1.5 py-0">New</Badge>}
+                    <span className="text-xs font-bold text-slate-900">{n.title}</span>
+                    {!n.isRead && <Badge className="bg-blue-600 text-white text-[9px] px-1.5 py-0">New</Badge>}
                   </div>
-                  <div className="text-xs text-slate-700 mt-0.5">
-                    {n.customerName}
-                    {n.productName ? ` · ${n.productName}` : ""}
+                  <div className="text-xs text-slate-700 mt-0.5">{n.message}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {new Date(n.createdAt * 1000).toLocaleString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </div>
-                  {(n.scheduledDate || n.timeSlot) && (
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      {n.scheduledDate} {n.timeSlot ? `· ${n.timeSlot}` : ""}
-                    </div>
-                  )}
                 </button>
               ))
             )}
