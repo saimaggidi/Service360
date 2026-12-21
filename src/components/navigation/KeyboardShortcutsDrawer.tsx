@@ -67,13 +67,11 @@ export function useErpKeyboardShortcuts({
       const keyLower = e.key.toLowerCase();
       const inInput = isEditableTarget(e.target);
 
-      // Ctrl/Cmd + K -> focus global search
+      // Ctrl/Cmd + K -> open global search
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && keyLower === "k") {
         e.preventDefault();
         clearChord();
-        const searchEl = document.getElementById("global-header-search") as HTMLInputElement | null;
-        searchEl?.focus();
-        searchEl?.select();
+        window.dispatchEvent(new Event("vyavast-open-global-search"));
         return;
       }
 
@@ -109,11 +107,10 @@ export function useErpKeyboardShortcuts({
         return;
       }
 
-      // "/" -> Focus global search
+      // "/" -> Open global search
       if (e.key === "/" && !pendingPrefix) {
         e.preventDefault();
-        const searchEl = document.getElementById("global-header-search") as HTMLInputElement | null;
-        searchEl?.focus();
+        window.dispatchEvent(new Event("vyavast-open-global-search"));
         return;
       }
 

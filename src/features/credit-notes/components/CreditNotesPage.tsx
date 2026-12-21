@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useSearch, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { DataTable, StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import {
@@ -154,7 +154,14 @@ export function CreditNotesPage() {
   const [refundTarget, setRefundTarget] = useState<CreditNoteRecord | null>(null);
   const [deleteDraftTarget, setDeleteDraftTarget] = useState<CreditNoteRecord | null>(null);
 
-  const [q, setQ] = useState("");
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const [q, setQ] = useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("search") ?? "" : "",
+  );
+  useEffect(() => {
+    const s = new URLSearchParams(routerSearchStr).get("search");
+    if (s !== null) setQ(s);
+  }, [routerSearchStr]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);

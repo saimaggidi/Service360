@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { useRouterState } from "@tanstack/react-router";
 import { PaginationBar, StatCard, StatusBadge, Field, type StatusTone } from "@/components/data-primitives";
 import { FilterToggleButton, FilterExpandablePanel, FilterField, ActiveFilterChips, type ActiveFilterChipItem } from "@/components/shared";
 import { Card, CardContent } from "@/components/ui/card";
@@ -99,7 +100,14 @@ export function ComplaintsPage() {
     fetchComplaints();
   }, [fetchComplaints]);
 
-  const [q, setQ] = useState("");
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const [q, setQ] = useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("search") ?? "" : "",
+  );
+  useEffect(() => {
+    const s = new URLSearchParams(routerSearchStr).get("search");
+    if (s !== null) setQ(s);
+  }, [routerSearchStr]);
   const [statusSelectFilter, setStatusSelectFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
 

@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge } from "@/components/data-primitives";
@@ -133,7 +133,14 @@ export function ServicesPage() {
 
   // Filter States
   const [viewType, setViewType] = useState<"cards" | "table">("cards");
-  const [searchQuery, setSearchQuery] = useState("");
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const [searchQuery, setSearchQuery] = useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("search") ?? "" : "",
+  );
+  useEffect(() => {
+    const s = new URLSearchParams(routerSearchStr).get("search");
+    if (s !== null) setSearchQuery(s);
+  }, [routerSearchStr]);
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 

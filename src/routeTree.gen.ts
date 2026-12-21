@@ -39,6 +39,7 @@ import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestOrderRouteImport } from './routes/request-order'
 import { Route as RoutePlanningRouteImport } from './routes/route-planning'
 import { Route as SalesRouteImport } from './routes/sales'
+import { Route as SearchRouteImport } from './routes/search'
 import { Route as ServiceListRouteImport } from './routes/service-list'
 import { Route as ServicePartsTrackerRouteImport } from './routes/service-parts-tracker'
 import { Route as ServicesRouteImport } from './routes/services'
@@ -255,6 +256,11 @@ const RoutePlanningRoute = RoutePlanningRouteImport.update({
 const SalesRoute = SalesRouteImport.update({
   id: '/sales',
   path: '/sales',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ServiceListRoute = ServiceListRouteImport.update({
@@ -634,6 +640,7 @@ export interface FileRoutesByFullPath {
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
+  '/search': typeof SearchRoute
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
@@ -733,6 +740,7 @@ export interface FileRoutesByTo {
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
+  '/search': typeof SearchRoute
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
@@ -833,6 +841,7 @@ export interface FileRoutesById {
   '/request-order': typeof RequestOrderRoute
   '/route-planning': typeof RoutePlanningRoute
   '/sales': typeof SalesRoute
+  '/search': typeof SearchRoute
   '/service-list': typeof ServiceListRoute
   '/service-parts-tracker': typeof ServicePartsTrackerRoute
   '/services': typeof ServicesRoute
@@ -934,6 +943,7 @@ export interface FileRouteTypes {
     | '/request-order'
     | '/route-planning'
     | '/sales'
+    | '/search'
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
@@ -1033,6 +1043,7 @@ export interface FileRouteTypes {
     | '/request-order'
     | '/route-planning'
     | '/sales'
+    | '/search'
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
@@ -1132,6 +1143,7 @@ export interface FileRouteTypes {
     | '/request-order'
     | '/route-planning'
     | '/sales'
+    | '/search'
     | '/service-list'
     | '/service-parts-tracker'
     | '/services'
@@ -1233,6 +1245,7 @@ export interface RootRouteChildren {
   RequestOrderRoute: typeof RequestOrderRoute
   RoutePlanningRoute: typeof RoutePlanningRoute
   SalesRoute: typeof SalesRoute
+  SearchRoute: typeof SearchRoute
   ServiceListRoute: typeof ServiceListRoute
   ServicePartsTrackerRoute: typeof ServicePartsTrackerRoute
   ServicesRoute: typeof ServicesRoute
@@ -1492,6 +1505,13 @@ declare module '@tanstack/react-router' {
       path: '/sales'
       fullPath: '/sales'
       preLoaderRoute: typeof SalesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/service-list': {
@@ -2066,6 +2086,7 @@ const rootRouteChildren: RootRouteChildren = {
   RequestOrderRoute: RequestOrderRoute,
   RoutePlanningRoute: RoutePlanningRoute,
   SalesRoute: SalesRoute,
+  SearchRoute: SearchRoute,
   ServiceListRoute: ServiceListRoute,
   ServicePartsTrackerRoute: ServicePartsTrackerRoute,
   ServicesRoute: ServicesRoute,

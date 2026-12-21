@@ -1,4 +1,4 @@
-import { useRouter, Link } from "@tanstack/react-router";
+import { useRouter, useRouterState, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { salesService } from "@/features/sales/services/sales.service";
@@ -65,7 +65,17 @@ export function BillingPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const [searchQuery, setSearchQuery] = useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("search") ?? "" : "",
+  );
+  useEffect(() => {
+    const s = new URLSearchParams(routerSearchStr).get("search");
+    if (s !== null) {
+      setSearchQuery(s);
+      setCurrentPage(1);
+    }
+  }, [routerSearchStr]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);

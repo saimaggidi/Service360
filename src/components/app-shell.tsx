@@ -56,6 +56,8 @@ import {
   KeyboardShortcutsDrawer,
   useErpKeyboardShortcuts,
 } from "@/components/navigation/KeyboardShortcutsDrawer";
+import { GlobalSearchOverlay } from "@/features/global-search/components/GlobalSearchOverlay";
+import { recordVisitedPage } from "@/features/global-search/utils/search-navigation";
 
 const COLLAPSED_GROUPS_KEY = "service360_nav_collapsed_groups";
 
@@ -304,9 +306,23 @@ export function AppShell({
   actions?: React.ReactNode;
 }) {
   const router = useRouter();
+  const currentPathname = useRouterState({ select: (s) => s.location.pathname });
   const [currentUser, setCurrentUser] = useState(() => getActiveUser());
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const openSearch = () => setGlobalSearchOpen(true);
+    window.addEventListener("vyavast-open-global-search", openSearch);
+    return () => window.removeEventListener("vyavast-open-global-search", openSearch);
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthChecking && currentPathname) {
+      recordVisitedPage(currentPathname);
+    }
+  }, [isAuthChecking, currentPathname]);
 
   const handleToggleGuide = useCallback(() => {
     setShortcutsOpen((prev) => !prev);
@@ -376,15 +392,32 @@ export function AppShell({
               />
             </Link>
             <div className="relative hidden max-w-md flex-1 md:block">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
+              <button
                 id="global-header-search"
-                name="global-header-search"
-                placeholder="Search customers, invoices, calls…"
-                className="h-9 pl-8 bg-muted/40 border-transparent focus-visible:bg-background"
-              />
+                type="button"
+                onClick={() => setGlobalSearchOpen(true)}
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-transparent bg-muted/40 px-3 text-sm text-muted-foreground transition hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Search className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Search customers, phone, product ID, invoices, modules…</span>
+                </span>
+                <kbd className="hidden lg:inline-flex shrink-0 rounded border bg-background px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                  Ctrl K
+                </kbd>
+              </button>
             </div>
             <div className="ml-auto flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Open global search"
+                onClick={() => setGlobalSearchOpen(true)}
+                className="md:hidden h-10 w-10 cursor-pointer"
+              >
+                <Search className="h-4 w-4" />
+              </Button>
               <DesktopQuickCreateDropdown />
               <PwaInstallButton />
               <ThemeToggle />
@@ -487,6 +520,7 @@ export function AppShell({
         <MobileBottomNav badges={badges} />
         <MobileQuickCreateFab />
         <KeyboardShortcutsDrawer open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <GlobalSearchOverlay open={globalSearchOpen} onOpenChange={setGlobalSearchOpen} />
         {pendingPrefix && (
           <div
             aria-live="polite"

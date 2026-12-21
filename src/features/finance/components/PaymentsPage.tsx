@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { getTransactionEditRoute } from "@/lib/invoice-edit-route";
 import { getActiveUser } from "@/lib/permissions";
@@ -160,8 +160,16 @@ export function PaymentsPage() {
     Boolean(customFromDate && customToDate && customFromDate > customToDate);
 
   // Transactions query filters
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
   const [searchInput, setSearchInput] = usePersistedViewState("payments:search", "");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const urlSearch = new URLSearchParams(routerSearchStr).get("search");
+    if (urlSearch !== null) {
+      setSearchInput(urlSearch);
+      setDebouncedSearch(urlSearch);
+    }
+  }, [routerSearchStr, setSearchInput]);
   const [directionFilter, setDirectionFilter] = useState<
     "all" | OrgTransactionDirection
   >("all");
