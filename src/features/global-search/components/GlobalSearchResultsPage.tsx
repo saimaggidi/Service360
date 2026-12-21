@@ -43,7 +43,10 @@ export function GlobalSearchResultsPage() {
   const [sort, setSort] = useState<"relevance" | "recent">(
     () => (initialParams?.get("sort") === "recent" ? "recent" : "relevance"),
   );
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useState(() => {
+    const raw = Number(initialParams?.get("offset") ?? 0);
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  });
   const [loading, setLoading] = useState(false);
   const [apiGroups, setApiGroups] = useState<GlobalSearchGroup[]>([]);
   const [apiCounts, setApiCounts] = useState<Partial<Record<SearchResultCategory, number>>>({});
@@ -56,12 +59,28 @@ export function GlobalSearchResultsPage() {
     const nextQ = params.get("q") ?? "";
     const nextCat = (params.get("category") as GlobalSearchCategory) || "all";
     const nextSort = params.get("sort") === "recent" ? "recent" : "relevance";
+    const rawOffset = Number(params.get("offset") ?? 0);
+    const nextOffset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
     setQuery(nextQ);
     setSubmittedQuery(nextQ);
     setCategory(nextCat);
     setSort(nextSort);
-    setOffset(0);
+    setOffset(nextOffset);
   }, [routerSearchStr]);
+
+  const syncUrl = (
+    nextQ: string,
+    nextCat: GlobalSearchCategory,
+    nextSort: "relevance" | "recent",
+    nextOffset: number,
+  ) => {
+    const search: Record<string, string> = {};
+    if (nextQ.trim()) search.q = nextQ.trim();
+    if (nextCat !== "all") search.category = nextCat;
+    if (nextSort !== "relevance") search.sort = nextSort;
+    if (nextOffset > 0) search.offset = String(nextOffset);
+    router.navigate({ to: "/search" as never, search: search as never });
+  };
 
   const visibleFilterTabs = useMemo(
     () => GLOBAL_SEARCH_FILTER_TABS.filter((tab) => !tab.permission || hasPermission(tab.permission)),
@@ -70,30 +89,33 @@ export function GlobalSearchResultsPage() {
 
   const moduleMatches = useMemo(() => {
     if (!submittedQuery.trim()) return [];
-    if (category !== "all" && category !== "modules") return [];
     return searchModulesAndRoutes(submittedQuery, hasPermission);
-  }, [submittedQuery, category]);
+  }, [submittedQuery]);
 
   const allGroups = useMemo<GlobalSearchGroup[]>(() => {
     const groups: GlobalSearchGroup[] = [];
     if (category !== "modules") groups.push(...apiGroups);
-    if (moduleMatches.length > 0) {
-      groups.push({
-        category: "modules",
-        label: "Modules & Pages",
-        total: moduleMatches.length,
-        items: moduleMatches,
-      });
+    if (moduleMatches.length > 0 && (category === "modules" || (category === "all" && offset === 0))) {
+      const items =
+        category === "modules" ? moduleMatches.slice(offset, offset + PAGE_SIZE) : moduleMatches;
+      if (items.length > 0) {
+        groups.push({
+          category: "modules",
+          label: "Modules & Pages",
+          total: moduleMatches.length,
+          items,
+        });
+      }
     }
     return groups;
-  }, [apiGroups, moduleMatches, category]);
+  }, [apiGroups, moduleMatches, category, offset]);
 
   const categoryCounts = useMemo<Partial<Record<GlobalSearchCategory, number>>>(() => {
     const counts: Partial<Record<GlobalSearchCategory, number>> = { ...apiCounts };
     if (moduleMatches.length > 0) counts.modules = moduleMatches.length;
-    counts.all = apiTotal + (category === "modules" ? 0 : moduleMatches.length);
+    counts.all = apiTotal + moduleMatches.length;
     return counts;
-  }, [apiCounts, apiTotal, moduleMatches.length, category]);
+  }, [apiCounts, apiTotal, moduleMatches.length]);
 
   useEffect(() => {
     const q = submittedQuery.trim();
@@ -139,8 +161,10 @@ export function GlobalSearchResultsPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmed = query.trim();
     setOffset(0);
-    setSubmittedQuery(query.trim());
+    setSubmittedQuery(trimmed);
+    syncUrl(trimmed, category, sort, 0);
   };
 
   const activeTotal =
@@ -177,8 +201,10 @@ export function GlobalSearchResultsPage() {
           <Select
             value={sort}
             onValueChange={(v) => {
-              setSort(v as "relevance" | "recent");
+              const nextSort = v as "relevance" | "recent";
+              setSort(nextSort);
               setOffset(0);
+              syncUrl(submittedQuery, category, nextSort, 0);
             }}
           >
             <SelectTrigger className="w-full sm:w-44">
@@ -201,6 +227,7 @@ export function GlobalSearchResultsPage() {
             onSelect={(next) => {
               setCategory(next);
               setOffset(0);
+              syncUrl(submittedQuery, next, sort, 0);
             }}
           />
 
@@ -249,7 +276,11 @@ export function GlobalSearchResultsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
+                        onClick={() => {
+                          const nextOffset = Math.max(0, offset - PAGE_SIZE);
+                          setOffset(nextOffset);
+                          syncUrl(submittedQuery, category, sort, nextOffset);
+                        }}
                         disabled={!hasPrev || loading}
                       >
                         Previous
@@ -257,7 +288,11 @@ export function GlobalSearchResultsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+                        onClick={() => {
+                          const nextOffset = offset + PAGE_SIZE;
+                          setOffset(nextOffset);
+                          syncUrl(submittedQuery, category, sort, nextOffset);
+                        }}
                         disabled={!hasMore || loading}
                       >
                         Next
