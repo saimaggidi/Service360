@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
@@ -83,7 +83,14 @@ export function AmcPage() {
   const [loading, setLoading] = useState(true);
 
   // Filter and search states
-  const [searchTerm, setSearchTerm] = useState("");
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const [searchTerm, setSearchTerm] = useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("search") ?? "" : "",
+  );
+  useEffect(() => {
+    const s = new URLSearchParams(routerSearchStr).get("search");
+    if (s !== null) setSearchTerm(s);
+  }, [routerSearchStr]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"startDate" | "endDate" | null>(null);

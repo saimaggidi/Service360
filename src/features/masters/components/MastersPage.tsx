@@ -1,4 +1,4 @@
-import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSearch, useNavigate, useRouterState } from "@tanstack/react-router";
 import React, { useMemo, useState, useEffect, useCallback, ChangeEvent, isValidElement, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -454,9 +454,30 @@ function ImportReviewTable({ master, rows }: { master: MasterDef; rows: MasterRo
 type Mode = { kind: "closed" } | { kind: "add" } | { kind: "view"; row: MasterRow } | { kind: "edit"; row: MasterRow };
 
 export function MastersPage() {
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const initialTabParam = initialParams?.get("tab");
+  const initialSearchParam = initialParams?.get("search") ?? "";
   const [localGroups, setLocalGroups] = useState<MasterGroup[]>(groups);
-  const [activeKey, setActiveKey] = useState("location"); // Zone & Main Area by default (API resource)
-  const [query, setQuery] = useState("");
+  const [activeKey, setActiveKey] = useState(() => {
+    if (initialTabParam && groups.some((g) => g.items.some((m) => m.key === initialTabParam))) {
+      return initialTabParam;
+    }
+    return "location";
+  }); // Zone & Main Area by default (API resource)
+  const [query, setQuery] = useState(initialSearchParam);
+
+  useEffect(() => {
+    const params = new URLSearchParams(routerSearchStr);
+    const tabParam = params.get("tab");
+    const searchParam = params.get("search");
+    if (tabParam && groups.some((g) => g.items.some((m) => m.key === tabParam))) {
+      setActiveKey(tabParam);
+    }
+    if (searchParam !== null) {
+      setQuery(searchParam);
+    }
+  }, [routerSearchStr]);
   const [view, setView] = useState<"list" | "grid">("list");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mode, setMode] = useState<Mode>({ kind: "closed" });

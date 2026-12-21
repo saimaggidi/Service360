@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { useRouterState } from "@tanstack/react-router";
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import {
   DataTable,
@@ -97,7 +98,14 @@ export type {
 
 
 export function InventoryPage() {
-  const [activeTab, setActiveTab] = useState("products");
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const initialTabParam =
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null;
+  const [activeTab, setActiveTab] = useState(() => {
+    if (initialTabParam === "spares" || initialTabParam === "spare") return "spare";
+    if (initialTabParam === "pricing" || initialTabParam === "exchange") return initialTabParam;
+    return "products";
+  });
 
   // 1. Products Master Hook (GET, POST, PUT, DELETE, Audit) without redundant count API calls
   const {
@@ -448,8 +456,31 @@ export function InventoryPage() {
   const [spareView, setSpareView] = useState<"table" | "card">("table");
   const [pricingView, setPricingView] = useState<"table" | "card">("table");
   
-  const [productQuery, setProductQuery] = useState("");
-  const [spareQuery, setSpareQuery] = useState("");
+  const initialSearchParam =
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("search") ?? "" : "";
+  const [productQuery, setProductQuery] = useState(() =>
+    initialTabParam === "spare" || initialTabParam === "spares" ? "" : initialSearchParam,
+  );
+  const [spareQuery, setSpareQuery] = useState(() =>
+    initialTabParam === "spare" || initialTabParam === "spares" ? initialSearchParam : "",
+  );
+
+  useEffect(() => {
+    const params = new URLSearchParams(routerSearchStr);
+    const tabParam = params.get("tab");
+    const searchParam = params.get("search");
+    if (tabParam === "spares" || tabParam === "spare") {
+      setActiveTab("spare");
+      if (searchParam !== null) setSpareQuery(searchParam);
+    } else if (tabParam === "products") {
+      setActiveTab("products");
+      if (searchParam !== null) setProductQuery(searchParam);
+    } else if (tabParam === "pricing" || tabParam === "exchange") {
+      setActiveTab(tabParam);
+    } else if (searchParam !== null) {
+      setProductQuery(searchParam);
+    }
+  }, [routerSearchStr]);
   const [serviceQuery, setServiceQuery] = useState("");
   
   // Search Filters
@@ -505,6 +536,7 @@ export function InventoryPage() {
       result = result.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
+          p.code.toLowerCase().includes(q) ||
           p.sku.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
           p.brand.toLowerCase().includes(q)
