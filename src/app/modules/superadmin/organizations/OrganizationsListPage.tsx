@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { formatBytes } from "../shared-components/format-bytes";
 import { formatUnixDateTime, superAdminApi } from "../shared-components/superadmin-api";
 import { SuperAdminLayout } from "../shared-components/SuperAdminLayout";
 
@@ -109,6 +110,8 @@ export function OrganizationsListPage() {
                 <SelectItem value="active">Active</SelectItem>
                 <SelectItem value="inactive">Inactive</SelectItem>
                 <SelectItem value="suspended">Suspended</SelectItem>
+                <SelectItem value="recent">Recently Registered (30d)</SelectItem>
+                <SelectItem value="high_storage">High Storage Consumption</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -134,6 +137,9 @@ export function OrganizationsListPage() {
                   <th className="px-4 py-3">Owner / Contact</th>
                   <th className="px-4 py-3">Registered</th>
                   <th className="px-4 py-3 text-right">Users</th>
+                  <th className="px-4 py-3">Usage</th>
+                  <th className="px-4 py-3 text-right">DB Usage</th>
+                  <th className="px-4 py-3 text-right">File Storage</th>
                   <th className="px-4 py-3">Last Login</th>
                   <th className="px-4 py-3">Plan</th>
                   <th className="px-4 py-3">Status</th>
@@ -163,6 +169,34 @@ export function OrganizationsListPage() {
                     <td className="px-4 py-3 text-right tabular-nums">
                       <span className="font-bold text-slate-900">{org.activeUsers}</span>
                       <span className="text-slate-400"> / {org.totalUsers}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900 tabular-nums">
+                          {(org.usageSummary?.totalRecords ?? 0).toLocaleString("en-IN")}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className={
+                            (org.usageSummary?.totalRecords ?? 0) > 0
+                              ? "text-[10px] border-indigo-200 bg-indigo-50 text-indigo-700"
+                              : "text-[10px] border-slate-200 bg-slate-50 text-slate-500"
+                          }
+                        >
+                          {(org.usageSummary?.totalRecords ?? 0) > 0 ? "Active" : "No usage"}
+                        </Badge>
+                      </div>
+                      <div className="text-[10px] text-slate-500 tabular-nums mt-0.5">
+                        Cust {org.usageSummary?.customers ?? 0} · Inv {org.usageSummary?.invoices ?? 0} · Svc{" "}
+                        {org.usageSummary?.services ?? 0} · Sales {org.usageSummary?.sales ?? 0} · PO{" "}
+                        {org.usageSummary?.purchases ?? 0}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-800 tabular-nums">
+                      {formatBytes(org.databaseSizeBytes)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-800 tabular-nums">
+                      {formatBytes(org.fileStorageBytes)}
                     </td>
                     <td className="px-4 py-3 text-slate-600">{formatUnixDateTime(org.lastLoginAt)}</td>
                     <td className="px-4 py-3">

@@ -87,6 +87,8 @@ import { Route as StaffPortalTargetsRouteImport } from './routes/staff-portal.ta
 import { Route as SuperadminIndexRouteImport } from './routes/superadmin.index'
 import { Route as SuperadminActivityLogsRouteImport } from './routes/superadmin.activity-logs'
 import { Route as SuperadminDashboardRouteImport } from './routes/superadmin.dashboard'
+import { Route as SuperadminDatabaseUsageRouteImport } from './routes/superadmin.database-usage'
+import { Route as SuperadminFileStorageRouteImport } from './routes/superadmin.file-storage'
 import { Route as SuperadminLoginHistoryRouteImport } from './routes/superadmin.login-history'
 import { Route as SuperadminLogoutActivityRouteImport } from './routes/superadmin.logout-activity'
 import { Route as SuperadminNotificationsRouteImport } from './routes/superadmin.notifications'
@@ -96,6 +98,7 @@ import { Route as SuperadminReportsRouteImport } from './routes/superadmin.repor
 import { Route as SuperadminSettingsRouteImport } from './routes/superadmin.settings'
 import { Route as SuperadminSupportRouteImport } from './routes/superadmin.support'
 import { Route as SuperadminUsageAnalyticsRouteImport } from './routes/superadmin.usage-analytics'
+import { Route as SuperadminUsageLimitsRouteImport } from './routes/superadmin.usage-limits'
 import { Route as SuperadminUsersRouteImport } from './routes/superadmin.users'
 import { Route as SuppliersIdRouteImport } from './routes/suppliers_.$id'
 import { Route as UsersIdRouteImport } from './routes/users_.$id'
@@ -498,6 +501,16 @@ const SuperadminDashboardRoute = SuperadminDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => SuperadminRoute,
 } as any)
+const SuperadminDatabaseUsageRoute = SuperadminDatabaseUsageRouteImport.update({
+  id: '/database-usage',
+  path: '/database-usage',
+  getParentRoute: () => SuperadminRoute,
+} as any)
+const SuperadminFileStorageRoute = SuperadminFileStorageRouteImport.update({
+  id: '/file-storage',
+  path: '/file-storage',
+  getParentRoute: () => SuperadminRoute,
+} as any)
 const SuperadminLoginHistoryRoute = SuperadminLoginHistoryRouteImport.update({
   id: '/login-history',
   path: '/login-history',
@@ -545,6 +558,11 @@ const SuperadminUsageAnalyticsRoute =
     path: '/usage-analytics',
     getParentRoute: () => SuperadminRoute,
   } as any)
+const SuperadminUsageLimitsRoute = SuperadminUsageLimitsRouteImport.update({
+  id: '/usage-limits',
+  path: '/usage-limits',
+  getParentRoute: () => SuperadminRoute,
+} as any)
 const SuperadminUsersRoute = SuperadminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -685,6 +703,8 @@ export interface FileRoutesByFullPath {
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/superadmin/database-usage': typeof SuperadminDatabaseUsageRoute
+  '/superadmin/file-storage': typeof SuperadminFileStorageRoute
   '/superadmin/login-history': typeof SuperadminLoginHistoryRoute
   '/superadmin/logout-activity': typeof SuperadminLogoutActivityRoute
   '/superadmin/notifications': typeof SuperadminNotificationsRoute
@@ -694,6 +714,7 @@ export interface FileRoutesByFullPath {
   '/superadmin/settings': typeof SuperadminSettingsRoute
   '/superadmin/support': typeof SuperadminSupportRoute
   '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
+  '/superadmin/usage-limits': typeof SuperadminUsageLimitsRoute
   '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
@@ -784,6 +805,8 @@ export interface FileRoutesByTo {
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/superadmin/database-usage': typeof SuperadminDatabaseUsageRoute
+  '/superadmin/file-storage': typeof SuperadminFileStorageRoute
   '/superadmin/login-history': typeof SuperadminLoginHistoryRoute
   '/superadmin/logout-activity': typeof SuperadminLogoutActivityRoute
   '/superadmin/notifications': typeof SuperadminNotificationsRoute
@@ -793,6 +816,7 @@ export interface FileRoutesByTo {
   '/superadmin/settings': typeof SuperadminSettingsRoute
   '/superadmin/support': typeof SuperadminSupportRoute
   '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
+  '/superadmin/usage-limits': typeof SuperadminUsageLimitsRoute
   '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers/$id': typeof SuppliersIdRoute
   '/users/$id': typeof UsersIdRoute
@@ -886,6 +910,8 @@ export interface FileRoutesById {
   '/staff-portal/targets': typeof StaffPortalTargetsRoute
   '/superadmin/activity-logs': typeof SuperadminActivityLogsRoute
   '/superadmin/dashboard': typeof SuperadminDashboardRoute
+  '/superadmin/database-usage': typeof SuperadminDatabaseUsageRoute
+  '/superadmin/file-storage': typeof SuperadminFileStorageRoute
   '/superadmin/login-history': typeof SuperadminLoginHistoryRoute
   '/superadmin/logout-activity': typeof SuperadminLogoutActivityRoute
   '/superadmin/notifications': typeof SuperadminNotificationsRoute
@@ -895,6 +921,7 @@ export interface FileRoutesById {
   '/superadmin/settings': typeof SuperadminSettingsRoute
   '/superadmin/support': typeof SuperadminSupportRoute
   '/superadmin/usage-analytics': typeof SuperadminUsageAnalyticsRoute
+  '/superadmin/usage-limits': typeof SuperadminUsageLimitsRoute
   '/superadmin/users': typeof SuperadminUsersRoute
   '/suppliers_/$id': typeof SuppliersIdRoute
   '/users_/$id': typeof UsersIdRoute
@@ -988,6 +1015,8 @@ export interface FileRouteTypes {
     | '/staff-portal/targets'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
+    | '/superadmin/database-usage'
+    | '/superadmin/file-storage'
     | '/superadmin/login-history'
     | '/superadmin/logout-activity'
     | '/superadmin/notifications'
@@ -997,6 +1026,7 @@ export interface FileRouteTypes {
     | '/superadmin/settings'
     | '/superadmin/support'
     | '/superadmin/usage-analytics'
+    | '/superadmin/usage-limits'
     | '/superadmin/users'
     | '/suppliers/$id'
     | '/users/$id'
@@ -1087,6 +1117,8 @@ export interface FileRouteTypes {
     | '/staff-portal/targets'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
+    | '/superadmin/database-usage'
+    | '/superadmin/file-storage'
     | '/superadmin/login-history'
     | '/superadmin/logout-activity'
     | '/superadmin/notifications'
@@ -1096,6 +1128,7 @@ export interface FileRouteTypes {
     | '/superadmin/settings'
     | '/superadmin/support'
     | '/superadmin/usage-analytics'
+    | '/superadmin/usage-limits'
     | '/superadmin/users'
     | '/suppliers/$id'
     | '/users/$id'
@@ -1188,6 +1221,8 @@ export interface FileRouteTypes {
     | '/staff-portal/targets'
     | '/superadmin/activity-logs'
     | '/superadmin/dashboard'
+    | '/superadmin/database-usage'
+    | '/superadmin/file-storage'
     | '/superadmin/login-history'
     | '/superadmin/logout-activity'
     | '/superadmin/notifications'
@@ -1197,6 +1232,7 @@ export interface FileRouteTypes {
     | '/superadmin/settings'
     | '/superadmin/support'
     | '/superadmin/usage-analytics'
+    | '/superadmin/usage-limits'
     | '/superadmin/users'
     | '/suppliers_/$id'
     | '/users_/$id'
@@ -1843,6 +1879,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuperadminDashboardRouteImport
       parentRoute: typeof SuperadminRoute
     }
+    '/superadmin/database-usage': {
+      id: '/superadmin/database-usage'
+      path: '/database-usage'
+      fullPath: '/superadmin/database-usage'
+      preLoaderRoute: typeof SuperadminDatabaseUsageRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/file-storage': {
+      id: '/superadmin/file-storage'
+      path: '/file-storage'
+      fullPath: '/superadmin/file-storage'
+      preLoaderRoute: typeof SuperadminFileStorageRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
     '/superadmin/login-history': {
       id: '/superadmin/login-history'
       path: '/login-history'
@@ -1904,6 +1954,13 @@ declare module '@tanstack/react-router' {
       path: '/usage-analytics'
       fullPath: '/superadmin/usage-analytics'
       preLoaderRoute: typeof SuperadminUsageAnalyticsRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/usage-limits': {
+      id: '/superadmin/usage-limits'
+      path: '/usage-limits'
+      fullPath: '/superadmin/usage-limits'
+      preLoaderRoute: typeof SuperadminUsageLimitsRouteImport
       parentRoute: typeof SuperadminRoute
     }
     '/superadmin/users': {
@@ -2020,6 +2077,8 @@ const MarketingRouteWithChildren = MarketingRoute._addFileChildren(
 interface SuperadminRouteChildren {
   SuperadminActivityLogsRoute: typeof SuperadminActivityLogsRoute
   SuperadminDashboardRoute: typeof SuperadminDashboardRoute
+  SuperadminDatabaseUsageRoute: typeof SuperadminDatabaseUsageRoute
+  SuperadminFileStorageRoute: typeof SuperadminFileStorageRoute
   SuperadminLoginHistoryRoute: typeof SuperadminLoginHistoryRoute
   SuperadminLogoutActivityRoute: typeof SuperadminLogoutActivityRoute
   SuperadminNotificationsRoute: typeof SuperadminNotificationsRoute
@@ -2029,6 +2088,7 @@ interface SuperadminRouteChildren {
   SuperadminSettingsRoute: typeof SuperadminSettingsRoute
   SuperadminSupportRoute: typeof SuperadminSupportRoute
   SuperadminUsageAnalyticsRoute: typeof SuperadminUsageAnalyticsRoute
+  SuperadminUsageLimitsRoute: typeof SuperadminUsageLimitsRoute
   SuperadminUsersRoute: typeof SuperadminUsersRoute
   SuperadminIndexRoute: typeof SuperadminIndexRoute
   SuperadminOrganizationsOrgIdRoute: typeof SuperadminOrganizationsOrgIdRoute
@@ -2037,6 +2097,8 @@ interface SuperadminRouteChildren {
 const SuperadminRouteChildren: SuperadminRouteChildren = {
   SuperadminActivityLogsRoute: SuperadminActivityLogsRoute,
   SuperadminDashboardRoute: SuperadminDashboardRoute,
+  SuperadminDatabaseUsageRoute: SuperadminDatabaseUsageRoute,
+  SuperadminFileStorageRoute: SuperadminFileStorageRoute,
   SuperadminLoginHistoryRoute: SuperadminLoginHistoryRoute,
   SuperadminLogoutActivityRoute: SuperadminLogoutActivityRoute,
   SuperadminNotificationsRoute: SuperadminNotificationsRoute,
@@ -2046,6 +2108,7 @@ const SuperadminRouteChildren: SuperadminRouteChildren = {
   SuperadminSettingsRoute: SuperadminSettingsRoute,
   SuperadminSupportRoute: SuperadminSupportRoute,
   SuperadminUsageAnalyticsRoute: SuperadminUsageAnalyticsRoute,
+  SuperadminUsageLimitsRoute: SuperadminUsageLimitsRoute,
   SuperadminUsersRoute: SuperadminUsersRoute,
   SuperadminIndexRoute: SuperadminIndexRoute,
   SuperadminOrganizationsOrgIdRoute: SuperadminOrganizationsOrgIdRoute,

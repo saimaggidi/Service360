@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatBytes } from "../shared-components/format-bytes";
 import {
   formatDuration,
   formatUnixDateTime,
@@ -392,6 +393,87 @@ export function SuperAdminDashboardPage() {
                       <Badge variant="outline" className="text-[10px] shrink-0">
                         {t.status}
                       </Badge>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+          {/* Resource Consumption & High Storage / Recent Orgs */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-bold">Platform Resource Consumption</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Logical DB Usage</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {formatBytes(data?.resourceConsumption?.logicalDatabaseBytes)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-indigo-50 p-3">
+                  <div className="text-indigo-700">File Storage</div>
+                  <div className="text-base font-bold text-indigo-900 mt-0.5">
+                    {formatBytes(data?.resourceConsumption?.fileStorageBytes)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-emerald-50 p-3">
+                  <div className="text-emerald-700">Total Storage</div>
+                  <div className="text-base font-bold text-emerald-900 mt-0.5">
+                    {formatBytes(data?.resourceConsumption?.totalStorageBytes)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Total Customers</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {Number(data?.resourceConsumption?.totalCustomers ?? 0).toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Total Invoices</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {Number(data?.resourceConsumption?.totalInvoices ?? 0).toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Total Products</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {Number(data?.resourceConsumption?.totalProducts ?? 0).toLocaleString("en-IN")}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-sm font-bold">High Storage Organizations</CardTitle>
+                <Link to="/superadmin/database-usage" className="text-xs font-semibold text-indigo-600 hover:underline">
+                  View Storage
+                </Link>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {(data?.activityOverview?.highStorageOrganizations ?? []).length === 0 ? (
+                  <div className="text-slate-500 py-6 text-center">No organization usage snapshots yet.</div>
+                ) : (
+                  (data?.activityOverview?.highStorageOrganizations ?? []).map((o: any) => (
+                    <div
+                      key={o.organizationId}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 p-2.5"
+                    >
+                      <Link
+                        to="/superadmin/organizations/$orgId"
+                        params={{ orgId: o.organizationId }}
+                        className="font-semibold text-slate-900 hover:text-indigo-600 hover:underline truncate"
+                      >
+                        {o.organizationName}
+                      </Link>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <span className="font-bold text-slate-900">{formatBytes(o.totalStorageBytes)}</span>
+                        <span className="text-[10px] text-slate-500 ml-1.5">
+                          (DB {formatBytes(o.databaseSizeBytes)} · Files {formatBytes(o.fileStorageBytes)})
+                        </span>
+                      </div>
                     </div>
                   ))
                 )}
