@@ -42,6 +42,7 @@ import type { CustomerSparePart } from "@/types/customer-spare-part.types";
 import type { ExchangeTransaction } from "@/types/exchange.types";
 import { CompleteProductSetupModal } from "./CompleteProductSetupModal";
 import { CustomerWarrantyTab } from "./CustomerWarrantyTab";
+import { ProductQrBarcodeCard } from "@/components/shared/ProductQrBarcodeCard";
 import { computeOverallSetupStatus, type CustomerProduct } from "@/types/customer-product.types";
 import type { ReplacementStatus } from "@/types/customer-spare-part.types";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
@@ -9169,72 +9170,17 @@ export function CustomerDetailPage() {
                     </div>
                   </div>
 
-                  {/* QR Code Section */}
-                  <div className="w-full border-t border-border/70 pt-4 flex flex-col items-center space-y-2">
-                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
-                      Product QR Code
-                    </span>
-
-                    <div className="bg-white p-3 rounded-lg border border-border/70 shadow-xs">
-                      <svg
-                        width="120"
-                        height="120"
-                        viewBox="0 0 100 100"
-                        className="text-black"
-                      >
-                        <rect width="100" height="100" fill="white" />
-
-                        {/* Top Left Finder Pattern */}
-                        <rect x="5" y="5" width="25" height="25" fill="currentColor" />
-                        <rect x="10" y="10" width="15" height="15" fill="white" />
-                        <rect x="13" y="13" width="9" height="9" fill="currentColor" />
-
-                        {/* Top Right Finder Pattern */}
-                        <rect x="70" y="5" width="25" height="25" fill="currentColor" />
-                        <rect x="75" y="10" width="15" height="15" fill="white" />
-                        <rect x="78" y="13" width="9" height="9" fill="currentColor" />
-
-                        {/* Bottom Left Finder Pattern */}
-                        <rect x="5" y="70" width="25" height="25" fill="currentColor" />
-                        <rect x="10" y="75" width="15" height="15" fill="white" />
-                        <rect x="13" y="78" width="9" height="9" fill="currentColor" />
-
-                        {/* Small Alignment Pattern */}
-                        <rect x="75" y="75" width="10" height="10" fill="currentColor" />
-                        <rect x="78" y="78" width="4" height="4" fill="white" />
-                        <rect x="79" y="79" width="2" height="2" fill="currentColor" />
-
-                        {/* Mock QR timing lines and random pixels Timing */}
-                        <line x1="30" y1="13" x2="70" y2="13" stroke="currentColor" strokeDasharray="3,3" strokeWidth="2" />
-                        <line x1="13" y1="30" x2="13" y2="70" stroke="currentColor" strokeDasharray="3,3" strokeWidth="2" />
-
-                        <rect x="35" y="25" width="5" height="5" fill="currentColor" />
-                        <rect x="45" y="25" width="10" height="5" fill="currentColor" />
-                        <rect x="60" y="25" width="5" height="5" fill="currentColor" />
-                        <rect x="35" y="35" width="5" height="10" fill="currentColor" />
-                        <rect x="50" y="35" width="5" height="5" fill="currentColor" />
-                        <rect x="60" y="35" width="10" height="5" fill="currentColor" />
-                        <rect x="25" y="45" width="10" height="5" fill="currentColor" />
-                        <rect x="40" y="45" width="5" height="15" fill="currentColor" />
-                        <rect x="55" y="45" width="15" height="5" fill="currentColor" />
-                        <rect x="25" y="55" width="5" height="5" fill="currentColor" />
-                        <rect x="45" y="55" width="10" height="5" fill="currentColor" />
-                        <rect x="65" y="55" width="5" height="10" fill="currentColor" />
-                        <rect x="35" y="65" width="15" height="5" fill="currentColor" />
-                        <rect x="55" y="65" width="5" height="5" fill="currentColor" />
-                        <rect x="35" y="75" width="5" height="10" fill="currentColor" />
-                        <rect x="45" y="75" width="10" height="5" fill="currentColor" />
-                        <rect x="60" y="75" width="5" height="10" fill="currentColor" />
-                        <rect x="35" y="90" width="15" height="5" fill="currentColor" />
-                        <rect x="55" y="85" width="10" height="5" fill="currentColor" />
-                      </svg>
-                    </div>
-                    <span className="text-[10px] text-muted-foreground font-mono">
-                      {selectedProductDetails.serialNo && selectedProductDetails.serialNo !== "—"
+                  {/* QR / Barcode Section */}
+                  <ProductQrBarcodeCard
+                    serialNumber={
+                      selectedProductDetails.serialNo && selectedProductDetails.serialNo !== "—"
                         ? selectedProductDetails.serialNo
-                        : (selectedProductDetails.serialNumber || "—")}
-                    </span>
-                  </div>
+                        : selectedProductDetails.serialNumber
+                    }
+                    productName={selectedProductDetails.name}
+                    brand={selectedProductDetails.raw?.brand}
+                    modelName={selectedProductDetails.raw?.modelName}
+                  />
                 </div>
               </div>
             )}

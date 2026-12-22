@@ -31,6 +31,7 @@ import {
   AlertCircle,
   FileText,
   Loader2,
+  Wand2,
 } from "lucide-react";
 import { customerProductService, type CustomerProductSummaryItem } from "../services/customer-product.service";
 import { customerSparePartService } from "../services/customer-spare-part.service";
@@ -94,6 +95,7 @@ export function CompleteProductSetupModal({
 
   // Section B: Registration state
   const [serialNumber, setSerialNumber] = useState("");
+  const [generatingSerial, setGeneratingSerial] = useState(false);
   const [brand, setBrand] = useState("");
   const [modelName, setModelName] = useState("");
   const [warrantyCode, setWarrantyCode] = useState("");
@@ -699,14 +701,42 @@ export function CompleteProductSetupModal({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
               {/* Serial Number */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground/80 flex items-center justify-between">
-                  <span>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-foreground/80 flex items-center gap-1">
                     Serial Number <span className="text-destructive">*</span>
-                  </span>
-                  <span className="text-[10px] text-muted-foreground font-normal">
-                    (Required for Complete status)
-                  </span>
-                </label>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={generatingSerial}
+                    onClick={async () => {
+                      setGeneratingSerial(true);
+                      try {
+                        const code = await customerProductService.generateSerial(
+                          product?.sku || product?.productName || undefined
+                        );
+                        setSerialNumber(code);
+                        setRegistrationStatus("Completed");
+                        toast.success(`Generated unique serial: ${code}`);
+                      } catch {
+                        const dateTag = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+                        const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+                        const fallback = `SN-${dateTag}-${rand}`;
+                        setSerialNumber(fallback);
+                        setRegistrationStatus("Completed");
+                      } finally {
+                        setGeneratingSerial(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:text-primary/80 disabled:opacity-50 cursor-pointer"
+                  >
+                    {generatingSerial ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Wand2 className="h-3 w-3" />
+                    )}
+                    Generate Unique
+                  </button>
+                </div>
                 <Input
                   placeholder="e.g. SN-WP-2026-98124"
                   value={serialNumber}

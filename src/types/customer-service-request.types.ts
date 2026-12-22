@@ -69,6 +69,11 @@ export interface CustomerServiceRequest {
   agentFeedbackNote?: string | null;
   agentRequestedDate?: string | null;
   agentFeedbackAt?: number | null;
+  productVerified?: boolean;
+  barcodeVerified?: boolean;
+  barcodeVerificationMethod?: 'barcode_scan' | 'manual_entry' | null;
+  verifiedSerialCode?: string | null;
+  barcodeVerifiedAt?: number | null;
   startImages?: Array<{ mediaId: string; url: string; originalName?: string | null }>;
   completeImages?: Array<{ mediaId: string; url: string; originalName?: string | null }>;
   createdDate: number;

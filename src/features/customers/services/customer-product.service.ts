@@ -84,6 +84,19 @@ export interface CustomerProductSummaryItem {
 
 class CustomerProductService {
   /**
+   * Generates a guaranteed-unique serial number for the active organization
+   * GET /api/customer-products/generate-serial
+   */
+  async generateSerial(prefix?: string): Promise<string> {
+    const res = await apiClient.get<{ serialNumber: string } | { data: { serialNumber: string } }>(
+      "/api/customer-products/generate-serial",
+      prefix ? { prefix } : undefined,
+    );
+    const data = unwrapResponse(res);
+    return data.serialNumber;
+  }
+
+  /**
    * Registers a customer product (either catalog product or existing brand device)
    * POST /api/customer-products
    */

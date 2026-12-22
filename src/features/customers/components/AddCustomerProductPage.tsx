@@ -53,6 +53,7 @@ import {
   Loader2,
   Download,
   Share2,
+  Wand2,
 } from "lucide-react";
 import { useCompanyBranding } from "@/features/settings";
 import {
@@ -545,6 +546,23 @@ export function AddCustomerProductPage() {
   const [existingSerialNo, setExistingSerialNo] = useState(
     getDraftValue("existingSerialNo", "")
   );
+  const [generatingSerialKey, setGeneratingSerialKey] = useState<string | null>(null);
+
+  const generateUniqueSerialCode = useCallback(async (key: string, prefix?: string): Promise<string> => {
+    setGeneratingSerialKey(key);
+    try {
+      const code = await customerProductService.generateSerial(prefix);
+      if (code) return code;
+    } catch {
+      // Fallback to collision-resistant client code if API is unreachable
+    } finally {
+      setGeneratingSerialKey(null);
+    }
+    const cleanPrefix = (prefix || "SN").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "SN";
+    const dateTag = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+    const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+    return `${cleanPrefix}-${dateTag}-${rand}`;
+  }, []);
   const [existingServiceIntervalMonths, setExistingServiceIntervalMonths] = useState<string>(
     getDraftValue("existingServiceIntervalMonths", "none")
   );
@@ -1275,7 +1293,13 @@ export function AddCustomerProductPage() {
             price: prodPrice,
             quantity: prodQty,
             invoiceNumber: actualInvoiceNo,
-            imageUrl: p.image || p.product?.imageUrl || p.product?.image || (invoiceFile?.type?.startsWith("image/") ? invoiceFile.url : undefined),
+            imageUrl:
+              linkedInst?.installationDate || linkedInst?.serviceAgentId
+                ? undefined
+                : p.image ||
+                  p.product?.imageUrl ||
+                  p.product?.image ||
+                  (invoiceFile?.type?.startsWith("image/") ? invoiceFile.url : undefined),
             serialNumber: p.serialNo || undefined,
             purchaseDate: p.purchaseDate,
             sourceType: p.sourceType || "lead_source",
@@ -1619,7 +1643,31 @@ export function AddCustomerProductPage() {
                         </div>
 
                         <div className="space-y-2">
-                          <label className="text-sm font-semibold text-foreground">Unit Serial/Model No.</label>
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-sm font-semibold text-foreground">Unit Serial/Model No.</label>
+                            <button
+                              type="button"
+                              disabled={generatingSerialKey === `cat-${index}`}
+                              onClick={async () => {
+                                const code = await generateUniqueSerialCode(
+                                  `cat-${index}`,
+                                  prod.sku || prod.productName
+                                );
+                                const updated = [...registeredProducts];
+                                updated[index] = { ...updated[index], serialNo: code };
+                                setRegisteredProducts(updated);
+                                toast.success(`Generated unique serial: ${code}`);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:text-primary/80 disabled:opacity-50 cursor-pointer"
+                            >
+                              {generatingSerialKey === `cat-${index}` ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Wand2 className="h-3 w-3" />
+                              )}
+                              Generate Unique
+                            </button>
+                          </div>
                           <Input
                             placeholder="Serial No. or Identification No or Model No."
                             value={prod.serialNo}
@@ -1628,7 +1676,7 @@ export function AddCustomerProductPage() {
                               updated[index] = { ...updated[index], serialNo: e.target.value };
                               setRegisteredProducts(updated);
                             }}
-                            className="bg-background"
+                            className="bg-background font-mono"
                             required
                           />
                         </div>
@@ -2275,12 +2323,31 @@ export function AddCustomerProductPage() {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-semibold text-foreground">Serial Number</label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-sm font-semibold text-foreground">Serial Number</label>
+                        <button
+                          type="button"
+                          disabled={generatingSerialKey === "existing"}
+                          onClick={async () => {
+                            const code = await generateUniqueSerialCode("existing", brand || modelName);
+                            setExistingSerialNo(code);
+                            toast.success(`Generated unique serial: ${code}`);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:text-primary/80 disabled:opacity-50 cursor-pointer"
+                        >
+                          {generatingSerialKey === "existing" ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Wand2 className="h-3 w-3" />
+                          )}
+                          Generate Unique
+                        </button>
+                      </div>
                       <Input
                         placeholder="Enter Serial Number (if available)"
                         value={existingSerialNo}
                         onChange={(e) => setExistingSerialNo(e.target.value)}
-                        className="bg-background"
+                        className="bg-background font-mono"
                       />
                     </div>
 
