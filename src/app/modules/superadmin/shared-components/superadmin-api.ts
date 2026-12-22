@@ -109,6 +109,29 @@ export const superAdminApi = {
     if (params.toDate) qs.set("toDate", params.toDate);
     return request<any>(`/api/superadmin/dashboard?${qs.toString()}`);
   },
+  getDashboardKpiDetails(params: {
+    metric: string;
+    preset?: string;
+    fromDate?: string;
+    toDate?: string;
+  }) {
+    const qs = new URLSearchParams();
+    qs.set("metric", params.metric);
+    if (params.preset) qs.set("preset", params.preset);
+    if (params.fromDate) qs.set("fromDate", params.fromDate);
+    if (params.toDate) qs.set("toDate", params.toDate);
+    return request<{
+      kind: string;
+      items: Array<{
+        id: string;
+        organizationId?: string | null;
+        title: string;
+        subtitle: string;
+        badge: string;
+        timestamp: number;
+      }>;
+    }>(`/api/superadmin/dashboard/kpi-details?${qs.toString()}`);
+  },
   listOrganizations(params: { search?: string; status?: string; page?: number; limit?: number } = {}) {
     const qs = new URLSearchParams();
     if (params.search) qs.set("search", params.search);
