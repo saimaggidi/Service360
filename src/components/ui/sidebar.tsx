@@ -71,17 +71,33 @@ const SidebarProvider = React.forwardRef<
     const { isMobile, isTabletLandscape, usesDrawer } = useNavigationMode();
     const [openMobile, setOpenMobile] = React.useState(false);
 
+function readSidebarCookie(): boolean | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${SIDEBAR_COOKIE_NAME}=([^;]*)`));
+  if (!match) return null;
+  if (match[1] === "false") return false;
+  if (match[1] === "true") return true;
+  return null;
+}
+
     // This is the internal state of the sidebar.
     // We use openProp and setOpenProp for control from outside the component.
-    const [_open, _setOpen] = React.useState(() =>
-      isTabletLandscape ? false : defaultOpen,
-    );
+    const [_open, _setOpen] = React.useState(() => {
+      if (isTabletLandscape) return false;
+      const saved = readSidebarCookie();
+      return saved !== null ? saved : defaultOpen;
+    });
     const open = openProp ?? _open;
 
-    // Auto-collapse sidebar to icon rail on tablet landscape; restore expanded on desktop.
+    // Auto-collapse sidebar to icon rail on tablet landscape; otherwise respect persisted cookie state.
     React.useEffect(() => {
       if (openProp !== undefined) return;
-      _setOpen(isTabletLandscape ? false : defaultOpen);
+      if (isTabletLandscape) {
+        _setOpen(false);
+        return;
+      }
+      const saved = readSidebarCookie();
+      _setOpen(saved !== null ? saved : defaultOpen);
     }, [isTabletLandscape, openProp, defaultOpen]);
 
     const setOpen = React.useCallback(
@@ -410,7 +426,7 @@ const SidebarContent = React.forwardRef<HTMLDivElement, React.ComponentProps<"di
         ref={ref}
         data-sidebar="content"
         className={cn(
-          "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+          "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:overflow-x-hidden group-data-[collapsible=icon]:[scrollbar-width:none] group-data-[collapsible=icon]:[-ms-overflow-style:none] group-data-[collapsible=icon]:[&::-webkit-scrollbar]:hidden",
           className,
         )}
         {...props}
