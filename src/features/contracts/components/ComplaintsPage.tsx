@@ -525,7 +525,6 @@ export function ComplaintsPage() {
   return (
     <AppShell
       title="Complaints"
-      subtitle={`${stats.open} open ticket${stats.open === 1 ? "" : "s"}`}
       actions={
         <Button size="sm" onClick={() => setIsAddOpen(true)} className="cursor-pointer font-bold bg-primary text-white hover:bg-primary/95">
           <Plus className="h-4 w-4 mr-1.5" />

@@ -345,7 +345,6 @@ export function StaffPerformancePage() {
   return (
     <AppShell
       title="Staff Performance & Targets"
-      subtitle="Role-specific targets & live achievements for Field Agents and Office / Sales Staff"
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Select value={period} onValueChange={(v) => setPeriod(v as PerformancePeriod)}>

@@ -412,7 +412,6 @@ export function QuotationsPage() {
   return (
     <AppShell
       title="Quotations"
-      subtitle="Create, send and track customer sales quotations"
       actions={
         <Button size="sm" asChild>
           <Link to="/quotations/new">

@@ -549,7 +549,6 @@ export function DuePaymentsPage() {
           "Due Payments"
         )
       }
-      subtitle={`${stats.totalDueCustomersCount} customer account(s) with active due payments`}
     >
       {selectedCustKey && selectedAccount ? (
         <div className="space-y-5 max-w-6xl mx-auto pb-12">

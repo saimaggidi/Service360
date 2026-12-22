@@ -372,7 +372,6 @@ export function UsersPage() {
   return (
     <AppShell
       title="Users & Roles"
-      subtitle="Configure enterprise workspace logins, security roles, and micro-level RBAC permissions matrices"
       actions={
         <div className="flex items-center gap-2">
           {activeTab === "users" && canManageUsers && (

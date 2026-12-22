@@ -361,7 +361,6 @@ export function CalendarPage() {
   return (
     <AppShell
       title="Calendar"
-      subtitle={formattedSubtitle}
       actions={
         <>
           <Button

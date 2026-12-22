@@ -617,7 +617,6 @@ export function MastersPage() {
   return (
     <AppShell
       title="Master Management"
-      subtitle={`${totalMasters} masters powering every dropdown across the ERP`}
       actions={
         <div className="flex items-center gap-2">
           <Button

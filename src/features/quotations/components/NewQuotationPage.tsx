@@ -1454,11 +1454,6 @@ export function NewQuotationPage() {
           </div>
         </div>
       }
-      subtitle={
-        isEditMode
-          ? "Update itemized sales quotation — revise quantities, custom GST slabs, pricing, and discount terms."
-          : "Issue a new itemized sales quotation — configure products, custom GST slabs, and calculate terms."
-      }
     >
       <div className="space-y-5 pb-28">
         {loadingExistingQuote && (

@@ -104,11 +104,6 @@ export function ReportsPage({ initialReportKey }: { initialReportKey?: ReportKey
           "Reports Center"
         )
       }
-      subtitle={
-        activeMeta
-          ? `${activeMeta.categoryLabel}${activeMeta.supportsDateRange ? ` · ${bounds.label}` : ""} · ${activeMeta.description}`
-          : "Live financial, sales, service, inventory & staff reports with CSV export"
-      }
       actions={
         activeMeta && activeMeta.key !== "gst-filing" ? (
           <div className="flex flex-wrap items-center gap-2">

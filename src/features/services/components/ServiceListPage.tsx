@@ -458,7 +458,6 @@ export function ServiceListPage() {
   return (
     <AppShell
       title="Service List"
-      subtitle="Track every customer product's service limit, past service given or missed status, and upcoming service due dates."
       actions={
         <div className="flex items-center gap-2">
           <Button

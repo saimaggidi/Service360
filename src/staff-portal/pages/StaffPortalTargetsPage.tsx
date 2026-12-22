@@ -32,7 +32,7 @@ export function StaffPortalTargetsPage() {
   }, [load]);
 
   return (
-    <StaffPortalLayout title="Performance & Targets" subtitle="Your monthly KPI attainment">
+    <StaffPortalLayout title="Performance & Targets">
       <Input
         type="month"
         value={month}

@@ -392,7 +392,6 @@ export function ServicePartsTrackerPage() {
   return (
     <AppShell
       title="Service Parts Tracker"
-      subtitle="Live tracking across billing sales, service request replacements, and product-installed spare parts"
       actions={
         <Button
           variant="outline"

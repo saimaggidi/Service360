@@ -434,7 +434,6 @@ export function ReturnProductsPage() {
           </Badge>
         </div>
       }
-      subtitle="Record product returns, inspect item condition, calculate refund amounts, and update inventory."
     >
       <form onSubmit={handleSubmitReturn} className="space-y-5 pb-28">
 

@@ -780,7 +780,6 @@ export function NewServicePage() {
           <span className="font-bold tracking-tight">Create Service Request & Schedule Call</span>
         </div>
       }
-      subtitle="Schedule field technicians, select customer & equipment, assign priority SLA, configure time-slot bookings."
     >
       <div className="max-w-5xl mx-auto space-y-6 pb-16">
         <form onSubmit={handleSubmit} className="space-y-6">

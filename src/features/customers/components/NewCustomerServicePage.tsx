@@ -493,7 +493,6 @@ export function NewCustomerServicePage() {
           <span className="font-bold tracking-tight">Create Service Request</span>
         </div>
       }
-      subtitle="Schedule installation, inspection, or maintenance calls for this customer."
     >
       <div className="max-w-5xl mx-auto space-y-6 pb-12">
         {/* Customer Header Summary Card */}

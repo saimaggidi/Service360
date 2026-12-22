@@ -1407,11 +1407,6 @@ export function NewBillingPage() {
           </span>
         </div>
       }
-      subtitle={
-        isEditMode
-          ? "Update GST-compliant sales invoice — modify customer details, items, and payments."
-          : "Issue a new GST-compliant sales invoice — select customer, configure products, process payments."
-      }
     >
       <div className="space-y-5 pb-28">
 

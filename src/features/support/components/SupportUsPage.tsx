@@ -390,7 +390,6 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
     return (
       <StaffPortalLayout
         title="Support Us & Feedback"
-        subtitle="Report issues, share suggestions, or reach Vyavastha helpdesk"
       >
         {content}
       </StaffPortalLayout>
@@ -400,7 +399,6 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
   return (
     <AppShell
       title="Support Us & Feedback"
-      subtitle="Submit issues, feature requests, or feedback directly to the Vyavastha platform team"
     >
       {content}
     </AppShell>

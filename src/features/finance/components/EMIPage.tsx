@@ -351,7 +351,6 @@ export function EMIPage() {
   return (
     <AppShell
       title="EMI & Installments"
-      subtitle="Customer financing, schedules and collections"
       actions={
         <AddDrawer
           title="New EMI Plan"

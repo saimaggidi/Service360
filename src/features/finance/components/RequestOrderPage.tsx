@@ -803,15 +803,6 @@ export function RequestOrderPage() {
           </div>
         )
       }
-      subtitle={
-        viewMode === "list"
-          ? "Raise purchase order requests & convert them directly into formal Purchase Orders"
-          : viewMode === "create"
-          ? editingRequestId
-            ? "Update procurement requisition details — change vendor, delivery dates, or required product quantities."
-            : "Create a new purchase requisition — specify vendor, delivery dates, and required product quantities."
-          : "Viewing procurement requisition details, item quantities, and conversion status."
-      }
       actions={
         viewMode === "list" ? (
           <div className="flex items-center gap-2">

@@ -454,7 +454,6 @@ export function AmcPage() {
   return (
     <AppShell
       title="Annual Maintenance Contracts"
-      subtitle="Manage recurring customer care services and SLAs."
       actions={
         <Button
           size="sm"

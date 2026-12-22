@@ -140,7 +140,6 @@ export function SalesPage() {
   return (
     <AppShell
       title="Sales Command Center"
-      subtitle="Live Quote-to-Cash revenue, conversion funnel & action queue"
     >
       <div className="space-y-4">
         <SalesCommandHeader

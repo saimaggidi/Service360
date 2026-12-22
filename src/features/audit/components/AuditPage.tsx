@@ -378,7 +378,7 @@ export function AuditPage() {
   }, [q, userFilter, actionFilter, severityFilter, dateFilter, customDateVal]);
 
   return (
-    <AppShell title="Audit Trail" subtitle="Immutable change history across every module">
+    <AppShell title="Audit Trail">
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Events (24h)" value="1,284" hint="All modules" icon={History} tone="primary" />
         <StatCard label="Security Alerts" value="3" hint="Failed logins, role changes" icon={ShieldAlert} tone="destructive" />

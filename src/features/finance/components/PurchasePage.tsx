@@ -283,7 +283,6 @@ export function PurchasePage() {
   return (
     <AppShell
       title="Purchase & Procurement"
-      subtitle="Manage item procurements, live PO invoice status, and stock loading allocations."
       actions={
         <div className="flex items-center gap-2">
           <Button

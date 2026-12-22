@@ -63,7 +63,7 @@ export function DraftPurchasePage() {
 
   if (!po) {
     return (
-      <AppShell title="Draft Invoice" subtitle="No draft found.">
+      <AppShell title="Draft Invoice">
         <div className="flex flex-col items-center justify-center h-64 gap-4 text-muted-foreground">
           <FileText className="h-12 w-12 opacity-30" />
           <p className="text-sm">No draft purchase order found.</p>
@@ -109,7 +109,6 @@ export function DraftPurchasePage() {
   return (
     <AppShell
       title="Draft Invoice"
-      subtitle={`Saved draft • ${po.id} • Review and share or download below`}
       actions={
         <div className="flex items-center gap-2">
           <Button

@@ -714,7 +714,6 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
             <span className="font-bold tracking-tight">Edit Staff Member</span>
           </div>
         }
-        subtitle="Loading staff profile details..."
       >
         <div className="flex h-[45vh] flex-col items-center justify-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -733,11 +732,6 @@ export function AddStaffPage({ mode = "create", staffId: propStaffId }: AddStaff
             {isEdit ? "Edit Staff Member" : "Add New Staff Member"}
           </span>
         </div>
-      }
-      subtitle={
-        isEdit
-          ? "Update staff profile with role, roster, compensation, shift roster, skills, and identity documents."
-          : "Register a field technician, sales engineer, or office staff with role, roster, compensation, and KYC verification."
       }
     >
       <div className="space-y-5 pb-28">
