@@ -22,8 +22,8 @@ export function getDefaultBranding(): CompanyBranding {
     // Organization Header Details
     companyName: orgName,
     companyTagline: "",
-    companyEmail: user?.email || "",
-    companyPhone: user?.mobileNumber || "",
+    companyEmail: "",
+    companyPhone: "",
     addressLine1: "",
     addressLine2: "",
     gstin: "",
@@ -75,12 +75,14 @@ export function getDefaultBranding(): CompanyBranding {
 
 class BrandingService {
   private inMemory: CompanyBranding | null = null;
+  private inFlightFetch: Promise<CompanyBranding> | null = null;
   private listeners: Array<(data: CompanyBranding) => void> = [];
 
   constructor() {
     if (typeof window !== "undefined") {
       const reset = () => {
         this.inMemory = null;
+        this.inFlightFetch = null;
       };
       window.addEventListener("auth:logout", reset);
       window.addEventListener("storage-org-cache-cleared", reset);
@@ -142,22 +144,28 @@ class BrandingService {
   }
 
   public async fetchBranding(): Promise<CompanyBranding> {
+    if (this.inFlightFetch) return this.inFlightFetch;
     const current = this.getBranding();
-    try {
-      const res = await apiClient.get<InvoiceBrandingApiResponse>("/api/settings/invoice-branding");
-      const serverData = res?.data;
-      if (serverData && typeof serverData === "object") {
-        const merged: CompanyBranding = {
-          ...getDefaultBranding(),
-          ...serverData,
-        };
-        this.notifyAll(merged);
-        return merged;
+    this.inFlightFetch = (async () => {
+      try {
+        const res = await apiClient.get<InvoiceBrandingApiResponse>("/api/settings/invoice-branding");
+        const serverData = res?.data;
+        if (serverData && typeof serverData === "object") {
+          const merged: CompanyBranding = {
+            ...getDefaultBranding(),
+            ...serverData,
+          };
+          this.notifyAll(merged);
+          return merged;
+        }
+      } catch (e) {
+        console.warn("[BrandingService] Falling back to cached branding:", e);
+      } finally {
+        this.inFlightFetch = null;
       }
-    } catch (e) {
-      console.warn("[BrandingService] Falling back to cached branding:", e);
-    }
-    return current;
+      return current;
+    })();
+    return this.inFlightFetch;
   }
 
   public async persistBranding(updates: Partial<CompanyBranding>): Promise<CompanyBranding> {
