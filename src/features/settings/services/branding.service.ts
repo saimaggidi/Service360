@@ -1,5 +1,5 @@
 import type { CompanyBranding } from "@/types/branding.types";
-import { getActiveUser } from "@/lib/permissions";
+import { getActiveUser, setActiveUser } from "@/lib/permissions";
 import { apiClient } from "@/services/api/api-client";
 import { getOrgScopedStorageKey } from "@/services/storage/repository.service";
 
@@ -178,6 +178,12 @@ class BrandingService {
       ...(serverData && typeof serverData === "object" ? serverData : {}),
     };
     this.notifyAll(merged);
+    if (typeof window !== "undefined" && merged.companyName) {
+      const active = getActiveUser();
+      if (active?.id && active.organizationName !== merged.companyName) {
+        setActiveUser({ ...active, organizationName: merged.companyName });
+      }
+    }
     return merged;
   }
 

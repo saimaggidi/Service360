@@ -49,14 +49,14 @@ export function SettingsPage() {
   // Company states - initialized from persisted organization branding
   const [companyName, setCompanyName] = useState(() => branding.companyName || currentUser.organizationName || "");
   const [companyGst, setCompanyGst] = useState(() => branding.gstin || "");
-  const [companyEmail, setCompanyEmail] = useState(() => branding.companyEmail || currentUser.email || "");
-  const [companyPhone, setCompanyPhone] = useState(() => branding.companyPhone || currentUser.mobileNumber || "");
+  const [companyEmail, setCompanyEmail] = useState(() => branding.companyEmail || "");
+  const [companyPhone, setCompanyPhone] = useState(() => branding.companyPhone || "");
   const [invoicePrefix, setInvoicePrefix] = useState(() => branding.invoicePrefix || "INV-");
   const [gstRate, setGstRate] = useState(() => branding.defaultGstRate || "");
   const [activeTab, setActiveTab] = useState("general");
 
   useEffect(() => {
-    if (branding.companyName) setCompanyName(branding.companyName);
+    if (branding.companyName !== undefined) setCompanyName(branding.companyName);
     if (branding.gstin !== undefined) setCompanyGst(branding.gstin);
     if (branding.companyEmail !== undefined) setCompanyEmail(branding.companyEmail);
     if (branding.companyPhone !== undefined) setCompanyPhone(branding.companyPhone);
@@ -66,11 +66,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     const handleUpdate = () => {
-      const active = getActiveUser();
-      setCurrentUser(active);
-      if (active.organizationName) setCompanyName(active.organizationName);
-      if (active.email) setCompanyEmail(active.email);
-      if (active.mobileNumber) setCompanyPhone(active.mobileNumber);
+      setCurrentUser(getActiveUser());
     };
     window.addEventListener("storage", handleUpdate);
     window.addEventListener("rbac-user-changed", handleUpdate);
