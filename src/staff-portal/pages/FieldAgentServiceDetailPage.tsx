@@ -14,6 +14,7 @@ import {
   Package,
   Phone,
   Play,
+  QrCode,
   ShieldCheck,
   User,
   X,
@@ -26,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldAgentInvoiceSheet } from "../components/FieldAgentInvoiceSheet";
+import { BarcodeScannerModal } from "../components/BarcodeScannerModal";
 import { StaffPortalLayout } from "../components/StaffPortalLayout";
 import { staffPortalService } from "../services/staff-portal.service";
 
@@ -38,6 +40,9 @@ export function FieldAgentServiceDetailPage() {
 
   // Start work state
   const [productVerified, setProductVerified] = useState(true);
+  const [scannedSerialCode, setScannedSerialCode] = useState("");
+  const [barcodeMethod, setBarcodeMethod] = useState<"barcode_scan" | "manual_entry" | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [startFiles, setStartFiles] = useState<File[]>([]);
   const [startNotes, setStartNotes] = useState("");
   const [startingWork, setStartingWork] = useState(false);
@@ -94,10 +99,16 @@ export function FieldAgentServiceDetailPage() {
       await staffPortalService.startService(detail.serviceRequestId, {
         productVerified: true,
         verificationNotes: startNotes.trim() || null,
+        scannedSerialCode: scannedSerialCode.trim() || null,
+        barcodeVerificationMethod: scannedSerialCode.trim()
+          ? (barcodeMethod ?? "manual_entry")
+          : null,
       });
       toast.success("Work started (In Progress)");
       setStartFiles([]);
       setStartNotes("");
+      setScannedSerialCode("");
+      setBarcodeMethod(null);
       await loadDetail();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not start work");
@@ -399,6 +410,63 @@ export function FieldAgentServiceDetailPage() {
                     </span>
                   </label>
 
+                  {/* Optional Barcode / QR Scan or Manual Unique ID Verification */}
+                  <div className="rounded-xl border border-blue-200/80 bg-white p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-[11px] font-semibold text-slate-700">
+                        Verify QR / Barcode or Unique ID (Optional)
+                      </Label>
+                      {scannedSerialCode.trim() && detail.serialNumber && (
+                        <Badge
+                          className={
+                            scannedSerialCode.trim().toLowerCase() ===
+                            String(detail.serialNumber).trim().toLowerCase()
+                              ? "bg-emerald-100 text-emerald-800 text-[10px]"
+                              : "bg-amber-100 text-amber-800 text-[10px]"
+                          }
+                        >
+                          {scannedSerialCode.trim().toLowerCase() ===
+                          String(detail.serialNumber).trim().toLowerCase()
+                            ? "Matched"
+                            : "Mismatch"}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder={
+                          detail.serialNumber
+                            ? `Enter ID (Expected: ${detail.serialNumber})`
+                            : "Enter product serial / unique ID..."
+                        }
+                        value={scannedSerialCode}
+                        onChange={(e) => {
+                          setScannedSerialCode(e.target.value);
+                          setBarcodeMethod("manual_entry");
+                        }}
+                        className="h-9 bg-white text-xs font-mono flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 shrink-0 gap-1.5 text-xs border-blue-300 text-blue-700"
+                        onClick={() => setScannerOpen(true)}
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        Scan
+                      </Button>
+                    </div>
+                    {scannedSerialCode.trim() &&
+                      detail.serialNumber &&
+                      scannedSerialCode.trim().toLowerCase() !==
+                        String(detail.serialNumber).trim().toLowerCase() && (
+                        <p className="text-[11px] text-amber-700">
+                          Entered code does not match expected serial ({detail.serialNumber}). Starting work will flag this as mismatched for admin review.
+                        </p>
+                      )}
+                  </div>
+
                   <div>
                     <Label className="text-[11px] font-medium text-slate-600">
                       Before-Work Photo (Optional)
@@ -616,6 +684,19 @@ export function FieldAgentServiceDetailPage() {
         open={invoiceOpen}
         serviceRequestId={detail?.serviceRequestId ?? null}
         onClose={() => setInvoiceOpen(false)}
+      />
+
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        expectedSerial={detail?.serialNumber}
+        onDetected={(code, method) => {
+          setScannedSerialCode(code);
+          setBarcodeMethod(method);
+          toast.success(
+            method === "barcode_scan" ? `Scanned code: ${code}` : `Entered code: ${code}`,
+          );
+        }}
       />
     </StaffPortalLayout>
   );

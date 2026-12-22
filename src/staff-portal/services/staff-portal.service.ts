@@ -318,7 +318,12 @@ export const staffPortalService = {
 
   async startService(
     id: string,
-    payload?: { productVerified?: boolean; verificationNotes?: string | null },
+    payload?: {
+      productVerified?: boolean;
+      verificationNotes?: string | null;
+      scannedSerialCode?: string | null;
+      barcodeVerificationMethod?: "barcode_scan" | "manual_entry" | null;
+    },
   ) {
     const res = await apiClient.post<{ success: boolean; data: any }>(
       `/api/staff-portal/services/${id}/start`,

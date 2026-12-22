@@ -32,6 +32,7 @@ import {
 import { toast } from "sonner";
 import { CompletedServiceDetailsModal } from "./CompletedServiceDetailsModal";
 import { ServiceCompletionClosureModal } from "./ServiceCompletionClosureModal";
+import { ServiceVerificationBadges } from "./ServiceVerificationBadges";
 
 const statusTone: Record<string, StatusTone> = {
   Scheduled: "warning",
@@ -374,6 +375,15 @@ export function ServiceRequestViewDialog({
                     </div>
                   </div>
                 )}
+
+                <ServiceVerificationBadges
+                  productVerified={currentService.productVerified}
+                  barcodeVerified={currentService.barcodeVerified}
+                  barcodeVerificationMethod={currentService.barcodeVerificationMethod}
+                  verifiedSerialCode={currentService.verifiedSerialCode}
+                  serialNumber={currentService.serialNumber}
+                  status={currentService.status}
+                />
 
                 {!currentService.technicianId ||
                 currentService.status === "Scheduled" ? (

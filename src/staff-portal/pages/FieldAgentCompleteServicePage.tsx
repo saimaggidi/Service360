@@ -61,6 +61,7 @@ export function FieldAgentCompleteServicePage() {
   // Step 1: After-work photos & notes
   const [afterFiles, setAfterFiles] = useState<File[]>([]);
   const [workNotes, setWorkNotes] = useState("");
+  const [updateProductImage, setUpdateProductImage] = useState<boolean>(false);
 
   // Step 2: Parts, charges, discount, tax
   const [selectedSpareId, setSelectedSpareId] = useState<string>("none");
@@ -229,6 +230,10 @@ export function FieldAgentCompleteServicePage() {
         expectedClearanceDate: customerDue > 0 ? expectedDueDate : null,
         customerDueNotes: customerDue > 0 ? dueReason.trim() : null,
         verifiedBy: user?.name || service.technicianName || "Field Agent",
+        updateProductImage:
+          service.serviceCategory === "Installation" && afterFiles.length > 0
+            ? updateProductImage
+            : false,
       });
 
       toast.success("Submitted for Office Approval");
@@ -404,6 +409,37 @@ export function FieldAgentCompleteServicePage() {
                       </div>
                     )}
                   </div>
+
+                  {service.serviceCategory === "Installation" && afterFiles.length > 0 && (
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 space-y-2.5">
+                      <div className="text-xs font-semibold text-blue-950">
+                        Update Customer Product Registration Image?
+                      </div>
+                      <p className="text-[11px] text-blue-800/80">
+                        Save this completed installation photo as the product&apos;s main image in the customer&apos;s Product Details &amp; Registration?
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant={updateProductImage ? "default" : "outline"}
+                          size="sm"
+                          className="h-9 text-xs font-semibold"
+                          onClick={() => setUpdateProductImage(true)}
+                        >
+                          Yes, Update Image
+                        </Button>
+                        <Button
+                          type="button"
+                          variant={!updateProductImage ? "default" : "outline"}
+                          size="sm"
+                          className="h-9 text-xs font-semibold"
+                          onClick={() => setUpdateProductImage(false)}
+                        >
+                          No, Keep Empty
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <Label className="text-xs font-semibold text-slate-800">

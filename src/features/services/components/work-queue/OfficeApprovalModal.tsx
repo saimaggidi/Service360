@@ -28,6 +28,7 @@ import type {
   WorkQueueItemDto,
 } from "@/types/service-work-queue.types";
 import { CompletedServiceDetailsModal } from "../CompletedServiceDetailsModal";
+import { ServiceVerificationBadges } from "../ServiceVerificationBadges";
 
 const SHORTFALL_REASONS = [
   "Technician Retention / Balance Pending",
@@ -352,6 +353,17 @@ export function OfficeApprovalModal({
             )}
 
             {/* Field Agent Start & Completion Notes */}
+            {fullService && (
+              <ServiceVerificationBadges
+                productVerified={fullService.productVerified}
+                barcodeVerified={fullService.barcodeVerified}
+                barcodeVerificationMethod={fullService.barcodeVerificationMethod}
+                verifiedSerialCode={fullService.verifiedSerialCode}
+                serialNumber={fullService.serialNumber}
+                status={fullService.status}
+              />
+            )}
+
             {fullService && (fullService.internalNotes || fullService.completionNotes) && (
               <div className="rounded-lg border bg-card p-3 text-xs space-y-2">
                 <div className="font-bold text-foreground">Field Agent Work &amp; Verification Notes</div>

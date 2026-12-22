@@ -32,6 +32,7 @@ import { StatusBadge } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
 import { formatDisplayDate } from "@/lib/date-utils";
 import { useCompanyBranding } from "@/features/settings";
+import { ServiceVerificationBadges } from "./ServiceVerificationBadges";
 import { unifiedInvoiceService } from "@/features/billing/services/unified-invoice.service";
 import { DispatchAttachmentViewer } from "@/features/media/components/DispatchAttachmentCard";
 import { apiClient } from "@/services/api/api-client";
@@ -483,6 +484,15 @@ export function CompletedServiceDetailsModal({
             </div>
 
             {/* 3. Service Details */}
+            <ServiceVerificationBadges
+              productVerified={serviceRequest.productVerified}
+              barcodeVerified={serviceRequest.barcodeVerified}
+              barcodeVerificationMethod={serviceRequest.barcodeVerificationMethod}
+              verifiedSerialCode={serviceRequest.verifiedSerialCode}
+              serialNumber={serviceRequest.serialNumber}
+              status={serviceRequest.status}
+            />
+
             <div className="rounded-xl border bg-muted/15 p-3.5 space-y-2.5 text-xs">
               <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <Wrench className="h-3.5 w-3.5 text-primary" />
