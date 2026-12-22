@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatBytes, getWarningBadgeMeta } from "../shared-components/format-bytes";
 import { formatDuration, formatUnixDateTime, superAdminApi } from "../shared-components/superadmin-api";
 import { SuperAdminLayout } from "../shared-components/SuperAdminLayout";
 
@@ -75,10 +76,11 @@ export function OrganizationDetailPage() {
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Total Users</div><div className="text-xl font-bold mt-1">{userSummary.totalUsers ?? 0}</div></CardContent></Card>
               <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Active Users</div><div className="text-xl font-bold text-emerald-700 mt-1">{userSummary.activeUsers ?? 0}</div></CardContent></Card>
-              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Inactive Users</div><div className="text-xl font-bold text-slate-600 mt-1">{userSummary.inactiveUsers ?? 0}</div></CardContent></Card>
+              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Online Now</div><div className="text-xl font-bold text-indigo-700 mt-1">{userSummary.onlineUsers ?? 0}</div></CardContent></Card>
+              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Disabled Users</div><div className="text-xl font-bold text-slate-600 mt-1">{userSummary.disabledUsers ?? 0}</div></CardContent></Card>
               <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Last Login</div><div className="text-xs font-semibold mt-2">{formatUnixDateTime(userSummary.lastLoginAt)}</div></CardContent></Card>
             </div>
 
@@ -191,12 +193,90 @@ export function OrganizationDetailPage() {
           </TabsContent>
 
           <TabsContent value="usage" className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Customers</div><div className="text-xl font-bold mt-1">{usage.customers ?? 0}</div></CardContent></Card>
+              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Leads</div><div className="text-xl font-bold mt-1">{usage.leads ?? 0}</div></CardContent></Card>
+              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Products / Spares</div><div className="text-xl font-bold mt-1">{(usage.products ?? 0) + (usage.spares ?? 0)}</div></CardContent></Card>
               <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Purchases</div><div className="text-xl font-bold mt-1">{usage.purchases ?? 0}</div></CardContent></Card>
-              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Sales</div><div className="text-xl font-bold mt-1">{usage.sales ?? 0}</div></CardContent></Card>
-              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Services</div><div className="text-xl font-bold mt-1">{usage.services ?? 0}</div></CardContent></Card>
-              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Invoices</div><div className="text-xl font-bold mt-1">{usage.invoices ?? 0}</div></CardContent></Card>
+              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Sales / Quotations</div><div className="text-xl font-bold mt-1">{(usage.sales ?? 0) + (usage.quotations ?? 0)}</div></CardContent></Card>
+              <Card><CardContent className="p-4"><div className="text-[11px] text-slate-500">Services / Invoices</div><div className="text-xl font-bold mt-1">{(usage.services ?? 0) + (usage.invoices ?? 0)}</div></CardContent></Card>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm font-bold">Database Storage (Logical Tenant Attribution)</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs">
+                  <div className="flex justify-between font-bold text-sm border-b pb-2">
+                    <span>Logical Tenant DB Usage</span>
+                    <span>{formatBytes(data.databaseStorage?.logicalTotalBytes)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Customer &amp; Lead Data</span>
+                    <span className="font-semibold">{formatBytes(data.databaseStorage?.customerDbBytes)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Invoice, Sales, PO &amp; Quotation Data</span>
+                    <span className="font-semibold">{formatBytes(data.databaseStorage?.invoiceDbBytes)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Product &amp; Inventory Data</span>
+                    <span className="font-semibold">{formatBytes(data.databaseStorage?.productDbBytes)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Service, Complaint &amp; AMC Data</span>
+                    <span className="font-semibold">{formatBytes(data.databaseStorage?.serviceDbBytes)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Users, Staff &amp; Session Data</span>
+                    <span className="font-semibold">{formatBytes(data.databaseStorage?.otherDbBytes)}</span>
+                  </div>
+                  <div className="pt-2 border-t text-[11px] text-slate-500">
+                    Platform Physical PostgreSQL Size (incl. shared indexes):{" "}
+                    <span className="font-semibold text-slate-700">
+                      {formatBytes(data.databaseStorage?.physicalDatabaseBytes)}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm font-bold">File Storage &amp; Quota Limits</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs">
+                  <div className="flex justify-between font-bold text-sm border-b pb-2">
+                    <span>Total File Storage ({data.fileStorage?.totalFiles ?? 0} files)</span>
+                    <span>{formatBytes(data.fileStorage?.totalBytes)}</span>
+                  </div>
+                  {(data.fileStorage?.categories ?? []).length === 0 ? (
+                    <div className="text-slate-500">No uploaded files recorded yet.</div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      {(data.fileStorage?.categories ?? []).map((c: any) => (
+                        <div key={c.category} className="rounded border bg-slate-50 px-2.5 py-1.5">
+                          <div className="text-[10px] uppercase text-slate-500">{c.category}</div>
+                          <div className="font-bold text-slate-900">
+                            {formatBytes(c.storageSizeBytes)} ({c.fileCount})
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {data.usageLimits && (
+                    <div className="pt-2 border-t flex items-center justify-between">
+                      <span className="text-slate-600">Quota Alert Status:</span>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${getWarningBadgeMeta(data.usageLimits.highestWarning).className}`}
+                      >
+                        {getWarningBadgeMeta(data.usageLimits.highestWarning).label}
+                      </Badge>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
             <Card>
               <CardHeader><CardTitle className="text-sm font-bold">Recent Sessions</CardTitle></CardHeader>

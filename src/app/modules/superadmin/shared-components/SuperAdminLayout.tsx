@@ -6,7 +6,10 @@ import {
   Bell,
   Building2,
   ChevronRight,
+  Database,
   FileSpreadsheet,
+  Gauge,
+  HardDrive,
   LayoutDashboard,
   LifeBuoy,
   LogIn,
@@ -76,7 +79,10 @@ const NAV_GROUPS = [
   {
     label: "Insights & Reports",
     items: [
+      { label: "Database Usage", to: "/superadmin/database-usage", icon: Database },
+      { label: "File Storage", to: "/superadmin/file-storage", icon: HardDrive },
       { label: "Usage Analytics", to: "/superadmin/usage-analytics", icon: BarChart3 },
+      { label: "Usage Limits", to: "/superadmin/usage-limits", icon: Gauge },
       { label: "Reports", to: "/superadmin/reports", icon: FileSpreadsheet },
       { label: "Notifications", to: "/superadmin/notifications", icon: Bell },
       { label: "Support & Enquiries", to: "/superadmin/support", icon: LifeBuoy },

@@ -109,6 +109,29 @@ export const superAdminApi = {
     if (params.toDate) qs.set("toDate", params.toDate);
     return request<any>(`/api/superadmin/dashboard?${qs.toString()}`);
   },
+  getDashboardKpiDetails(params: {
+    metric: string;
+    preset?: string;
+    fromDate?: string;
+    toDate?: string;
+  }) {
+    const qs = new URLSearchParams();
+    qs.set("metric", params.metric);
+    if (params.preset) qs.set("preset", params.preset);
+    if (params.fromDate) qs.set("fromDate", params.fromDate);
+    if (params.toDate) qs.set("toDate", params.toDate);
+    return request<{
+      kind: string;
+      items: Array<{
+        id: string;
+        organizationId?: string | null;
+        title: string;
+        subtitle: string;
+        badge: string;
+        timestamp: number;
+      }>;
+    }>(`/api/superadmin/dashboard/kpi-details?${qs.toString()}`);
+  },
   listOrganizations(params: { search?: string; status?: string; page?: number; limit?: number } = {}) {
     const qs = new URLSearchParams();
     if (params.search) qs.set("search", params.search);
@@ -178,6 +201,55 @@ export const superAdminApi = {
   },
   getUsageAnalytics(days = 30) {
     return request<any>(`/api/superadmin/analytics?days=${days}`);
+  },
+  getStorageOverview() {
+    return request<any>("/api/superadmin/usage/storage/overview");
+  },
+  recalculateUsage() {
+    return request<any>("/api/superadmin/usage/recalculate-usage", { method: "POST" });
+  },
+  listUsageLimits() {
+    return request<any[]>("/api/superadmin/usage/usage-limits");
+  },
+  getOrganizationUsageLimits(id: string) {
+    return request<any>(`/api/superadmin/usage/usage-limits/${id}`);
+  },
+  updateOrganizationUsageLimits(
+    id: string,
+    payload: {
+      maxUsers?: number | null;
+      maxCustomers?: number | null;
+      maxInvoices?: number | null;
+      maxDatabaseBytes?: number | null;
+      maxFileStorageBytes?: number | null;
+      enforceLimits?: boolean;
+    },
+  ) {
+    return request<any>(`/api/superadmin/usage/usage-limits/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+  listOrganizationActivityLogs(params: {
+    organizationId?: string;
+    userId?: string;
+    activityType?: string;
+    fromTs?: number;
+    toTs?: number;
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {}) {
+    const qs = new URLSearchParams();
+    if (params.organizationId) qs.set("organizationId", params.organizationId);
+    if (params.userId) qs.set("userId", params.userId);
+    if (params.activityType) qs.set("activityType", params.activityType);
+    if (params.fromTs) qs.set("fromTs", String(params.fromTs));
+    if (params.toTs) qs.set("toTs", String(params.toTs));
+    if (params.search) qs.set("search", params.search);
+    if (params.page) qs.set("page", String(params.page));
+    if (params.limit) qs.set("limit", String(params.limit));
+    return request<any>(`/api/superadmin/activity-logs/organization?${qs.toString()}`);
   },
   getSettings() {
     return request<any>("/api/superadmin/settings");

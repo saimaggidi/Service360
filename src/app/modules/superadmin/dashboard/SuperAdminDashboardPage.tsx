@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -19,7 +19,14 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { formatBytes } from "../shared-components/format-bytes";
 import {
   formatDuration,
   formatUnixDateTime,
@@ -42,6 +49,40 @@ export function SuperAdminDashboardPage() {
   const [data, setData] = useState<any | null>(null);
   const [supportSummary, setSupportSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [kpiModal, setKpiModal] = useState<{
+    title: string;
+    metric: string;
+    loading: boolean;
+    items: Array<{
+      id: string;
+      organizationId?: string | null;
+      title: string;
+      subtitle: string;
+      badge: string;
+      timestamp: number;
+    }>;
+  } | null>(null);
+
+  const kpiRequestSeq = useRef(0);
+
+  const openKpiModal = async (metric: string, title: string) => {
+    const reqId = ++kpiRequestSeq.current;
+    setKpiModal({ title, metric, loading: true, items: [] });
+    try {
+      const res = await superAdminApi.getDashboardKpiDetails({
+        metric,
+        preset,
+        fromDate: preset === "custom" ? fromDate : undefined,
+        toDate: preset === "custom" ? toDate : undefined,
+      });
+      if (kpiRequestSeq.current !== reqId) return;
+      setKpiModal({ title, metric, loading: false, items: res?.items ?? [] });
+    } catch (err) {
+      if (kpiRequestSeq.current !== reqId) return;
+      toast.error(err instanceof Error ? err.message : "Failed to load details");
+      setKpiModal((prev) => (prev ? { ...prev, loading: false } : null));
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -74,16 +115,17 @@ export function SuperAdminDashboardPage() {
   const orgAnalytics = data?.organizationAnalytics ?? {};
 
   const kpiCards = [
-    { label: "Total Organizations", value: kpis.totalOrganizations ?? 0, icon: Building2, tone: "text-indigo-600 bg-indigo-50" },
-    { label: "Active Organizations", value: kpis.activeOrganizations ?? 0, icon: CheckCircle2, tone: "text-emerald-600 bg-emerald-50" },
-    { label: "Inactive Organizations", value: kpis.inactiveOrganizations ?? 0, icon: XCircle, tone: "text-slate-600 bg-slate-100" },
-    { label: "Suspended Organizations", value: kpis.suspendedOrganizations ?? 0, icon: PauseCircle, tone: "text-rose-600 bg-rose-50" },
-    { label: "Total Registered Users", value: kpis.totalRegisteredUsers ?? 0, icon: Users, tone: "text-blue-600 bg-blue-50" },
-    { label: "Currently Active Users", value: kpis.currentlyActiveUsers ?? 0, icon: Activity, tone: "text-emerald-600 bg-emerald-50" },
-    { label: "Total Logins Today", value: kpis.totalLoginsToday ?? 0, icon: LogIn, tone: "text-sky-600 bg-sky-50" },
-    { label: "Total Logouts Today", value: kpis.totalLogoutsToday ?? 0, icon: LogOut, tone: "text-violet-600 bg-violet-50" },
-    { label: "New Organizations Today", value: kpis.newOrganizationsToday ?? 0, icon: PlusCircle, tone: "text-teal-600 bg-teal-50" },
-    { label: "Failed Login Attempts", value: kpis.failedLoginAttempts ?? 0, icon: AlertTriangle, tone: "text-amber-600 bg-amber-50" },
+    { metric: "total_organizations", label: "Total Organizations", value: kpis.totalOrganizations ?? 0, icon: Building2, tone: "text-indigo-600 bg-indigo-50" },
+    { metric: "active_organizations", label: "Active Organizations", value: kpis.activeOrganizations ?? 0, icon: CheckCircle2, tone: "text-emerald-600 bg-emerald-50" },
+    { metric: "inactive_organizations", label: "Inactive Organizations", value: kpis.inactiveOrganizations ?? 0, icon: XCircle, tone: "text-slate-600 bg-slate-100" },
+    { metric: "suspended_organizations", label: "Suspended Organizations", value: kpis.suspendedOrganizations ?? 0, icon: PauseCircle, tone: "text-rose-600 bg-rose-50" },
+    { metric: "total_users", label: "Total Registered Users", value: kpis.totalRegisteredUsers ?? 0, icon: Users, tone: "text-blue-600 bg-blue-50" },
+    { metric: "currently_active_users", label: "Currently Active Users", value: kpis.currentlyActiveUsers ?? 0, icon: Activity, tone: "text-emerald-600 bg-emerald-50" },
+    { metric: "total_logins_today", label: "Total Logins Today", value: kpis.totalLoginsToday ?? 0, icon: LogIn, tone: "text-sky-600 bg-sky-50" },
+    { metric: "orgs_logged_in_today", label: "Orgs Logged In Today", value: kpis.organizationsLoggedInToday ?? 0, icon: Building2, tone: "text-cyan-600 bg-cyan-50" },
+    { metric: "total_logouts_today", label: "Total Logouts Today", value: kpis.totalLogoutsToday ?? 0, icon: LogOut, tone: "text-violet-600 bg-violet-50" },
+    { metric: "new_organizations_today", label: "New Organizations Today", value: kpis.newOrganizationsToday ?? 0, icon: PlusCircle, tone: "text-teal-600 bg-teal-50" },
+    { metric: "failed_login_attempts", label: "Failed Login Attempts", value: kpis.failedLoginAttempts ?? 0, icon: AlertTriangle, tone: "text-amber-600 bg-amber-50" },
   ];
 
   return (
@@ -136,12 +178,16 @@ export function SuperAdminDashboardPage() {
         </div>
       </div>
 
-      {/* 10 Summary KPI Cards */}
+      {/* Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {kpiCards.map((c) => {
           const Icon = c.icon;
           return (
-            <Card key={c.label} className="border-slate-200">
+            <Card
+              key={c.metric}
+              onClick={() => void openKpiModal(c.metric, c.label)}
+              className="border-slate-200 cursor-pointer hover:border-indigo-300 hover:shadow-sm transition"
+            >
               <CardContent className="p-4 flex items-start justify-between gap-2">
                 <div>
                   <div className="text-[11px] font-semibold text-slate-500">{c.label}</div>
@@ -398,8 +444,137 @@ export function SuperAdminDashboardPage() {
               </CardContent>
             </Card>
           </div>
+          {/* Resource Consumption & High Storage / Recent Orgs */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-bold">Platform Resource Consumption</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Logical DB Usage</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {formatBytes(data?.resourceConsumption?.logicalDatabaseBytes)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-indigo-50 p-3">
+                  <div className="text-indigo-700">File Storage</div>
+                  <div className="text-base font-bold text-indigo-900 mt-0.5">
+                    {formatBytes(data?.resourceConsumption?.fileStorageBytes)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-emerald-50 p-3">
+                  <div className="text-emerald-700">Total Storage</div>
+                  <div className="text-base font-bold text-emerald-900 mt-0.5">
+                    {formatBytes(data?.resourceConsumption?.totalStorageBytes)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Total Customers</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {Number(data?.resourceConsumption?.totalCustomers ?? 0).toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Total Invoices</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {Number(data?.resourceConsumption?.totalInvoices ?? 0).toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <div className="text-slate-500">Total Products</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {Number(data?.resourceConsumption?.totalProducts ?? 0).toLocaleString("en-IN")}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-sm font-bold">High Storage Organizations</CardTitle>
+                <Link to="/superadmin/database-usage" className="text-xs font-semibold text-indigo-600 hover:underline">
+                  View Storage
+                </Link>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {(data?.activityOverview?.highStorageOrganizations ?? []).length === 0 ? (
+                  <div className="text-slate-500 py-6 text-center">No organization usage snapshots yet.</div>
+                ) : (
+                  (data?.activityOverview?.highStorageOrganizations ?? []).map((o: any) => (
+                    <div
+                      key={o.organizationId}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 p-2.5"
+                    >
+                      <Link
+                        to="/superadmin/organizations/$orgId"
+                        params={{ orgId: o.organizationId }}
+                        className="font-semibold text-slate-900 hover:text-indigo-600 hover:underline truncate"
+                      >
+                        {o.organizationName}
+                      </Link>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <span className="font-bold text-slate-900">{formatBytes(o.totalStorageBytes)}</span>
+                        <span className="text-[10px] text-slate-500 ml-1.5">
+                          (DB {formatBytes(o.databaseSizeBytes)} · Files {formatBytes(o.fileStorageBytes)})
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </>
       )}
+      <Dialog open={Boolean(kpiModal)} onOpenChange={(o) => !o && setKpiModal(null)}>
+        <DialogContent className="sm:max-w-lg bg-white">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">
+              {kpiModal?.title} {!kpiModal?.loading && `(${kpiModal?.items.length ?? 0})`}
+            </DialogTitle>
+          </DialogHeader>
+          {kpiModal?.loading ? (
+            <div className="flex items-center justify-center py-10 text-xs text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin mr-2" /> Loading details...
+            </div>
+          ) : (
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 text-xs">
+              {(kpiModal?.items ?? []).length === 0 ? (
+                <div className="py-8 text-center text-slate-500">No records found for this metric.</div>
+              ) : (
+                (kpiModal?.items ?? []).map((item) => (
+                  <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      {item.organizationId ? (
+                        <Link
+                          to="/superadmin/organizations/$orgId"
+                          params={{ orgId: item.organizationId }}
+                          onClick={() => setKpiModal(null)}
+                          className="font-bold text-slate-900 hover:text-indigo-600 hover:underline truncate block"
+                        >
+                          {item.title}
+                        </Link>
+                      ) : (
+                        <div className="font-bold text-slate-900 truncate">{item.title}</div>
+                      )}
+                      <div className="text-[11px] text-slate-500 truncate">{item.subtitle}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <Badge variant="outline" className="text-[10px]">
+                        {item.badge}
+                      </Badge>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        {formatUnixDateTime(item.timestamp)}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </SuperAdminLayout>
   );
 }
