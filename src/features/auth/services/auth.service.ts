@@ -2,6 +2,7 @@ import { apiClient, unwrapApiData } from "@/services/api/api-client";
 import { APP_CONFIG } from "@/app/config/app.config";
 import { getActiveUser, setActiveUser } from "@/lib/permissions";
 import { clearPersistedNavigationState } from "@/lib/navigation-history";
+import { detachPushOnLogout, syncPushSubscription } from "@/lib/push-notifications";
 import { clearOrganizationScopedCaches } from "@/services/storage/repository.service";
 import type { RegisterInput, LoginInput, AuthResponse, AuthUser, UserSession } from "@/types/auth.types";
 
@@ -94,6 +95,8 @@ class AuthService {
       localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, "true");
       this.recordActivity();
       setActiveUser(userSession);
+      // Re-attach this device's push subscription (if any) to the user who just logged in.
+      void syncPushSubscription();
     }
 
     return userSession;
@@ -240,6 +243,8 @@ class AuthService {
               ? import.meta.env?.VITE_API_BASE_URL || ""
               : APP_CONFIG.apiBaseUrl
           ).replace(/\/+$/, "");
+          // Stop push alerts for this user on this device (token is still available here).
+          detachPushOnLogout(token, logoutBase);
           void fetch(`${logoutBase}/api/auth/logout`, {
             method: "POST",
             keepalive: true,

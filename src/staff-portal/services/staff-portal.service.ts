@@ -1,5 +1,22 @@
 import { apiClient, unwrapApiData } from "@/services/api/api-client";
 
+export interface StaffNotificationItem {
+  id: string;
+  eventType: "service_assigned" | string;
+  title: string;
+  message: string;
+  referenceId?: string | null;
+  referenceRoute?: string | null;
+  isRead: boolean;
+  /** Unix seconds */
+  createdAt: number;
+}
+
+export interface StaffNotificationsDto {
+  items: StaffNotificationItem[];
+  unreadCount: number;
+}
+
 export interface StaffPortalDashboardDto {
   staff: {
     staffMemberId: string;
@@ -206,6 +223,27 @@ export const staffPortalService = {
       `/api/staff-portal/targets${query}`,
     );
     return unwrapApiData(res);
+  },
+
+  // --- Notification inbox (server-side, shared across this staff member's devices) ---
+
+  async listNotifications(limit = 30): Promise<StaffNotificationsDto> {
+    const res = await apiClient.get<{ success: boolean; data: StaffNotificationsDto }>(
+      `/api/staff-portal/notifications?limit=${limit}`,
+    );
+    const data = unwrapApiData(res) as Partial<StaffNotificationsDto> | undefined;
+    return {
+      items: Array.isArray(data?.items) ? data.items : [],
+      unreadCount: Number(data?.unreadCount ?? 0),
+    };
+  },
+
+  async markNotificationRead(id: string) {
+    await apiClient.patch(`/api/staff-portal/notifications/${encodeURIComponent(id)}/read`, {});
+  },
+
+  async markAllNotificationsRead() {
+    await apiClient.post("/api/staff-portal/notifications/read-all", {});
   },
 
   // --- Field Agent Operations ---
