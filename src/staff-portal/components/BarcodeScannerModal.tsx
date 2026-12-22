@@ -25,7 +25,7 @@ interface BarcodeDetectorConstructor {
 interface BarcodeScannerModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDetected: (code: string) => void;
+  onDetected: (code: string, method: "barcode_scan" | "manual_entry") => void;
   expectedSerial?: string | null;
 }
 
@@ -43,6 +43,13 @@ export function BarcodeScannerModal({
   const [startingCamera, setStartingCamera] = useState(false);
   const [manualFallback, setManualFallback] = useState("");
   const [detectorSupported, setDetectorSupported] = useState(true);
+
+  const onDetectedRef = useRef(onDetected);
+  const onOpenChangeRef = useRef(onOpenChange);
+  useEffect(() => {
+    onDetectedRef.current = onDetected;
+    onOpenChangeRef.current = onOpenChange;
+  }, [onDetected, onOpenChange]);
 
   useEffect(() => {
     if (!open) {
@@ -107,8 +114,8 @@ export function BarcodeScannerModal({
               const results = await detector.detect(video);
               const firstCode = results.find((r) => r.rawValue && r.rawValue.trim())?.rawValue?.trim();
               if (firstCode) {
-                onDetected(firstCode);
-                onOpenChange(false);
+                onDetectedRef.current(firstCode, "barcode_scan");
+                onOpenChangeRef.current(false);
                 return;
               }
             } catch {
@@ -149,14 +156,14 @@ export function BarcodeScannerModal({
         streamRef.current = null;
       }
     };
-  }, [open, onDetected, onOpenChange]);
+  }, [open]);
 
   const handleManualApply = () => {
     const clean = manualFallback.trim();
     if (!clean) return;
-    onDetected(clean);
+    onDetectedRef.current(clean, "manual_entry");
     setManualFallback("");
-    onOpenChange(false);
+    onOpenChangeRef.current(false);
   };
 
   return (

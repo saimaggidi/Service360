@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { Download, Printer, QrCode, Barcode as BarcodeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { encodeCode128B } from "@/lib/barcode-label";
+import { encodeCode128B, isCode128Encodable } from "@/lib/barcode-label";
 
 interface ProductQrBarcodeCardProps {
   serialNumber?: string | null;
@@ -19,6 +19,7 @@ export function ProductQrBarcodeCard({
 }: ProductQrBarcodeCardProps) {
   const cleanSerial = (serialNumber ?? "").trim();
   const hasSerial = Boolean(cleanSerial && cleanSerial !== "—");
+  const canEncodeBarcode = hasSerial && isCode128Encodable(cleanSerial);
   const [mode, setMode] = useState<"qr" | "barcode">("qr");
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
@@ -46,8 +47,8 @@ export function ProductQrBarcodeCard({
   }, [cleanSerial, hasSerial]);
 
   const barcodeEncoded = useMemo(
-    () => (hasSerial ? encodeCode128B(cleanSerial) : null),
-    [cleanSerial, hasSerial],
+    () => (canEncodeBarcode ? encodeCode128B(cleanSerial) : null),
+    [cleanSerial, canEncodeBarcode],
   );
 
   const buildLabelCanvas = async (): Promise<HTMLCanvasElement | null> => {
@@ -129,21 +130,24 @@ export function ProductQrBarcodeCard({
     const dataUrl = canvas.toDataURL("image/png");
     const win = window.open("", "_blank", "width=560,height=520");
     if (!win) return;
-    win.document.write(`<!doctype html>
-<html>
-  <head>
-    <title>Print ${mode === "qr" ? "QR Code" : "Barcode"} - ${cleanSerial}</title>
-    <style>
-      body { margin: 0; display: flex; align-items: center; justify-content: center; min-height: 100vh; font-family: sans-serif; }
-      img { max-width: 100%; height: auto; }
-      @media print { body { margin: 0; } }
-    </style>
-  </head>
-  <body>
-    <img src="${dataUrl}" alt="${cleanSerial}" onload="window.focus(); window.print();" />
-  </body>
-</html>`);
-    win.document.close();
+    const doc = win.document;
+    doc.title = `Print ${mode === "qr" ? "QR Code" : "Barcode"} - ${cleanSerial}`;
+    doc.body.style.margin = "0";
+    doc.body.style.display = "flex";
+    doc.body.style.alignItems = "center";
+    doc.body.style.justifyContent = "center";
+    doc.body.style.minHeight = "100vh";
+    doc.body.style.fontFamily = "sans-serif";
+    const img = doc.createElement("img");
+    img.src = dataUrl;
+    img.alt = cleanSerial;
+    img.style.maxWidth = "100%";
+    img.style.height = "auto";
+    img.onload = () => {
+      win.focus();
+      win.print();
+    };
+    doc.body.appendChild(img);
   };
 
   return (
@@ -216,7 +220,11 @@ export function ProductQrBarcodeCard({
                   });
                 })()}
               </svg>
-            ) : null}
+            ) : (
+              <div className="px-2 text-center text-[11px] text-amber-700">
+                1D Code 128B Barcode supports ASCII characters only. Use QR Code for Unicode serials.
+              </div>
+            )}
           </div>
 
           <span className="text-[11px] text-foreground font-mono font-semibold break-all text-center">
@@ -229,6 +237,7 @@ export function ProductQrBarcodeCard({
               variant="outline"
               size="sm"
               className="h-8 text-xs gap-1.5"
+              disabled={mode === "barcode" && !canEncodeBarcode}
               onClick={() => void handleDownload()}
             >
               <Download className="h-3.5 w-3.5" />
@@ -239,6 +248,7 @@ export function ProductQrBarcodeCard({
               variant="outline"
               size="sm"
               className="h-8 text-xs gap-1.5"
+              disabled={mode === "barcode" && !canEncodeBarcode}
               onClick={() => void handlePrint()}
             >
               <Printer className="h-3.5 w-3.5" />

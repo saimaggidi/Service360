@@ -19,6 +19,15 @@ const CODE128_PATTERNS: readonly string[] = [
 ];
 
 /**
+ * Returns true if the value contains only printable ASCII characters supported by Code 128B.
+ */
+export function isCode128Encodable(value: string): boolean {
+  const trimmed = (value || "").trim();
+  if (!trimmed) return false;
+  return /^[\x20-\x7E]+$/.test(trimmed);
+}
+
+/**
  * Encodes an ASCII string into a sequence of Code 128B module widths (bar, space, bar, ...).
  * Returns an array of { isBar: boolean; width: number } segments plus total module width.
  */

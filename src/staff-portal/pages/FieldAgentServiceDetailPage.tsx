@@ -457,6 +457,14 @@ export function FieldAgentServiceDetailPage() {
                         Scan
                       </Button>
                     </div>
+                    {scannedSerialCode.trim() &&
+                      detail.serialNumber &&
+                      scannedSerialCode.trim().toLowerCase() !==
+                        String(detail.serialNumber).trim().toLowerCase() && (
+                        <p className="text-[11px] text-amber-700">
+                          Entered code does not match expected serial ({detail.serialNumber}). Starting work will flag this as mismatched for admin review.
+                        </p>
+                      )}
                   </div>
 
                   <div>
@@ -682,10 +690,12 @@ export function FieldAgentServiceDetailPage() {
         open={scannerOpen}
         onOpenChange={setScannerOpen}
         expectedSerial={detail?.serialNumber}
-        onDetected={(code) => {
+        onDetected={(code, method) => {
           setScannedSerialCode(code);
-          setBarcodeMethod("barcode_scan");
-          toast.success(`Scanned code: ${code}`);
+          setBarcodeMethod(method);
+          toast.success(
+            method === "barcode_scan" ? `Scanned code: ${code}` : `Entered code: ${code}`,
+          );
         }}
       />
     </StaffPortalLayout>
