@@ -89,7 +89,7 @@ export function FieldAgentPaymentsPage() {
   const collectionItems: any[] = data?.items ?? [];
 
   return (
-    <StaffPortalLayout title="Payments & Invoices" subtitle="Collections, office handovers & dues">
+    <StaffPortalLayout title="Payments & Invoices">
       {loading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-[#1e3a5f]" />

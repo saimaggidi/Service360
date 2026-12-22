@@ -363,7 +363,6 @@ export function ServicesPage() {
   return (
     <AppShell
       title="Service Management"
-      subtitle="Field service queue, dispatch and completion tracking"
       actions={
         <div className="flex items-center gap-2">
           <Button

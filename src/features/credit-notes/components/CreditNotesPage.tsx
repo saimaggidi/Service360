@@ -368,7 +368,6 @@ export function CreditNotesPage() {
   return (
     <AppShell
       title="Credit Notes"
-      subtitle="Issue credit / advance notes and convert them into invoices"
       actions={
         <div className="flex items-center gap-2">
           <Button

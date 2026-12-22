@@ -165,7 +165,6 @@ export function SuppliersPage() {
   return (
     <AppShell
       title="Supplier Directory"
-      subtitle="Manage vendor relationships, contacts, procurement accounts, and master supplier records."
       actions={
         <div className="flex items-center gap-2">
           <Button

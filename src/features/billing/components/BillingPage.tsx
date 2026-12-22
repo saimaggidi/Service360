@@ -208,7 +208,6 @@ export function BillingPage() {
   return (
     <AppShell
       title="Billing & Invoices"
-      subtitle="GST-compliant invoicing across all branches"
       actions={
         <Button size="sm" onClick={() => router.navigate({ to: "/billing/new" })} className="cursor-pointer">
           <Plus className="h-4 w-4" />

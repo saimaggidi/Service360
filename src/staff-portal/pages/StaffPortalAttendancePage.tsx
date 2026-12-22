@@ -136,7 +136,7 @@ export function StaffPortalAttendancePage() {
   };
 
   return (
-    <StaffPortalLayout title="Attendance & Leaves" subtitle="Monthly shift logs & leave requests">
+    <StaffPortalLayout title="Attendance & Leaves">
       <div className="flex items-center justify-between gap-2">
         <Input
           type="month"

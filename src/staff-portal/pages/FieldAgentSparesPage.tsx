@@ -29,7 +29,7 @@ export function FieldAgentSparesPage() {
   }, [load]);
 
   return (
-    <StaffPortalLayout title="Trunk Spare Parts" subtitle="Assigned handheld inventory & transfers">
+    <StaffPortalLayout title="Trunk Spare Parts">
       {loading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-[#1e3a5f]" />

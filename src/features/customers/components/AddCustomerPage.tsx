@@ -994,11 +994,6 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           </span>
         </div>
       }
-      subtitle={
-        isEditMode
-          ? "Update client details, contact information, tax, and address records."
-          : "Register a new client account with full tax, contact, and address details."
-      }
     >
       <div className="space-y-5 pb-28">
         <form onSubmit={handleSubmit} className="space-y-5">

@@ -222,7 +222,6 @@ export function WarrantyPage() {
   return (
     <AppShell
       title="Warranty Management"
-      subtitle="Track active agreements, claims status, and renewal periods."
     >
       {/* Dynamic Print Stylesheet injected inline */}
       <style>{`

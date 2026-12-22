@@ -1032,7 +1032,6 @@ export function InventoryPage() {
   return (
     <AppShell
       title="Inventory"
-      subtitle="Products, spare parts and service pricing catalog"
       actions={
         <div className="flex items-center gap-2">
           <Button

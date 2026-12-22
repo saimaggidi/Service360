@@ -246,7 +246,6 @@ export function StaffListPage() {
   return (
     <AppShell
       title="Staff List"
-      subtitle="Manage field service technicians, sales representatives, and office operations staff profiles"
       actions={
         <div className="flex items-center gap-2">
           <Button

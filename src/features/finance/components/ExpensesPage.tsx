@@ -246,7 +246,6 @@ export function ExpensesPage() {
   return (
     <AppShell
       title="Expenses & Claims"
-      subtitle="Track employee expense claims, technician field payouts, and operational sourcing costs."
       actions={
         <div className="flex items-center gap-2">
           <Button

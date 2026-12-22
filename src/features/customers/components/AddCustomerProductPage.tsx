@@ -1391,7 +1391,6 @@ export function AddCustomerProductPage() {
           </span>
         </div>
       }
-      subtitle="Register new devices, set warranties, and process client billing."
       actions={
         activeStep === 1 ? (
           <div className="inline-flex rounded-lg border bg-muted p-0.5 text-xs font-medium">

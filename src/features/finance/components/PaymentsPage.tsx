@@ -644,7 +644,6 @@ export function PaymentsPage() {
   return (
     <AppShell
       title="Payments & Collections"
-      subtitle="Track your sales, collections and outstanding amounts at a glance."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Select

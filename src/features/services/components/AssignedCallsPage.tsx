@@ -137,7 +137,7 @@ export function AssignedCallsPage() {
   ];
 
   return (
-    <AppShell title="Assigned Calls" subtitle="Multi-view dispatch board">
+    <AppShell title="Assigned Calls">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Total Assigned" value="87" icon={PhoneCall} tone="primary" />
         <StatCard label="In Progress" value="34" icon={Clock} tone="info" />

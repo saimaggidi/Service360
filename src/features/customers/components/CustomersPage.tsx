@@ -433,11 +433,6 @@ export function CustomersPage() {
           <h1 className="text-2xl font-semibold tracking-tight">
             {customerTypeTab === "guest" ? "Guest Customers Directory" : "All Customer List"}
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {customerTypeTab === "guest"
-              ? "Separated list of guest walk-ins and one-time service clients without contractual profiles"
-              : "Registered customers with complete profiles, assets, AMC contracts, and warranties"}
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button

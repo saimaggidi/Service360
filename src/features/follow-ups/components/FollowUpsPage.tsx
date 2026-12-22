@@ -466,7 +466,6 @@ export function FollowUpsPage() {
   return (
     <AppShell
       title="Follow-ups"
-      subtitle="Schedule, track, and log follow-up actions with your pipeline leads and registered customers"
       actions={
         <Button
           size="sm"

@@ -1350,11 +1350,6 @@ export function NewPurchasePage() {
           </span>
         </div>
       }
-      subtitle={
-        isEditMode
-          ? "Update procurement order details, line items, and payment reconciliation."
-          : "Create a new procurement order — fill vendor details, add items, apply payments and place or draft."
-      }
     >
       <div className="space-y-5 pb-12">
         {/* Completed Order Notice */}

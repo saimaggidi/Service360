@@ -71,7 +71,7 @@ export function StaffPortalPayrollPage() {
   }, [load]);
 
   return (
-    <StaffPortalLayout title="Payrolls & Allowances" subtitle="Monthly salaries, allowances & payout records">
+    <StaffPortalLayout title="Payrolls & Allowances">
       <div className="flex items-center justify-between gap-2">
         <Input
           type="month"

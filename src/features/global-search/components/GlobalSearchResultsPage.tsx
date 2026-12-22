@@ -175,11 +175,6 @@ export function GlobalSearchResultsPage() {
   return (
     <AppShell
       title="Global Search Results"
-      subtitle={
-        submittedQuery
-          ? `${categoryCounts.all ?? 0} results for "${submittedQuery}"`
-          : "Search across all permitted ERP modules and records"
-      }
       actions={
         <Button variant="outline" size="sm" onClick={() => window.history.back()}>
           <ArrowLeft className="mr-1.5 h-4 w-4" />

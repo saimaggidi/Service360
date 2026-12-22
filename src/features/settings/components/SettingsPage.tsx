@@ -127,7 +127,6 @@ export function SettingsPage() {
   return (
     <AppShell
       title="ERP System Settings"
-      subtitle="Configure enterprise parameters, taxation, branch billing patterns, and session controls"
     >
       <div className="mt-4">
         {!canEditOrgBranding && (

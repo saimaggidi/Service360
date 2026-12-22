@@ -155,7 +155,6 @@ export function ReferralsPage() {
   return (
     <AppShell
       title="Referral Program"
-      subtitle="Manage referral partners, track attributed leads & sales, and approve product commissions."
       actions={
         <Button
           size="sm"

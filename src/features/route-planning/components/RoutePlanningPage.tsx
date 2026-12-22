@@ -236,7 +236,6 @@ export function RoutePlanningPage() {
   return (
     <AppShell
       title="Route & Planning"
-      subtitle={`${filteredCustomers.length} customer locations displayed`}
       actions={
         <div className="flex items-center gap-2">
           <div className="relative">

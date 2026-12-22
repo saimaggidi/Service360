@@ -153,7 +153,6 @@ export function SummaryPage() {
   return (
     <AppShell
       title="Executive Summary"
-      subtitle="Live organization-wide summaries across Customers, AMC Renewals, Warranty Conversions, Sales, Service & Inventory"
       actions={
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <Select

@@ -743,11 +743,6 @@ export function NewAMCPage() {
           </span>
         </div>
       }
-      subtitle={
-        activeStep === 1
-          ? "Select customer, covered product, plan details, and calculate grand totals."
-          : "Preview and print the registered service contract billing records."
-      }
     >
       {/* Print-only CSS styling rules */}
       <style>{`
