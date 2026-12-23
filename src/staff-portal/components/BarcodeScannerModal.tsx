@@ -168,7 +168,7 @@ export function BarcodeScannerModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md p-4">
+      <DialogContent className="top-4 bottom-auto sm:top-[50%] sm:bottom-auto sm:max-w-md p-4">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <QrCode className="h-4 w-4 text-blue-600" />

@@ -161,6 +161,9 @@ export interface ApproveAndSettlePayload {
   customerDueCollected?: number;
   shortfallReason?: string;
   notes?: string;
+  saveInstalledImage?: boolean;
+  selectedInstalledImageMediaId?: string | null;
+  overrideInstalledImageUrl?: string | null;
 }
 
 export interface RejectApprovalPayload {

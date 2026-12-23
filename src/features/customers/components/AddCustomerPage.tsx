@@ -209,12 +209,9 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
 
   // Customer Segment: "B2C" (Individual / Retail) vs "B2B" (Business / Commercial)
   const [customerSegment, setCustomerSegment] = useState<"B2C" | "B2B">(() => {
-    if (
-      initialValues?.customerSegment?.toUpperCase() === "B2B" ||
-      initialValues?.segment?.toUpperCase() === "B2B"
-    ) {
-      return "B2B";
-    }
+    const explicitSegment = (initialValues?.customerSegment || initialValues?.segment || "").toUpperCase();
+    if (explicitSegment === "B2B") return "B2B";
+    if (explicitSegment === "B2C") return "B2C";
     if (initialValues?.name && /(?:pvt|ltd|llp|inc|corp|industries|solutions|enterprises|agency|technologies)/i.test(initialValues.name)) {
       return "B2B";
     }
@@ -452,12 +449,16 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           }
         }
 
+        const explicitSegment = (c.customerSegment || "").toString().trim().toUpperCase();
         const isB2B =
-          c.customerSegment === "B2B" ||
-          Boolean(c.gstin || c.gstId) ||
-          Boolean(c.pan) ||
-          Boolean(c.designation) ||
-          /(?:business|commercial|dealer|distributor)/i.test(c.customerType || c.type || "");
+          explicitSegment === "B2B"
+            ? true
+            : explicitSegment === "B2C"
+              ? false
+              : Boolean(c.gstin || c.gstId) ||
+                Boolean(c.pan) ||
+                Boolean(c.designation) ||
+                /(?:business|commercial|dealer|distributor)/i.test(c.customerType || c.type || "");
         setCustomerSegment(isB2B ? "B2B" : "B2C");
 
         setFormData({
@@ -584,11 +585,11 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         };
       });
 
-      if (cleanGst.length >= 3 && customerSegment === "B2C") {
+      if (!isEditMode && cleanGst.length >= 3 && customerSegment === "B2C") {
         setCustomerSegment("B2B");
       }
     },
-    [customerSegment]
+    [customerSegment, isEditMode]
   );
 
   // Live GSTIN & PAN format checks
@@ -845,7 +846,6 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
         // Strictly typed payload according to OpenAPI PUT /api/customers/{id} schema
         const updatePayload: UpdateCustomerApiInput = {
           name: customerName.trim(),
-          customerSegment,
           tradeName: tradeName.trim() || undefined,
           contactPerson: contactPerson.trim() || customerName.trim(),
           designation: designation.trim() || undefined,
@@ -905,7 +905,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
           }
         }
         toast.success(`Customer profile "${updatedCustomer.name}" updated successfully!`);
-        router.navigate({ to: "/customers/$id", params: { id: editCustomerId } });
+        router.navigate({ to: "/customers/$id", params: { id: editCustomerId }, replace: true });
         return;
       }
 
@@ -975,7 +975,7 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
       }
 
       toast.success(`Customer profile "${createdCustomer.name}" created successfully!`);
-      router.navigate({ to: "/customers/$id", params: { id: createdCustomer.id } });
+      router.navigate({ to: "/customers/$id", params: { id: createdCustomer.id }, replace: true });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "An error occurred while saving customer profile.";
       toast.error(message);
@@ -1025,34 +1025,36 @@ export function AddCustomerPage({ initialValues }: { initialValues?: CustomerNew
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-lg border border-border/60 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleSegmentChange("B2C")}
-                className={cn(
-                  "flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer",
-                  customerSegment === "B2C"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
-                )}
-              >
-                <User className="h-3.5 w-3.5" />
-                <span>B2C (Individual)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSegmentChange("B2B")}
-                className={cn(
-                  "flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer",
-                  customerSegment === "B2B"
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
-                )}
-              >
-                <Building2 className="h-3.5 w-3.5" />
-                <span>B2B (Business / Commercial)</span>
-              </button>
-            </div>
+            {!isEditMode && (
+              <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-lg border border-border/60 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSegmentChange("B2C")}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer",
+                    customerSegment === "B2C"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                  )}
+                >
+                  <User className="h-3.5 w-3.5" />
+                  <span>B2C (Individual)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSegmentChange("B2B")}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer",
+                    customerSegment === "B2B"
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                  )}
+                >
+                  <Building2 className="h-3.5 w-3.5" />
+                  <span>B2B (Business / Commercial)</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 1. Customer Profile Card */}

@@ -61,7 +61,6 @@ export function FieldAgentCompleteServicePage() {
   // Step 1: After-work photos & notes
   const [afterFiles, setAfterFiles] = useState<File[]>([]);
   const [workNotes, setWorkNotes] = useState("");
-  const [updateProductImage, setUpdateProductImage] = useState<boolean>(false);
 
   // Step 2: Parts, charges, discount, tax
   const [selectedSpareId, setSelectedSpareId] = useState<string>("none");
@@ -107,6 +106,7 @@ export function FieldAgentCompleteServicePage() {
   }, [loadDetail]);
 
   const trunkStock: any[] = service?.trunkStock ?? [];
+  const isInstallation = service?.serviceCategory === "Installation";
   const isCoverageEligible =
     service?.serviceType === "AMC" || service?.serviceType === "Warranty";
 
@@ -189,6 +189,11 @@ export function FieldAgentCompleteServicePage() {
 
   const handleSubmit = async () => {
     if (!service?.serviceRequestId) return;
+    if (isInstallation && afterFiles.length === 0) {
+      toast.error("Please upload at least 1 completed installation photo before submitting");
+      setStep(1);
+      return;
+    }
     if (customerDue > 0 && (!expectedDueDate || !dueReason.trim())) {
       toast.error("Please enter Expected Due Date and Due Reason for unpaid balance");
       return;
@@ -230,10 +235,6 @@ export function FieldAgentCompleteServicePage() {
         expectedClearanceDate: customerDue > 0 ? expectedDueDate : null,
         customerDueNotes: customerDue > 0 ? dueReason.trim() : null,
         verifiedBy: user?.name || service.technicianName || "Field Agent",
-        updateProductImage:
-          service.serviceCategory === "Installation" && afterFiles.length > 0
-            ? updateProductImage
-            : false,
       });
 
       toast.success("Submitted for Office Approval");
@@ -291,7 +292,13 @@ export function FieldAgentCompleteServicePage() {
             <button
               key={item.num}
               type="button"
-              onClick={() => setStep(item.num as 1 | 2 | 3)}
+              onClick={() => {
+                if (item.num > 1 && isInstallation && afterFiles.length === 0) {
+                  toast.error("Please upload at least 1 completed installation photo first");
+                  return;
+                }
+                setStep(item.num as 1 | 2 | 3);
+              }}
               className={`rounded-xl px-2 py-2 text-[11px] font-semibold transition ${
                 step === item.num
                   ? "bg-blue-600 text-white shadow-sm"
@@ -372,7 +379,13 @@ export function FieldAgentCompleteServicePage() {
                 <CardContent className="p-4 space-y-4">
                   <div>
                     <Label className="text-xs font-semibold text-slate-800">
-                      After-Service Photos (Optional)
+                      {isInstallation ? (
+                        <>
+                          After-Installation Photos <span className="text-rose-600">* (Mandatory)</span>
+                        </>
+                      ) : (
+                        "After-Service Photos (Optional)"
+                      )}
                     </Label>
                     <label className="mt-2 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 py-6 text-xs font-medium text-slate-600 hover:bg-slate-100">
                       <Camera className="h-6 w-6 text-blue-600" />
@@ -410,37 +423,6 @@ export function FieldAgentCompleteServicePage() {
                     )}
                   </div>
 
-                  {service.serviceCategory === "Installation" && afterFiles.length > 0 && (
-                    <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 space-y-2.5">
-                      <div className="text-xs font-semibold text-blue-950">
-                        Update Customer Product Registration Image?
-                      </div>
-                      <p className="text-[11px] text-blue-800/80">
-                        Save this completed installation photo as the product&apos;s main image in the customer&apos;s Product Details &amp; Registration?
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button
-                          type="button"
-                          variant={updateProductImage ? "default" : "outline"}
-                          size="sm"
-                          className="h-9 text-xs font-semibold"
-                          onClick={() => setUpdateProductImage(true)}
-                        >
-                          Yes, Update Image
-                        </Button>
-                        <Button
-                          type="button"
-                          variant={!updateProductImage ? "default" : "outline"}
-                          size="sm"
-                          className="h-9 text-xs font-semibold"
-                          onClick={() => setUpdateProductImage(false)}
-                        >
-                          No, Keep Empty
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
                   <div>
                     <Label className="text-xs font-semibold text-slate-800">
                       Work Completion Notes
@@ -454,7 +436,17 @@ export function FieldAgentCompleteServicePage() {
                     />
                   </div>
 
-                  <Button type="button" className="w-full h-11 text-sm font-semibold" onClick={() => setStep(2)}>
+                  <Button
+                    type="button"
+                    className="w-full h-11 text-sm font-semibold"
+                    onClick={() => {
+                      if (isInstallation && afterFiles.length === 0) {
+                        toast.error("Please upload at least 1 completed installation photo to continue");
+                        return;
+                      }
+                      setStep(2);
+                    }}
+                  >
                     Next: Parts & Billing <ChevronRight className="ml-1 h-4 w-4" />
                   </Button>
                 </CardContent>

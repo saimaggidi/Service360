@@ -1,6 +1,5 @@
 import { Link, notFound, useRouter, useLoaderData } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { BackButton } from "@/components/shared";
 import { StatusBadge, StatCard, type StatusTone } from "@/components/data-primitives";
 import { cn } from "@/lib/utils";
 import { usePersistedViewState } from "@/lib/navigation-history";
@@ -226,9 +225,12 @@ export interface CustomerProductViewModel {
   timeSlot: string;
   serviceAgent: string;
   serviceNote: string;
+  installationCompletedAt?: number | null;
+  installationApprovalStatus?: string | null;
   exchangeName: string;
   offerPrice: string;
   image: string | null;
+  installedImageUrl?: string | null;
   productType: string;
   amcStatus?: string | null;
   amcPlanName?: string | null;
@@ -676,13 +678,16 @@ export function CustomerDetailPage() {
           nextServiceDate: computedNextService !== "—" ? computedNextService : undefined,
           additionalRemark: "—",
           notes: "—",
-          installationDate: "—",
-          timeSlot: "—",
-          serviceAgent: "—",
-          serviceNote: "—",
+          installationDate: cp.installationDate || "—",
+          timeSlot: cp.installationTimeSlot || "—",
+          serviceAgent: cp.installationTechnicianName || "—",
+          serviceNote: cp.installationNote || "—",
+          installationCompletedAt: cp.installationCompletedAt ?? null,
+          installationApprovalStatus: cp.installationApprovalStatus ?? null,
           exchangeName: "",
           offerPrice: cp.price ? `₹${Number(cp.price).toLocaleString("en-IN")}` : "",
           image: cp.imageUrl,
+          installedImageUrl: cp.installedImageUrl ?? null,
           productType: cp.productType,
           amcStatus: cp.amcStatus,
           amcPlanName: cp.amcPlanName,
@@ -2803,6 +2808,30 @@ export function CustomerDetailPage() {
     handleViewSalesInvoice(amc, "amc");
   };
 
+  const handleInstalledImageUpdate = async (index: number, base64Image: string) => {
+    if (index >= 0 && index < productList.length) {
+      const targetProd = productList[index];
+      const updatedList = [...productList];
+      updatedList[index] = { ...updatedList[index], installedImageUrl: base64Image };
+      setProductList(updatedList);
+
+      setSelectedProductDetails((prev) =>
+        prev ? { ...prev, installedImageUrl: base64Image } : null,
+      );
+
+      if (targetProd?.id && targetProd.id !== "temp") {
+        try {
+          await customerProductService.update(targetProd.id, { installedImageUrl: base64Image });
+          toast.success("Installed product photo updated and saved!");
+          return;
+        } catch (err) {
+          console.error("Failed to persist installed product photo:", err);
+        }
+      }
+      toast.success("Installed product photo updated!");
+    }
+  };
+
   const handleImageUpdate = async (index: number, base64Image: string) => {
     if (index >= 0 && index < productList.length) {
       const targetProd = productList[index];
@@ -2879,7 +2908,13 @@ export function CustomerDetailPage() {
   return (
     <AppShell>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <BackButton fallbackTo="/customers" variant="link" label="Back to customers" />
+        <Link
+          to="/customers"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="h-4 w-4 shrink-0" />
+          <span>Back to customers</span>
+        </Link>
 
         <div className="flex flex-wrap items-center gap-2">
           {isGuest ? (
@@ -8867,6 +8902,24 @@ export function CustomerDetailPage() {
                           <span className="text-muted-foreground mr-1">Time Slot:</span>
                           <span className="font-semibold text-foreground">{selectedProductDetails.timeSlot || "—"}</span>
                         </div>
+                        {selectedProductDetails.installationStatus === "Completed" && (
+                          <div className="col-span-2">
+                            <span className="text-muted-foreground mr-1">Completed Date &amp; Time:</span>
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                              {selectedProductDetails.installationCompletedAt
+                                ? new Date(
+                                    Number(selectedProductDetails.installationCompletedAt) * 1000
+                                  ).toLocaleString("en-IN", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : `${formatDate(selectedProductDetails.installationDate)}${selectedProductDetails.timeSlot && selectedProductDetails.timeSlot !== "—" ? ` · ${selectedProductDetails.timeSlot}` : ""}`}
+                            </span>
+                          </div>
+                        )}
                         <div>
                           <span className="text-muted-foreground mr-1">Agent:</span>
                           <span className="font-semibold text-foreground">{selectedProductDetails.serviceAgent || "—"}</span>
@@ -9032,6 +9085,11 @@ export function CustomerDetailPage() {
                                       Visit #{v.sequenceNumber || idx + 1}
                                     </Badge>
                                     <span className="font-medium text-foreground">{v.serviceType || "Preventive Maintenance"}</span>
+                                    {v.invoiceNumber && (
+                                      <Badge variant="secondary" className="text-[10px] font-mono px-1.5 py-0">
+                                        {v.invoiceNumber}
+                                      </Badge>
+                                    )}
                                   </div>
                                   <div className="flex items-center gap-2">
                                     <span className="text-muted-foreground text-[11px] flex items-center gap-1">
@@ -9181,6 +9239,57 @@ export function CustomerDetailPage() {
                     brand={selectedProductDetails.raw?.brand}
                     modelName={selectedProductDetails.raw?.modelName}
                   />
+
+                  {/* Installed Product Photo Section */}
+                  <div className="w-full border-t border-border/70 pt-4 space-y-2">
+                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block text-center md:text-left">
+                      Installed Product Photo
+                    </span>
+                    <div className="relative h-36 w-full bg-muted/20 border border-border/70 rounded-lg flex items-center justify-center overflow-hidden shadow-xs">
+                      {selectedProductDetails.installedImageUrl ? (
+                        <img
+                          src={selectedProductDetails.installedImageUrl}
+                          alt={`${selectedProductDetails.name} installed`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="text-center px-3">
+                          <Package className="h-8 w-8 text-muted-foreground/30 mx-auto mb-1" />
+                          <span className="text-[11px] text-muted-foreground block">
+                            Pending installation photo
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-center w-full gap-2 mt-1">
+                      <input
+                        type="file"
+                        id="installed-img-reupload"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                              const base64Data = event.target?.result as string;
+                              if (selectedProductIndex !== null) {
+                                void handleInstalledImageUpdate(selectedProductIndex, base64Data);
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                      />
+                      <label
+                        htmlFor="installed-img-reupload"
+                        className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded border border-border bg-card text-foreground hover:bg-muted cursor-pointer transition-colors shadow-xs w-full text-center"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Re-upload Installed Photo
+                      </label>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -9198,6 +9307,10 @@ export function CustomerDetailPage() {
               <Button
                 size="sm"
                 className="gap-1.5 text-xs font-semibold"
+                disabled={
+                  selectedProductDetails?.installationStatus === "Completed" &&
+                  selectedProductDetails?.registrationStatus === "Completed"
+                }
                 onClick={() => {
                   setIsProductDetailsOpen(false);
                   if (selectedProductDetails?.raw) {

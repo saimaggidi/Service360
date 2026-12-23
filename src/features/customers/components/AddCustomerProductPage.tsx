@@ -1293,13 +1293,7 @@ export function AddCustomerProductPage() {
             price: prodPrice,
             quantity: prodQty,
             invoiceNumber: actualInvoiceNo,
-            imageUrl:
-              linkedInst?.installationDate || linkedInst?.serviceAgentId
-                ? undefined
-                : p.image ||
-                  p.product?.imageUrl ||
-                  p.product?.image ||
-                  (invoiceFile?.type?.startsWith("image/") ? invoiceFile.url : undefined),
+            imageUrl: p.image || p.product?.imageUrl || p.product?.image || undefined,
             serialNumber: p.serialNo || undefined,
             purchaseDate: p.purchaseDate,
             sourceType: p.sourceType || "lead_source",

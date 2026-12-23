@@ -2,13 +2,16 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock,
+  ImagePlus,
   LifeBuoy,
   Loader2,
   MessageSquare,
   Phone,
   Send,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { mediaService } from "@/features/media/media.service";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge, type StatusTone } from "@/components/data-primitives";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +40,7 @@ interface SupportTicketDto {
   priority: "Low" | "Medium" | "High" | "Critical";
   subject: string;
   description: string;
+  imageUrl?: string | null;
   status: "Open" | "In Review" | "Resolved" | "Closed";
   superadminNotes?: string | null;
   submittedByName?: string;
@@ -87,6 +91,8 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
   const [phone, setPhone] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [tickets, setTickets] = useState<SupportTicketDto[]>([]);
@@ -111,6 +117,12 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
     void fetchMyTickets();
   }, [fetchMyTickets]);
 
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+    };
+  }, [imagePreviewUrl]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (subject.trim().length < 3) {
@@ -128,6 +140,11 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
 
     try {
       setSubmitting(true);
+      let uploadedImageUrl: string | undefined;
+      if (imageFile) {
+        const asset = await mediaService.upload("support_ticket", imageFile);
+        uploadedImageUrl = asset.url;
+      }
       await apiClient.post("/api/support-tickets", {
         portalSource: portal,
         category,
@@ -136,11 +153,15 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
         subject: subject.trim(),
         description: description.trim(),
         phone: phone.trim() || undefined,
+        imageUrl: uploadedImageUrl,
       });
       toast.success("Support ticket submitted! Our platform team will review it shortly.");
       setSubject("");
       setDescription("");
       setPhone("");
+      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+      setImageFile(null);
+      setImagePreviewUrl(null);
       await fetchMyTickets();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to submit support request");
@@ -160,7 +181,7 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
               Submit Issue, Complaint, or Feedback
             </CardTitle>
             <CardDescription className="text-xs">
-              Report bugs, request improvements, or share feedback directly with the Vyavastha ERP platform team.
+              Report bugs, request improvements, or share feedback directly with the Vyavast ERP platform team.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -261,6 +282,47 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
                 />
               </div>
 
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Screenshot / Issue Image (Optional)</Label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/60 transition">
+                    <ImagePlus className="h-4 w-4 text-primary" />
+                    <span>{imageFile ? "Change Image" : "Upload Screenshot / Photo"}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+                        setImageFile(file);
+                        setImagePreviewUrl(file ? URL.createObjectURL(file) : null);
+                      }}
+                    />
+                  </label>
+                  {imagePreviewUrl && (
+                    <div className="relative h-14 w-14 overflow-hidden rounded-lg border bg-muted">
+                      <img
+                        src={imagePreviewUrl}
+                        alt="Issue preview"
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          URL.revokeObjectURL(imagePreviewUrl);
+                          setImageFile(null);
+                          setImagePreviewUrl(null);
+                        }}
+                        className="absolute right-0.5 top-0.5 rounded-full bg-black/70 p-0.5 text-white"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="flex justify-end">
                 <Button type="submit" disabled={submitting} className="gap-2 h-9 text-xs font-semibold cursor-pointer">
                   {submitting ? (
@@ -286,7 +348,7 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
             <CardContent className="p-5 space-y-3">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200">
                 <Phone className="h-3 w-3" />
-                Vyavastha Priority Helpdesk
+                Vyavast Priority Helpdesk
               </div>
               <h3 className="text-base font-bold">Need urgent assistance?</h3>
               <p className="text-xs text-sky-100/80 leading-relaxed">
@@ -301,7 +363,7 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
                   Call +91 9182029042
                 </a>
                 <a
-                  href="https://wa.me/919182029042?text=Hello%20Vyavastha%20Support%2C%20I%20need%20assistance%20with%20the%20ERP."
+                  href="https://wa.me/919182029042?text=Hello%20Vyavast%20Support%2C%20I%20need%20assistance%20with%20the%20ERP."
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 text-white px-3.5 py-2 text-xs font-bold hover:bg-emerald-600"
@@ -368,6 +430,20 @@ export function SupportUsPage({ portal = "admin" }: { portal?: "admin" | "staff"
                     <div className="text-[11px] text-muted-foreground line-clamp-2">
                       {t.description}
                     </div>
+                    {t.imageUrl && (
+                      <a
+                        href={t.imageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block mt-1"
+                      >
+                        <img
+                          src={t.imageUrl}
+                          alt={`Attachment for ${t.ticketNumber}`}
+                          className="h-16 w-24 rounded-md border object-cover hover:opacity-85 transition"
+                        />
+                      </a>
+                    )}
                     {t.superadminNotes && (
                       <div className="mt-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-start gap-1.5">
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
