@@ -335,43 +335,45 @@ export function StaffPortalLayout({
           </SheetHeader>
 
           <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-            <div className="space-y-1">
-              <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                HR &amp; Performance
+            {isFieldAgent && (
+              <div className="space-y-1">
+                <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  HR &amp; Performance
+                </div>
+                {[
+                  { label: "Attendance", to: "/staff-portal/attendance", icon: CalendarDays },
+                  { label: "Payrolls", to: "/staff-portal/payroll", icon: IndianRupee },
+                  { label: "Targets", to: "/staff-portal/targets", icon: Target },
+                ].map((entry) => {
+                  const EntryIcon = entry.icon;
+                  const active = pathname === entry.to || pathname.startsWith(`${entry.to}/`);
+                  return (
+                    <button
+                      key={entry.to}
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void router.navigate({ to: entry.to as never });
+                      }}
+                      className={cn(
+                        "w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
+                        active
+                          ? "bg-[#1e3a5f]/10 text-[#1e3a5f] font-semibold"
+                          : "text-slate-700 hover:bg-slate-100",
+                      )}
+                    >
+                      <span className="flex items-center gap-3">
+                        <EntryIcon className="h-4 w-4 shrink-0" />
+                        <span>{entry.label}</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-slate-400" />
+                    </button>
+                  );
+                })}
               </div>
-              {[
-                { label: "Attendance", to: "/staff-portal/attendance", icon: CalendarDays },
-                { label: "Payrolls", to: "/staff-portal/payroll", icon: IndianRupee },
-                { label: "Targets", to: "/staff-portal/targets", icon: Target },
-              ].map((entry) => {
-                const EntryIcon = entry.icon;
-                const active = pathname === entry.to || pathname.startsWith(`${entry.to}/`);
-                return (
-                  <button
-                    key={entry.to}
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void router.navigate({ to: entry.to as never });
-                    }}
-                    className={cn(
-                      "w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
-                      active
-                        ? "bg-[#1e3a5f]/10 text-[#1e3a5f] font-semibold"
-                        : "text-slate-700 hover:bg-slate-100",
-                    )}
-                  >
-                    <span className="flex items-center gap-3">
-                      <EntryIcon className="h-4 w-4 shrink-0" />
-                      <span>{entry.label}</span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-slate-400" />
-                  </button>
-                );
-              })}
-            </div>
+            )}
 
-            <div className="border-t border-slate-100 pt-4 space-y-1">
+            <div className={cn(isFieldAgent && "border-t border-slate-100 pt-4", "space-y-1")}>
               <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Support &amp; Account
               </div>

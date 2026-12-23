@@ -892,9 +892,6 @@ export function ServiceListPage() {
                         }
                         subtitle={`${row.customerPhone} · ${row.zoneName} / ${row.area}`}
                       />
-                      <div className="mt-1 text-[11px] text-muted-foreground">
-                        {row.categoryName} · {row.customerTypeName} ({row.customerSegment})
-                      </div>
                     </td>
 
                     <td className="px-4 py-3 align-top">
@@ -933,6 +930,17 @@ export function ServiceListPage() {
                           {row.amcPlanName}
                         </div>
                       )}
+                      {(row.coverageTag === "AMC" || row.coverageTag === "Warranty") &&
+                        (row.totalVisitsCount ?? 0) > 0 && (
+                          <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                            <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 font-mono font-semibold text-foreground">
+                              {row.completedVisitsCount ?? 0}/{row.totalVisitsCount}
+                            </span>
+                            <span className="text-muted-foreground">
+                              ({row.remainingVisitsCount ?? Math.max(0, (row.totalVisitsCount ?? 0) - (row.completedVisitsCount ?? 0))} left)
+                            </span>
+                          </div>
+                        )}
                     </td>
 
                     <td className="px-4 py-3 align-top">

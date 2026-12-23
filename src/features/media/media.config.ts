@@ -66,6 +66,18 @@ export const MEDIA_ENTITY_CONFIG: Record<MediaEntityType, MediaEntityConfig> = {
     mimeTypes: DOCUMENT_MIME_TYPES,
     label: "Service technician bill scans (JPG, PNG, WEBP, PDF)",
   },
+  service_request_complete: {
+    maxFiles: 5,
+    maxSizeMb: 10,
+    mimeTypes: IMAGE_MIME_TYPES,
+    label: "Service completion photos (JPG, PNG, WEBP)",
+  },
+  support_ticket: {
+    maxFiles: 3,
+    maxSizeMb: 10,
+    mimeTypes: IMAGE_MIME_TYPES,
+    label: "Support ticket screenshots (JPG, PNG, WEBP)",
+  },
 };
 
 export const MEDIA_ACCEPT_ATTR = IMAGE_MIME_TYPES.join(",");

@@ -663,6 +663,14 @@ export function CustomerWarrantyTab({ customerId, customerName }: CustomerWarran
                                           {/* Completed specifics */}
                                           {isDone && (
                                             <>
+                                              {service.invoiceNumber && (
+                                                <div className="flex justify-between items-center">
+                                                  <span className="text-muted-foreground">Invoice:</span>
+                                                  <Badge variant="outline" className="text-[10px] font-mono">
+                                                    {service.invoiceNumber}
+                                                  </Badge>
+                                                </div>
+                                              )}
                                               <div className="flex justify-between items-center pt-1 border-t border-emerald-200/50">
                                                 <span className="text-emerald-700 font-medium flex items-center gap-1">
                                                   <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Completed Date:

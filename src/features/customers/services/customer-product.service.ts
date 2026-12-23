@@ -57,6 +57,7 @@ export interface CustomerProductSummaryItem {
   purchaseDate: string | null;
   purchaseYear: string | null;
   imageUrl: string | null;
+  installedImageUrl?: string | null;
   installationRequired: boolean;
   installationStatus: string | null;
   registrationStatus: string | null;
@@ -75,6 +76,8 @@ export interface CustomerProductSummaryItem {
   installationTechnicianId?: string | null;
   installationTechnicianName?: string | null;
   installationNote?: string | null;
+  installationCompletedAt?: number | null;
+  installationApprovalStatus?: string | null;
   firstServiceDate?: string | null;
   serviceIntervalMonths?: number | null;
   lastServiceDate?: string | null;

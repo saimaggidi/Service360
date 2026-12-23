@@ -11,7 +11,9 @@ export type MediaEntityType =
   | "staff_document"
   | "supplier_document"
   | "expense_receipt"
-  | "service_bill_scan";
+  | "service_bill_scan"
+  | "service_request_complete"
+  | "support_ticket";
 
 /** A stored file as returned by the API (`/api/media`). */
 export type MediaAsset = {

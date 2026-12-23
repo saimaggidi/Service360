@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileText, Loader2, Receipt, RotateCcw } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, FileText, Loader2, Receipt, RotateCcw, Trash2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { mediaService } from "@/features/media/media.service";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -90,27 +92,49 @@ export function OfficeApprovalModal({
   const [rejectReason, setRejectReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [fullService, setFullService] = useState<CustomerServiceRequest | null>(null);
+  const [loadingFullService, setLoadingFullService] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [detailsModalMode, setDetailsModalMode] = useState<"details" | "invoice">("invoice");
+  const [saveInstalledImage, setSaveInstalledImage] = useState(false);
+  const [selectedInstalledImageMediaId, setSelectedInstalledImageMediaId] = useState<string | null>(null);
+  const [overrideInstalledImageUrl, setOverrideInstalledImageUrl] = useState<string | null>(null);
+  const [uploadingReplacementPhoto, setUploadingReplacementPhoto] = useState(false);
 
   useEffect(() => {
     if (!open || !item?.id) {
       setFullService(null);
+      setLoadingFullService(false);
       return;
     }
     let cancelled = false;
+    setLoadingFullService(true);
+    const isInstall = item.serviceCategory?.trim().toLowerCase() === "installation";
     customerServiceRequestService
       .getById(item.id)
       .then((res) => {
-        if (!cancelled) setFullService(res);
+        if (!cancelled) {
+          setFullService(res);
+          if (isInstall) {
+            const firstImg = res?.completeImages?.[0];
+            if (firstImg) {
+              setSelectedInstalledImageMediaId((prev) => prev ?? firstImg.mediaId);
+              setSaveInstalledImage(true);
+            } else {
+              setSaveInstalledImage(false);
+            }
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) setFullService(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingFullService(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [open, item?.id]);
+  }, [open, item?.id, item?.serviceCategory]);
 
   const totalBill = item ? Number(item.totalCharges || 0) : 0;
   const prevDirect = item ? Number(item.directOfficeAmount || 0) : 0;
@@ -126,6 +150,10 @@ export function OfficeApprovalModal({
     setRejectReason("");
     setDirectOfficeRef("");
     setDirectOfficeMode("UPI");
+    setSaveInstalledImage(item.serviceCategory?.trim().toLowerCase() === "installation");
+    setSelectedInstalledImageMediaId(null);
+    setOverrideInstalledImageUrl(null);
+    setUploadingReplacementPhoto(false);
     setShortfallReason(
       item.shortfallReason && SHORTFALL_REASONS.includes(item.shortfallReason)
         ? item.shortfallReason
@@ -143,7 +171,7 @@ export function OfficeApprovalModal({
         Number(item.officeVerifiedCash || 0) > 0
           ? Number(item.officeVerifiedCash)
           : Number(item.cashHandedOver || 0);
-      setOfficeVerifiedCash(String(preVerified > 0 ? Math.min(preVerified, techCollected) : techCollected));
+      setOfficeVerifiedCash(preVerified > 0 ? String(Math.min(preVerified, techCollected)) : "");
       setDirectOfficeAmount("0");
       setCustomerDueCollected("0");
     } else {
@@ -186,9 +214,41 @@ export function OfficeApprovalModal({
 
   if (!item) return null;
 
+  const handleReplacementPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingReplacementPhoto(true);
+    try {
+      const asset = await mediaService.upload("service_request_complete", file, {
+        entityId: item.id,
+      });
+      setOverrideInstalledImageUrl(asset.url);
+      setSelectedInstalledImageMediaId(null);
+      setSaveInstalledImage(true);
+      toast.success("Replacement installation photo uploaded");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload replacement photo");
+    } finally {
+      setUploadingReplacementPhoto(false);
+    }
+  };
+
   const handleSubmitApprove = async () => {
+    if (
+      (channel === "tech_handover" || channel === "mixed") &&
+      techCollected > 0 &&
+      officeVerifiedCash.trim() === ""
+    ) {
+      toast.error("Please enter the amount handed over to office");
+      return;
+    }
     setSaving(true);
     try {
+      const isInstallation = item.serviceCategory?.trim().toLowerCase() === "installation";
+      const hasInstalledPhotoSource =
+        Boolean(overrideInstalledImageUrl) ||
+        (fullService?.completeImages?.length ?? 0) > 0;
       await onApprove({
         serviceRequestId: item.id,
         collectionChannel: channel,
@@ -206,6 +266,15 @@ export function OfficeApprovalModal({
           channel === "tech_handover" || channel === "mixed" ? parsedDueCollected : 0,
         shortfallReason: shortfall > 0 ? shortfallReason : undefined,
         notes: notes.trim() || undefined,
+        ...(isInstallation
+          ? {
+              saveInstalledImage: saveInstalledImage && hasInstalledPhotoSource,
+              selectedInstalledImageMediaId: overrideInstalledImageUrl
+                ? null
+                : selectedInstalledImageMediaId,
+              overrideInstalledImageUrl,
+            }
+          : {}),
       });
       onOpenChange(false);
     } finally {
@@ -447,6 +516,160 @@ export function OfficeApprovalModal({
                 </div>
               )}
 
+            {item.serviceCategory?.trim().toLowerCase() === "installation" && (
+              <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-3 space-y-2.5 dark:border-blue-900/50 dark:bg-blue-950/20">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Camera className="h-3.5 w-3.5 text-blue-600" />
+                    <span>Update this image as the Customer Product&apos;s Installed Photo?</span>
+                  </div>
+                  <Badge
+                    variant={
+                      saveInstalledImage &&
+                      (Boolean(overrideInstalledImageUrl) ||
+                        (fullService?.completeImages?.length ?? 0) > 0)
+                        ? "default"
+                        : "secondary"
+                    }
+                    className="text-[10px]"
+                  >
+                    {saveInstalledImage &&
+                    (Boolean(overrideInstalledImageUrl) ||
+                      (fullService?.completeImages?.length ?? 0) > 0)
+                      ? "Yes — Will update Product Photo"
+                      : "No — Will not update product photo"}
+                  </Badge>
+                </div>
+
+                {loadingFullService && !overrideInstalledImageUrl ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Loading installation photos...</span>
+                  </div>
+                ) : overrideInstalledImageUrl ? (
+                  <div className="flex items-center gap-3">
+                    <a
+                      href={overrideInstalledImageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="h-16 w-16 overflow-hidden rounded-md border-2 border-primary bg-muted shrink-0"
+                    >
+                      <img
+                        src={overrideInstalledImageUrl}
+                        alt="Replacement installation photo"
+                        className="h-full w-full object-cover"
+                      />
+                    </a>
+                    <div className="space-y-1 text-xs">
+                      <p className="font-medium text-foreground">Replacement photo selected</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => {
+                          setOverrideInstalledImageUrl(null);
+                          const firstImg = fullService?.completeImages?.[0];
+                          setSelectedInstalledImageMediaId(firstImg?.mediaId ?? null);
+                          setSaveInstalledImage(Boolean(firstImg));
+                        }}
+                      >
+                        Revert to technician photo
+                      </Button>
+                    </div>
+                  </div>
+                ) : (fullService?.completeImages?.length ?? 0) > 0 ? (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-muted-foreground">
+                      Select the technician&apos;s installation photo to appear in Customer Profile → Products → Installed Product Photo:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {fullService?.completeImages?.map((img) => {
+                        const isSelected =
+                          saveInstalledImage &&
+                          (selectedInstalledImageMediaId
+                            ? selectedInstalledImageMediaId === img.mediaId
+                            : fullService.completeImages?.[0]?.mediaId === img.mediaId);
+                        return (
+                          <button
+                            key={img.mediaId}
+                            type="button"
+                            onClick={() => {
+                              setSelectedInstalledImageMediaId(img.mediaId);
+                              setSaveInstalledImage(true);
+                            }}
+                            className={`relative h-16 w-16 overflow-hidden rounded-md border-2 bg-muted transition ${
+                              isSelected
+                                ? "border-primary ring-2 ring-primary/30"
+                                : "border-border opacity-75 hover:opacity-100"
+                            }`}
+                          >
+                            <img
+                              src={img.url}
+                              alt={img.originalName || "Installation photo"}
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No technician installation photo uploaded. You can upload one below.
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {(Boolean(overrideInstalledImageUrl) ||
+                    (fullService?.completeImages?.length ?? 0) > 0) && (
+                    <div className="inline-flex rounded-md border bg-background p-0.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={saveInstalledImage ? "default" : "ghost"}
+                        className="h-7 px-2.5 text-xs gap-1"
+                        disabled={saving}
+                        onClick={() => setSaveInstalledImage(true)}
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        Yes
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={!saveInstalledImage ? "destructive" : "ghost"}
+                        className="h-7 px-2.5 text-xs gap-1"
+                        disabled={saving}
+                        onClick={() => setSaveInstalledImage(false)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        No
+                      </Button>
+                    </div>
+                  )}
+
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted transition">
+                    {uploadingReplacementPhoto ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {uploadingReplacementPhoto ? "Uploading..." : "Re-upload Photo"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      disabled={uploadingReplacementPhoto || saving}
+                      onChange={handleReplacementPhotoUpload}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
             {(item.shortfallReason || item.shortfallSettlementNotes) && (
               <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 space-y-0.5">
                 {item.shortfallReason && (
@@ -523,18 +746,29 @@ export function OfficeApprovalModal({
                 </div>
 
                 {(channel === "tech_handover" || channel === "mixed") && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label className="text-xs font-semibold">
-                        Handed Over to Office (₹)
-                      </Label>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={techCollected}
-                        value={officeVerifiedCash}
-                        onChange={(e) => setOfficeVerifiedCash(e.target.value)}
-                      />
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-lg border bg-muted/30 px-3 py-2 flex flex-col justify-center">
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Collected by Agent (₹)
+                        </span>
+                        <span className="text-base font-bold text-foreground">
+                          ₹{techCollected.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs font-semibold">
+                          Handed Over to Office (₹)
+                        </Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={techCollected}
+                          placeholder="Enter amount"
+                          value={officeVerifiedCash}
+                          onChange={(e) => setOfficeVerifiedCash(e.target.value)}
+                        />
+                      </div>
                     </div>
                     {currentCustomerDue > 0 && (
                       <div className="space-y-1">
@@ -553,7 +787,7 @@ export function OfficeApprovalModal({
                   </div>
                 )}
 
-                {shortfall > 0 && (
+                {officeVerifiedCash.trim() !== "" && shortfall > 0 && (
                   <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-xs dark:bg-amber-950/30">
                     <div className="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-200">
                       <AlertTriangle className="h-4 w-4 text-amber-600" />

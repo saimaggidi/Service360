@@ -61,6 +61,7 @@ interface SupportTicketItem {
   priority: string;
   subject: string;
   description: string;
+  imageUrl?: string | null;
   status: "Open" | "In Review" | "Resolved" | "Closed";
   superadminNotes?: string | null;
   createdAt: number;
@@ -276,6 +277,20 @@ export function SuperAdminSupportPage() {
                           </div>
                           <div className="text-sm font-semibold">{t.subject}</div>
                           <div className="text-xs text-muted-foreground">{t.description}</div>
+                          {t.imageUrl && (
+                            <a
+                              href={t.imageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-block pt-1"
+                            >
+                              <img
+                                src={t.imageUrl}
+                                alt={`Attachment for ${t.ticketNumber}`}
+                                className="h-20 w-32 rounded-lg border object-cover hover:opacity-85 transition"
+                              />
+                            </a>
+                          )}
                           <div className="text-[11px] text-muted-foreground pt-0.5">
                             <strong>{t.organizationName}</strong> · {t.submittedByName}
                             {t.submittedByPhone ? ` (${t.submittedByPhone})` : ""} · Module:{" "}
@@ -405,6 +420,23 @@ export function SuperAdminSupportPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3 pt-1">
+            {selectedTicket?.imageUrl && (
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Attached Issue Image</Label>
+                <a
+                  href={selectedTicket.imageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block overflow-hidden rounded-lg border bg-muted/20"
+                >
+                  <img
+                    src={selectedTicket.imageUrl}
+                    alt={`Attachment for ${selectedTicket.ticketNumber}`}
+                    className="max-h-52 w-full object-contain"
+                  />
+                </a>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Status</Label>
               <Select value={ticketStatus} onValueChange={setTicketStatus}>
