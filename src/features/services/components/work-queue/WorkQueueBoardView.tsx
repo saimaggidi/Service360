@@ -51,7 +51,10 @@ function getItemBoardColumn(item: WorkQueueItemDto): BoardColumnKey | null {
   }
   if (item.workStatus === "assigned" || item.workStatus === "in_progress") return "assigned";
   if (item.workStatus === "work_completed") {
-    if (item.paymentStatus === "with_technician" || item.paymentStatus === "customer_unpaid") {
+    if (
+      item.approvalStatus !== "approved" &&
+      (item.paymentStatus === "with_technician" || item.paymentStatus === "customer_unpaid")
+    ) {
       return "pending_payment";
     }
     return "work_complete";

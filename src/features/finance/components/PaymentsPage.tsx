@@ -197,6 +197,7 @@ export function PaymentsPage() {
   const [overview, setOverview] = useState<OrgPaymentsOverview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [staffCashDialogOpen, setStaffCashDialogOpen] = useState(false);
 
   const [txPage, setTxPage] = useState<OrgTransactionsPageResponse>({
     data: [],
@@ -866,52 +867,108 @@ export function PaymentsPage() {
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                   <Wallet className="h-3.5 w-3.5 text-amber-600" />
                   <span>Cash with Staff (To Submit)</span>
+                  {(overview.todaySummary.staffCashHoldingList?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setStaffCashDialogOpen(true)}
+                      className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-amber-600 hover:bg-amber-500/15 transition"
+                      title="View staff cash submission breakdown"
+                      aria-label="View staff cash submission breakdown"
+                    >
+                      <Info className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
                 <div
                   className={cn(
-                    "font-mono text-base font-extrabold",
+                    "font-mono text-base font-extrabold flex items-center gap-1.5",
                     (overview.todaySummary.staffCashInHandToday ?? 0) > 0
                       ? "text-amber-600"
                       : "text-muted-foreground",
                   )}
                 >
-                  {formatInrAmount(
-                    overview.todaySummary.staffCashInHandToday ?? 0,
-                  )}
+                  <span>
+                    {formatInrAmount(
+                      overview.todaySummary.staffCashInHandToday ?? 0,
+                    )}
+                  </span>
                 </div>
                 <div className="text-[10px] text-muted-foreground">
                   Ready to submit in office
                 </div>
               </div>
             </div>
-
-            {overview.todaySummary.staffCashHoldingList &&
-              overview.todaySummary.staffCashHoldingList.length > 0 && (
-                <div className="mt-3 pt-2.5 border-t border-border/60 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="font-semibold text-muted-foreground uppercase tracking-wide text-[10px]">
-                    Staff Carrying Cash:
-                  </span>
-                  {overview.todaySummary.staffCashHoldingList.map((staff) => (
-                    <Badge
-                      key={staff.staffId || staff.staffName}
-                      variant="outline"
-                      className="gap-1.5 border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 font-medium"
-                    >
-                      <span className="font-semibold">{staff.staffName}:</span>
-                      <span className="font-mono font-bold">
-                        {formatInrAmount(staff.remainingAmount)}
-                      </span>
-                      <span className="text-[10px] opacity-80">
-                        (Collected {formatInrAmount(staff.collectedAmount)} · Submitted{" "}
-                        {formatInrAmount(staff.submittedAmount)})
-                      </span>
-                    </Badge>
-                  ))}
-                </div>
-              )}
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={staffCashDialogOpen} onOpenChange={setStaffCashDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Wallet className="h-4 w-4 text-amber-600" />
+              Staff Cash to Submit Breakdown
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Field staff cash collected today and remaining balance to submit in office.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b bg-muted/40 text-[11px] font-semibold uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2.5">Staff Member</th>
+                  <th className="px-3 py-2.5 text-right">Collected</th>
+                  <th className="px-3 py-2.5 text-right">Submitted</th>
+                  <th className="px-3 py-2.5 text-right">Need to Submit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {(overview?.todaySummary?.staffCashHoldingList ?? []).map((staff) => (
+                  <tr key={staff.staffId || staff.staffName} className="hover:bg-muted/20">
+                    <td className="px-3 py-2.5 font-medium text-foreground">
+                      {staff.staffName}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
+                      {formatInrAmount(staff.collectedAmount)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                      {formatInrAmount(staff.submittedAmount)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-amber-600">
+                      {formatInrAmount(staff.remainingAmount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t bg-muted/30 font-semibold">
+                <tr>
+                  <td className="px-3 py-2">Total</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">
+                    {formatInrAmount(
+                      (overview?.todaySummary?.staffCashHoldingList ?? []).reduce(
+                        (s, st) => s + Number(st.collectedAmount || 0),
+                        0,
+                      ),
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                    {formatInrAmount(
+                      (overview?.todaySummary?.staffCashHoldingList ?? []).reduce(
+                        (s, st) => s + Number(st.submittedAmount || 0),
+                        0,
+                      ),
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-amber-600">
+                    {formatInrAmount(overview?.todaySummary?.staffCashInHandToday ?? 0)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Main Ledger Tabs */}
       <Tabs

@@ -42,7 +42,7 @@ interface WorkQueueListViewProps {
   onOpenSr: (item: WorkQueueItemDto) => void;
   onAssign: (ids: string[], mode: "assign" | "reassign") => void;
   onReschedule: (ids: string[]) => void;
-  onMarkReceived: (ids: string[]) => void;
+  onMarkReceived: (ids: string[], meta?: { techName: string; items: WorkQueueItemDto[] }) => void;
   onOpenApproval: (item: WorkQueueItemDto) => void;
 }
 
@@ -167,6 +167,7 @@ export function WorkQueueListView({
         </>
       )}
       {item.workStatus === "work_completed" &&
+        item.approvalStatus !== "approved" &&
         (item.approvalStatus === "pending" ||
           item.paymentStatus === "awaiting_approval" ||
           item.paymentStatus === "with_technician" ||
@@ -300,6 +301,7 @@ export function WorkQueueListView({
                         </Badge>
                       )}
                       {item.settlementDelayDays > 0 &&
+                        item.approvalStatus !== "approved" &&
                         (item.approvalStatus === "pending" ||
                           item.paymentStatus === "awaiting_approval" ||
                           item.paymentStatus === "with_technician" ||
@@ -432,32 +434,43 @@ export function WorkQueueListView({
         </Card>
       ) : grouped ? (
         <div className="space-y-4">
-          {grouped.map(([key, grp]) => (
-            <Card key={key} className="overflow-hidden border-border/70">
-              <div className="flex items-center justify-between border-b bg-muted/30 px-4 py-2.5">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <span>{grp.techName}</span>
-                  <Badge variant="secondary">{grp.items.length} calls</Badge>
+          {grouped.map(([key, grp]) => {
+            const settleableItems = grp.items.filter(
+              (i) => i.approvalStatus !== "approved",
+            );
+            return (
+              <Card key={key} className="overflow-hidden border-border/70">
+                <div className="flex items-center justify-between border-b bg-muted/30 px-4 py-2.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
+                    <span>{grp.techName}</span>
+                    <Badge variant="secondary">{grp.items.length} calls</Badge>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold tabular-nums">
+                      Total: ₹{grp.totalAmt.toLocaleString("en-IN")}
+                    </span>
+                    {canSettleOrReopen && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={settleableItems.length === 0}
+                        onClick={() =>
+                          onMarkReceived(
+                            settleableItems.map((i) => i.id),
+                            { techName: grp.techName, items: settleableItems },
+                          )
+                        }
+                        className="h-7 cursor-pointer text-xs"
+                      >
+                        Settle All ({settleableItems.length})
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold tabular-nums">
-                    Total: ₹{grp.totalAmt.toLocaleString("en-IN")}
-                  </span>
-                  {canSettleOrReopen && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => onMarkReceived(grp.items.map((i) => i.id))}
-                      className="h-7 cursor-pointer text-xs"
-                    >
-                      Settle All
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <CardContent className="p-0">{renderTable(grp.items)}</CardContent>
-            </Card>
-          ))}
+                <CardContent className="p-0">{renderTable(grp.items)}</CardContent>
+              </Card>
+            );
+          })}
         </div>
       ) : (
         <Card className="overflow-hidden border-border/70">
