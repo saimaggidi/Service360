@@ -34,7 +34,7 @@ class ServiceWorkQueueApiService {
     if (params.sortOrder) q.set("sortOrder", params.sortOrder);
 
     const f = params.filters;
-    if (f.search.trim()) q.set("search", f.search.trim());
+    if (f.search.trim()) q.set("search", f.search.trim().slice(0, 120));
     if (f.priority.length) q.set("priority", f.priority.join(","));
     if (f.technicianId.length) q.set("technicianId", f.technicianId.join(","));
     if (f.serviceType.length) q.set("serviceType", f.serviceType.join(","));
@@ -85,6 +85,8 @@ class ServiceWorkQueueApiService {
 
   public async markPaymentReceived(payload: {
     serviceRequestIds: string[];
+    officeVerifiedCash?: number;
+    shortfallReason?: string;
     notes?: string;
   }): Promise<{ settledCount: number }> {
     const res = await apiClient.post<

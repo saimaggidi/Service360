@@ -64,7 +64,8 @@ export function WorkQueueFilterBar({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={filters.search}
-            onChange={(e) => onChange((p) => ({ ...p, search: e.target.value }))}
+            maxLength={120}
+            onChange={(e) => onChange((p) => ({ ...p, search: e.target.value.slice(0, 120) }))}
             placeholder="Search SR#, customer, technician, equipment, phone…"
             className="h-10 rounded-full border-border/70 pl-9 text-xs"
           />

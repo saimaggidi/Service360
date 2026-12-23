@@ -177,7 +177,7 @@ export function OfficeApprovalModal({
     } else {
       setChannel("direct_office");
       setOfficeVerifiedCash("0");
-      setDirectOfficeAmount(String(currentCustomerDue > 0 ? currentCustomerDue : prevDirect));
+      setDirectOfficeAmount("0");
       setCustomerDueCollected("0");
     }
   }, [item, open, totalBill, prevPaid, currentCustomerDue, techCollected]);
@@ -848,10 +848,11 @@ export function OfficeApprovalModal({
                 )}
 
                 {remainingDueAfter > 0 && (
-                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                    Remaining Customer Due: <strong>₹{remainingDueAfter.toLocaleString("en-IN")}</strong>{" "}
-                    — this call will stay in <strong>Pending Approval</strong> under Customer Due
-                    until settled.
+                  <div className="rounded-lg border border-amber-300/60 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                    Remaining Customer Due:{" "}
+                    <strong>₹{remainingDueAfter.toLocaleString("en-IN")}</strong> — approving will
+                    mark this service <strong>Completed</strong> and track the due in{" "}
+                    <strong>Customer Due Payments</strong>.
                   </div>
                 )}
               </>
@@ -878,7 +879,7 @@ export function OfficeApprovalModal({
                 onClick={() => void handleSubmitApprove()}
               >
                 {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                {remainingDueAfter > 0 ? "Save Partial Verification" : "Approve & Complete"}
+                Approve &amp; Complete
               </Button>
             </DialogFooter>
       </DialogContent>

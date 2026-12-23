@@ -39,6 +39,7 @@ import { WorkQueueSummaryCards } from "./work-queue/WorkQueueSummaryCards";
 import { WorkQueueTabs } from "./work-queue/WorkQueueTabs";
 import { WorkQueueFilterBar } from "./work-queue/WorkQueueFilterBar";
 import { WorkQueueListView } from "./work-queue/WorkQueueListView";
+import { PendingApprovalStaffSummaryTable } from "./work-queue/PendingApprovalStaffSummaryTable";
 import { WorkQueueCardsView } from "./work-queue/WorkQueueCardsView";
 import {
   WorkQueueAssignModal,
@@ -163,6 +164,17 @@ export function ServicesPage() {
   const activeUser = getActiveUser();
   const canSettleOrReopen = canSettleOrReopenRole(activeUser?.role);
   const [approvalTarget, setApprovalTarget] = useState<WorkQueueItemDto | null>(null);
+  const [bulkSettleTarget, setBulkSettleTarget] = useState<{
+    techName: string;
+    items: WorkQueueItemDto[];
+  } | null>(null);
+  const [bulkSettleCash, setBulkSettleCash] = useState("");
+  const [bulkSettleShortfallReason, setBulkSettleShortfallReason] = useState("Technician Retention");
+  const [bulkSettleNotes, setBulkSettleNotes] = useState("");
+  const [bulkSettleSaving, setBulkSettleSaving] = useState(false);
+  const [pendingApprovalSubTab, setPendingApprovalSubTab] = useState<"list" | "staff">("list");
+  const [staffApprovalItems, setStaffApprovalItems] = useState<WorkQueueItemDto[]>([]);
+  const [staffApprovalLoading, setStaffApprovalLoading] = useState(false);
   const [wqAssignState, setWqAssignState] = useState<{
     open: boolean;
     ids: string[];
@@ -183,6 +195,51 @@ export function ServicesPage() {
       toast.error(`Could not open ${item.srNumber}`);
     }
   };
+
+  const loadStaffApprovalItems = useCallback(async () => {
+    if (wq.tab !== "pending_payment") return;
+    setStaffApprovalLoading(true);
+    try {
+      const firstPage = await serviceWorkQueueService.list({
+        tab: "pending_payment",
+        page: 1,
+        limit: 200,
+        sortBy: wq.sortBy,
+        sortOrder: wq.sortOrder,
+        filters: wq.filters,
+      });
+      let allItems = firstPage.items ?? [];
+      const totalPages = firstPage.totalPages ?? 1;
+      if (totalPages > 1) {
+        const rest = await Promise.all(
+          Array.from({ length: Math.min(totalPages - 1, 9) }, (_, idx) =>
+            serviceWorkQueueService.list({
+              tab: "pending_payment",
+              page: idx + 2,
+              limit: 200,
+              sortBy: wq.sortBy,
+              sortOrder: wq.sortOrder,
+              filters: wq.filters,
+            }),
+          ),
+        );
+        for (const r of rest) {
+          if (r.items?.length) allItems = [...allItems, ...r.items];
+        }
+      }
+      setStaffApprovalItems(allItems);
+    } catch {
+      setStaffApprovalItems([]);
+    } finally {
+      setStaffApprovalLoading(false);
+    }
+  }, [wq.tab, wq.sortBy, wq.sortOrder, wq.filters]);
+
+  useEffect(() => {
+    if (wq.tab === "pending_payment" && pendingApprovalSubTab === "staff") {
+      void loadStaffApprovalItems();
+    }
+  }, [wq.tab, pendingApprovalSubTab, loadStaffApprovalItems]);
 
   // ─────────────────────────────────────────────────────────────
   // Load Live Data from Database via Services
@@ -515,37 +572,81 @@ export function ServicesPage() {
               })}
           </div>
         ) : (
-          <WorkQueueListView
-            tab={wq.tab}
-            items={wq.items}
-            total={wq.total}
-            page={wq.page}
-            totalPages={wq.totalPages}
-            onPageChange={wq.setPage}
-            sortBy={wq.sortBy}
-            sortOrder={wq.sortOrder}
-            onToggleSort={wq.toggleSort}
-            onSetSort={wq.setSort}
-            groupByTechnician={wq.groupByTechnician}
-            canSettleOrReopen={canSettleOrReopen}
-            onOpenSr={(item) => void handleOpenWorkQueueSr(item)}
-            onAssign={(ids, mode) => setWqAssignState({ open: true, ids, mode })}
-            onReschedule={(ids) => setWqRescheduleIds(ids)}
-            onMarkReceived={async (ids) => {
-              try {
-                const res = await serviceWorkQueueService.markPaymentReceived({
-                  serviceRequestIds: ids,
-                });
-                toast.success(`Marked ${res.settledCount} call(s) as payment received`);
-                await Promise.all([wq.refreshAll(), loadData(true)]);
-              } catch (err: unknown) {
-                toast.error(
-                  err instanceof Error ? err.message : "Failed to mark payment received",
-                );
-              }
-            }}
-            onOpenApproval={(item) => setApprovalTarget(item)}
-          />
+          <div className="space-y-3">
+            {wq.tab === "pending_payment" && (
+              <div className="inline-flex items-center gap-1 rounded-lg border bg-muted/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingApprovalSubTab("list")}
+                  className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                    pendingApprovalSubTab === "list"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Pending Approval List ({wq.total})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingApprovalSubTab("staff")}
+                  className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                    pendingApprovalSubTab === "staff"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Staff-wise Summary
+                </button>
+              </div>
+            )}
+
+            {wq.tab === "pending_payment" && pendingApprovalSubTab === "staff" ? (
+              <PendingApprovalStaffSummaryTable
+                items={staffApprovalItems}
+                loading={staffApprovalLoading}
+                canSettleOrReopen={canSettleOrReopen}
+                onOpenApproval={(item) => setApprovalTarget(item)}
+                onOpenSr={(item) => void handleOpenWorkQueueSr(item)}
+              />
+            ) : (
+              <WorkQueueListView
+                tab={wq.tab}
+                items={wq.items}
+                total={wq.total}
+                page={wq.page}
+                totalPages={wq.totalPages}
+                onPageChange={wq.setPage}
+                sortBy={wq.sortBy}
+                sortOrder={wq.sortOrder}
+                onToggleSort={wq.toggleSort}
+                onSetSort={wq.setSort}
+                groupByTechnician={wq.groupByTechnician}
+                canSettleOrReopen={canSettleOrReopen}
+                onOpenSr={(item) => void handleOpenWorkQueueSr(item)}
+                onAssign={(ids, mode) => setWqAssignState({ open: true, ids, mode })}
+                onReschedule={(ids) => setWqRescheduleIds(ids)}
+                onMarkReceived={(ids, meta) => {
+                  const targetItems =
+                    meta?.items ??
+                    wq.items.filter(
+                      (i) => ids.includes(i.id) && i.approvalStatus !== "approved",
+                    );
+                  if (targetItems.length === 0) {
+                    toast.error("No pending approval calls in this group");
+                    return;
+                  }
+                  setBulkSettleTarget({
+                    techName: meta?.techName || targetItems[0]?.technicianName || "Technician",
+                    items: targetItems,
+                  });
+                  setBulkSettleCash("");
+                  setBulkSettleShortfallReason("Technician Retention");
+                  setBulkSettleNotes("");
+                }}
+                onOpenApproval={(item) => setApprovalTarget(item)}
+              />
+            )}
+          </div>
         )}
       </div>
 
@@ -563,7 +664,7 @@ export function ServicesPage() {
                 ? "Verified & moved to Work Complete"
                 : "Partial verification saved (remaining customer due tracked in Pending Approval)",
             );
-            await Promise.all([wq.refreshAll(), loadData(true)]);
+            await Promise.all([wq.refreshAll(), loadData(true), loadStaffApprovalItems()]);
           } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Failed to approve service call");
             throw err;
@@ -573,13 +674,217 @@ export function ServicesPage() {
           try {
             await serviceWorkQueueService.rejectToAssigned({ serviceRequestId, reason });
             toast.success("Service call sent back to Assigned");
-            await Promise.all([wq.refreshAll(), loadData(true)]);
+            await Promise.all([wq.refreshAll(), loadData(true), loadStaffApprovalItems()]);
           } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Failed to send back service call");
             throw err;
           }
         }}
       />
+
+      {/* Bulk Technician Handover & Settlement Dialog */}
+      <Dialog
+        open={Boolean(bulkSettleTarget)}
+        onOpenChange={(open) => {
+          if (!open && !bulkSettleSaving) setBulkSettleTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Bulk Technician Handover &amp; Approval</DialogTitle>
+            <DialogDescription>
+              Verify cash handed over by <strong>{bulkSettleTarget?.techName}</strong> for{" "}
+              {bulkSettleTarget?.items.length ?? 0} service call(s).
+            </DialogDescription>
+          </DialogHeader>
+          {(() => {
+            const totalCollected = (bulkSettleTarget?.items ?? []).reduce(
+              (sum, i) =>
+                sum + Math.max(0, Number(i.amountCollected || 0) - Number(i.directOfficeAmount || 0)),
+              0,
+            );
+            const totalCustomerDue = (bulkSettleTarget?.items ?? []).reduce(
+              (sum, i) => sum + Math.max(0, Number(i.amountDue || 0)),
+              0,
+            );
+            const totalBilling = (bulkSettleTarget?.items ?? []).reduce(
+              (sum, i) => sum + Math.max(0, Number(i.totalCharges || 0)),
+              0,
+            );
+            const enteredCash = Math.max(0, Number(bulkSettleCash) || 0);
+            const clampedCash = Math.min(enteredCash, totalCollected);
+            const shortfall = Math.max(0, totalCollected - clampedCash);
+
+            const handleConfirmBulkSettle = async () => {
+              if (!bulkSettleTarget) return;
+              if (totalCollected > 0 && bulkSettleCash.trim() === "") {
+                toast.error("Please enter the amount handed over to office");
+                return;
+              }
+              setBulkSettleSaving(true);
+              try {
+                const res = await serviceWorkQueueService.markPaymentReceived({
+                  serviceRequestIds: bulkSettleTarget.items.map((i) => i.id),
+                  officeVerifiedCash: totalCollected > 0 ? clampedCash : 0,
+                  shortfallReason: shortfall > 0 ? bulkSettleShortfallReason : undefined,
+                  notes: bulkSettleNotes.trim() || undefined,
+                });
+                toast.success(
+                  shortfall > 0
+                    ? `Approved ${res.settledCount} invoice(s). ₹${shortfall.toLocaleString("en-IN")} tracked in staff pending submissions.`
+                    : `Approved & moved ${res.settledCount} invoice(s) to Work Complete`,
+                );
+                setBulkSettleTarget(null);
+                await Promise.all([wq.refreshAll(), loadData(true), loadStaffApprovalItems()]);
+              } catch (err: unknown) {
+                toast.error(err instanceof Error ? err.message : "Failed to settle calls");
+              } finally {
+                setBulkSettleSaving(false);
+              }
+            };
+
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2.5 rounded-lg border bg-muted/30 p-3 text-xs sm:grid-cols-4">
+                  <div>
+                    <div className="text-muted-foreground">Invoices</div>
+                    <div className="mt-0.5 font-mono text-base font-bold text-foreground">
+                      {bulkSettleTarget?.items.length ?? 0}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">Total Billing</div>
+                    <div className="mt-0.5 font-mono text-base font-bold text-foreground">
+                      ₹{totalBilling.toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">Staff Collected</div>
+                    <div className="mt-0.5 font-mono text-base font-bold text-amber-600">
+                      ₹{totalCollected.toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">Customer Due</div>
+                    <div className="mt-0.5 font-mono text-base font-bold text-destructive">
+                      ₹{totalCustomerDue.toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                </div>
+
+                {(bulkSettleTarget?.items.length ?? 0) > 0 && (
+                  <div className="max-h-32 overflow-y-auto rounded-lg border divide-y text-xs">
+                    {bulkSettleTarget?.items.map((item) => {
+                      const itemCollected = Math.max(
+                        0,
+                        Number(item.amountCollected || 0) - Number(item.directOfficeAmount || 0),
+                      );
+                      const itemDue = Math.max(0, Number(item.amountDue || 0));
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between px-3 py-1.5"
+                        >
+                          <div className="truncate pr-2">
+                            <span className="font-mono font-semibold text-primary">
+                              {item.srNumber}
+                            </span>{" "}
+                            <span className="text-muted-foreground">· {item.customerName}</span>
+                          </div>
+                          <div className="shrink-0 font-mono text-[11px] tabular-nums">
+                            <span>Paid ₹{itemCollected.toLocaleString("en-IN")}</span>
+                            {itemDue > 0 && (
+                              <span className="ml-1.5 text-destructive">
+                                · Due ₹{itemDue.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {totalCollected > 0 && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">
+                      Amount Handed Over to Office (₹)
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={totalCollected}
+                      placeholder="Enter received amount..."
+                      value={bulkSettleCash}
+                      onChange={(e) => setBulkSettleCash(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                {shortfall > 0 && bulkSettleCash.trim() !== "" && (
+                  <div className="space-y-2.5 rounded-lg border border-amber-300/70 bg-amber-50/70 p-3 text-xs dark:border-amber-800 dark:bg-amber-950/30">
+                    <div className="font-semibold text-amber-900 dark:text-amber-200">
+                      Shortfall / Pending Staff Submission:{" "}
+                      <span className="font-mono font-bold">
+                        ₹{shortfall.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                      This remaining amount will stay in {bulkSettleTarget?.techName}&apos;s profile
+                      under pending handover submissions.
+                    </p>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-semibold">Shortfall Reason</Label>
+                      <Select
+                        value={bulkSettleShortfallReason}
+                        onValueChange={setBulkSettleShortfallReason}
+                      >
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Technician Retention">Technician Retention</SelectItem>
+                          <SelectItem value="Partial Handover">Partial Handover</SelectItem>
+                          <SelectItem value="Expense Deduction">Expense Deduction</SelectItem>
+                          <SelectItem value="Other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Remarks (optional)</Label>
+                  <Input
+                    placeholder="Verification notes..."
+                    value={bulkSettleNotes}
+                    onChange={(e) => setBulkSettleNotes(e.target.value)}
+                  />
+                </div>
+
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={bulkSettleSaving}
+                    onClick={() => setBulkSettleTarget(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={bulkSettleSaving}
+                    onClick={() => void handleConfirmBulkSettle()}
+                  >
+                    {bulkSettleSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                    Confirm &amp; Approve
+                  </Button>
+                </DialogFooter>
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       {/* ─────────────────────────────────────────────────────────────
           Modal 1: Quick Assign Field Technician Dialog
