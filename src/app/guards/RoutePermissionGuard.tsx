@@ -25,7 +25,12 @@ import { getActiveUser, hasPermission, setActiveUser } from "@/lib/permissions";
 export function RoutePermissionGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [hasMounted, setHasMounted] = useState(false);
   const [, setVersion] = useState(0);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
@@ -72,16 +77,16 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     };
   }, [pathname, router]);
 
-  if (typeof window === "undefined") {
-    return <>{children}</>;
-  }
-
   if (pathname.startsWith("/superadmin") || pathname.startsWith("/abhimanyu")) {
     return <>{children}</>;
   }
 
   if (isPublicRoute(pathname)) {
     return <>{children}</>;
+  }
+
+  if (!hasMounted || typeof window === "undefined") {
+    return pathname === "/" ? <>{children}</> : null;
   }
 
   const authenticated = authService.isAuthenticated();

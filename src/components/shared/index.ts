@@ -42,3 +42,15 @@ export {
 
 export * from "./catalog";
 export { DiscountInput, type DiscountInputProps, type DiscountType } from "./DiscountInput";
+export {
+  NextServiceDateSelector,
+  NEXT_SERVICE_DURATION_OPTIONS,
+  computeDateFromDuration,
+  getTodayIstIso,
+  type NextServiceDateSelectorProps,
+  type NextServiceDurationKey,
+} from "./NextServiceDateSelector";
+export {
+  EditNextServiceDateModal,
+  type EditNextServiceDateModalProps,
+} from "./EditNextServiceDateModal";

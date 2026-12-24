@@ -63,6 +63,7 @@ export interface CustomerServiceRequest {
   closedBy?: string | null;
   closureTimestamp?: number | null;
   approvalStatus?: 'pending' | 'approved' | 'rejected' | null;
+  nextServiceDate?: string | null;
   paymentStatus?: string | null;
   directOfficeAmount?: number | null;
   agentFeedbackType?: 'reschedule_request' | 'cancel_request' | null;

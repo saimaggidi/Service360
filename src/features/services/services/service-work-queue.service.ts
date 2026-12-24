@@ -88,6 +88,7 @@ class ServiceWorkQueueApiService {
     officeVerifiedCash?: number;
     shortfallReason?: string;
     notes?: string;
+    nextServiceDates: Array<{ serviceRequestId: string; nextServiceDate: string }>;
   }): Promise<{ settledCount: number }> {
     const res = await apiClient.post<
       { success?: boolean; data: { settledCount: number } } | { settledCount: number }

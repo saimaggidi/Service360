@@ -208,7 +208,11 @@ export function CatalogFormDrawer({
             wt.id === item.warrantyTypeId ||
             wt.code === item.warrantyType
         ) : null;
-        const resolvedWarrantyType = matchedWty?.name || (typeof item.warrantyType === "string" && item.warrantyType ? item.warrantyType : "");
+        const resolvedWarrantyType =
+          matchedWty?.name ||
+          (typeof item.warrantyType === "string" && item.warrantyType && item.warrantyType !== "—"
+            ? item.warrantyType
+            : "");
         const resolvedWarrantyTypeId = matchedWty?.id || item.warrantyTypeId || "";
 
         // Brand resolution
@@ -271,6 +275,7 @@ export function CatalogFormDrawer({
           sku: item.sku && item.sku !== "—" ? item.sku : "",
           barcodeOption: item.barcodeOption || "auto",
           barcode: item.barcode || "",
+          description: item.description && item.description !== "—" ? item.description : "",
           image: item.image || "",
           images: Array.isArray(item.images) ? item.images : [],
           media: initialMedia,
@@ -305,7 +310,7 @@ export function CatalogFormDrawer({
           allowNegative: Boolean(item.allowNegative),
           specs: formattedSpecs,
           spares: formattedSpares,
-          referralCommissionEnabled: item.referralCommissionEnabled !== undefined ? Boolean(item.referralCommissionEnabled) : true,
+          referralCommissionEnabled: item.referralCommissionEnabled !== undefined ? Boolean(item.referralCommissionEnabled) : false,
           referralRewardType: item.referralRewardType || "Fixed Amount",
           referralRewardValue: Number(item.referralRewardValue || 0),
           renewalMonths: item.renewalMonths ?? "",
@@ -361,7 +366,7 @@ export function CatalogFormDrawer({
             warrantyMonths: "",
             warrantyType: "",
             warrantyTypeId: "",
-            referralCommissionEnabled: true,
+            referralCommissionEnabled: false,
             referralRewardType: "Fixed Amount",
             referralRewardValue: 0,
           });
@@ -429,11 +434,17 @@ export function CatalogFormDrawer({
     }
   }, [open, item, type, colors, warranties, warrantyTypes, brands, categories, taxes, units]);
 
+  const [validationErrors, setValidationErrors] = useState<{ name?: string; sku?: string }>({});
+
+  useEffect(() => {
+    if (open) setValidationErrors({});
+  }, [open, item?.id, type]);
+
   const generatedBarcode = useMemo(() => {
     if (formData?.barcode && formData?.barcodeOption !== "auto") return formData.barcode;
     const randomDigits = Math.floor(100000000000 + Math.random() * 900000000000);
     return `BC${randomDigits}`;
-  }, [formData?.barcode, formData?.barcodeOption]);
+  }, [open, item?.id, formData?.barcode, formData?.barcodeOption]);
 
   if (!formData) return null;
 
@@ -453,10 +464,19 @@ export function CatalogFormDrawer({
       toast.info("Please wait for image uploads to finish.");
       return;
     }
+    const nextErrors: { name?: string; sku?: string } = {};
     if (!formData.name || !formData.name.trim()) {
-      toast.error("Name is required");
+      nextErrors.name = `${type === "spare" ? "Spare part" : "Product"} name is required`;
+    }
+    if (isProductish && (!formData.sku || !formData.sku.trim())) {
+      nextErrors.sku = "SKU is required";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setValidationErrors(nextErrors);
+      toast.error(nextErrors.name || nextErrors.sku || "Please fill all required fields");
       return;
     }
+    setValidationErrors({});
 
     const reorderVal = Number(formData.reorder || formData.reorderLevel || 0);
 
@@ -610,10 +630,15 @@ export function CatalogFormDrawer({
                         <Input
                           placeholder="AP-X7-8L"
                           value={formData.sku || ""}
-                          onChange={(e) =>
-                            setFormData({ ...formData, sku: e.target.value })
-                          }
+                          onChange={(e) => {
+                            setFormData({ ...formData, sku: e.target.value });
+                            if (validationErrors.sku) setValidationErrors((p) => ({ ...p, sku: undefined }));
+                          }}
+                          className={validationErrors.sku ? "border-destructive focus-visible:ring-destructive" : undefined}
                         />
+                        {validationErrors.sku && (
+                          <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.sku}</p>
+                        )}
                       </Field>
                       <Field label="Code / ID">
                         <Input
@@ -628,10 +653,15 @@ export function CatalogFormDrawer({
                       <Input
                         placeholder="AquaPure X7"
                         value={formData.name || ""}
-                        onChange={(e) =>
-                          setFormData({ ...formData, name: e.target.value })
-                        }
+                        onChange={(e) => {
+                          setFormData({ ...formData, name: e.target.value });
+                          if (validationErrors.name) setValidationErrors((p) => ({ ...p, name: undefined }));
+                        }}
+                        className={validationErrors.name ? "border-destructive focus-visible:ring-destructive" : undefined}
                       />
+                      {validationErrors.name && (
+                        <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.name}</p>
+                      )}
                     </Field>
 
                     <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
@@ -830,10 +860,15 @@ export function CatalogFormDrawer({
                         <Input
                           placeholder="e.g. SP-RO-75"
                           value={formData.sku || ""}
-                          onChange={(e) =>
-                            setFormData({ ...formData, sku: e.target.value })
-                          }
+                          onChange={(e) => {
+                            setFormData({ ...formData, sku: e.target.value });
+                            if (validationErrors.sku) setValidationErrors((p) => ({ ...p, sku: undefined }));
+                          }}
+                          className={validationErrors.sku ? "border-destructive focus-visible:ring-destructive" : undefined}
                         />
+                        {validationErrors.sku && (
+                          <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.sku}</p>
+                        )}
                       </Field>
                       <Field label="Code / ID">
                         <Input
@@ -848,10 +883,15 @@ export function CatalogFormDrawer({
                       <Input
                         placeholder="e.g. RO Membrane 75GPD"
                         value={formData.name || ""}
-                        onChange={(e) =>
-                          setFormData({ ...formData, name: e.target.value })
-                        }
+                        onChange={(e) => {
+                          setFormData({ ...formData, name: e.target.value });
+                          if (validationErrors.name) setValidationErrors((p) => ({ ...p, name: undefined }));
+                        }}
+                        className={validationErrors.name ? "border-destructive focus-visible:ring-destructive" : undefined}
                       />
+                      {validationErrors.name && (
+                        <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.name}</p>
+                      )}
                     </Field>
 
                     <div className="grid grid-cols-2 gap-3 border-t pt-3 mt-3">
@@ -1443,9 +1483,9 @@ export function CatalogFormDrawer({
                       <Field label="Enable Referral Commission">
                         <Select
                           value={
-                            formData.referralCommissionEnabled === false
-                              ? "false"
-                              : "true"
+                            formData.referralCommissionEnabled === true
+                              ? "true"
+                              : "false"
                           }
                           onValueChange={(val) =>
                             setFormData({

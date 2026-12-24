@@ -198,6 +198,50 @@ export function PurchaseOrderDetailPage() {
           </div>
         </div>
 
+        {/* Recorded Payments Summary (if any) */}
+        {Array.isArray(po.payments) && po.payments.length > 0 && (
+          <div className="rounded-xl border bg-card p-4 shadow-xs no-print">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Recorded Payments ({po.payments.length})
+              </h2>
+              <span className="text-xs font-mono font-semibold text-emerald-600">
+                Total Paid: ₹{Number(po.totalPaid ?? po.amountPaid ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+            <div className="divide-y divide-border/60 text-xs">
+              {po.payments.map((pay, idx) => {
+                const rawMode = (pay as { paymentMode?: string | { name?: string }; paymentModeName?: string }).paymentMode;
+                const modeLabel =
+                  (pay as { paymentModeName?: string }).paymentModeName ||
+                  (typeof rawMode === "object" && rawMode !== null ? rawMode.name : rawMode) ||
+                  "Payment";
+                const rawDate = pay.paymentDate;
+                const dateLabel =
+                  typeof rawDate === "number"
+                    ? new Date(rawDate * 1000).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                    : rawDate
+                      ? new Date(rawDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                      : "—";
+                return (
+                  <div key={(pay as { id?: string }).id || idx} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground">{modeLabel}</span>
+                      {pay.referenceNo && (
+                        <span className="font-mono text-[11px] text-muted-foreground">Ref: {pay.referenceNo}</span>
+                      )}
+                      <span className="text-muted-foreground">· {dateLabel}</span>
+                    </div>
+                    <span className="font-mono font-bold text-foreground">
+                      ₹{Number(pay.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* PO Printable Document Card */}
         <PurchaseOrderDocumentCard po={po} branding={branding} />
       </div>

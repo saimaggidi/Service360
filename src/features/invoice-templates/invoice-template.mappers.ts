@@ -185,9 +185,23 @@ export function mapPurchaseOrderToTemplateData(
       explicitInterState ? true : undefined
     );
   const intraSplit = splitIntraStateTax(taxTotal);
-  const cgstAmount = isInterState ? 0 : (po.cgstAmount ?? intraSplit.cgstAmount);
-  const sgstAmount = isInterState ? 0 : (po.sgstAmount ?? intraSplit.sgstAmount);
-  const igstAmount = isInterState ? (po.igstAmount ?? taxTotal) : (po.igstAmount ?? 0);
+  const hasExplicitTaxSplit =
+    (po.cgstAmount || 0) > 0 || (po.sgstAmount || 0) > 0 || (po.igstAmount || 0) > 0;
+  const cgstAmount = isInterState
+    ? 0
+    : hasExplicitTaxSplit
+      ? (po.cgstAmount ?? 0)
+      : intraSplit.cgstAmount;
+  const sgstAmount = isInterState
+    ? 0
+    : hasExplicitTaxSplit
+      ? (po.sgstAmount ?? 0)
+      : intraSplit.sgstAmount;
+  const igstAmount = isInterState
+    ? hasExplicitTaxSplit
+      ? (po.igstAmount ?? taxTotal)
+      : taxTotal
+    : (po.igstAmount ?? 0);
 
   return {
     kind: "purchase",

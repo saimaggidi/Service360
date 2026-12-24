@@ -81,11 +81,13 @@ function BrandLogo({
 function RemittanceBlock({
   branding,
   qrSize = 68,
+  kind,
 }: {
   branding: CompanyBranding;
   qrSize?: number;
+  kind?: InvoiceTemplateData["kind"];
 }) {
-  if (!branding.showBankDetailsOnInvoice) return null;
+  if (kind === "purchase" || !branding.showBankDetailsOnInvoice) return null;
   const showBank = branding.paymentDisplayMode !== "upi_qr_only";
   const showQr = branding.paymentDisplayMode !== "bank_only";
 
@@ -137,19 +139,26 @@ function RemittanceBlock({
 function SignatoryBlock({
   branding,
   showCustomerSign = true,
+  kind,
 }: {
   branding: CompanyBranding;
   showCustomerSign?: boolean;
+  kind?: InvoiceTemplateData["kind"];
 }) {
   const safeStampUrl = sanitizeRenderUrl(branding.stampUrl);
   const safeSignatureUrl = sanitizeRenderUrl(branding.signatureUrl);
+  const isPurchase = kind === "purchase";
   return (
     <div className="pdf-avoid-break flex items-end justify-between gap-6 pt-1">
       {showCustomerSign ? (
         <div className="space-y-1 text-left">
           <div className="h-9 w-36 border-b border-dashed border-slate-300" />
-          <p className="text-[11px] font-bold text-slate-800">Customer Acknowledgement</p>
-          <p className="text-[9px] text-slate-500">Received goods/services in good condition</p>
+          <p className="text-[11px] font-bold text-slate-800">
+            {isPurchase ? "Supplier / Vendor Acknowledgement" : "Customer Acknowledgement"}
+          </p>
+          <p className="text-[9px] text-slate-500">
+            {isPurchase ? "Authorized vendor / dispatch confirmation" : "Received goods/services in good condition"}
+          </p>
         </div>
       ) : (
         <div />
@@ -235,16 +244,18 @@ function SheetFooterSlot({
   branding,
   notes,
   showCustomerSign = true,
+  kind,
   className,
 }: {
   branding: CompanyBranding;
   notes?: string;
   showCustomerSign?: boolean;
+  kind?: InvoiceTemplateData["kind"];
   className?: string;
 }) {
   return (
     <div className={cn("mt-auto pt-5 space-y-3 pdf-avoid-break", className)}>
-      <SignatoryBlock branding={branding} showCustomerSign={showCustomerSign} />
+      <SignatoryBlock branding={branding} showCustomerSign={showCustomerSign} kind={kind} />
       <TermsFooterBlock branding={branding} notes={notes} />
     </div>
   );
@@ -352,7 +363,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
         {/* Remittance & Totals */}
         <div className="grid grid-cols-12 gap-5 items-start">
           <div className="col-span-7 min-w-0 space-y-2">
-            <RemittanceBlock branding={branding} />
+            <RemittanceBlock branding={branding} kind={data.kind} />
             <p className="text-[10px] italic text-slate-500">
               <span className="font-semibold not-italic text-slate-700">Amount in Words:</span> {numberToWordsINR(data.grandTotal)}
             </p>
@@ -386,7 +397,7 @@ function ProfessionalCorporateTemplate({ data, branding }: { data: InvoiceTempla
           </div>
         </div>
 
-        <SheetFooterSlot branding={branding} notes={data.notes} />
+        <SheetFooterSlot branding={branding} notes={data.notes} kind={data.kind} />
       </div>
     </div>
   );
@@ -478,7 +489,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
       {/* Totals & Compact Remittance */}
       <div className="flex flex-row justify-between gap-6 border-t border-slate-200 pt-5">
         <div className="flex-1 max-w-md">
-          <RemittanceBlock branding={branding} qrSize={64} />
+          <RemittanceBlock branding={branding} qrSize={64} kind={data.kind} />
         </div>
         <div className="w-64 pdf-avoid-break space-y-1.5 text-[11px] ml-auto">
           <div className="flex justify-between text-slate-500">
@@ -499,7 +510,7 @@ function ModernMinimalTemplate({ data, branding }: { data: InvoiceTemplateData; 
         </div>
       </div>
 
-      <SheetFooterSlot branding={branding} notes={data.notes} showCustomerSign={false} />
+      <SheetFooterSlot branding={branding} notes={data.notes} showCustomerSign={false} kind={data.kind} />
     </div>
   );
 }
@@ -612,7 +623,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
             <span className="text-[9px] font-bold uppercase text-slate-500 block">Amount Chargeable (in words)</span>
             <p className="font-bold text-slate-900">{numberToWordsINR(data.grandTotal)}</p>
           </div>
-          <RemittanceBlock branding={branding} qrSize={60} />
+          <RemittanceBlock branding={branding} qrSize={60} kind={data.kind} />
         </div>
         <div className="col-span-5 pdf-avoid-break p-3 space-y-1 text-[10px]">
           <div className="flex justify-between">
@@ -645,7 +656,7 @@ function GstTaxInvoiceTemplate({ data, branding }: { data: InvoiceTemplateData; 
         </div>
       </div>
 
-      <SheetFooterSlot branding={branding} notes={data.notes} />
+      <SheetFooterSlot branding={branding} notes={data.notes} kind={data.kind} />
     </div>
   );
 }
@@ -846,7 +857,9 @@ function PosThermalReceiptTemplate({
         <p className="text-[9px] font-bold uppercase pt-1">
           {branding.footerText || "THANK YOU! VISIT AGAIN"}
         </p>
-        <p className="text-[8px] text-slate-500">E.&O.E. · Goods once sold will not be taken back.</p>
+        {data.kind !== "purchase" && (
+          <p className="text-[8px] text-slate-500">E.&O.E. · Goods once sold will not be taken back.</p>
+        )}
       </div>
     </div>
   );
@@ -976,7 +989,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
         {/* Remittance & Payment Breakdown */}
         <div className="grid grid-cols-12 gap-4 items-start">
           <div className="col-span-7 min-w-0">
-            <RemittanceBlock branding={branding} />
+            <RemittanceBlock branding={branding} kind={data.kind} />
           </div>
           <div className="col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
@@ -1015,7 +1028,7 @@ function ServiceClassicTemplate({ data, branding }: { data: InvoiceTemplateData;
           </div>
         </div>
 
-        <SheetFooterSlot branding={branding} notes={data.notes} />
+        <SheetFooterSlot branding={branding} notes={data.notes} kind={data.kind} />
       </div>
     </div>
   );
@@ -1141,7 +1154,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
 
         <div className="grid grid-cols-12 gap-4 items-start">
           <div className="col-span-7 min-w-0">
-            <RemittanceBlock branding={branding} />
+            <RemittanceBlock branding={branding} kind={data.kind} />
           </div>
           <div className="col-span-5 min-w-0 pdf-avoid-break rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-[11px]">
             <div className="flex justify-between text-slate-600">
@@ -1180,7 +1193,7 @@ function ServiceModernTemplate({ data, branding }: { data: InvoiceTemplateData; 
           </div>
         </div>
 
-        <SheetFooterSlot branding={branding} notes={data.notes} />
+        <SheetFooterSlot branding={branding} notes={data.notes} kind={data.kind} />
       </div>
     </div>
   );
@@ -1287,7 +1300,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
             <span className="text-[9px] font-bold uppercase text-slate-500 block">Amount in Words</span>
             <p className="font-semibold text-slate-900">{numberToWordsINR(data.grandTotal)}</p>
           </div>
-          <RemittanceBlock branding={branding} />
+          <RemittanceBlock branding={branding} kind={data.kind} />
         </div>
         <div className="col-span-5 min-w-0 pdf-avoid-break border border-slate-400 p-3 space-y-1 text-[10.5px]">
           <div className="flex justify-between">
@@ -1326,7 +1339,7 @@ function ServiceTechnicalTemplate({ data, branding }: { data: InvoiceTemplateDat
         </div>
       </div>
 
-      <SheetFooterSlot branding={branding} notes={data.notes} />
+      <SheetFooterSlot branding={branding} notes={data.notes} kind={data.kind} />
     </div>
   );
 }

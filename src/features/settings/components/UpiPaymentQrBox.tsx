@@ -24,14 +24,17 @@ export function UpiPaymentQrBox({
 }: UpiPaymentQrBoxProps) {
   const [imgError, setImgError] = useState(false);
 
-  const upiPayload = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
+  const trimmedUpiId = upiId.trim();
+  const upiPayload = `upi://pay?pa=${encodeURIComponent(trimmedUpiId)}&pn=${encodeURIComponent(
     payeeName
   )}&cu=INR`;
 
-  // Standard QR code generator endpoint
-  const autoQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&margin=3&data=${encodeURIComponent(
-    upiPayload
-  )}`;
+  // Standard QR code generator endpoint (only when UPI ID is provided)
+  const autoQrUrl = trimmedUpiId
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=250x250&margin=3&data=${encodeURIComponent(
+        upiPayload
+      )}`
+    : "";
 
   const activeQrSrc =
     sourceType === "custom_upload" && customQrUrl ? customQrUrl : autoQrUrl;

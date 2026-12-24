@@ -69,6 +69,11 @@ export interface CustomerProductSummaryItem {
   amcPlanName: string | null;
   amcPlanCoverage: string | null;
   amcContractNumber: string | null;
+  amcStartDate?: string | null;
+  amcEndDate?: string | null;
+  amcTotalVisits?: number | null;
+  amcCompletedVisits?: number | null;
+  amcValidityMonths?: number | null;
   referenceBy?: string | null;
   unitIndex?: number | null;
   installationDate?: string | null;
@@ -79,6 +84,8 @@ export interface CustomerProductSummaryItem {
   installationCompletedAt?: number | null;
   installationApprovalStatus?: string | null;
   firstServiceDate?: string | null;
+  nextServiceDate?: string | null;
+  lastCompletedServiceDate?: string | null;
   serviceIntervalMonths?: number | null;
   lastServiceDate?: string | null;
   openServiceDate?: string | null;
@@ -236,6 +243,57 @@ class CustomerProductService {
       queryParams
     );
     return unwrapResponse(res);
+  }
+
+  /**
+   * Manually updates Next Service Date for a customer product without creating a service record
+   * PATCH /api/customer-products/:id/next-service-date
+   */
+  async updateNextServiceDate(
+    customerProductId: string,
+    input: { nextServiceDate: string; reason?: string },
+  ): Promise<{ customerProductId: string; previousDate: string | null; nextServiceDate: string }> {
+    const res = await apiClient.patch<
+      | { customerProductId: string; previousDate: string | null; nextServiceDate: string }
+      | { data: { customerProductId: string; previousDate: string | null; nextServiceDate: string } }
+    >(`/api/customer-products/${encodeURIComponent(customerProductId)}/next-service-date`, input);
+    return unwrapResponse(res);
+  }
+
+  /**
+   * Fetches Next Service Date change audit history for a customer product
+   * GET /api/customer-products/:id/next-service-date-history
+   */
+  async getNextServiceDateHistory(customerProductId: string): Promise<
+    Array<{
+      historyId: string;
+      serviceCategory: string;
+      previousDate: string | null;
+      newDate: string;
+      changeSource: string;
+      reason: string | null;
+      changedBy: string | null;
+      changedAt: number;
+      serviceRequestId: string | null;
+    }>
+  > {
+    const res = await apiClient.get<{ data?: unknown[] } | unknown[]>(
+      `/api/customer-products/${encodeURIComponent(customerProductId)}/next-service-date-history`,
+    );
+    const data = unwrapApiData(res);
+    return Array.isArray(data)
+      ? (data as Array<{
+          historyId: string;
+          serviceCategory: string;
+          previousDate: string | null;
+          newDate: string;
+          changeSource: string;
+          reason: string | null;
+          changedBy: string | null;
+          changedAt: number;
+          serviceRequestId: string | null;
+        }>)
+      : [];
   }
 }
 

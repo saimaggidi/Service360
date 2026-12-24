@@ -90,6 +90,7 @@ export function FieldAgentCompleteServicePage() {
       const data = await staffPortalService.getServiceDetail(serviceId);
       setService(data);
       const isCovered = data?.serviceType === "AMC" || data?.serviceType === "Warranty";
+      setIsFullCoverage(isCovered);
       const defaultFee = Number(
         data?.defaultLabourFee ?? (isCovered ? 0 : 350),
       );
@@ -497,16 +498,22 @@ export function FieldAgentCompleteServicePage() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">Select spare part...</SelectItem>
-                          {trunkStock.map((sp) => {
-                            const price = Number(
-                              sp.sellPrice ?? sp.sellingPrice ?? sp.unitPrice ?? sp.price ?? 0,
-                            );
-                            return (
-                              <SelectItem key={sp.sparePartId} value={sp.sparePartId}>
-                                {sp.name} (Avail: {sp.quantity} · ₹{price})
-                              </SelectItem>
-                            );
-                          })}
+                          {trunkStock.length === 0 ? (
+                            <div className="px-3 py-2 text-xs text-muted-foreground">
+                              No spare parts in trunk stock. Request stock from admin to add parts.
+                            </div>
+                          ) : (
+                            trunkStock.map((sp) => {
+                              const price = Number(
+                                sp.sellPrice ?? sp.sellingPrice ?? sp.unitPrice ?? sp.price ?? 0,
+                              );
+                              return (
+                                <SelectItem key={sp.sparePartId} value={sp.sparePartId}>
+                                  {sp.name} (Avail: {sp.quantity} · ₹{price})
+                                </SelectItem>
+                              );
+                            })
+                          )}
                         </SelectContent>
                       </Select>
                       <Button type="button" className="h-10 px-4" onClick={handleAddSpare}>

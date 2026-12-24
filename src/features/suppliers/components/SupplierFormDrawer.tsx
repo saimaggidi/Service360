@@ -89,10 +89,11 @@ export function SupplierFormDrawer({
   const [formGstin, setFormGstin] = useState("");
   const [formAddress, setFormAddress] = useState("");
   const [formDescription, setFormDescription] = useState("");
-  const [formDisplayOrder, setFormDisplayOrder] = useState<number>(40);
+  const [formDisplayOrder, setFormDisplayOrder] = useState<number>(10);
   const [formColor, setFormColor] = useState<string>("#3B82F6");
   const [formIsActive, setFormIsActive] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<{ name?: string; phone?: string }>({});
 
   // Reset form helper
   const resetForm = useCallback(() => {
@@ -104,9 +105,10 @@ export function SupplierFormDrawer({
     setFormGstin("");
     setFormAddress("");
     setFormDescription("");
-    setFormDisplayOrder(40);
+    setFormDisplayOrder(10);
     setFormColor("#3B82F6");
     setFormIsActive(true);
+    setValidationErrors({});
   }, []);
 
   // Sync form when drawer opens or initialData changes
@@ -143,9 +145,10 @@ export function SupplierFormDrawer({
         );
         setFormAddress(initialData.address || "");
         setFormDescription(initialData.description || initialData.notes || "");
-        setFormDisplayOrder(initialData.displayOrder ?? 40);
+        setFormDisplayOrder(initialData.displayOrder ?? 10);
         setFormColor(initialData.color || "#3B82F6");
         setFormIsActive(initialData.isActive ?? true);
+        setValidationErrors({});
       } else {
         resetForm();
       }
@@ -158,14 +161,19 @@ export function SupplierFormDrawer({
     if (e) e.preventDefault();
 
     const trimmedName = formName.trim();
+    const nextErrors: { name?: string; phone?: string } = {};
     if (!trimmedName) {
-      toast.error("Supplier Name is required.");
-      return;
+      nextErrors.name = "Supplier Name is required.";
     }
     if (formPhone.trim() && !isValidTenDigitPhone(formPhone)) {
-      toast.error("Supplier phone number must be exactly 10 digits.");
+      nextErrors.phone = "Supplier phone number must be exactly 10 digits.";
+    }
+    if (nextErrors.name || nextErrors.phone) {
+      setValidationErrors(nextErrors);
+      toast.error(nextErrors.name || nextErrors.phone || "Please fix the highlighted errors.");
       return;
     }
+    setValidationErrors({});
 
     setIsSubmitting(true);
     try {
@@ -278,9 +286,19 @@ export function SupplierFormDrawer({
                 <Input
                   placeholder="e.g. A-1 Purifier Spares"
                   value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  className="bg-background"
+                  onChange={(e) => {
+                    setFormName(e.target.value);
+                    if (validationErrors.name) setValidationErrors((p) => ({ ...p, name: undefined }));
+                  }}
+                  className={
+                    validationErrors.name
+                      ? "bg-background border-destructive focus-visible:ring-destructive"
+                      : "bg-background"
+                  }
                 />
+                {validationErrors.name && (
+                  <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.name}</p>
+                )}
               </Field>
               <Field label="Display Order">
                 <Input
@@ -309,10 +327,20 @@ export function SupplierFormDrawer({
                   inputMode="numeric"
                   maxLength={10}
                   value={formPhone}
-                  onChange={(e) => setFormPhone(sanitizePhoneInput(e.target.value))}
+                  onChange={(e) => {
+                    setFormPhone(sanitizePhoneInput(e.target.value));
+                    if (validationErrors.phone) setValidationErrors((p) => ({ ...p, phone: undefined }));
+                  }}
                   placeholder="e.g. 9876543210"
-                  className="bg-background"
+                  className={
+                    validationErrors.phone
+                      ? "bg-background border-destructive focus-visible:ring-destructive"
+                      : "bg-background"
+                  }
                 />
+                {validationErrors.phone && (
+                  <p className="text-[11px] font-medium text-destructive mt-1">{validationErrors.phone}</p>
+                )}
               </Field>
             </div>
 

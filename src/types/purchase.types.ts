@@ -79,8 +79,13 @@ export interface CreatePurchaseOrderInput {
   expectedDeliveryDate?: number | null;
   status?: PurchaseOrderStatus;
   notes?: string | null;
+  grossAmount?: number;
   discountAmount?: number;
+  taxableAmount?: number;
   taxAmount: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
   otherCharges?: number;
   grandTotal: number;
   items: PurchaseOrderItemInput[];
@@ -320,6 +325,7 @@ export function normalizePurchaseOrderRecord(raw: unknown): PurchaseOrderDto {
     balanceDue: duePayment,
     notes: r.notes ? String(r.notes) : null,
     items,
+    payments: rawPaymentsList as PurchaseOrderPaymentInput[],
     createdAt: r.createdAt ? String(r.createdAt) : undefined,
     updatedAt: r.updatedAt ? String(r.updatedAt) : undefined,
   };

@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { SupplierFormDrawer } from "./SupplierFormDrawer";
-import { suppliersService } from "../services/suppliers.service";
+import { suppliersService, getSupplierInitials } from "../services/suppliers.service";
 import {
   type SupplierRecord,
   type SupplierType,
@@ -51,6 +51,7 @@ export function SuppliersPage() {
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [supplierTypeFilter, setSupplierTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [showFilters, setShowFilters] = useState(false);
@@ -100,6 +101,13 @@ export function SuppliersPage() {
     return chips;
   }, [supplierTypeFilter, statusFilter]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
   // Fetch live suppliers from GET /api/masters/suppliers
   const fetchSuppliers = useCallback(async (isRefresh = false) => {
     try {
@@ -113,7 +121,7 @@ export function SuppliersPage() {
         suppliersService.list({
           page: currentPage,
           limit: pageSize,
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch || undefined,
           isActive: statusFilter === "all" ? undefined : statusFilter === "active",
         }),
         suppliersService.getOverview().catch(() => null),
@@ -131,7 +139,7 @@ export function SuppliersPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [currentPage, pageSize, searchQuery, statusFilter]);
+  }, [currentPage, pageSize, debouncedSearch, statusFilter]);
 
   // Load suppliers on query/filter changes
   useEffect(() => {
@@ -347,7 +355,7 @@ export function SuppliersPage() {
                     <div className="flex items-center gap-3">
                       <Avatar className="h-10 w-10 border border-primary/20">
                         <AvatarFallback className="bg-primary/10 text-primary font-bold text-sm">
-                          {sup.name.substring(0, 2).toUpperCase()}
+                          {getSupplierInitials(sup.name)}
                         </AvatarFallback>
                       </Avatar>
                       <div>
@@ -452,7 +460,11 @@ export function SuppliersPage() {
           {filteredSuppliers.length === 0 && (
             <div className="col-span-full p-12 text-center text-muted-foreground border rounded-xl bg-card">
               <Building2 className="h-10 w-10 text-muted-foreground/50 mx-auto mb-2" />
-              <p className="text-sm font-medium">No suppliers found matching your search.</p>
+              <p className="text-sm font-medium">
+                {debouncedSearch || activeFilterCount > 0
+                  ? "No suppliers found matching your search or filters."
+                  : "No suppliers added yet."}
+              </p>
               <Button
                 variant="outline"
                 size="sm"
@@ -500,7 +512,7 @@ export function SuppliersPage() {
                         <div className="flex items-center gap-3">
                           <Avatar className="h-8 w-8">
                             <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
-                              {sup.name.substring(0, 2).toUpperCase()}
+                              {getSupplierInitials(sup.name)}
                             </AvatarFallback>
                           </Avatar>
                           <div>
@@ -561,7 +573,9 @@ export function SuppliersPage() {
                 {filteredSuppliers.length === 0 && (
                   <tr>
                     <td colSpan={8} className="p-12 text-center text-muted-foreground text-xs italic">
-                      No suppliers found matching your filters.
+                      {debouncedSearch || activeFilterCount > 0
+                        ? "No suppliers found matching your search or filters."
+                        : "No suppliers added yet."}
                     </td>
                   </tr>
                 )}

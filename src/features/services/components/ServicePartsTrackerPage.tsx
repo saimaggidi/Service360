@@ -382,6 +382,9 @@ export function ServicePartsTrackerPage() {
       );
       toast.success(`Updated tracking for ${selectedRecord.partName}`);
       setSelectedRecord(null);
+      customerSparePartService.getOverview().then((ov) => {
+        if (ov) setOverview(ov);
+      }).catch(() => {});
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to update spare part record");
     } finally {

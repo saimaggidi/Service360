@@ -37,7 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { useMasterOptions } from "@/features/masters";
 import { useMasters } from "@/features/masters/hooks/useMasters";
@@ -297,7 +297,7 @@ export function InventoryPage() {
         warranty: m.warranty || "",
         warrantyId: m.warrantyId || "",
         warrantyMonths: Number(m.warrantyMonths || 0),
-        warrantyType: m.warrantyType || "—",
+        warrantyType: m.warrantyType && m.warrantyType !== "—" ? m.warrantyType : "",
         warrantyTypeId: m.warrantyTypeId || "",
         stock,
         reorder,
@@ -311,7 +311,7 @@ export function InventoryPage() {
         specs: m.specs || [],
         spares: m.spares || m.spareParts || [],
         description: r.description || m.description || "",
-        referralCommissionEnabled: m.referralCommissionEnabled !== undefined ? Boolean(m.referralCommissionEnabled) : true,
+        referralCommissionEnabled: Boolean(m.referralCommissionEnabled),
         referralRewardType: m.referralRewardType || "Fixed Amount",
         referralRewardValue: Number(m.referralRewardValue || 0),
         color: colorName || colorHex || "—",
@@ -788,7 +788,7 @@ export function InventoryPage() {
           spares: updated.spares || [],
           image: updated.media?.[0]?.url || "",
           images: (updated.media || []).map((m) => m.url),
-          referralCommissionEnabled: updated.referralCommissionEnabled !== undefined ? Boolean(updated.referralCommissionEnabled) : true,
+          referralCommissionEnabled: Boolean(updated.referralCommissionEnabled),
           referralRewardType: updated.referralRewardType || "",
           referralRewardValue: Number(updated.referralRewardValue || 0),
         },
@@ -974,34 +974,33 @@ export function InventoryPage() {
     inStockCount: number;
   } | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  const fetchOverview = useCallback(async () => {
     type InventoryOverviewPayload = {
       totalSkus: number;
       inventoryValue: number;
       lowStockCount: number;
       inStockCount: number;
     };
-    apiClient
-      .get<InventoryOverviewPayload | { data?: InventoryOverviewPayload | null }>("/api/inventory/overview")
-      .then((res) => {
-        if (!active) return;
-        const data = unwrapApiData(res);
-        setOverview({
-          totalSkus: Number(data?.totalSkus ?? 0),
-          inventoryValue: Number(data?.inventoryValue ?? 0),
-          lowStockCount: Number(data?.lowStockCount ?? 0),
-          inStockCount: Number(data?.inStockCount ?? 0),
-        });
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn("[InventoryPage] Failed to load inventory overview:", msg);
+    try {
+      const res = await apiClient.get<InventoryOverviewPayload | { data?: InventoryOverviewPayload | null }>(
+        "/api/inventory/overview"
+      );
+      const data = unwrapApiData(res);
+      setOverview({
+        totalSkus: Number(data?.totalSkus ?? 0),
+        inventoryValue: Number(data?.inventoryValue ?? 0),
+        lowStockCount: Number(data?.lowStockCount ?? 0),
+        inStockCount: Number(data?.inStockCount ?? 0),
       });
-    return () => {
-      active = false;
-    };
-  }, [products.length, spareParts.length]);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[InventoryPage] Failed to load inventory overview:", msg);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchOverview();
+  }, [fetchOverview, products.length, spareParts.length]);
 
   const totalSkus = (overview ? overview.totalSkus : products.length + spareParts.length).toLocaleString();
   const totalInventoryValue = useMemo(() => {
@@ -1038,6 +1037,7 @@ export function InventoryPage() {
             variant="outline"
             size="sm"
             onClick={() => {
+              void fetchOverview();
               if (activeTab === "products") refreshProducts();
               else if (activeTab === "spare") refreshSpares();
               else if (activeTab === "pricing") refreshPricing();

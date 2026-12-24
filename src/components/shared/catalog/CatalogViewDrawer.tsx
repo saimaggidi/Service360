@@ -490,8 +490,10 @@ export function CatalogViewDrawer({
                         [
                           "Warranty",
                           item.warrantyMonths
-                            ? `${item.warrantyMonths} months${
-                                item.warrantyType ? ` (${item.warrantyType})` : ""
+                            ? `${item.warranty && item.warranty !== "—" ? `${item.warranty} · ` : ""}${item.warrantyMonths} months${
+                                item.warrantyType && item.warrantyType !== "—"
+                                  ? ` (${item.warrantyType})`
+                                  : ""
                               }`
                             : item.warranty || "—",
                         ],
